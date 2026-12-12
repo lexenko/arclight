@@ -128,6 +128,9 @@ private struct ChatMessageList: View, Equatable {
                         case .item(let item):
                             if item.kind == .choice, let c = item.choice {
                                 ChoiceCard(doc: doc, chat: chat, choice: c)
+                            } else if item.kind == .approval, let a = item.approval {
+                                ApprovalCard(
+                                    chat: chat, approval: a, resolved: item.ok != nil, allowed: item.ok == true)
                             } else {
                                 ChatRow(
                                     item: item, live: running && item.id == lastId, author: line.author,
@@ -416,6 +419,8 @@ struct ChatRow: View, Equatable {
             Text(item.text).font(UI.small).foregroundStyle(UI.dim).frame(maxWidth: .infinity, alignment: .leading)
         case .choice:
             EmptyView()  // drawn by ChoiceCard (it needs the document and the chat)
+        case .approval:
+            EmptyView()  // drawn by ApprovalCard
         case .error:
             HStack(alignment: .top, spacing: 6) {
                 Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10)).foregroundStyle(UI.danger)

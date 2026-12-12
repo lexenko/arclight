@@ -27,7 +27,7 @@ extension MCPServer {
                 let img = try ContactSheet.render(
                     renderer: try renderer(), scene: scene, project: s.project, assets: s.assetsURL,
                     times: times, scale: scale)
-                if let path = a["save"]?.string { try ImageFile.writePNG(img, to: URL(expandingPath: path)) }
+                if let path = a["save"]?.string { try ImageFile.writePNG(img, to: outputURL(path, in: s)) }
                 guard let jpg = ContactSheet.jpeg(img) else { throw ToolError("encode failed") }
                 return [
                     ["type": "image", "data": .string(jpg.base64EncodedString()), "mimeType": "image/jpeg"],
@@ -79,7 +79,7 @@ extension MCPServer {
                 o.fps = try a["fps"]?.double.map { try SafeNumber.positive($0, "fps", max: SafeNumber.maxFPS) }
                 o.transparent = a["transparent"]?.bool
                 let dir =
-                    a["out_dir"]?.string.map(URL.init(expandingPath:))
+                    try a["out_dir"]?.string.map { try outputURL($0, in: s) }
                     ?? s.url.appendingPathComponent(ProjectLayout.exports)
                 let exporter = Exporter(renderer: try renderer())
                 var lines: [String] = []
@@ -186,7 +186,8 @@ extension MCPServer {
         o.transparent = a["transparent"]?.bool ?? false
         let userScale = try a["scale"]?.double.map { try SafeNumber.positive($0, "scale", max: SafeNumber.maxScale) }
         let dir =
-            a["out_dir"]?.string.map(URL.init(expandingPath:)) ?? s.url.appendingPathComponent(ProjectLayout.exports)
+            try a["out_dir"]?.string.map { try outputURL($0, in: s) }
+            ?? s.url.appendingPathComponent(ProjectLayout.exports)
         let ex = StillExporter(renderer: try renderer())
         var lines: [String] = []
         for aid in ids {

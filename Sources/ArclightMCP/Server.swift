@@ -32,11 +32,15 @@ public final class MCPServer {
     var signalSources: [DispatchSourceSignal] = []
     var lastCallFailed = false
 
-    /// `chat`: the editor's own chat started this server (through the user's command-line agent), so the chat-only
-    /// `ask_choice` tool is listed too.
+    let chat: Bool
+
+    /// `chat`: the editor's own chat started this server. The project is fixed: it can't be switched or created
+    /// elsewhere, and file outputs stay inside it.
     public init(projectPath: String?, chat: Bool = false) {
+        self.chat = chat
         if let p = projectPath { store = try? ProjectStore(url: URL(expandingPath: p)) }
         tools = makeTools() + libraryTools() + themeTools() + (chat ? [chatChoiceTool(), chatPlanTool()] : [])
+        if chat { tools.removeAll { $0.name == "project_create" || $0.name == "project_open" } }
     }
 
     /// Created on first use: loading the GPU renderer is slow and most tools never need it.

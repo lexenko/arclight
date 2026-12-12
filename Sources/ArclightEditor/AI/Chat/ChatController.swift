@@ -60,8 +60,10 @@ import Foundation
     init(project: URL, transcript t: ChatTranscript = ChatTranscript()) {
         self.project = project
         transcript = t
-        // A tool row left running by a turn that never finished (the app quit mid-call) is shown as stopped.
-        for i in transcript.items.indices where transcript.items[i].kind == .tool && transcript.items[i].ok == nil {
+        // A tool or approval row left open by a turn that never finished (the app quit mid-call) is shown as stopped.
+        for i in transcript.items.indices
+        where (transcript.items[i].kind == .tool || transcript.items[i].kind == .approval)
+            && transcript.items[i].ok == nil {
             transcript.items[i].ok = false
         }
         transcript.closeAbandonedTurn()
@@ -222,6 +224,15 @@ import Foundation
         }
     }
 
+    /// The user allowed or denied a permission the agent asked for mid-turn.
+    func resolve(_ approval: ChatApproval, option: ChatApproval.Option?) {
+        guard running, transcript.pendingApproval?.id == approval.id else { return }
+        transcript.resolveApproval(approval.id, option: option)
+        backend?.resolveApproval(approval.id, option: option?.id)
+        revision += 1
+        persist()
+    }
+
     /// The user answered a choice card.
     func answer(_ choice: ChatChoice, picked: [String], comment: String) {
         guard !running, transcript.pendingChoice?.id == choice.id else { return }
@@ -380,13 +391,14 @@ import Foundation
 
     var status: Status {
         if running { return .running }
-        if transcript.pendingChoice != nil { return .waiting }
+        if transcript.pendingChoice != nil || transcript.pendingApproval != nil { return .waiting }
         return transcript.items.last?.kind == .error ? .failed : .idle
     }
 
     /// What the AI is doing right now, in words (the progress bar's live line).
     var activity: String? {
         guard running else { return nil }
+        if transcript.pendingApproval != nil { return "Waiting for your approval" }
         if let t = transcript.items.last(where: { $0.kind == .tool && $0.ok == nil }) {
             return ChatToolNames.doing(t.tool ?? "")
         }
@@ -480,8 +492,10 @@ import Foundation
             case let e?:
                 transcript.items.append(ChatItem(kind: .error, text: "\(e)"))
             }
-            // A tool row left running (stopped mid-call) is shown as stopped.
-            for i in transcript.items.indices where transcript.items[i].kind == .tool && transcript.items[i].ok == nil {
+            // A tool or approval row left open (stopped mid-call) is shown as stopped.
+            for i in transcript.items.indices
+            where (transcript.items[i].kind == .tool || transcript.items[i].kind == .approval)
+                && transcript.items[i].ok == nil {
                 transcript.items[i].ok = false
             }
             running = false

@@ -11,6 +11,8 @@ public protocol ChatBackend: AnyObject {
     func send(
         _ text: String, attachments: [ChatAttachment], context: String?,
         onEvent: @escaping @Sendable (ChatEvent) -> Void) async throws
+    /// Answers a waiting `ChatApproval` (nil option: deny). Backends that never ask ignore it.
+    func resolveApproval(_ id: String, option: String?)
     func close()
 }
 
@@ -18,6 +20,8 @@ extension ChatBackend {
     public func send(_ text: String, context: String?, onEvent: @escaping @Sendable (ChatEvent) -> Void) async throws {
         try await send(text, attachments: [], context: context, onEvent: onEvent)
     }
+
+    public func resolveApproval(_ id: String, option: String?) {}
 }
 
 /// The tools a chat can call. `MCPStdioClient` is the real one.

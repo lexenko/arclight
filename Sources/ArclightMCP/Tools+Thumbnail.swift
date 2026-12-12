@@ -258,7 +258,7 @@ extension MCPServer {
                     }
                 }
                 let sheet = try ContactSheet.tile(imgs, labels: labels)
-                if let path = a["save"]?.string { try ImageFile.writePNG(sheet, to: URL(expandingPath: path)) }
+                if let path = a["save"]?.string { try ImageFile.writePNG(sheet, to: outputURL(path, in: s)) }
                 guard let jpg = ContactSheet.jpeg(sheet) else { throw ToolError("encode failed") }
                 return [
                     ["type": "image", "data": .string(jpg.base64EncodedString()), "mimeType": "image/jpeg"],

@@ -354,4 +354,37 @@ private enum MCPChild {
         #expect(entries.first?.tool == c.tool && entries.first?.write == false && entries.first?.ok == true)
         #expect(files() == before, "a read changes no other project file")
     }
+
+    // MARK: Chat mode — the project is fixed and file outputs stay inside it
+
+    @Test func chatModeDropsProjectSwitchingTools() throws {
+        let box = try Sandbox()
+        defer { box.remove() }
+        let chat = MCPServer(projectPath: box.project.path, chat: true)
+        let names = Set(chat.tools.map(\.name))
+        #expect(!names.contains("project_create") && !names.contains("project_open"))
+        #expect(names.contains("ask_choice") && names.contains("update_plan"))
+        let plain = MCPServer(projectPath: box.project.path)
+        let plainNames = Set(plain.tools.map(\.name))
+        #expect(plainNames.contains("project_create") && plainNames.contains("project_open"))
+    }
+
+    @Test(.requiresMetal) func chatModeConfinesFileOutputsToTheProject() throws {
+        let box = try Sandbox(scene: sampleScene("a"))
+        defer { box.remove() }
+        let server = MCPServer(projectPath: box.project.path, chat: true)
+        let outside = box.parent.appendingPathComponent("esc.png").path
+        #expect(server.failure("render_frames", ["scene": "a", "save": .string(outside)]) != nil)
+        #expect(
+            server.failure(
+                "export",
+                ["scenes": ["a"], "format": "png", "frame": 0.1, "out_dir": .string(box.parent.path)]) != nil)
+        #expect(
+            server.failure(
+                "render_frames", ["scene": "a", "save": .string(box.project.path + "/../esc-traversal.png")]) != nil)
+        #expect(box.outsideProject().isEmpty)
+        let inside = box.project.appendingPathComponent("sheet.png").path
+        #expect(server.failure("render_frames", ["scene": "a", "save": .string(inside)]) == nil)
+        #expect(FileManager.default.fileExists(atPath: inside))
+    }
 }

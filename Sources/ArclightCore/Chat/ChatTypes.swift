@@ -42,6 +42,8 @@ public enum ChatEvent: Sendable, Equatable {
     case notice(String)
     /// The model asked the user to decide a direction stage; the turn ends and waits for the answer.
     case choice(ChatChoice)
+    /// The agent asks permission for one of its own tools; the turn waits for the pick.
+    case approval(ChatApproval)
     /// The model's plan for the request changed (`update_plan`).
     case plan(ChatPlan)
     /// Tokens and cost: one model request's, or the backend's account of the whole turn (see `ChatUsage.Scope`).
@@ -53,7 +55,7 @@ public enum ChatEvent: Sendable, Equatable {
 
 /// One row of the chat as the user sees it. The model's own history lives in `ChatTranscript.history`.
 public struct ChatItem: Codable, Equatable, Identifiable, Sendable {
-    public enum Kind: String, Codable, Sendable { case user, assistant, thinking, tool, notice, error, choice }
+    public enum Kind: String, Codable, Sendable { case user, assistant, thinking, tool, notice, error, choice, approval }
     public var id: String
     public var kind: Kind
     public var text: String
@@ -65,6 +67,8 @@ public struct ChatItem: Codable, Equatable, Identifiable, Sendable {
     public var image: Data?
     /// Choice rows: the question, its options and (once given) the user's answer.
     public var choice: ChatChoice?
+    /// Approval rows: the permission asked and (once given) the user's pick; `ok` says allowed or denied.
+    public var approval: ChatApproval?
     /// User rows: the files sent with the message.
     public var attachments: [ChatAttachment]?
     /// Thinking rows: when the thinking started, and how long it took once it ended (nil while it runs).
@@ -90,7 +94,7 @@ public struct ChatItem: Codable, Equatable, Identifiable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, text, tool, input, ok, choice, attachments, started, duration, created, checkpoint
+        case id, kind, text, tool, input, ok, choice, approval, attachments, started, duration, created, checkpoint
         case historyCount
     }
 }
@@ -209,6 +213,10 @@ public struct ChatTranscript: Codable, Equatable, Sendable {
         case .choice(let c):
             items.append(ChatItem(id: c.id, kind: .choice, text: c.question, choice: c, created: now))
             plan?.waiting = true
+        case .approval(let a):
+            var item = ChatItem(id: a.id, kind: .approval, text: "", tool: a.tool, input: a.detail, created: now)
+            item.approval = a
+            items.append(item)
         case .plan(let p): plan = p
         case .usage(let u):
             let i = openTurn(now)
@@ -289,6 +297,19 @@ public struct ChatTranscript: Codable, Equatable, Sendable {
     /// Records the user's answer on the choice row.
     public mutating func answer(_ id: String, _ a: ChatChoice.Answer) {
         if let i = items.lastIndex(where: { $0.id == id && $0.kind == .choice }) { items[i].choice?.answer = a }
+    }
+
+    /// The permission still waiting for the user, if any.
+    public var pendingApproval: ChatApproval? {
+        guard let i = items.lastIndex(where: { $0.kind == .approval }), items[i].ok == nil else { return nil }
+        return items[i].approval
+    }
+
+    /// Records the user's pick on the approval row (nil: denied).
+    public mutating func resolveApproval(_ id: String, option: ChatApproval.Option?) {
+        guard let i = items.lastIndex(where: { $0.id == id && $0.kind == .approval }) else { return }
+        items[i].approval?.answer = option?.id
+        items[i].ok = option?.allows ?? false
     }
 
     /// Closes a thinking row still running: it gets its duration. Called when anything else arrives and when the

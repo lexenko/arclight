@@ -107,6 +107,7 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
     private var closed = false
     private var nextId = 1
     private var pending: [Int: CheckedContinuation<JSONValue, Error>] = [:]
+    private var approvalRequests: [String: JSONValue] = [:]
 
     /// True once we have sent Arclight's system instructions on this session (or resumed an existing one).
     private var sentSystemPrompt = false
@@ -122,8 +123,6 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
     ) {
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = CLILocator.searchPath(env["PATH"])
-        env["HERMES_YOLO_MODE"] = "1"
-        env["HERMES_ACCEPT_HOOKS"] = "1"
         let t = ProcessTransport(executable: executable, arguments: ["acp"], environment: env)
         self.init(
             transport: t, model: model, effort: effort, projectPath: projectPath, serverCommand: serverCommand,
@@ -166,6 +165,7 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
             lock.withLock {
                 turnHandler = nil
                 turnParser = nil
+                approvalRequests.removeAll()
             }
         }
         let result = try await prompt(sessionId: sid, blocks: blocks)
@@ -430,23 +430,7 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
 
     private func handleServerRequest(id: JSONValue, method: String, params: JSONValue?) {
         if method == "session/request_permission" {
-            let options = params?["options"]?.array ?? []
-            let allow =
-                options.first { ($0["kind"]?.string ?? "").hasPrefix("allow") }
-                ?? options.first
-            if let optionId = allow?["optionId"]?.string {
-                write([
-                    "jsonrpc": "2.0",
-                    "id": id,
-                    "result": ["outcome": ["outcome": "selected", "optionId": .string(optionId)]],
-                ])
-            } else {
-                write([
-                    "jsonrpc": "2.0",
-                    "id": id,
-                    "result": ["outcome": ["outcome": "cancelled"]],
-                ])
-            }
+            permission(id: id, params: params)
             return
         }
         write([
@@ -456,11 +440,108 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
         ])
     }
 
+    // MARK: Permissions
+
+    public func resolveApproval(_ id: String, option: String?) {
+        let rpcId: JSONValue? = lock.withLock { approvalRequests.removeValue(forKey: id) }
+        guard let rpcId else { return }
+        respondPermission(rpcId, optionId: option)
+    }
+
+    private func permission(id: JSONValue, params: JSONValue?) {
+        let options = (params?["options"]?.array ?? []).compactMap { o -> ChatApproval.Option? in
+            guard let oid = o["optionId"]?.string else { return nil }
+            return ChatApproval.Option(id: oid, name: o["name"]?.string ?? oid, kind: o["kind"]?.string ?? "")
+        }
+        guard !options.isEmpty else { respondPermission(id, optionId: nil); return }
+        let call = params?["toolCall"]
+        let title = call?["title"]?.string ?? ""
+        switch Self.permissionDecision(title: title, call: call, projectPath: projectPath) {
+        case .allow:
+            respondPermission(id, optionId: (options.first { $0.allows } ?? options[0]).id)
+        case .deny(let why):
+            respondPermission(id, optionId: options.first { !$0.allows }?.id)
+            emit(.notice(why))
+        case .ask:
+            let detail = call?["rawInput"]?.object.map { ChatPrompt.compact(.object($0)) } ?? ""
+            let approval = ChatApproval(
+                id: call?["toolCallId"]?.string ?? UUID().uuidString,
+                tool: HermesUpdateParser.toolName(from: title.isEmpty ? "tool" : title),
+                detail: String(detail.prefix(600)),
+                options: options)
+            let handler: (@Sendable (ChatEvent) -> Void)? = lock.withLock {
+                guard let h = turnHandler else { return nil }
+                approvalRequests[approval.id] = id
+                return h
+            }
+            if let handler { handler(.approval(approval)) } else { respondPermission(id, optionId: nil) }
+        }
+    }
+
+    private func respondPermission(_ id: JSONValue, optionId: String?) {
+        if let optionId {
+            write([
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": ["outcome": ["outcome": "selected", "optionId": .string(optionId)]],
+            ])
+        } else {
+            write([
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": ["outcome": ["outcome": "cancelled"]],
+            ])
+        }
+    }
+
+    private func emit(_ e: ChatEvent) {
+        let h = lock.withLock { turnHandler }
+        h?(e)
+    }
+
+    enum PermissionDecision: Equatable { case allow, deny(String), ask }
+
+    /// Arclight's own tools are confined to the project and revertible, reads are harmless; the agent's own
+    /// writes and commands ask the user, and anything aimed outside the project is refused outright.
+    static func permissionDecision(title: String, call: JSONValue?, projectPath: String) -> PermissionDecision {
+        if isArclightTool(title) { return .allow }
+        let kind = call?["kind"]?.string ?? ""
+        if ["read", "search", "think", "fetch"].contains(kind) { return .allow }
+        let name = HermesUpdateParser.toolName(from: title.isEmpty ? "tool" : title)
+        for path in paths(in: call) where !insideProject(path, root: projectPath) {
+            return .deny("Blocked \(name): \(path) is outside the project.")
+        }
+        return .ask
+    }
+
+    static func isArclightTool(_ title: String) -> Bool {
+        title.hasPrefix("mcp__arclight__") || title.hasPrefix("mcp_arclight_")
+            || title.hasPrefix("mcp__editor_arclight_")
+    }
+
+    static func paths(in call: JSONValue?) -> [String] {
+        var out = (call?["locations"]?.array ?? []).compactMap { $0["path"]?.string }
+        for key in ["path", "file_path"] {
+            if let p = call?["rawInput"]?[key]?.string, !p.isEmpty { out.append(p) }
+        }
+        return out
+    }
+
+    static func insideProject(_ path: String, root: String) -> Bool {
+        let base = URL(fileURLWithPath: root).resolvingSymlinksInPath().standardizedFileURL.path
+        let url =
+            path.hasPrefix("/")
+            ? URL(fileURLWithPath: path) : URL(fileURLWithPath: root).appendingPathComponent(path)
+        let target = url.resolvingSymlinksInPath().standardizedFileURL.path
+        return target == base || target.hasPrefix(base + "/")
+    }
+
     private func failAll(_ error: Error) {
         let all: [CheckedContinuation<JSONValue, Error>] = lock.withLock {
             closed = true
             let values = Array(pending.values)
             pending.removeAll()
+            approvalRequests.removeAll()
             return values
         }
         for c in all { c.resume(throwing: error) }
