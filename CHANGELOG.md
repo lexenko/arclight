@@ -8,6 +8,29 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-13
+
+### Added
+
+- Hermes Agent as a chat connection (Settings ▸ AI ▸ Chat): the chat runs through the Hermes installed on your Mac,
+  on the providers, models and credentials you configured there. The model list is read from Hermes itself, the
+  composer's model menu picks any of them, and turns report their tokens and context like the API chat does.
+- Alibaba Token Plan as an image provider (Settings ▸ AI ▸ Images): qwen-image and wan models generate images on
+  your Token Plan key, read from Hermes's `~/.hermes/.env`. fal.ai stays available.
+- Permission cards in the chat: when Hermes wants to run one of its own tools (a shell command, a file write), the
+  chat shows what it is about to do and waits for your Allow or Deny. Arclight's own tools — confined to the open
+  project, every change revertible — run without asking.
+
+### Changed
+
+- Settings ▸ AI is one compact pane: connection, model, effort, the direction stages the AI asks about, and web
+  search; image and 3D providers each get their own key and model pickers.
+- Menus and popovers across the editor (Add Layer, symbols, templates, inspector fields, the chat's model pickers)
+  open as themed in-app panels instead of system menus.
+- The chat's tool server keeps the project fixed: the AI can't open or create another project, and the files it
+  saves or exports stay inside the project folder. A write aimed outside the project by Hermes's own tools is
+  refused outright and said so in the chat.
+
 ## [0.1.5] - 2026-11-21
 
 ### Added
@@ -333,7 +356,8 @@ Found while preparing the release and fixed before it:
 - Requires macOS 14 or later on a Mac with Metal.
 - The project format may still change before 1.0. Old projects will keep loading.
 
-[Unreleased]: https://github.com/xndrpr/arclight/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/xndrpr/arclight/compare/v0.1.6...HEAD
+[0.1.6]: https://github.com/xndrpr/arclight/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/xndrpr/arclight/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/xndrpr/arclight/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/xndrpr/arclight/compare/v0.1.2...v0.1.3

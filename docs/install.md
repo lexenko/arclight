@@ -1,6 +1,6 @@
 # Installing Arclight
 
-Arclight 0.1.5 is alpha software for macOS 14 or later on a Mac with Metal. There are two ways to install it:
+Arclight 0.1.6 is alpha software for macOS 14 or later on a Mac with Metal. There are two ways to install it:
 download the release, or build it yourself.
 
 **The release is ad-hoc signed and not notarized.** Arclight isn't signed with a paid Apple Developer ID yet, so
@@ -9,9 +9,10 @@ isn't damaged; the steps below tell macOS you trust it. Building it yourself avo
 
 ## Download the release
 
-1. Download `Arclight-0.1.5.zip` from the [Releases page](https://github.com/xndrpr/arclight/releases). The release
-   notes list its SHA-256 checksum; you can compare it with `shasum -a 256 Arclight-0.1.5.zip`.
-2. Unzip it and move `Arclight.app` to `/Applications`.
+1. Download `Arclight-0.1.6.zip` (or `Arclight-0.1.6.dmg`) from the
+   [Releases page](https://github.com/xndrpr/arclight/releases). The release notes list the zip's SHA-256 checksum;
+   you can compare it with `shasum -a 256 Arclight-0.1.6.zip`.
+2. Unzip it (or open the DMG) and move `Arclight.app` to `/Applications`.
 3. Open Arclight once. macOS says it "cannot verify" the developer, or that it can't check the app for malicious
    software. Click **Done** (or **OK**), not *Move to Trash*.
 4. Open **System Settings ▸ Privacy & Security**, scroll down to *Security*, and click **Open Anyway** next to
