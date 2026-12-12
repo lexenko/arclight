@@ -18,6 +18,7 @@ struct FloatingAIPanel: View {
     @Preference(Pref.aiFloat) private var raw = ""
     /// Full size: the panel covers the whole editor area (a focus mode for long chats).
     @Preference("aiPanel.expanded") private var expanded = false
+    @Preference(Pref.aiFloating) private var floating = true
     /// Header drag in progress (translation).
     @State private var drag: CGSize?
     /// Corner resize in progress: frame at the start, and the live layout.
@@ -45,6 +46,7 @@ struct FloatingAIPanel: View {
                 }
             }
             .frame(width: c.width, height: c.height, alignment: .topLeading)
+            .coordinateSpace(name: "aiFloatContainer")
             .onChange(of: open ? f.offsetBy(dx: origin.x, dy: origin.y) : .null, initial: true) { _, r in
                 region = r.isNull ? nil : r
                 if let window { FloatingRegions.set(region, for: window) }
@@ -90,28 +92,37 @@ struct FloatingAIPanel: View {
 
     private func card(_ l: AIPanelLayout, frame f: CGRect, container c: CGSize, sheet: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        return VStack(spacing: 0) {
-            AIPanelHeader(
-                doc: doc, collapsed: l.collapsed, draggable: !sheet, expanded: expanded && !l.collapsed,
-                toggleCollapsed: {
-                    var n = saved; n.collapsed.toggle(); withMotion(Motion.snappy) { raw = n.encoded }
-                },
-                toggleExpanded: {
-                    if l.collapsed { var n = saved; n.collapsed = false; raw = n.encoded }
-                    withMotion(Motion.snappy) { expanded.toggle() }
-                },
-                close: { open = false }
-            )
-            .gesture(headerDrag(l, frame: f, container: c), including: sheet ? .subviews : .all)
-            if !l.collapsed {
-                Hairline()
-                AIPanelContent(doc: doc)
-                    .transition(.opacity)
+        return AIPanelContent(
+            doc: doc,
+            floating: true,
+            draggable: !sheet,
+            expanded: expanded && !l.collapsed,
+            collapsed: l.collapsed,
+            toggleFloating: { withMotion(Motion.snappy) { floating = false } },
+            toggleExpanded: {
+                if l.collapsed { var n = saved; n.collapsed = false; raw = n.encoded }
+                withMotion(Motion.snappy) { expanded.toggle() }
+            },
+            toggleCollapsed: {
+                var n = saved; n.collapsed.toggle(); withMotion(Motion.snappy) { raw = n.encoded }
+            },
+            close: { open = false },
+            onDragChanged: { translation in drag = translation },
+            onDragEnded: {
+                guard drag != nil else { return }
+                let settled = l.settled(f, in: c)
+                withMotion(Motion.snappy) {
+                    drag = nil; raw = settled.encoded
+                }
             }
-        }
+        )
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(UI.panel)
         .clipShape(shape)
+        .background(
+            shape.fill(UI.panel)
+                .shadow(color: Color.black.opacity(UI.isDark ? 0.5 : 0.14), radius: 16, y: 6)
+                .shadow(color: Color.black.opacity(UI.isDark ? 0.28 : 0.06), radius: 2, y: 1)
+        )
         .overlay(shape.strokeBorder(UI.border, lineWidth: 1))
         .overlay(alignment: .bottomTrailing) {
             if !sheet && !l.collapsed { resizeHandle(l, frame: f, container: c, leading: false) }
@@ -119,21 +130,7 @@ struct FloatingAIPanel: View {
         .overlay(alignment: .bottomLeading) {
             if !sheet && !l.collapsed { resizeHandle(l, frame: f, container: c, leading: true) }
         }
-        .compositingGroup()
-        .shadow(color: Color.black.opacity(UI.isDark ? 0.55 : 0.16), radius: 18, y: 8)
-        .shadow(color: Color.black.opacity(UI.isDark ? 0.3 : 0.06), radius: 2, y: 1)
         .contentShape(shape)
-    }
-
-    private func headerDrag(_ l: AIPanelLayout, frame f: CGRect, container c: CGSize) -> some Gesture {
-        DragGesture(minimumDistance: 3, coordinateSpace: .global)
-            .onChanged { v in drag = v.translation }
-            .onEnded { _ in
-                let settled = l.settled(f, in: c)
-                withMotion(Motion.snappy) {
-                    drag = nil; raw = settled.encoded
-                }
-            }
     }
 
     private func resizeHandle(_ l: AIPanelLayout, frame f: CGRect, container c: CGSize, leading: Bool) -> some View {

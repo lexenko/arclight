@@ -135,6 +135,14 @@ public struct ChatTurn: Codable, Equatable, Identifiable, Sendable {
     public var duration: Double? { finished.map { max(0, $0.timeIntervalSince(started)) } }
     public var running: Bool { finished == nil }
 
+    /// Output tokens per second across the turn (prefers pure model generation time when tracked, else turn duration).
+    public var tokensPerSecond: Double? {
+        guard tokens.output > 0 else { return nil }
+        let secs = (modelTime.flatMap { $0 >= 0.05 ? $0 : nil }) ?? duration
+        guard let secs, secs >= 0.05 else { return nil }
+        return Double(tokens.output) / secs
+    }
+
     /// Folds one usage report in (see `ChatUsage.Scope`).
     mutating func add(_ u: ChatUsage) {
         if let m = u.model { model = m }

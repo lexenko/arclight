@@ -87,9 +87,10 @@ private struct HoverButtonBody: View {
 /// One choice in a picker popover: a check circle, the title (bold when picked) and a line on what it's good for.
 struct OptionRow: View {
     let title: String
-    let detail: String
+    var detail: String = ""
     let on: Bool
     let action: () -> Void
+    @State private var hover = false
 
     var body: some View {
         Button(action: action) {
@@ -98,16 +99,19 @@ struct OptionRow: View {
                     .foregroundStyle(on ? UI.accent : UI.faint)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(UI.font.weight(on ? .semibold : .regular)).foregroundStyle(UI.text)
-                    Text(detail).font(.system(size: 10.5)).foregroundStyle(UI.dim).lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(1).truncationMode(.tail)
+                    if !detail.isEmpty {
+                        Text(detail).font(.system(size: 10.5)).foregroundStyle(UI.dim).lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 6).padding(.vertical, 5)
-            .background(RoundedRectangle(cornerRadius: 6).fill(on ? UI.selected : .clear))
+            .background(RoundedRectangle(cornerRadius: 6).fill(on ? UI.selected : hover ? UI.hover : .clear))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).cursor(.pointingHand)
+        .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }
     }
 }
 

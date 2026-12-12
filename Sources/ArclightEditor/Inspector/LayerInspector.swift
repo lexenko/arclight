@@ -106,29 +106,43 @@ private struct LayerActions: View {
 private struct AnimateMenu: View {
     let doc: EditorDocument
     let node: Node
+    @State private var popover = PopoverToggle()
+    @State private var hover = false
 
     var body: some View {
-        Menu {
-            ForEach(AnimationPreset.Group.allCases, id: \.self) { g in
-                Section(g.rawValue) {
-                    ForEach(AnimationPresets.all.filter { $0.group == g && $0.applies(node) }) { p in
-                        Button(p.title + "  ·  " + fmt(p.duration) + " s") { apply(p) }
-                    }
-                }
-            }
+        Button {
+            popover.toggle()
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "wand.and.stars").font(.system(size: 10.5))
                 Text("Animate").font(.system(size: 11.5, weight: .medium))
             }
-            .foregroundStyle(UI.text)
-            .padding(.horizontal, 8).frame(height: 22)
-            .background(RoundedRectangle(cornerRadius: 5).fill(UI.raised))
-            .overlay(RoundedRectangle(cornerRadius: 5).stroke(UI.border))
+            .outlinedChip(hover: hover || popover.isPresented, padding: 8, height: 22, cornerRadius: 5)
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().cursor(.pointingHand)
+        .buttonStyle(.plain).fixedSize().onHover { hover = $0 }.cursor(.pointingHand)
         .help("Add a ready-made animation at the playhead (exits end at the out point)")
         .padding(.trailing, 4)
+        .fastPopover(isPresented: $popover.presented, edge: .leading, align: .leading) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(AnimationPreset.Group.allCases, id: \.self) { g in
+                        let presets = AnimationPresets.all.filter { $0.group == g && $0.applies(node) }
+                        if !presets.isEmpty {
+                            PopoverMenuSection(g.rawValue)
+                            ForEach(presets) { p in
+                                PopoverMenuRow(title: p.title, trailing: "\(fmt(p.duration)) s") {
+                                    popover.dismiss()
+                                    apply(p)
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(6)
+            }
+            .frame(width: 240)
+            .frame(maxHeight: 340)
+        }
     }
 
     private func apply(_ p: AnimationPreset) {

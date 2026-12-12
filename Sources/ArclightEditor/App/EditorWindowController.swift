@@ -67,6 +67,18 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     @objc func newScene(_ sender: Any?) { if doc.isThumbnail { doc.newThumbnail() } else { doc.newScene() } }
     @objc func saveDocument(_ sender: Any?) { doc.saveNow(); doc.flash("Saved") }
     @objc func toggleAIPanel(_ sender: Any?) { AIPanelState.toggle() }
+    @objc func toggleLeftSidebar(_ sender: Any?) {
+        let on = Pref.store.object(forKey: Pref.leftVisible) as? Bool ?? true
+        Pref.store.set(!on, forKey: Pref.leftVisible)
+    }
+    @objc func toggleTimeline(_ sender: Any?) {
+        let on = Pref.store.object(forKey: Pref.timelineVisible) as? Bool ?? true
+        Pref.store.set(!on, forKey: Pref.timelineVisible)
+    }
+    @objc func toggleInspector(_ sender: Any?) {
+        let on = Pref.store.object(forKey: Pref.rightVisible) as? Bool ?? true
+        Pref.store.set(!on, forKey: Pref.rightVisible)
+    }
     @objc func openChatWindow(_ sender: Any?) { doc.openChatWindow() }
     @objc func toggleViewerOnly(_ sender: Any?) { doc.viewerOnly.toggle() }
     @objc func toggleCinema(_ sender: Any?) { setCinema(!doc.cinema) }
@@ -88,6 +100,13 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
             return doc.selection != nil
         case #selector(toggleAIPanel(_:)):
             item.state = Pref.store.bool(forKey: Pref.aiPanel) ? .on : .off; return true
+        case #selector(toggleLeftSidebar(_:)):
+            item.state = (Pref.store.object(forKey: Pref.leftVisible) as? Bool ?? true) ? .on : .off; return true
+        case #selector(toggleTimeline(_:)):
+            item.state = (Pref.store.object(forKey: Pref.timelineVisible) as? Bool ?? true) ? .on : .off
+            return !doc.isThumbnail
+        case #selector(toggleInspector(_:)):
+            item.state = (Pref.store.object(forKey: Pref.rightVisible) as? Bool ?? true) ? .on : .off; return true
         case #selector(toggleViewerOnly(_:)): item.state = doc.viewerOnly ? .on : .off; return true
         case #selector(toggleCinema(_:)): item.state = doc.cinema ? .on : .off; return true
         case #selector(toggleSnapping(_:)): item.state = doc.snapping ? .on : .off; return true

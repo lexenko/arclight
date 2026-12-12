@@ -102,11 +102,11 @@ struct SymbolField: View {
     let doc: EditorDocument
     let value: String?
     let commit: (String) -> Void
-    @State private var open = false
+    @State private var popover = PopoverToggle()
 
     var body: some View {
         Button {
-            open = true
+            popover.toggle()
         } label: {
             HStack(spacing: 6) {
                 if let value { SymbolThumb(id: value, project: doc.url).frame(width: 18, height: 18) }
@@ -117,9 +117,9 @@ struct SymbolField: View {
             .fieldChrome(height: 26)
         }
         .buttonStyle(.plain).cursor(.pointingHand)
-        .popover(isPresented: $open, arrowEdge: .leading) {
+        .fastPopover(isPresented: $popover.presented, edge: .leading, align: .leading) {
             SymbolBrowser(project: doc.url, selected: value) {
-                commit($0); open = false
+                commit($0); popover.dismiss()
             }
         }
     }

@@ -166,16 +166,35 @@ private struct RowFrames: PreferenceKey {
 /// "+" in the scenes header: a blank scene or one from a template.
 private struct NewSceneMenu: View {
     let doc: EditorDocument
+    @State private var popover = PopoverToggle()
+    @State private var hover = false
+
     var body: some View {
-        Menu {
-            Button("New Scene") { doc.newScene() }
-            Button("New Scene from Template…") { LibrarySheets.templates(doc, mode: .newScene) }
+        Button {
+            popover.toggle()
         } label: {
-            Image(systemName: "plus").font(.system(size: 11, weight: .medium)).foregroundStyle(UI.dim)
-                .frame(width: 24, height: 22).hitArea()
+            Image(systemName: "plus").font(.system(size: 11, weight: .medium))
+                .foregroundStyle(hover || popover.isPresented ? UI.text : UI.dim)
+                .frame(width: 24, height: 22)
+                .background(RoundedRectangle(cornerRadius: 5).fill(hover || popover.isPresented ? UI.hover : .clear))
+                .hitArea()
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 24, height: 22)
+        .buttonStyle(.plain).fixedSize().onHover { hover = $0 }
         .help("New scene (⇧⌘N) or from a template (⌥⌘N)").cursor(.pointingHand)
+        .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .trailing) {
+            VStack(alignment: .leading, spacing: 2) {
+                PopoverMenuRow(title: "New Scene", symbol: "plus", trailing: "⇧⌘N") {
+                    popover.dismiss()
+                    doc.newScene()
+                }
+                PopoverMenuRow(title: "New Scene from Template…", symbol: "square.stack.3d.up", trailing: "⌥⌘N") {
+                    popover.dismiss()
+                    LibrarySheets.templates(doc, mode: .newScene)
+                }
+            }
+            .padding(6)
+            .frame(width: 225)
+        }
     }
 }
 

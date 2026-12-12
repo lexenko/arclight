@@ -138,18 +138,18 @@ private struct ThemeFontField: View {
     let doc: EditorDocument
     let value: String
     let commit: (String) -> Void
-    @State private var open = false
+    @State private var popover = PopoverToggle()
 
     var body: some View {
         let missing = !FontCatalog.exists(value)
-        FieldButton(spacing: 6, border: missing ? UI.warning.opacity(0.6) : UI.fieldBorder, action: { open = true }) {
+        FieldButton(spacing: 6, border: missing ? UI.warning.opacity(0.6) : UI.fieldBorder, action: { popover.toggle() }) {
             Text(missing ? value : FontCatalog.displayName(value)).font(.custom(value, size: 12.5))
                 .foregroundStyle(missing ? UI.warning : UI.text).lineLimit(1).truncationMode(.tail)
         }
         .help(missing ? "\(value) is not installed on this Mac — pick another font" : value)
-        .popover(isPresented: $open, arrowEdge: .leading) {
+        .fastPopover(isPresented: $popover.presented, edge: .leading, align: .leading) {
             FontPicker(doc: doc, current: value, sample: "Aa 45%", showTokens: false) {
-                commit($0); open = false
+                commit($0); popover.dismiss()
             }
         }
     }

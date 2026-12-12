@@ -18,7 +18,7 @@ struct SettingsView: View {
     }
 
     private static func tabs(_ doc: EditorDocument?) -> [String] {
-        doc == nil ? ["Editor", "AI"] : ["Project", "Scene", "Editor", "AI"]
+        doc == nil ? ["Editor", "AI", "MCP"] : ["Project", "Scene", "Editor", "AI", "MCP"]
     }
 
     var body: some View {
@@ -47,7 +47,8 @@ struct SettingsView: View {
                         switch tab {
                         case "Project": if let doc { ProjectSettings(doc: doc) }
                         case "Scene": if let doc { SceneSettings(doc: doc) }
-                        case "AI": AISettings(doc: doc)
+                        case "AI": AISettings()
+                        case "MCP": MCPSettings(doc: doc)
                         default: EditorSettings(doc: doc)
                         }
                     }
@@ -74,7 +75,8 @@ struct SettingsView: View {
         switch tab {
         case "Project": return "Name, canvas size, frame rate and folder of this project"
         case "Scene": return "Overrides for the current scene only"
-        case "AI": return "Connect AI agents (Claude Code, Cursor, Codex…) through MCP"
+        case "AI": return "In-app chat connections, models, and image generation"
+        case "MCP": return "Connect external AI agents (Claude Code, Cursor, Codex…) through MCP"
         default: return "Editor theme and preferences"
         }
     }

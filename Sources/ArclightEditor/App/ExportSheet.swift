@@ -66,24 +66,28 @@ struct ExportSheet: View {
             }
             if format == .prores || format == .png {
                 ExportParts.row("Alpha") {
-                    Toggle("Transparent background (for overlaying in your video editor)", isOn: $job.transparent)
-                        .toggleStyle(.checkbox).font(UI.font)
+                    ThemedCheckbox("Transparent background (for overlaying in your video editor)", isOn: $job.transparent)
                 }
             }
             ExportParts.row("Size") {
-                Picker("", selection: $job.scale) {
-                    ForEach([0.5, 1.0, 2.0], id: \.self) { s in
-                        Text("\(Int(doc.canvasSize.width * s))×\(Int(doc.canvasSize.height * s))").tag(s)
-                    }
-                }.pickerStyle(.segmented).labelsHidden()
+                let scales: [Double] = [0.5, 1.0, 2.0]
+                let labels = scales.map { s in "\(Int(doc.canvasSize.width * s))×\(Int(doc.canvasSize.height * s))" }
+                let activeLabel = "\(Int(doc.canvasSize.width * job.scale))×\(Int(doc.canvasSize.height * job.scale))"
+                SegmentedChoice(value: activeLabel, options: labels) { picked in
+                    if let idx = labels.firstIndex(of: picked) { job.scale = scales[idx] }
+                }
             }
             if doc.scenes.count > 1 {
                 ExportParts.row("Scenes") {
-                    Picker("", selection: $job.which) {
-                        Text("This scene").tag(Which.current)
-                        Text("All \(doc.scenes.count), joined").tag(Which.joined)
-                        Text("All, separate files").tag(Which.separate)
-                    }.pickerStyle(.segmented).labelsHidden()
+                    let options: [(Which, String)] = [
+                        (.current, "This scene"),
+                        (.joined, "All \(doc.scenes.count), joined"),
+                        (.separate, "All, separate files"),
+                    ]
+                    let active = options.first { $0.0 == job.which }?.1
+                    SegmentedChoice(value: active, options: options.map(\.1)) { picked in
+                        if let match = options.first(where: { $0.1 == picked }) { job.which = match.0 }
+                    }
                 }
                 if which == .joined {
                     Text(

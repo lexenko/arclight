@@ -234,14 +234,15 @@ import Testing
         #expect(mem.values["anthropic"] == nil)
 
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("chat-settings-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: dir); ChatSettings.overrideURL = nil }
-        ChatSettings.overrideURL = dir.appendingPathComponent("s.json")
-        #expect(ChatSettings.model == .opus)
-        #expect(ChatSettings.effort == .medium)
-        let d = try #require(UserDefaults(suiteName: dir.appendingPathComponent("d").path))
-        #expect(!ChatSettings.cliAllowed(defaults: d, environment: [:]))
-        #expect(ChatSettings.cliAllowed(defaults: d, environment: ["ARCLIGHT_EXPERIMENTAL_CLI_CHAT": "1"]))
-        d.set(true, forKey: ChatSettings.cliFlagKey)
-        #expect(ChatSettings.cliAllowed(defaults: d, environment: [:]))
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try ChatSettings.withOverrideURL(dir.appendingPathComponent("s.json")) {
+            #expect(ChatSettings.model == .opus)
+            #expect(ChatSettings.effort == .medium)
+            let d = try #require(UserDefaults(suiteName: dir.appendingPathComponent("d").path))
+            #expect(!ChatSettings.cliAllowed(defaults: d, environment: [:]))
+            #expect(ChatSettings.cliAllowed(defaults: d, environment: ["ARCLIGHT_EXPERIMENTAL_CLI_CHAT": "1"]))
+            d.set(true, forKey: ChatSettings.cliFlagKey)
+            #expect(ChatSettings.cliAllowed(defaults: d, environment: [:]))
+        }
     }
 }

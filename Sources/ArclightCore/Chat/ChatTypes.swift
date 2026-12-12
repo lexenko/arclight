@@ -24,10 +24,10 @@ public enum ChatEffort: String, CaseIterable, Codable, Sendable {
     public var label: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
 }
 
-/// Where chat turns run: the provider's API with the user's key (everyone), or the user's own installed command-line
-/// agent (experimental, behind a flag; see `ChatSettings.cliAllowed`).
+/// Where chat turns run: the provider's API with the user's key, Hermes Agent (`hermes acp`), or the user's own
+/// installed Claude Code CLI (experimental, behind a flag; see `ChatSettings.cliAllowed`).
 public enum ChatBackendKind: String, Codable, Sendable {
-    case api, cli
+    case api, cli, hermes
 }
 
 /// What a running turn reports to the UI, in order.
@@ -368,15 +368,27 @@ public enum ChatSettings {
         var effort: ChatEffort?
         var backend: ChatBackendKind?
         var cliPath: String?
+        var hermesPath: String?
+        var hermesModel: String?
         var direction: [ChatChoice.Stage]?
         var web: Bool?
     }
 
+    @TaskLocal private static var taskURL: URL?
+
+    /// Scopes `ChatSettings` reads and writes in the current task to `url` so parallel tests stay isolated.
+    public static func withOverrideURL<T>(_ url: URL, _ body: () throws -> T) rethrows -> T {
+        try $taskURL.withValue(url, operation: body)
+    }
+
     nonisolated(unsafe) public static var overrideURL: URL? { didSet { memo = nil } }
     nonisolated(unsafe) private static var memo: Stored?
-    static var url: URL { overrideURL ?? AppPaths.support.appendingPathComponent("chat-settings.json") }
+    static var url: URL { taskURL ?? overrideURL ?? AppPaths.support.appendingPathComponent("chat-settings.json") }
 
     static func read() -> Stored {
+        if taskURL != nil {
+            return JSONFile.read(Stored.self, from: url) ?? Stored()
+        }
         if let m = memo { return m }
         let s = JSONFile.read(Stored.self, from: url) ?? Stored()
         memo = s
@@ -386,7 +398,7 @@ public enum ChatSettings {
     static func update(_ f: (inout Stored) -> Void) {
         var s = read()
         f(&s)
-        memo = s
+        if taskURL == nil { memo = s }
         try? JSONFile.write(s, to: url)
     }
 
@@ -400,9 +412,9 @@ public enum ChatSettings {
         set { update { $0.effort = newValue } }
     }
 
-    /// The chosen backend. The CLI one counts only while it is allowed (the experimental flag is on).
+    /// The chosen chat connection backend (Anthropic API, Hermes CLI, or Claude CLI).
     public static var backend: ChatBackendKind {
-        get { cliAllowed() ? (read().backend ?? .api) : .api }
+        get { read().backend ?? .api }
         set { update { $0.backend = newValue } }
     }
 
@@ -422,6 +434,18 @@ public enum ChatSettings {
     public static var cliPath: String {
         get { read().cliPath ?? "" }
         set { update { $0.cliPath = newValue.isEmpty ? nil : newValue } }
+    }
+
+    /// A path to the Hermes Agent binary set by hand (empty: look in the usual places).
+    public static var hermesPath: String {
+        get { read().hermesPath ?? "" }
+        set { update { $0.hermesPath = newValue.isEmpty ? nil : newValue } }
+    }
+
+    /// The selected Hermes model id (empty: use Hermes's own default model).
+    public static var hermesModel: String {
+        get { read().hermesModel ?? "" }
+        set { update { $0.hermesModel = newValue.isEmpty ? nil : newValue } }
     }
 
     /// The experimental "use my installed command-line agent" backend is hidden unless turned on deliberately:

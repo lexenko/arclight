@@ -58,12 +58,36 @@ extension KeyControls {
     }
 }
 
-/// "Easing into this keyframe" submenu, for a top-level slot with a key at the playhead.
-@ViewBuilder func keyEasingMenu(_ doc: EditorDocument, _ slot: Slot) -> some View {
-    if slot.isTop, let k = doc.keyHere(slot.host, slot.root) {
-        Menu("Easing into this keyframe") {
-            ForEach(Easing.names, id: \.self) { e in
-                Button(e + (k.ease?.json.string == e ? "  ✓" : "")) { doc.setEase(slot.host, slot.root, Easing(e)) }
+/// "Easing into this keyframe" expandable section inside inspector `FastPopover` menus when a key exists at the playhead.
+struct KeyEasingSection: View {
+    let doc: EditorDocument
+    let slot: Slot
+    let dismiss: () -> Void
+    @State private var open = false
+
+    var body: some View {
+        if slot.isTop, let k = doc.keyHere(slot.host, slot.root) {
+            PopoverMenuRow(
+                title: "Easing into this keyframe",
+                symbol: "point.topleft.down.curvedto.point.bottomright.up",
+                trailing: k.ease?.json.string,
+                hasSubmenu: !open
+            ) {
+                withMotion(Motion.snappy) { open.toggle() }
+            }
+            if open {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(Easing.names, id: \.self) { e in
+                            PopoverMenuRow(title: e, checked: k.ease?.json.string == e) {
+                                doc.setEase(slot.host, slot.root, Easing(e))
+                                dismiss()
+                            }
+                        }
+                    }
+                }
+                .frame(maxHeight: 160)
+                .padding(.leading, 12)
             }
         }
     }

@@ -60,13 +60,12 @@ struct StillExportSheet: View {
             }
             if kind == .png {
                 ExportParts.row("Alpha", width: 66) {
-                    Toggle("Transparent background", isOn: $transparent).toggleStyle(.checkbox).font(UI.font)
+                    ThemedCheckbox("Transparent background", isOn: $transparent)
                 }
             }
             if let page, page.artboards.count > 1 {
                 ExportParts.row("Artboards", width: 66) {
-                    Toggle("All \(page.artboards.count) artboards (variants and covers)", isOn: $allArtboards)
-                        .toggleStyle(.checkbox).font(UI.font)
+                    ThemedCheckbox("All \(page.artboards.count) artboards (variants and covers)", isOn: $allArtboards)
                 }
             }
             ExportParts.folder(outDir, width: 66, dest: $dest)

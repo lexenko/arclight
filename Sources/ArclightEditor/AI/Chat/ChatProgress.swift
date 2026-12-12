@@ -67,6 +67,21 @@ enum ChatToolNames {
         "thumbnail_delete": ("Deleting a thumbnail", "Deleted a thumbnail"),
         "update_plan": ("Planning", "Updated the plan"),
         "ask_choice": ("Preparing options", "Offered options"),
+        "tool_describe": ("Checking tools", "Checked tools"),
+        "todo": ("Updating checklist", "Updated checklist"),
+        "terminal": ("Running command", "Ran command"),
+        "read_file": ("Reading file", "Read file"),
+        "write_file": ("Writing file", "Wrote file"),
+        "patch": ("Editing file", "Edited file"),
+        "search_files": ("Searching files", "Searched files"),
+        "vision_analyze": ("Inspecting image", "Inspected image"),
+        "skill_manage": ("Using a skill", "Used a skill"),
+        "skill_view": ("Reading a skill", "Read a skill"),
+        "execute_code": ("Running script", "Ran script"),
+        "web_extract": ("Reading web page", "Read web page"),
+        "memory": ("Checking memory", "Checked memory"),
+        "session_search": ("Searching history", "Searched history"),
+        "delegate_task": ("Running subtask", "Finished subtask"),
     ]
 
     static func doing(_ tool: String) -> String {
@@ -77,6 +92,23 @@ enum ChatToolNames {
     static func done(_ tool: String) -> String {
         let t = plain(tool)
         return names[t]?.done ?? t.replacingOccurrences(of: "_", with: " ").capitalizedFirst
+    }
+
+    /// Extracts a concise human-readable target from compact tool JSON arguments (`scene`, `thumbnail`, `query`, etc.).
+    static func detail(tool: String, input: String?) -> String? {
+        guard let input = input?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !input.isEmpty, input != "{}", let data = input.data(using: .utf8),
+            let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        else { return nil }
+        for key in ["scene", "thumbnail", "id", "name", "prompt", "query", "path", "command", "title", "goal"] {
+            if let s = obj[key] as? String {
+                let clean = s.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
+                if !clean.isEmpty {
+                    return clean.count > 44 ? String(clean.prefix(43)) + "…" : clean
+                }
+            }
+        }
+        return nil
     }
 
     /// Command-line agents name a server's tools `mcp__<server>__<tool>`.
@@ -114,7 +146,10 @@ struct ChatProgress: View {
         HStack(spacing: 7) {
             ProgressView().controlSize(.mini)
             Text(activity + "…").font(UI.small).foregroundStyle(UI.label2).lineLimit(1)
-            Spacer(minLength: 0)
+            Spacer(minLength: 4)
+            if let tps = chat.liveTokensPerSecond {
+                Text(ChatTurnFooter.speed(tps)).font(.system(size: 10.5).monospacedDigit()).foregroundStyle(UI.faint)
+            }
         }
     }
 
@@ -123,24 +158,40 @@ struct ChatProgress: View {
             Button {
                 withMotion(Motion.snappy) { open.toggle() }
             } label: {
-                VStack(alignment: .leading, spacing: 5) {
+                if plan.isComplete && !open {
                     HStack(spacing: 6) {
-                        Text(plan.goal.isEmpty ? "Plan" : plan.goal).font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(UI.text).lineLimit(1)
+                        Image(systemName: "checkmark.circle.fill").font(.system(size: 10)).foregroundStyle(UI.success)
+                        Text(plan.goal.isEmpty ? "Plan" : plan.goal).font(UI.small.weight(.medium))
+                            .foregroundStyle(UI.label2).lineLimit(1)
                         Spacer(minLength: 4)
-                        Text(counter(plan)).font(UI.small).foregroundStyle(UI.dim).monospacedDigit()
-                        Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(UI.dim)
-                            .rotationEffect(.degrees(open ? 180 : 0))
+                        Text("Done").font(UI.small).foregroundStyle(UI.faint)
+                        Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(UI.faint)
                     }
-                    bar(plan)
-                    HStack(spacing: 6) {
-                        statusIcon(plan, activity: activity)
-                        Text(statusLine(plan, activity: activity)).font(UI.small).foregroundStyle(UI.label2)
-                            .lineLimit(1).truncationMode(.tail)
-                        Spacer(minLength: 0)
+                    .contentShape(Rectangle())
+                } else {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 6) {
+                            Text(plan.goal.isEmpty ? "Plan" : plan.goal).font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(UI.text).lineLimit(1)
+                            Spacer(minLength: 4)
+                            if chat.running, let tps = chat.liveTokensPerSecond {
+                                Text(ChatTurnFooter.speed(tps)).font(.system(size: 10.5).monospacedDigit())
+                                    .foregroundStyle(UI.faint)
+                            }
+                            Text(counter(plan)).font(UI.small).foregroundStyle(UI.dim).monospacedDigit()
+                            Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(UI.dim)
+                                .rotationEffect(.degrees(open ? 180 : 0))
+                        }
+                        bar(plan)
+                        HStack(spacing: 6) {
+                            statusIcon(plan, activity: activity)
+                            Text(statusLine(plan, activity: activity)).font(UI.small).foregroundStyle(UI.label2)
+                                .lineLimit(1).truncationMode(.tail)
+                            Spacer(minLength: 0)
+                        }
                     }
+                    .contentShape(Rectangle())
                 }
-                .contentShape(Rectangle())
             }
             .buttonStyle(.plain).cursor(.pointingHand).help(open ? "Hide the steps" : "Show all steps")
             if open {

@@ -86,6 +86,7 @@ public struct AgentPresence: Codable, Equatable, Identifiable, Sendable {
         let c = raw.lowercased()
         let known: [(String, String)] = [
             ("claude-code", "Claude Code"), ("claude code", "Claude Code"), ("claude", "Claude"),
+            ("hermes", "Hermes"),
             ("cursor", "Cursor"), ("codex", "Codex"), ("windsurf", "Windsurf"), ("gemini", "Gemini CLI"),
             ("visual studio code", "VS Code"), ("vscode", "VS Code"), ("copilot", "GitHub Copilot"),
             ("zed", "Zed"), ("cline", "Cline"), ("goose", "Goose"), ("continue", "Continue"), ("opencode", "opencode"),

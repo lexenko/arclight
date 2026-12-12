@@ -69,6 +69,7 @@ struct TopBar: View {
 
     private var right: some View {
         HStack(spacing: 8) {
+            if !doc.viewerOnly { PanelToggles(doc: doc) }
             AIStatusPill(doc: doc, compact: density == .compact)
             ProblemsButton(doc: doc)
             if let b = doc.busy {
@@ -149,37 +150,118 @@ private struct SceneNameRename: View {
 private struct CanvasMenu: View {
     let doc: EditorDocument
     var showFPS = true
+    @State private var popover = PopoverToggle()
     @State private var hover = false
 
     var body: some View {
         let w = Int(doc.canvasSize.width), h = Int(doc.canvasSize.height)
-        Menu {
-            Section("Canvas — whole project") {
-                ForEach(EditorDocument.presets, id: \.self) { p in
-                    let on = p.w == doc.project.size.first && p.h == doc.project.size.last
-                    Button("\(p.title) · \(p.subtitle)  —  \(p.w)×\(p.h)" + (on ? "  ✓" : "")) {
-                        doc.setProjectCanvas(width: p.w, height: p.h)
-                    }
-                }
-            }
-            Section("Frame rate") {
-                ForEach(EditorDocument.frameRates, id: \.self) { f in
-                    Button("\(fmt(f)) fps" + (abs(doc.project.fps - f) < 0.001 ? "  ✓" : "")) { doc.setProjectFPS(f) }
-                }
-            }
-            Divider()
-            Button("Custom size, per-scene overrides…") { (NSApp.delegate as? AppDelegate)?.showSettings(nil) }
+        Button {
+            popover.toggle()
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: w >= h ? "rectangle" : "rectangle.portrait").font(.system(size: 10))
                 Text("\(w)×\(h)" + (showFPS ? " · \(fmt(doc.fps)) fps" : "")).font(UI.monoSmall).lineLimit(1)
                 Image(systemName: "chevron.down").font(.system(size: 8))
             }
-            .outlinedChip(hover: hover, height: 26, cornerRadius: 6)
+            .outlinedChip(hover: hover || popover.isPresented, height: 26, cornerRadius: 6)
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().cursor(.pointingHand)
+        .buttonStyle(.plain).fixedSize().cursor(.pointingHand)
         .onHover { hover = $0 }
         .help("Canvas size and frame rate: \(w)×\(h) at \(fmt(doc.fps)) fps")
+        .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .trailing) {
+            VStack(alignment: .leading, spacing: 2) {
+                PopoverMenuSection("Canvas — whole project")
+                ForEach(EditorDocument.presets, id: \.self) { p in
+                    let on = p.w == doc.project.size.first && p.h == doc.project.size.last
+                    PopoverMenuRow(
+                        title: "\(p.title) · \(p.subtitle)",
+                        trailing: "\(p.w)×\(p.h)",
+                        checked: on
+                    ) {
+                        doc.setProjectCanvas(width: p.w, height: p.h)
+                        popover.dismiss()
+                    }
+                }
+                PopoverMenuDivider()
+                PopoverMenuSection("Frame rate")
+                FlowLayout(spacing: 4) {
+                    ForEach(EditorDocument.frameRates, id: \.self) { f in
+                        let on = abs(doc.project.fps - f) < 0.001
+                        Button {
+                            doc.setProjectFPS(f)
+                        } label: {
+                            Text("\(fmt(f)) fps").font(UI.monoSmall).lineLimit(1)
+                                .outlinedChip(hover: false, on: on, padding: 8, height: 22, cornerRadius: 5)
+                        }
+                        .buttonStyle(.plain).cursor(.pointingHand)
+                    }
+                }
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                PopoverMenuDivider()
+                PopoverMenuRow(title: "Custom size, per-scene overrides…", symbol: "slider.horizontal.3") {
+                    popover.dismiss()
+                    (NSApp.delegate as? AppDelegate)?.showSettings(nil)
+                }
+            }
+            .padding(6)
+            .frame(width: 340)
+        }
+    }
+}
+
+/// Compact panel visibility toggles (Left sidebar, Timeline, Properties Inspector) in the top bar.
+private struct PanelToggles: View {
+    let doc: EditorDocument
+    @Preference(Pref.leftVisible) private var leftVisible = true
+    @Preference(Pref.timelineVisible) private var timelineVisible = true
+    @Preference(Pref.rightVisible) private var rightVisible = true
+
+    var body: some View {
+        HStack(spacing: 1) {
+            PanelToggleButton(
+                symbol: "sidebar.leading",
+                active: leftVisible,
+                help: leftVisible ? "Hide left sidebar (⌥⌘L)" : "Show left sidebar (⌥⌘L)"
+            ) { withMotion(Motion.snappy) { leftVisible.toggle() } }
+            if !doc.isThumbnail {
+                PanelToggleButton(
+                    symbol: "rectangle.bottomthird.inset.filled",
+                    active: timelineVisible,
+                    help: timelineVisible ? "Hide timeline (⌥⌘T)" : "Show timeline (⌥⌘T)"
+                ) { withMotion(Motion.snappy) { timelineVisible.toggle() } }
+            }
+            PanelToggleButton(
+                symbol: "sidebar.trailing",
+                active: rightVisible,
+                help: rightVisible ? "Hide properties inspector (⌥⌘I)" : "Show properties inspector (⌥⌘I)"
+            ) { withMotion(Motion.snappy) { rightVisible.toggle() } }
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 6).fill(UI.panel))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(UI.border))
+    }
+}
+
+private struct PanelToggleButton: View {
+    let symbol: String
+    let active: Bool
+    let help: String
+    let action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(active ? UI.text : (hover ? UI.label2 : UI.faint))
+                .frame(width: 24, height: 22)
+                .background(
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(hover ? UI.hover : (active ? UI.selected.opacity(0.65) : .clear))
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }.help(help)
     }
 }
 

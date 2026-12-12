@@ -89,23 +89,14 @@ struct SaveTemplateSheet: View {
             }
         }
         LabeledField("Category") {
-            HStack(spacing: 6) {
-                FieldBox { TextField("Text, Numbers…", text: $category) }
-                Menu {
-                    ForEach(cats, id: \.self) { c in Button(c) { category = c } }
-                } label: {
-                    Image(systemName: "chevron.down").font(.system(size: 10))
-                }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().cursor(.pointingHand).disabled(
-                    cats.isEmpty)
-            }
+            CategoryField(cats: cats, category: $category)
         }
         LabeledField("Save to") {
-            Picker("", selection: $scope) {
-                Text("This project").tag(Templates.Scope.project)
-                Text("All projects").tag(Templates.Scope.user)
+            let scopes: [(Templates.Scope, String)] = [(.project, "This project"), (.user, "All projects")]
+            let active = scopes.first { $0.0 == scope }?.1
+            SegmentedChoice(value: active, options: scopes.map(\.1)) { picked in
+                if let match = scopes.first(where: { $0.1 == picked }) { scope = match.0 }
             }
-            .pickerStyle(.segmented).labelsHidden()
         }
     }
 }
@@ -158,7 +149,7 @@ private struct ParamPicker: View {
     }
 
     private func row(_ c: LibraryModel.ParamCandidate) -> some View {
-        Toggle(
+        ThemedCheckbox(
             isOn: Binding(
                 get: { picked.contains(c.id) },
                 set: { on in if on { picked.insert(c.id) } else { picked.remove(c.id) } })
@@ -173,6 +164,41 @@ private struct ParamPicker: View {
                 Text("{{\(c.paramName)}}").font(UI.monoSmall).foregroundStyle(UI.faint).lineLimit(1)
             }
         }
-        .toggleStyle(.checkbox).padding(.leading, 4).frame(height: 22)
+        .padding(.leading, 4).frame(height: 22)
+    }
+}
+
+private struct CategoryField: View {
+    let cats: [String]
+    @Binding var category: String
+    @State private var popover = PopoverToggle()
+    @State private var hover = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ThemedTextField(placeholder: "Text, Numbers…", text: $category)
+            Button {
+                popover.toggle()
+            } label: {
+                Image(systemName: "chevron.down").font(.system(size: 10))
+                    .foregroundStyle(cats.isEmpty ? UI.faint : (hover || popover.isPresented ? UI.text : UI.dim))
+                    .frame(width: 24, height: 24)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(hover || popover.isPresented ? UI.hover : .clear))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).fixedSize().onHover { hover = $0 }.cursor(.pointingHand).disabled(cats.isEmpty)
+            .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .trailing) {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(cats, id: \.self) { c in
+                        PopoverMenuRow(title: c, checked: category == c) {
+                            category = c
+                            popover.dismiss()
+                        }
+                    }
+                }
+                .padding(6)
+                .frame(width: 170)
+            }
+        }
     }
 }

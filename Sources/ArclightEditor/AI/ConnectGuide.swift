@@ -37,20 +37,33 @@ struct CopyButton: View {
     var help = ""
     var primary = false
     @State private var copied = false
+    @State private var token = 0
 
     var body: some View {
         Button {
             MCPSetup.copy(value())
-            withAnimation(UI.fade) { copied = true }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { withAnimation(UI.fade) { copied = false } }
+            token += 1
+            let current = token
+            withMotion(Motion.snappy) { copied = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+                guard token == current else { return }
+                withMotion(UI.fade) { copied = false }
+            }
         } label: {
             HStack(spacing: 5) {
-                Image(systemName: copied ? "checkmark" : symbol).font(.system(size: 9.5, weight: .semibold))
+                if copied && !primary {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .foregroundStyle(UI.success)
+                } else {
+                    Image(systemName: copied ? "checkmark" : symbol)
+                        .font(.system(size: 9.5, weight: .semibold))
+                }
                 Text(copied ? "Copied" : title).font(.system(size: 11, weight: .medium)).lineLimit(1)
             }
         }
         .buttonStyle(HoverButtonStyle(name: "copy \(title)", on: primary, padding: 9, height: 24, cornerRadius: 6))
-        .help(help)
+        .help(copied ? "Copied!" : help)
     }
 }
 

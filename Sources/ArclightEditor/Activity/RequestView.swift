@@ -12,7 +12,7 @@ struct RequestView: View {
             HStack {
                 SmallCapsLabel("Request", color: UI.faint)
                 Spacer()
-                IconButton(symbol: "doc.on.doc", help: "Copy request JSON") { MCPSetup.copy(text) }
+                CopyIconButton(help: "Copy request JSON") { MCPSetup.copy(text) }
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 Text(all || lines.count <= cap ? text : lines.prefix(cap).joined(separator: "\n"))

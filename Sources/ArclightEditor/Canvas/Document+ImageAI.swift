@@ -10,8 +10,10 @@ enum AIPromptKind: String { case generate, fill, expand }
 extension EditorDocument {
     /// fal.ai when the user enabled it and saved a key.
     var falProvider: ImageProvider? { ImageSettings.enabled ? KeychainStore.falProvider() : nil }
+    /// Active image generation provider (Alibaba Token Plan or fal.ai).
+    var imageProvider: ImageProvider? { ImageSettings.enabled ? KeychainStore.imageProvider() : nil }
     /// Cheap enough for every redraw: no provider is built.
-    var hasFal: Bool { ImageSettings.enabled && KeychainStore.falKey() != nil }
+    var hasFal: Bool { ImageSettings.enabled && KeychainStore.hasAnyImageKey }
 
     var selectedImageLayer: String? {
         guard let id = selection, scene.node(id)?.type == "image" else { return nil }
@@ -112,16 +114,16 @@ extension EditorDocument {
     }
 
     func generateImage(prompt: String) {
-        guard let fal = falProvider else { needKey(); return }
+        guard let provider = imageProvider else { needKey(); return }
         let w = Int(canvasSize.width), h = Int(canvasSize.height)
         runImageAI("Generating…") { s, p, st in
             try await ImageAI.generate(
-                prompt: prompt, width: w, height: h, in: s, project: p, store: st, provider: fal, place: true)
+                prompt: prompt, width: w, height: h, in: s, project: p, store: st, provider: provider, place: true)
         }
     }
 
     func needKey() {
-        flash("Image generation needs a fal.ai key — Settings ▸ AI ▸ Image generation")
+        flash("Image generation needs an Alibaba Token Plan or fal.ai key — Settings ▸ AI ▸ Image generation")
         (NSApp.delegate as? AppDelegate)?.showSettings(nil)
     }
 }
@@ -245,39 +247,43 @@ struct MarqueeOverlay: View {
 /// The image model for Generate, from the same catalog as Settings ▸ AI (Auto picks one per request).
 struct ImageModelPicker: View {
     @State private var models = ImageSettings.models
-    @State private var open = false
+    @State private var popover = PopoverToggle()
     @State private var hover = false
 
     var body: some View {
         Button {
-            open.toggle()
+            popover.toggle()
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "cpu").font(.system(size: 10))
                 Text(name(models.generate)).font(UI.small).lineLimit(1)
                 Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
-                    .rotationEffect(.degrees(open ? 180 : 0))
+                    .rotationEffect(.degrees(popover.isPresented ? 180 : 0))
             }
-            .foregroundStyle(hover || open ? UI.text : UI.dim)
+            .foregroundStyle(hover || popover.isPresented ? UI.text : UI.dim)
             .padding(.horizontal, 7).frame(height: 24)
-            .background(Capsule().fill(hover || open ? UI.hover : UI.raised))
+            .background(Capsule().fill(hover || popover.isPresented ? UI.hover : UI.raised))
             .contentShape(Capsule())
             .fixedSize()
         }
         .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }
-        .animation(Motion.snappy, value: open)
+        .animation(Motion.snappy, value: popover.isPresented)
         .help("Image model (price per picture)")
-        .popover(isPresented: $open, arrowEdge: .top) {
+        .fastPopover(isPresented: $popover.presented, edge: .top, align: .leading) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     row(ModelCatalog.auto, "Auto", "The best model for each picture")
+                    ForEach(ModelCatalog.alibabaImages) { e in
+                        row(e.id, e.label, "\(e.priceNote) · \(e.bestFor)")
+                    }
+                    Divider().padding(.vertical, 4)
                     ForEach(ModelCatalog.images) { e in
                         row(e.id, e.label, "\(e.priceNote) · \(e.bestFor)" + (e.expensive ? " · expensive" : ""))
                     }
                 }
-                .padding(8)
             }
-            .frame(width: 340).frame(maxHeight: 380)
+            .frame(height: 330)
+            .popoverChrome(width: 340)
         }
         .onAppear { models = ImageSettings.models }
     }
@@ -290,7 +296,7 @@ struct ImageModelPicker: View {
         OptionRow(title: title, detail: detail, on: models.generate == id) {
             models.generate = id
             ImageSettings.models = models
-            open = false
+            popover.dismiss()
         }
     }
 }

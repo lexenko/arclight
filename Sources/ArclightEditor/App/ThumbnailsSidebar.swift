@@ -135,56 +135,117 @@ struct ThumbnailsSidebar: View {
 private struct AddArtboardMenu: View {
     let doc: EditorDocument
     let thumbnail: String
+    @State private var popover = PopoverToggle()
+    @State private var hover = false
+    @State private var pickScene = false
+
     var body: some View {
-        Menu {
-            Section("New artboard") {
-                ForEach(ArtboardPresets.all, id: \.self) { p in
-                    Button(p.title) { doc.addArtboard(preset: p, to: thumbnail) }
+        Button {
+            pickScene = false
+            popover.toggle()
+        } label: {
+            Image(systemName: "plus").font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(hover || popover.isPresented ? UI.text : UI.dim)
+                .frame(width: 20, height: 18)
+                .background(RoundedRectangle(cornerRadius: 4).fill(hover || popover.isPresented ? UI.hover : .clear))
+                .hitArea()
+        }
+        .buttonStyle(.plain).fixedSize().onHover { hover = $0 }
+        .help("Add an artboard (thumbnail, Shorts cover, square…)").cursor(.pointingHand)
+        .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .leading) {
+            if pickScene {
+                VStack(alignment: .leading, spacing: 2) {
+                    Button {
+                        pickScene = false
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.left").font(.system(size: 9, weight: .bold))
+                            Text("Snapshot of Scene").font(UI.small.weight(.semibold))
+                        }
+                        .foregroundStyle(UI.label2).padding(.horizontal, 8).padding(.vertical, 4)
+                    }
+                    .buttonStyle(.plain).cursor(.pointingHand)
+                    PopoverMenuDivider()
+                    ForEach(doc.store.orderedScenes, id: \.id) { sc in
+                        PopoverMenuRow(title: sc.name ?? sc.id, symbol: "film") {
+                            popover.dismiss()
+                            doc.snapshotScene(sc.id)
+                        }
+                    }
                 }
-                Button("From Template…") {
-                    if doc.target.thumbnailId != thumbnail { doc.open(thumbnail: thumbnail) }
-                    LibrarySheets.templates(doc, mode: .newArtboard)
-                }
-            }
-            if doc.target.thumbnailId == thumbnail {
-                Section("A/B variants of the open artboard") {
-                    Button("2 colour variants") { doc.makeVariants(.color) }
-                    Button("2 zoom variants") { doc.makeVariants(.zoom) }
-                    Button("2 background variants") { doc.makeVariants(.background) }
-                }
-                Section("Background picture") {
-                    Button("Best Frame from a Video…") { doc.frameFromVideo() }
-                    if !doc.store.orderedScenes.isEmpty {
-                        Menu("Snapshot of a Motion Scene") {
-                            ForEach(doc.store.orderedScenes, id: \.id) { sc in
-                                Button(sc.name ?? sc.id) { doc.snapshotScene(sc.id) }
+                .padding(6)
+                .frame(width: 220)
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    PopoverMenuSection("New artboard")
+                    ForEach(ArtboardPresets.all, id: \.self) { p in
+                        PopoverMenuRow(title: p.title) {
+                            popover.dismiss()
+                            doc.addArtboard(preset: p, to: thumbnail)
+                        }
+                    }
+                    PopoverMenuRow(title: "From Template…", symbol: "square.stack.3d.up") {
+                        popover.dismiss()
+                        if doc.target.thumbnailId != thumbnail { doc.open(thumbnail: thumbnail) }
+                        LibrarySheets.templates(doc, mode: .newArtboard)
+                    }
+                    if doc.target.thumbnailId == thumbnail {
+                        PopoverMenuDivider()
+                        PopoverMenuSection("A/B variants of the open artboard")
+                        PopoverMenuRow(title: "2 colour variants") { popover.dismiss(); doc.makeVariants(.color) }
+                        PopoverMenuRow(title: "2 zoom variants") { popover.dismiss(); doc.makeVariants(.zoom) }
+                        PopoverMenuRow(title: "2 background variants") { popover.dismiss(); doc.makeVariants(.background) }
+                        PopoverMenuDivider()
+                        PopoverMenuSection("Background picture")
+                        PopoverMenuRow(title: "Best Frame from a Video…", symbol: "film") {
+                            popover.dismiss(); doc.frameFromVideo()
+                        }
+                        if !doc.store.orderedScenes.isEmpty {
+                            PopoverMenuRow(title: "Snapshot of a Motion Scene", symbol: "camera", hasSubmenu: true) {
+                                pickScene = true
                             }
                         }
                     }
                 }
+                .padding(6)
+                .frame(width: 235)
             }
-        } label: {
-            Image(systemName: "plus").font(.system(size: 10.5, weight: .medium)).foregroundStyle(UI.dim)
-                .frame(width: 20, height: 18).hitArea()
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 20, height: 18)
-        .help("Add an artboard (thumbnail, Shorts cover, square…)").cursor(.pointingHand)
     }
 }
 
 /// "+" in the Thumbnails header.
 private struct NewThumbnailMenu: View {
     let doc: EditorDocument
+    @State private var popover = PopoverToggle()
+    @State private var hover = false
+
     var body: some View {
-        Menu {
-            Button("New Thumbnail Page") { doc.newThumbnail() }
-            Button("New from Template…") { LibrarySheets.templates(doc, mode: .newArtboard) }
+        Button {
+            popover.toggle()
         } label: {
-            Image(systemName: "plus").font(.system(size: 11, weight: .medium)).foregroundStyle(UI.dim)
-                .frame(width: 24, height: 22).hitArea()
+            Image(systemName: "plus").font(.system(size: 11, weight: .medium))
+                .foregroundStyle(hover || popover.isPresented ? UI.text : UI.dim)
+                .frame(width: 24, height: 22)
+                .background(RoundedRectangle(cornerRadius: 5).fill(hover || popover.isPresented ? UI.hover : .clear))
+                .hitArea()
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 24, height: 22)
+        .buttonStyle(.plain).fixedSize().onHover { hover = $0 }
         .help("New thumbnail page (⇧⌘N) or one from a thumbnail template").cursor(.pointingHand)
+        .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .trailing) {
+            VStack(alignment: .leading, spacing: 2) {
+                PopoverMenuRow(title: "New Thumbnail Page", symbol: "plus", trailing: "⇧⌘N") {
+                    popover.dismiss()
+                    doc.newThumbnail()
+                }
+                PopoverMenuRow(title: "New from Template…", symbol: "square.stack.3d.up") {
+                    popover.dismiss()
+                    LibrarySheets.templates(doc, mode: .newArtboard)
+                }
+            }
+            .padding(6)
+            .frame(width: 215)
+        }
     }
 }
 
@@ -230,8 +291,9 @@ private struct ReferencesSection: View {
                 }
                 .buttonStyle(.plain).help("Add a reference picture").cursor(.pointingHand)
             }
-            TextField("Paste a YouTube link…", text: $link).textFieldStyle(.roundedBorder).font(UI.small)
-                .onSubmit { if !link.isEmpty { doc.addReference(link); link = "" } }
+            ThemedTextField(placeholder: "Paste a YouTube link…", text: $link) {
+                if !link.isEmpty { doc.addReference(link); link = "" }
+            }
             let refs = thumbnail.references ?? []
             if refs.isEmpty {
                 Text("Thumbnails you like, to study their layout and colours (the AI can too). Never exported.")
@@ -241,7 +303,10 @@ private struct ReferencesSection: View {
                 ForEach(refs, id: \.self) { r in
                     ReferenceThumb(url: doc.assets.appendingPathComponent(r))
                         .onTapGesture { analyzing = r }
-                        .popover(isPresented: Binding(get: { analyzing == r }, set: { if !$0 { analyzing = nil } })) {
+                        .fastPopover(
+                            isPresented: Binding(get: { analyzing == r }, set: { if !$0 { analyzing = nil } }),
+                            edge: .trailing, align: .leading
+                        ) {
                             ReferenceReportView(doc: doc, asset: r)
                         }
                         .contextMenu {

@@ -311,6 +311,7 @@ struct CLIStreamParser {
 /// folders are checked first, then a login shell is asked.
 public enum CLILocator {
     public static let name = "claude"
+    public static let hermesName = "hermes"
 
     static func searchPath(_ existing: String?) -> String {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -319,7 +320,12 @@ public enum CLILocator {
     }
 
     /// The agent's path: `custom` when it is executable, else the first one found. Blocks (it may start a shell).
-    public static func locate(custom: String) -> URL? {
+    public static func locate(custom: String) -> URL? { locate(name: name, custom: custom) }
+
+    /// Finds the Hermes Agent executable (`hermes`), or `custom` when set. Blocks.
+    public static func locateHermes(custom: String) -> URL? { locate(name: hermesName, custom: custom) }
+
+    public static func locate(name: String, custom: String) -> URL? {
         let fm = FileManager.default
         let c = (custom as NSString).expandingTildeInPath
         if !c.isEmpty { return fm.isExecutableFile(atPath: c) ? URL(fileURLWithPath: c) : nil }
@@ -334,7 +340,13 @@ public enum CLILocator {
     /// `claude --version`, for Settings. Blocks.
     public static func version(_ exe: URL) -> String? { run(exe, ["--version"]) }
 
-    private static func run(_ exe: URL, _ args: [String]) -> String? {
+    /// `hermes acp --version` (or first line of `hermes --version`), for Settings. Blocks.
+    public static func hermesVersion(_ exe: URL) -> String? {
+        if let v = run(exe, ["acp", "--version"]) { return "v\(v)" }
+        return run(exe, ["--version"], firstLine: true)
+    }
+
+    private static func run(_ exe: URL, _ args: [String], firstLine: Bool = false) -> String? {
         let p = Process()
         p.executableURL = exe
         p.arguments = args
@@ -346,6 +358,8 @@ public enum CLILocator {
         let data = out.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
         let s = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        return p.terminationStatus == 0 && !s.isEmpty ? s.split(separator: "\n").last.map(String.init) : nil
+        guard p.terminationStatus == 0 && !s.isEmpty else { return nil }
+        let lines = s.split(separator: "\n")
+        return (firstLine ? lines.first : lines.last).map(String.init)
     }
 }

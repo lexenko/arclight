@@ -7,14 +7,44 @@ import UniformTypeIdentifiers
 /// New layers start at the playhead.
 struct AddLayerMenu: View {
     let doc: EditorDocument
+    @State private var popover = PopoverToggle()
+    @State private var showSymbols = false
+    @State private var hover = false
 
     var body: some View {
+        Button {
+            showSymbols = false
+            popover.toggle()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "plus").font(.system(size: 10.5, weight: .semibold))
+                Text("Layer").font(UI.small)
+            }
+            .outlinedChip(hover: hover || popover.isPresented, padding: 8, height: 22, cornerRadius: 5)
+        }
+        .buttonStyle(.plain).fixedSize().onHover { hover = $0 }.cursor(.pointingHand)
+        .help("Add a layer at the playhead: text, shapes, a symbol, an image, a 3D crowd, audio or a template")
+        .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .leading) {
+            if showSymbols {
+                SymbolsPickerPage(
+                    doc: doc,
+                    back: { showSymbols = false },
+                    close: { popover.dismiss(); showSymbols = false }
+                )
+            } else {
+                mainList
+            }
+        }
+    }
+
+    private var mainList: some View {
         let c = doc.canvasSize
         let cx = JSONValue.number((c.width / 2).rounded()), cy = JSONValue.number((c.height / 2).rounded())
         let m = Double(min(c.width, c.height))
         let pad = JSONValue.number((m / 9).rounded())
-        Menu {
-            Button("Text") {
+        return VStack(alignment: .leading, spacing: 2) {
+            PopoverMenuRow(title: "Text", symbol: "textformat") {
+                popover.dismiss()
                 doc.addNode(
                     "text",
                     props: [
@@ -26,7 +56,8 @@ struct AddLayerMenu: View {
                         ],
                     ])
             }
-            Button("Counter") {
+            PopoverMenuRow(title: "Counter", symbol: "number") {
+                popover.dismiss()
                 doc.addNode(
                     "text",
                     props: [
@@ -35,8 +66,9 @@ struct AddLayerMenu: View {
                         "tabular": true, "value": ["k": [[0, 0], [1.5, 45, "outExpo"]]],
                     ])
             }
-            Divider()
-            Button("Rectangle") {
+            PopoverMenuDivider()
+            PopoverMenuRow(title: "Rectangle", symbol: "rectangle") {
+                popover.dismiss()
                 doc.addNode(
                     "shape",
                     props: [
@@ -44,7 +76,8 @@ struct AddLayerMenu: View {
                         "height": .number((m * 0.22).rounded()), "fill": "$fg",
                     ])
             }
-            Button("Ellipse") {
+            PopoverMenuRow(title: "Ellipse", symbol: "circle") {
+                popover.dismiss()
                 doc.addNode(
                     "shape",
                     props: [
@@ -52,7 +85,8 @@ struct AddLayerMenu: View {
                         "height": .number((m * 0.22).rounded()), "fill": "$fg",
                     ])
             }
-            Button("Line") {
+            PopoverMenuRow(title: "Line", symbol: "line.diagonal") {
+                popover.dismiss()
                 doc.addNode(
                     "shape",
                     props: [
@@ -62,12 +96,21 @@ struct AddLayerMenu: View {
                         "trim": ["k": [[0, [0, 0]], [0.8, [0, 1], "inOutCubic"]]],
                     ])
             }
-            SymbolsMenu(doc: doc)
-            Button("Image…") { addImage() }
-            Button("Group") { doc.addNode("group", props: ["x": 0, "y": 0]) }
-            Divider()
-            Button("Repeater (3D crowd)") { doc.addRepeater(symbol: "basic/person") }
-            Button("Light (3D)") {
+            PopoverMenuRow(title: "Symbol", symbol: "star.square", hasSubmenu: true) {
+                showSymbols = true
+            }
+            PopoverMenuRow(title: "Image…", symbol: "photo") {
+                popover.dismiss(); addImage()
+            }
+            PopoverMenuRow(title: "Group", symbol: "folder") {
+                popover.dismiss(); doc.addNode("group", props: ["x": 0, "y": 0])
+            }
+            PopoverMenuDivider()
+            PopoverMenuRow(title: "Repeater (3D crowd)", symbol: "square.grid.3x3") {
+                popover.dismiss(); doc.addRepeater(symbol: "basic/person")
+            }
+            PopoverMenuRow(title: "Light (3D)", symbol: "light.max") {
+                popover.dismiss()
                 doc.addNode(
                     "light",
                     props: [
@@ -75,13 +118,17 @@ struct AddLayerMenu: View {
                         "pool": ["radius": 600, "intensity": 0.2, "softness": 1, "falloff": 2],
                     ])
             }
-            Button("Box (3D)") {
+            PopoverMenuRow(title: "Box (3D)", symbol: "cube") {
+                popover.dismiss()
                 doc.addNode(
                     "box",
                     props: ["x": 960, "y": 740, "z": 600, "size": [400, 400, 400], "color": "$fg", "shade": 0.35])
             }
-            Button("Model (3D)…") { addModel() }
-            Button("Room (3D)") {
+            PopoverMenuRow(title: "Model (3D)…", symbol: "arkit") {
+                popover.dismiss(); addModel()
+            }
+            PopoverMenuRow(title: "Room (3D)", symbol: "perspective") {
+                popover.dismiss()
                 doc.addNode(
                     "box",
                     props: [
@@ -89,15 +136,19 @@ struct AddLayerMenu: View {
                         "shade": 0.45,
                     ], idBase: "room")
             }
-            Divider()
-            Button(doc.scene.audio == nil ? "Audio…" : "Replace Audio…") { doc.importAudio() }
-            Button("Sound Effect…") { doc.importSound() }
-            Button("From Template…") { LibrarySheets.templates(doc, mode: .insert) }
-        } label: {
-            Label("Layer", systemImage: "plus").font(UI.small).hitArea()
+            PopoverMenuDivider()
+            PopoverMenuRow(title: doc.scene.audio == nil ? "Audio…" : "Replace Audio…", symbol: "waveform") {
+                popover.dismiss(); doc.importAudio()
+            }
+            PopoverMenuRow(title: "Sound Effect…", symbol: "speaker.wave.2") {
+                popover.dismiss(); doc.importSound()
+            }
+            PopoverMenuRow(title: "From Template…", symbol: "square.stack.3d.up") {
+                popover.dismiss(); LibrarySheets.templates(doc, mode: .insert)
+            }
         }
-        .menuStyle(.borderlessButton).fixedSize().foregroundStyle(UI.text).cursor(.pointingHand)
-        .help("Add a layer at the playhead: text, shapes, a symbol, an image, a 3D crowd, audio or a template")
+        .padding(6)
+        .frame(width: 224)
     }
 
     private func addModel() {

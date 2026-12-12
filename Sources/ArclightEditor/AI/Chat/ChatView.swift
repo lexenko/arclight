@@ -14,8 +14,6 @@ struct ChatView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            Hairline()
             ChatProgress(chat: chat).animation(UI.fade, value: chat.transcript.plan == nil && chat.activity == nil)
             if chat.transcript.items.isEmpty {
                 ChatEmptyState(chat: chat).frame(maxHeight: .infinity, alignment: .top)
@@ -23,7 +21,8 @@ struct ChatView: View {
                 // Equatable: typing in the field (draft) or attaching files doesn't redraw the history.
                 ChatMessageList(
                     doc: doc, chat: chat, items: chat.transcript.items, running: chat.running,
-                    activity: chat.activity, revision: chat.revision, turns: chat.transcript.turns
+                    activity: chat.activity, liveSpeed: chat.liveTokensPerSecond, revision: chat.revision,
+                    turns: chat.transcript.turns
                 )
                 .equatable()
             }
@@ -50,24 +49,6 @@ struct ChatView: View {
         }
         // A key saved or the backend switched in Settings: redraw (status line, empty state, field).
         .onReceive(NotificationCenter.default.publisher(for: ChatSettingsChange.name)) { _ in chat.settingsChanged() }
-    }
-
-    /// The chat's name (opening the project's chats), its usage, then the image model, notes, new chat and settings.
-    /// The chat model is in the composer, where it is picked.
-    private var header: some View {
-        HStack(spacing: 2) {
-            ChatListMenu(chats: doc.chats)
-            Spacer(minLength: 8)
-            ChatUsageButton(chat: chat, chats: doc.chats)
-            ChatModelMenu()
-            ProjectNotesButton(project: chat.project)
-            IconButton(symbol: "square.and.pencil", help: "New chat (this one stays in the list and keeps working)") {
-                doc.chats.newChat()
-            }
-            .disabled(chat.transcript.items.isEmpty)
-            IconButton(symbol: "gearshape", help: "Chat settings") { ChatSettingsLink.open() }
-        }
-        .padding(.leading, 8).padding(.trailing, 6).frame(height: 36)
     }
 
     static func date(_ d: Date) -> String {
@@ -113,172 +94,138 @@ private struct ChatMessageList: View, Equatable {
     let items: [ChatItem]
     let running: Bool
     let activity: String?
+    let liveSpeed: Double?
     let revision: Int
     let turns: [ChatTurn]
     /// The list is scrolled to (near) the bottom: new rows keep it there. Scrolling up stops following.
     @State private var pinned = true
-    @State private var viewport: CGFloat = 0
-    /// Where the content's top was last frame. New text grows the list downward and leaves it still; only
-    /// scrolling moves it.
-    @State private var scroll = ScrollMemo()
-    @Environment(\.chatVisible) private var visible
+    @State private var scrollCtrl = ChatScrollController()
+    @State private var jumpHover = false
+    @State private var editingItemID: String?
+    @State private var editDraft = ""
 
-    /// Not view state: it changes on every frame of a scroll and nothing is drawn from it.
-    private final class ScrollMemo {
-        var lastTop: CGFloat = 0
-        /// When the user last scrolled down with the wheel or trackpad: only then does reaching the bottom
-        /// follow it again (new text arriving at the bottom must not).
-        var wheelDown: CFTimeInterval = 0
-    }
+    private var liveSpeedInt: Int? { running ? liveSpeed.map { Int($0.rounded()) } : nil }
 
     static func == (a: Self, b: Self) -> Bool {
         // `revision` moves with every change to the rows: comparing the rows themselves (megabytes of text and
         // pictures, 30 times a second) would cost more than the redraw it saves.
         a.revision == b.revision && a.running == b.running && a.activity == b.activity
+            && a.liveSpeedInt == b.liveSpeedInt
             && a.items.count == b.items.count && a.chat === b.chat && a.turns.count == b.turns.count
     }
 
     var body: some View {
         let lastId = items.last?.id
         let lines = ChatLine.lines(items, turns: turns, running: running)
-        return ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
-                    ForEach(lines) { line in
-                        VStack(alignment: .leading, spacing: 8) {
-                            if let d = line.day { ChatDayDivider(title: d) }
-                            switch line.block {
-                            case .item(let item):
-                                if item.kind == .choice, let c = item.choice {
-                                    ChoiceCard(doc: doc, chat: chat, choice: c)
-                                } else {
-                                    ChatRow(
-                                        item: item, live: running && item.id == lastId, author: line.author,
-                                        turn: item.kind == .assistant ? line.turn : nil,
-                                        canGoBack: !running && item.checkpoint != nil,
-                                        editFrom: { confirmBack(item, edit: true) },
-                                        revert: { confirmBack(item, edit: false) }
-                                    )
-                                    .equatable()
-                                }
-                            case .work(let steps):
-                                ChatWorkGroup(steps: steps, live: running && steps.last?.id == lastId).equatable()
+        ScrollView {
+            // VStack (not LazyVStack): variable-height Markdown/choice/tool rows make macOS LazyVStack
+            // re-estimate offscreen row heights as you scroll down, causing the viewport to jump back up.
+            VStack(alignment: .leading, spacing: 16) {
+                ForEach(lines) { line in
+                    VStack(alignment: .leading, spacing: 8) {
+                        if let d = line.day { ChatDayDivider(title: d) }
+                        switch line.block {
+                        case .item(let item):
+                            if item.kind == .choice, let c = item.choice {
+                                ChoiceCard(doc: doc, chat: chat, choice: c)
+                            } else {
+                                ChatRow(
+                                    item: item, live: running && item.id == lastId, author: line.author,
+                                    model: line.model,
+                                    turn: item.kind == .assistant ? line.turn : nil,
+                                    canGoBack: !running && item.checkpoint != nil,
+                                    isEditing: !running && editingItemID == item.id,
+                                    editDraft: $editDraft,
+                                    editFrom: {
+                                        editDraft = item.text
+                                        editingItemID = item.id
+                                    },
+                                    commitEdit: {
+                                        let nextText = editDraft
+                                        editingItemID = nil
+                                        chat.commitInlineEdit(item, newText: nextText)
+                                    },
+                                    cancelEdit: {
+                                        editingItemID = nil
+                                    },
+                                    revert: { chat.revertTurn(item) }
+                                )
+                                .equatable()
                             }
-                            // A reply draws its turn's line itself, next to its copy button.
-                            if let t = line.turn, !line.isReply { ChatTurnFooter(turn: t) }
+                        case .work(let steps):
+                            ChatWorkGroup(
+                                steps: steps, live: running && steps.last?.id == lastId, liveSpeed: liveSpeed
+                            )
+                            .equatable()
                         }
+                        // A reply draws its turn's line itself, next to its copy button.
+                        if let t = line.turn, !line.isReply { HoverTurnFooter(turn: t) }
                     }
-                    // Before the first event of a turn arrives, something must show that it started.
-                    if running, case .item(let last)? = lines.last?.block, last.kind != .assistant {
-                        ChatWorking(label: activity)
-                    }
-                    Color.clear.frame(height: 1).id(Self.bottom)
                 }
-                .padding(.horizontal, 14).padding(.vertical, 12)
-                // Wide panels (expanded) keep a readable line length.
-                .frame(maxWidth: 760).frame(maxWidth: .infinity)
-                .background(
-                    GeometryReader { g in
-                        Color.clear.preference(
-                            key: ChatScrollKey.self,
-                            value: ChatScrollKey.Value(
-                                top: g.frame(in: .named(Self.space)).minY, bottom: g.frame(in: .named(Self.space)).maxY))
-                    })
+                // Before the first event of a turn arrives, something must show that it started.
+                if running, case .item(let last)? = lines.last?.block, last.kind != .assistant {
+                    ChatWorking(label: activity, liveSpeed: liveSpeed)
+                }
             }
-            .coordinateSpace(name: Self.space)
+            .padding(.horizontal, 16).padding(.vertical, 14)
+            // Wide panels (expanded) keep a readable line length.
+            .frame(maxWidth: 760).frame(maxWidth: .infinity)
             .background(
-                GeometryReader { g in
-                    Color.clear.onAppear { viewport = g.size.height }.onChange(of: g.size.height) { _, h in viewport = h
-                    }
-                }
-            )
-            .onPreferenceChange(ChatScrollKey.self) { v in
-                // The top moving down means the user scrolled up: stop following, even mid-stream. Back near
-                // the bottom follows again. Content growing never unpins.
-                // The scroller dragged up (no wheel event) also stops following. Back at the bottom follows again
-                // only after the user scrolled down to it.
-                if v.top > scroll.lastTop + 0.5, pinned, CACurrentMediaTime() - scroll.wheelDown > 0.3 {
-                    pinned = false
-                } else if !pinned, v.bottom - viewport < 24, CACurrentMediaTime() - scroll.wheelDown < 0.4 {
-                    pinned = true
-                }
-                scroll.lastTop = v.top
-            }
-            .onChange(of: revision) { _, _ in
-                if pinned { proxy.scrollTo(Self.bottom, anchor: .bottom) }
-            }
-            .onChange(of: items.count) { old, new in
-                // The user's own message always brings the list back down.
-                if new > old, items.last?.kind == .user {
-                    pinned = true
-                    proxy.scrollTo(Self.bottom, anchor: .bottom)
-                }
-            }
-            .onAppear { DispatchQueue.main.async { proxy.scrollTo(Self.bottom, anchor: .bottom) } }
-            // A scroll up stops following at once, on the event itself: waiting for the layout to show it let
-            // the next streamed words pull the list back down first.
-            .background(
-                ScrollWheelWatcher { up in
-                    // Hidden behind the Activity tab, the feed's scrolling must not unpin the chat.
-                    guard visible else { return }
-                    if up {
-                        if pinned { pinned = false }
-                    } else {
-                        scroll.wheelDown = CACurrentMediaTime()
-                    }
+                ChatScrollObserver(controller: scrollCtrl) { atBottom in
+                    if pinned != atBottom { pinned = atBottom }
                 })
-            .overlay(alignment: .bottom) {
-                if !pinned {
-                    Button {
-                        pinned = true
-                        withMotion(UI.fade) { proxy.scrollTo(Self.bottom, anchor: .bottom) }
-                    } label: {
-                        HStack(spacing: 5) {
-                            if running {
-                                ProgressView().controlSize(.mini)
-                                Text("AI is writing").font(UI.small)
-                            }
-                            Image(systemName: "arrow.down").font(.system(size: 10, weight: .bold))
-                        }
-                        .foregroundStyle(UI.text).padding(.horizontal, running ? 10 : 0)
-                        .frame(minWidth: 28, minHeight: 28)
-                        .background(Capsule().fill(UI.raised))
-                        .overlay(Capsule().stroke(UI.border))
-                        .shadow(color: .black.opacity(0.22), radius: 6, y: 2)
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain).cursor(.pointingHand).help("Jump to the latest (⌘↓)")
-                    .keyboardShortcut(.downArrow, modifiers: .command)
-                    .padding(.bottom, 10)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+        .onChange(of: revision) { _, _ in
+            if pinned, !scrollCtrl.isLiveScrolling {
+                DispatchQueue.main.async {
+                    if pinned, !scrollCtrl.isLiveScrolling { scrollCtrl.scrollToBottom(animated: false) }
                 }
+            }
+        }
+        .onChange(of: items.last?.id) { _, _ in
+            // New user message (or committed inline edit) always brings the list back down.
+            if items.last?.kind == .user {
+                pinned = true
+                DispatchQueue.main.async { scrollCtrl.scrollToBottom(animated: false) }
+            }
+        }
+        .onChange(of: running) { _, now in
+            if now { editingItemID = nil }
+        }
+        .onAppear {
+            DispatchQueue.main.async { scrollCtrl.scrollToBottom(animated: false) }
+        }
+        .overlay(alignment: .bottom) {
+            if !pinned {
+                Button {
+                    pinned = true
+                    scrollCtrl.scrollToBottom(animated: true)
+                } label: {
+                    HStack(spacing: 5) {
+                        if running {
+                            ProgressView().controlSize(.mini)
+                            Text("AI is writing").font(UI.small)
+                        }
+                        Image(systemName: "arrow.down").font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundStyle(jumpHover ? UI.text : UI.label2)
+                    .padding(.horizontal, running ? 10 : 0)
+                    .frame(minWidth: 28, minHeight: 28)
+                    .background(Capsule().fill(jumpHover ? UI.hover : UI.raised))
+                    .overlay(Capsule().stroke(UI.border))
+                    .shadow(color: .black.opacity(0.22), radius: 6, y: 2)
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain).cursor(.pointingHand).onHover { jumpHover = $0 }
+                .help("Jump to the latest (⌘↓)")
+                .keyboardShortcut(.downArrow, modifiers: .command)
+                .padding(.bottom, 10)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
     }
 
-    /// Going back changes scenes (and "edit" removes messages): asked first.
-    private func confirmBack(_ item: ChatItem, edit: Bool) {
-        let a = NSAlert()
-        a.messageText = edit ? "Go back to this message?" : "Revert this turn?"
-        a.informativeText =
-            edit
-            ? "The scenes go back to how they were when you sent it, and the messages after it are removed. Its text returns to the field so you can change it. What the AI made stays in each scene's History."
-            : "The scenes go back to how they were when you sent this message. The conversation stays, and what the AI made stays in each scene's History."
-        a.addButton(withTitle: edit ? "Go Back" : "Revert")
-        a.addButton(withTitle: "Cancel")
-        guard a.runModal() == .alertFirstButtonReturn else { return }
-        if edit { chat.editFrom(item) } else { chat.revertTurn(item) }
-    }
-
     private static let bottom = "chat-bottom"
-    private static let space = "chat-scroll"
-}
-
-/// Where the message list's content ends (in the scroll view's own space) and how tall it is.
-private struct ChatScrollKey: PreferenceKey {
-    struct Value: Equatable { var top: CGFloat = 0; var bottom: CGFloat = 0 }
-    static let defaultValue = Value()
-    static func reduce(value: inout Value, nextValue: () -> Value) { value = nextValue() }
 }
 
 /// One chat row: the user's message, the AI's reply (Markdown), its thinking (folded), a tool call, a notice.
@@ -288,17 +235,48 @@ struct ChatRow: View, Equatable {
     var live = false
     /// A reply that starts the turn's answer: "✦ Arclight · 14:32" above it.
     var author = false
+    /// Model id or short label for the assistant turn.
+    var model: String?
     /// The turn this reply ends: its time, tokens and cost, drawn under it.
     var turn: ChatTurn?
     /// User rows: the message can be gone back to (it has a checkpoint and nothing is running).
     var canGoBack = false
+    var isEditing = false
+    @Binding var editDraft: String
     var editFrom: () -> Void = {}
+    var commitEdit: () -> Void = {}
+    var cancelEdit: () -> Void = {}
     var revert: () -> Void = {}
     @State private var hover = false
+    @State private var editHeight: CGFloat = ChatTextView.minHeight
+    @State private var editFocused = false
+    @State private var revertPopover = PopoverToggle()
+    @State private var copyConfirming = false
+
+    init(
+        item: ChatItem, live: Bool = false, author: Bool = false, model: String? = nil, turn: ChatTurn? = nil,
+        canGoBack: Bool = false, isEditing: Bool = false, editDraft: Binding<String> = .constant(""),
+        editFrom: @escaping () -> Void = {}, commitEdit: @escaping () -> Void = {},
+        cancelEdit: @escaping () -> Void = {}, revert: @escaping () -> Void = {}
+    ) {
+        self.item = item
+        self.live = live
+        self.author = author
+        self.model = model
+        self.turn = turn
+        self.canGoBack = canGoBack
+        self.isEditing = isEditing
+        _editDraft = editDraft
+        self.editFrom = editFrom
+        self.commitEdit = commitEdit
+        self.cancelEdit = cancelEdit
+        self.revert = revert
+    }
 
     static func == (a: ChatRow, b: ChatRow) -> Bool {
         a.item == b.item && a.live == b.live && a.canGoBack == b.canGoBack && a.author == b.author
-            && a.turn == b.turn
+            && a.model == b.model && a.turn == b.turn && a.isEditing == b.isEditing
+            && (!a.isEditing || a.editDraft == b.editDraft)
     }
 
     var body: some View {
@@ -320,52 +298,116 @@ struct ChatRow: View, Equatable {
                         }
                     }
                 }
-                if !item.text.isEmpty {
-                    Text(item.text).font(Self.body).foregroundStyle(UI.text).textSelection(.enabled)
-                        .lineSpacing(3)
-                        .padding(.horizontal, 13).padding(.vertical, 9)
-                        .background(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(UI.accent.opacity(UI.isDark ? 0.2 : 0.12))
+                if isEditing {
+                    let canCommit =
+                        !editDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        || !(item.attachments ?? []).isEmpty
+                    VStack(alignment: .leading, spacing: 6) {
+                        ChatTextView(
+                            text: $editDraft, height: $editHeight, focused: $editFocused,
+                            enabled: true, visible: true,
+                            submit: commitEdit,
+                            escape: { cancelEdit(); return true },
+                            files: { _ in }, image: { _ in }
                         )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .strokeBorder(UI.accent.opacity(UI.isDark ? 0.22 : 0.18), lineWidth: 0.5)
-                        )
-                        .contextMenu {
-                            Button("Copy Message") { Self.copy(item.text) }
-                            if canGoBack {
-                                Button("Edit from Here…", action: editFrom)
-                                Button("Revert This Turn…", action: revert)
+                        .frame(height: editHeight)
+                        HStack(spacing: 6) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "arrow.uturn.backward").font(.system(size: 9))
+                                Text("Reverts later messages & scenes")
+                            }
+                            .font(.system(size: 10)).foregroundStyle(UI.faint).lineLimit(1)
+                            Spacer(minLength: 4)
+                            Button("Cancel", action: cancelEdit)
+                                .buttonStyle(HoverButtonStyle(name: "cancel inline edit", height: 28))
+                            Button("Save & Send", action: commitEdit)
+                                .buttonStyle(PillButtonStyle(primary: true))
+                                .disabled(!canCommit)
+                        }
+                        .padding(.horizontal, 8).padding(.bottom, 7)
+                    }
+                    .padding(.top, 3)
+                    .frame(maxWidth: .infinity)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(UI.field))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(editFocused ? UI.accent.opacity(0.6) : UI.fieldBorder, lineWidth: 1)
+                    )
+                } else {
+                    if !item.text.isEmpty {
+                        Text(item.text).font(Self.body).foregroundStyle(UI.text).textSelection(.enabled)
+                            .lineSpacing(3.5)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 13).padding(.vertical, 9)
+                            .background(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(UI.raised)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .strokeBorder(UI.border, lineWidth: 1)
+                            )
+                            .contextMenu {
+                                Button("Copy Message") { Self.copy(item.text) }
+                                if canGoBack {
+                                    Button("Edit Message", action: editFrom)
+                                    Button("Revert This Turn…") { revertPopover.toggle() }
+                                }
+                            }
+                    }
+                    // Shown on hover, like the reply's copy button: the row keeps its height either way.
+                    let controlsShown = hover || revertPopover.isPresented || copyConfirming
+                    HStack(spacing: 2) {
+                        if let d = item.created {
+                            Text(d.formatted(date: .omitted, time: .shortened)).font(.system(size: 10.5).monospacedDigit())
+                                .foregroundStyle(UI.faint).padding(.trailing, 4)
+                        }
+                        CopyIconButton(help: "Copy message", onCopiedChange: { copyConfirming = $0 }) {
+                            Self.copy(item.text)
+                        }
+                        if canGoBack {
+                            IconButton(
+                                symbol: "pencil",
+                                help: "Edit message inline (reverts later scenes & messages)"
+                            ) { editFrom() }
+                            IconButton(
+                                symbol: "arrow.uturn.backward",
+                                help: "Revert this turn: put scenes back to how they were before it",
+                                active: revertPopover.isPresented
+                            ) { revertPopover.toggle() }
+                            .fastPopover(isPresented: $revertPopover.presented, edge: .top, align: .trailing) {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text("Revert scenes to before this message?")
+                                        .font(UI.font.weight(.semibold)).foregroundStyle(UI.text)
+                                    Text("The conversation stays, and changes remain in each scene's History.")
+                                        .font(UI.small).foregroundStyle(UI.dim)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    HStack(spacing: 6) {
+                                        Spacer()
+                                        Button("Cancel") { revertPopover.dismiss() }
+                                            .buttonStyle(HoverButtonStyle(name: "cancel revert", height: 28))
+                                        Button("Revert") { revertPopover.dismiss(); revert() }
+                                            .buttonStyle(PillButtonStyle(primary: true))
+                                    }
+                                }
+                                .popoverChrome(width: 260)
                             }
                         }
-                }
-                // Shown on hover, like the reply's copy button: the row keeps its height either way.
-                HStack(spacing: 2) {
-                    if let d = item.created {
-                        Text(d.formatted(date: .omitted, time: .shortened)).font(.system(size: 10.5).monospacedDigit())
-                            .foregroundStyle(UI.faint).padding(.trailing, 4)
                     }
-                    IconButton(symbol: "doc.on.doc", help: "Copy message") { Self.copy(item.text) }
-                    if canGoBack {
-                        IconButton(symbol: "pencil", help: "Edit from here: go back to this message and change it") {
-                            editFrom()
-                        }
-                        IconButton(
-                            symbol: "arrow.uturn.backward",
-                            help: "Revert this turn: put the scenes back to how they were before it"
-                        ) { revert() }
-                    }
+                    .frame(height: 22)
+                    .opacity(controlsShown ? 1 : 0)
+                    .animation(UI.fade, value: controlsShown)
+                    .allowsHitTesting(controlsShown)
                 }
-                .frame(height: 18).opacity(hover ? 1 : 0).animation(UI.fade, value: hover)
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
-            .padding(.leading, 30)
+            .padding(.leading, isEditing ? 8 : 30)
             .contentShape(Rectangle())
             .onHover { hover = $0 }
         case .assistant:
             ChatAssistantRow(
-                text: item.text, live: live, author: author ? item.created : nil, showsAuthor: author, turn: turn)
+                text: item.text, live: live, author: author ? item.created : nil, showsAuthor: author,
+                model: model, turn: turn)
         case .thinking:
             ChatThinkingRow(item: item, live: live && item.duration == nil)
         case .tool:
@@ -415,12 +457,14 @@ struct ChatRow: View, Equatable {
     }()
 }
 
-/// A tool call: name, arguments at a glance, done / failed; click for its output and picture.
+/// A tool call: friendly summary + argument subtitle, duration, inline preview image when present, click for details.
 struct ChatToolRow: View {
     let item: ChatItem
     @State private var open = false
 
     var body: some View {
+        let img = ChatImageCache.image(item)
+        let detail = ChatToolNames.detail(tool: item.tool ?? "", input: item.input)
         VStack(alignment: .leading, spacing: 6) {
             Button {
                 withMotion(Motion.snappy) { open.toggle() }
@@ -429,17 +473,38 @@ struct ChatToolRow: View {
                     status.frame(width: 12)
                     Text(item.ok == nil ? ChatToolNames.doing(item.tool ?? "") : ChatToolNames.done(item.tool ?? ""))
                         .font(UI.small).foregroundStyle(UI.text).lineLimit(1)
-                    Text(item.tool ?? "tool").font(UI.monoSmall).foregroundStyle(UI.faint).lineLimit(1)
-                        .truncationMode(.tail)
-                    Spacer(minLength: 0)
+                    if let detail {
+                        Text(detail).font(UI.small).foregroundStyle(UI.dim).lineLimit(1).truncationMode(.middle)
+                    }
+                    Spacer(minLength: 4)
+                    if let d = item.duration, d >= 0.1 {
+                        Text(d < 10 ? String(format: "%.1fs", d) : "\(Int(d.rounded()))s")
+                            .font(.system(size: 10).monospacedDigit()).foregroundStyle(UI.faint)
+                    }
+                    Image(systemName: "chevron.right").font(.system(size: 7.5, weight: .bold))
+                        .foregroundStyle(UI.faint).rotationEffect(.degrees(open ? 90 : 0))
                 }
                 .padding(.horizontal, 8).frame(height: 24)
                 .background(RoundedRectangle(cornerRadius: 6).fill(UI.raised))
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).cursor(.pointingHand).help("Show what the tool returned")
+            .buttonStyle(.plain).cursor(.pointingHand).help(open ? "Hide tool details" : "Show tool details")
+            if let img, !open {
+                Button {
+                    withMotion(Motion.snappy) { open = true }
+                } label: {
+                    Image(nsImage: img).resizable().aspectRatio(contentMode: .fit).frame(maxHeight: 110)
+                        .clipShape(RoundedRectangle(cornerRadius: 5))
+                        .overlay(RoundedRectangle(cornerRadius: 5).stroke(UI.border, lineWidth: 1))
+                }
+                .buttonStyle(.plain).cursor(.pointingHand).help("Preview from tool — click to expand details")
+                .padding(.leading, 4)
+            }
             if open {
                 VStack(alignment: .leading, spacing: 6) {
+                    if let tool = item.tool, !tool.isEmpty {
+                        Text(tool).font(UI.monoSmall).foregroundStyle(UI.faint)
+                    }
                     if let input = item.input, !input.isEmpty, input != "{}" {
                         Text(input.count > 600 ? String(input.prefix(600)) + "…" : input).font(UI.monoSmall)
                             .foregroundStyle(UI.faint).textSelection(.enabled)
@@ -449,12 +514,13 @@ struct ChatToolRow: View {
                         Text(item.text).font(UI.monoSmall).foregroundStyle(UI.label2).textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    if let img = ChatImageCache.image(item) {
-                        Image(nsImage: img).resizable().aspectRatio(contentMode: .fit).frame(maxHeight: 160)
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                    if let img {
+                        Image(nsImage: img).resizable().aspectRatio(contentMode: .fit).frame(maxHeight: 200)
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                            .overlay(RoundedRectangle(cornerRadius: 5).stroke(UI.border, lineWidth: 1))
                     }
                 }
-                .padding(.leading, 20).transition(.opacity)
+                .padding(.leading, 18).transition(.opacity)
             }
         }
     }
@@ -471,10 +537,15 @@ struct ChatToolRow: View {
 /// Shown under the last row while a turn runs.
 private struct ChatWorking: View {
     var label: String?
+    var liveSpeed: Double? = nil
     var body: some View {
         HStack(spacing: 6) {
             ProgressView().controlSize(.mini)
             Text((label ?? "Working") + "…").font(UI.small).foregroundStyle(UI.dim).shimmering()
+            if let liveSpeed {
+                Text("· \(ChatTurnFooter.speed(liveSpeed))")
+                    .font(.system(size: 10.5).monospacedDigit()).foregroundStyle(UI.faint)
+            }
         }
     }
 }
@@ -490,48 +561,40 @@ private struct ChatEmptyState: View {
 
     var body: some View {
         VStack(spacing: 18) {
-            ZStack {
-                Circle().fill(
-                    LinearGradient(colors: [UI.ai.opacity(0.9), UI.accent], startPoint: .topLeading, endPoint: .bottomTrailing))
-                Image(systemName: "sparkles").font(.system(size: 20, weight: .semibold)).foregroundStyle(.white)
-            }
-            .frame(width: 48, height: 48)
-            .shadow(color: UI.ai.opacity(0.35), radius: 14, y: 4)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(UI.raised)
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(UI.border, lineWidth: 1))
+                .overlay(
+                    Image(systemName: "sparkles").font(.system(size: 18, weight: .medium)).foregroundStyle(UI.ai)
+                )
+                .frame(width: 44, height: 44)
             VStack(spacing: 6) {
-                Text("What should we make?").font(.system(size: 16, weight: .semibold)).foregroundStyle(UI.text)
+                Text("Start a conversation").font(.system(size: 15, weight: .semibold)).foregroundStyle(UI.text)
                 Text(
                     chat.hasCredentials
                         ? "Ask for a scene, a thumbnail or a change. Every edit shows live and can be undone in Activity."
-                        : "To chat here, add an API key from your AI provider in Settings. It stays in your Keychain."
+                        : "To chat here, add an API key or select Hermes Agent in Settings."
                 )
                 .font(UI.small).foregroundStyle(UI.dim).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 300)
             }
             if chat.kind == .cli, CLILocator.locate(custom: ChatSettings.cliPath) == nil {
                 Label(
-                    "The command-line agent wasn't found. Set its path in Settings ▸ AI ▸ Experimental, or switch back to the API there.",
+                    "Claude CLI wasn't found. Set its path in Settings ▸ AI, or switch connection there.",
+                    systemImage: "exclamationmark.triangle.fill"
+                )
+                .font(UI.small).foregroundStyle(UI.warning).fixedSize(horizontal: false, vertical: true)
+            } else if chat.kind == .hermes, CLILocator.locateHermes(custom: ChatSettings.hermesPath) == nil {
+                Label(
+                    "Hermes CLI wasn't found. Set its path in Settings ▸ AI, or switch connection there.",
                     systemImage: "exclamationmark.triangle.fill"
                 )
                 .font(UI.small).foregroundStyle(UI.warning).fixedSize(horizontal: false, vertical: true)
             }
             if chat.hasCredentials {
-                VStack(spacing: 8) {
+                VStack(spacing: 7) {
                     ForEach(Array(Self.examples.enumerated()), id: \.offset) { i, s in
-                        Button {
-                            chat.insert(s)
-                        } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: Self.icons[i]).font(.system(size: 12)).foregroundStyle(UI.ai).frame(width: 18)
-                                Text(s).font(UI.small).foregroundStyle(UI.label2).multilineTextAlignment(.leading)
-                                Spacer(minLength: 0)
-                                Image(systemName: "arrow.up.left").font(.system(size: 9, weight: .bold)).foregroundStyle(UI.faint)
-                            }
-                            .padding(.horizontal, 12).padding(.vertical, 10)
-                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(UI.raised.opacity(0.7)))
-                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(UI.border, lineWidth: 0.5))
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(HoverLift()).cursor(.pointingHand)
+                        EmptyPromptCard(symbol: Self.icons[i], prompt: s) { chat.insert(s) }
                     }
                 }
                 .frame(maxWidth: 360)
@@ -547,20 +610,27 @@ private struct ChatEmptyState: View {
     static let icons = ["textformat.size", "slider.horizontal.3", "photo.on.rectangle.angled"]
 }
 
-/// A card that brightens a little under the pointer and dips when pressed.
-private struct HoverLift: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Lifted(configuration: configuration) }
+private struct EmptyPromptCard: View {
+    let symbol: String
+    let prompt: String
+    let action: () -> Void
+    @State private var hover = false
 
-    private struct Lifted: View {
-        let configuration: Configuration
-        @State private var hover = false
-        var body: some View {
-            configuration.label
-                .brightness(hover ? 0.04 : 0)
-                .scaleEffect(configuration.isPressed ? 0.985 : 1)
-                .animation(UI.fade, value: hover)
-                .onHover { hover = $0 }
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(UI.ai).frame(width: 18)
+                Text(prompt).font(UI.small).foregroundStyle(hover ? UI.text : UI.label2).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.up.left").font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(hover ? UI.label2 : UI.faint)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hover ? UI.hover : UI.raised.opacity(0.75)))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(UI.border, lineWidth: 1))
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }
     }
 }
 
@@ -568,24 +638,25 @@ enum ChatSettingsLink {
     static func open() { (NSApp.delegate as? AppDelegate)?.showSettings(tab: "AI") }
 }
 
-/// The model's thinking. While it runs: "Thinking…" and the newest lines as they come. Then folded to
-/// "Thought for 6s", click to read it all.
+/// The model's thinking. Starts expanded while live (and can be collapsed anytime), then folds to "Thought for Ns".
 struct ChatThinkingRow: View {
     let item: ChatItem
     let live: Bool
-    @State private var open = false
+    @State private var userOpen: Bool?
     @State private var pulse = false
+
+    private var isOpen: Bool { userOpen ?? live }
 
     var body: some View {
         let text = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
         VStack(alignment: .leading, spacing: 4) {
             Button {
-                withMotion(Motion.snappy) { open.toggle() }
+                withMotion(Motion.snappy) { userOpen = !isOpen }
             } label: {
                 HStack(spacing: 4) {
-                    if !text.isEmpty && !live {
+                    if !text.isEmpty {
                         Image(systemName: "chevron.right").font(.system(size: 7, weight: .bold))
-                            .rotationEffect(.degrees(open ? 90 : 0))
+                            .rotationEffect(.degrees(isOpen ? 90 : 0))
                     }
                     Image(systemName: "brain").font(.system(size: 9))
                     Text(label).font(UI.small)
@@ -593,21 +664,29 @@ struct ChatThinkingRow: View {
                 .foregroundStyle(UI.dim).opacity(live && pulse ? 0.45 : 1)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).cursor(text.isEmpty || live ? .arrow : .pointingHand)
-            .disabled(text.isEmpty || live)
-            if live, !text.isEmpty {
-                ChatThinkingTail(text: text).padding(.leading, 13)
-            } else if open {
-                Text(text).font(UI.small).foregroundStyle(UI.dim).textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 13).transition(.opacity)
+            .buttonStyle(.plain).cursor(text.isEmpty ? .arrow : .pointingHand)
+            .disabled(text.isEmpty)
+            .helpIfPresent(text.isEmpty ? "" : isOpen ? "Collapse thinking" : "Expand thinking")
+            if isOpen, !text.isEmpty {
+                if live {
+                    ChatThinkingTail(text: text).padding(.leading, 13)
+                } else {
+                    Text(text).font(UI.small).foregroundStyle(UI.dim).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, 13).transition(.opacity)
+                }
             }
         }
         .onAppear {
             guard live, !Motion.reduce else { return }
             withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { pulse = true }
         }
-        .onChange(of: live) { _, now in if !now { withAnimation(nil) { pulse = false } } }
+        .onChange(of: live) { was, now in
+            if !now {
+                withAnimation(nil) { pulse = false }
+                if was { withMotion(Motion.snappy) { userOpen = nil } }
+            }
+        }
     }
 
     private var label: String {
@@ -628,63 +707,171 @@ struct ChatThinkingTail: View {
     }
 }
 
-/// The header's chat list: every chat of the project, the one in front ticked.
-struct ChatListMenu: View {
+/// Custom Arclight thread switcher in the unified AI bar: shows status dots, relative dates, message counts,
+/// inline rename & delete, and search filter — no nested NSMenu submenus.
+struct ChatThreadButton: View {
+    let doc: EditorDocument
     let chats: ChatStore
-    @State private var renaming: ChatTranscript.Summary?
+    @State private var popover = PopoverToggle()
+    @State private var filter = ""
+    @State private var renaming: String?
     @State private var name = ""
+    @FocusState private var nameFocused: Bool
 
-    var body: some View {
-        Menu {
-            Section("Chats") {
-                ForEach(chats.list.prefix(40)) { c in
-                    Menu {
-                        Button("Open") { chats.select(c.id) }.disabled(c.id == chats.activeID)
-                        Button("Rename…") { name = c.title; renaming = c }
-                        Button("Delete", role: .destructive) { chats.delete(c.id) }
-                    } label: {
-                        Text(Self.label(c, status: chats.status(c.id), front: c.id == chats.activeID))
-                    } primaryAction: {
-                        chats.select(c.id)
-                    }
-                }
-            }
-        } label: {
-            HStack(spacing: 5) {
-                Text(title).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(UI.text).lineLimit(1)
-                    .truncationMode(.tail)
-                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(UI.dim)
-                if chats.runningCount > (chats.status(chats.activeID) == .running ? 1 : 0) {
-                    Circle().fill(UI.ai).frame(width: 6, height: 6).help("Another chat is working")
-                }
-            }
-            .padding(.horizontal, 6).frame(height: 26)
-            .contentShape(Rectangle())
-        }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-        .help("This project's chats (\(chats.list.count)): open, rename or delete")
-        .cursor(.pointingHand)
-        .alert("Rename chat", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-            TextField("Name", text: $name)
-            Button("Rename") { if let r = renaming { chats.rename(r.id, to: name) }; renaming = nil }
-            Button("Cancel", role: .cancel) { renaming = nil }
-        }
-    }
-
-    /// The chat in front's name.
     private var title: String {
         chats.list.first { $0.id == chats.activeID }?.title ?? "New chat"
     }
 
-    static func label(_ c: ChatTranscript.Summary, status: ChatController.Status, front: Bool) -> String {
-        let mark: String
-        switch status {
-        case .running: mark = "◉ "
-        case .waiting: mark = "◆ "
-        case .failed: mark = "✕ "
-        case .idle: mark = front ? "✓ " : "   "
+    private var filtered: [ChatTranscript.Summary] {
+        let q = filter.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return chats.list }
+        return chats.list.filter { $0.title.lowercased().contains(q) }
+    }
+
+    var body: some View {
+        HeaderChip(active: popover.isPresented, action: { popover.toggle() }) {
+            HStack(spacing: 4) {
+                Text(title).font(.system(size: 11.5, weight: .medium)).lineLimit(1).truncationMode(.tail)
+                Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)).foregroundStyle(UI.dim)
+                if chats.runningCount > (chats.status(chats.activeID) == .running ? 1 : 0) {
+                    Circle().fill(UI.ai).frame(width: 5.5, height: 5.5).help("Another chat is working")
+                }
+            }
         }
-        return "\(mark)\(c.title)  ·  \(ChatView.date(c.date))"
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(minWidth: 48, maxWidth: .infinity, alignment: .leading)
+        .layoutPriority(-1)
+        .help("Threads (\(chats.list.count)) · ⌘K")
+        .onReceive(NotificationCenter.default.publisher(for: .toggleChatSwitcher)) { n in
+            if (n.object as? EditorDocument) === doc { popover.toggle() }
+        }
+        .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .leading) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    SmallCapsLabel("Threads")
+                    Spacer()
+                    Button {
+                        chats.newChat()
+                        popover.dismiss()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "plus").font(.system(size: 9, weight: .bold))
+                            Text("New chat").font(UI.small)
+                            Text("⌘N").font(.system(size: 9.5, design: .monospaced)).foregroundStyle(UI.faint)
+                        }
+                    }
+                    .buttonStyle(HoverButtonStyle(name: "new chat", height: 22))
+                }
+                if chats.list.count > 5 {
+                    ThemedTextField(placeholder: "Filter threads…", text: $filter)
+                }
+                let rows = Array(filtered.prefix(40))
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        ForEach(rows) { c in
+                            ChatThreadRow(
+                                summary: c,
+                                front: c.id == chats.activeID,
+                                status: chats.status(c.id),
+                                renaming: renaming == c.id,
+                                name: $name,
+                                nameFocused: $nameFocused,
+                                openRow: {
+                                    chats.select(c.id)
+                                    popover.dismiss()
+                                },
+                                startRename: {
+                                    name = c.title
+                                    renaming = c.id
+                                    DispatchQueue.main.async { nameFocused = true }
+                                },
+                                commitRename: {
+                                    chats.rename(c.id, to: name)
+                                    renaming = nil
+                                },
+                                deleteRow: {
+                                    chats.delete(c.id)
+                                }
+                            )
+                        }
+                        if rows.isEmpty {
+                            Text("No matching threads.").font(UI.small).foregroundStyle(UI.dim).padding(.vertical, 12)
+                        }
+                    }
+                }
+                .frame(height: min(max(44, CGFloat(rows.count) * 46), 310))
+            }
+            .popoverChrome(width: 320)
+            .onDisappear {
+                filter = ""
+                renaming = nil
+            }
+        }
+    }
+}
+
+private struct ChatThreadRow: View {
+    let summary: ChatTranscript.Summary
+    let front: Bool
+    let status: ChatController.Status
+    let renaming: Bool
+    @Binding var name: String
+    var nameFocused: FocusState<Bool>.Binding
+    let openRow: () -> Void
+    let startRename: () -> Void
+    let commitRename: () -> Void
+    let deleteRow: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            dot.frame(width: 8)
+            VStack(alignment: .leading, spacing: 1) {
+                if renaming {
+                    TextField("Name", text: $name)
+                        .textFieldStyle(.plain).font(UI.font).foregroundStyle(UI.text)
+                        .focused(nameFocused)
+                        .onSubmit(commitRename)
+                } else {
+                    Text(summary.title).font(UI.font.weight(front ? .semibold : .regular))
+                        .foregroundStyle(UI.text).lineLimit(1).truncationMode(.tail)
+                }
+                Text(caption).font(.system(size: 10.5)).foregroundStyle(status == .failed ? UI.danger : UI.faint)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            if hover && !renaming {
+                HStack(spacing: 2) {
+                    IconButton(symbol: "pencil", help: "Rename thread", action: startRename)
+                    IconButton(symbol: "trash", help: "Delete thread", action: deleteRow)
+                }
+            }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 6).fill(front ? UI.selected : hover ? UI.hover : .clear))
+        .contentShape(Rectangle())
+        .cursor(.pointingHand)
+        .onTapGesture { if !renaming { openRow() } }
+        .onHover { hover = $0 }
+    }
+
+    private var caption: String {
+        switch status {
+        case .running: return "Working…"
+        case .waiting: return "Waiting for your answer"
+        case .failed: return "Stopped on an error"
+        case .idle:
+            return "\(ChatView.date(summary.date)) · \(summary.messages) message\(summary.messages == 1 ? "" : "s")"
+        }
+    }
+
+    @ViewBuilder private var dot: some View {
+        switch status {
+        case .running: StatusDot(color: UI.ai, pulsing: true)
+        case .waiting: StatusDot(color: UI.warning)
+        case .failed: StatusDot(color: UI.danger)
+        case .idle: StatusDot(color: front ? UI.accent : UI.faint.opacity(0.4), size: 5)
+        }
     }
 }
 
@@ -713,7 +900,7 @@ enum ChatImageCache {
 /// The header's Notes button: what every chat of this project should know (`ProjectNotes`).
 struct ProjectNotesButton: View {
     let project: URL
-    @State private var open = false
+    @State private var popover = PopoverToggle()
     @State private var text = ""
     @State private var has = false
 
@@ -721,36 +908,47 @@ struct ProjectNotesButton: View {
         IconButton(
             symbol: has ? "note.text" : "note.text.badge.plus",
             help: "Project notes: the script, rules, models to use — sent to the AI with every message, in every chat",
-            active: has
+            active: has || popover.isPresented
         ) {
             text = ProjectNotes.read(project) ?? ""
-            open = true
+            popover.toggle()
         }
         .onAppear { has = ProjectNotes.read(project) != nil }
-        .popover(isPresented: $open, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Project notes").font(.system(size: 13, weight: .semibold)).foregroundStyle(UI.text)
-                Text(
-                    "The AI reads this with every message, in every chat of this project. Put here what you would otherwise paste again: the script, the rules of the piece, which models to use."
-                )
-                .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
-                TextEditor(text: $text).font(UI.font).scrollContentBackground(.hidden)
-                    .padding(6).frame(height: 260)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(UI.field))
-                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(UI.fieldBorder))
-                HStack {
-                    Text("\(text.count) / \(ProjectNotes.maxLength)").font(UI.monoSmall)
-                        .foregroundStyle(text.count > ProjectNotes.maxLength ? UI.danger : UI.faint)
-                    Spacer()
-                    Button("Done") { open = false }.keyboardShortcut(.defaultAction)
+        .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .trailing) {
+            ProjectNotesEditor(project: project, text: $text) { popover.dismiss() }
+                .onDisappear {
+                    try? ProjectNotes.write(text, project: project)
+                    has = ProjectNotes.read(project) != nil
                 }
-            }
-            .padding(14).frame(width: 440)
-            .onDisappear {
-                try? ProjectNotes.write(text, project: project)
-                has = ProjectNotes.read(project) != nil
+        }
+    }
+}
+
+/// Shared custom-themed project notes editor popover content.
+struct ProjectNotesEditor: View {
+    let project: URL
+    @Binding var text: String
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Project notes").font(.system(size: 13, weight: .semibold)).foregroundStyle(UI.text)
+            Text(
+                "The AI reads this with every message, in every chat of this project. Put here what you would otherwise paste again: the script, the rules of the piece, which models to use."
+            )
+            .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
+            TextEditor(text: $text).font(UI.font).foregroundStyle(UI.text).scrollContentBackground(.hidden)
+                .padding(6).frame(height: 260)
+                .background(RoundedRectangle(cornerRadius: 7).fill(UI.field))
+                .overlay(RoundedRectangle(cornerRadius: 7).stroke(UI.fieldBorder))
+            HStack {
+                Text("\(text.count) / \(ProjectNotes.maxLength)").font(UI.monoSmall)
+                    .foregroundStyle(text.count > ProjectNotes.maxLength ? UI.danger : UI.faint)
+                Spacer()
+                Button("Done", action: close).buttonStyle(PillButtonStyle(primary: true)).keyboardShortcut(.defaultAction)
             }
         }
+        .popoverChrome(width: 440)
     }
 }
 
@@ -792,37 +990,155 @@ private struct ShimmerIf: ViewModifier {
     }
 }
 
-/// Reports scroll-wheel and trackpad scrolls over the view it backs: `true` for up (towards older messages).
-private struct ScrollWheelWatcher: NSViewRepresentable {
-    let scrolled: (Bool) -> Void
+/// Coordinates native AppKit `NSScrollView` bounds and live-scroll state so scrolling never glitches on rubber-band
+/// overscroll and programmatic auto-scroll never fights user scroll gestures.
+final class ChatScrollController {
+    weak var scrollView: NSScrollView?
+    private(set) var isLiveScrolling = false
 
-    func makeNSView(context: Context) -> NSView {
-        let v = WatchView()
-        v.scrolled = scrolled
+    func updateLiveScrolling(_ live: Bool) {
+        isLiveScrolling = live
+    }
+
+    func scrollToBottom(animated: Bool) {
+        guard !isLiveScrolling, let sv = scrollView, let doc = sv.documentView else { return }
+        let docH = doc.frame.height
+        let visH = sv.contentView.bounds.height
+        let insets = sv.contentInsets
+        let targetY: CGFloat =
+            doc.isFlipped
+            ? max(-insets.top, docH + insets.bottom - visH)
+            : -insets.bottom
+        let pt = NSPoint(x: 0, y: targetY)
+        if animated {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.18
+                sv.contentView.animator().setBoundsOrigin(pt)
+            }
+            sv.reflectScrolledClipView(sv.contentView)
+        } else {
+            sv.contentView.setBoundsOrigin(pt)
+            sv.reflectScrolledClipView(sv.contentView)
+        }
+    }
+}
+
+/// Observes the enclosing `NSScrollView` natively via AppKit notifications: keeps pinned to bottom when document height
+/// grows passively (instead of falsely tripping `"AI is writing"` while at the bottom) and clamps elastic overscroll.
+private struct ChatScrollObserver: NSViewRepresentable {
+    let controller: ChatScrollController
+    let onAtBottomChanged: (Bool) -> Void
+
+    func makeNSView(context: Context) -> ObserverView {
+        let v = ObserverView()
+        v.controller = controller
+        v.onAtBottomChanged = onAtBottomChanged
         return v
     }
 
-    func updateNSView(_ v: NSView, context: Context) { (v as? WatchView)?.scrolled = scrolled }
+    func updateNSView(_ v: ObserverView, context: Context) {
+        v.controller = controller
+        v.onAtBottomChanged = onAtBottomChanged
+    }
 
-    final class WatchView: NSView {
-        var scrolled: (Bool) -> Void = { _ in }
-        private var monitor: Any?
+    final class ObserverView: NSView {
+        weak var controller: ChatScrollController?
+        var onAtBottomChanged: (Bool) -> Void = { _ in }
+        private var tokens: [NSObjectProtocol] = []
+        private var lastAtBottom = true
+        private var lastDocHeight: CGFloat = 0
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
+            detach()
             guard window != nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
-                guard let self, let w = self.window, e.window === w else { return e }
-                let p = self.convert(e.locationInWindow, from: nil)
-                guard self.bounds.contains(p), abs(e.scrollingDeltaY) > abs(e.scrollingDeltaX) else { return e }
-                if e.scrollingDeltaY > 0.5 { self.scrolled(true) } else if e.scrollingDeltaY < -0.5 { self.scrolled(false) }
-                return e
+            DispatchQueue.main.async { [weak self] in self?.attach() }
+        }
+
+        private func attach() {
+            detach()
+            guard let sv = enclosingScrollView, let doc = sv.documentView else { return }
+            controller?.scrollView = sv
+            lastDocHeight = doc.frame.height
+            let clip = sv.contentView
+            clip.postsBoundsChangedNotifications = true
+            doc.postsFrameChangedNotifications = true
+            let nc = NotificationCenter.default
+            tokens.append(
+                nc.addObserver(forName: NSScrollView.willStartLiveScrollNotification, object: sv, queue: .main) {
+                    [weak self] _ in
+                    self?.controller?.updateLiveScrolling(true)
+                })
+            tokens.append(
+                nc.addObserver(forName: NSScrollView.didEndLiveScrollNotification, object: sv, queue: .main) {
+                    [weak self] _ in
+                    self?.controller?.updateLiveScrolling(false)
+                    self?.evaluatePosition(fromScroll: true)
+                })
+            tokens.append(
+                nc.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) {
+                    [weak self] _ in
+                    self?.evaluatePosition(fromScroll: true)
+                })
+            tokens.append(
+                nc.addObserver(forName: NSView.frameDidChangeNotification, object: doc, queue: .main) {
+                    [weak self] _ in
+                    self?.handleDocResize()
+                })
+        }
+
+        private func handleDocResize() {
+            guard let sv = enclosingScrollView, let doc = sv.documentView else { return }
+            let docH = doc.frame.height
+            let grew = abs(docH - lastDocHeight) > 0.5
+            lastDocHeight = docH
+            if grew, lastAtBottom, !(controller?.isLiveScrolling ?? false) {
+                controller?.scrollToBottom(animated: false)
+                return
             }
+            evaluatePosition(fromScroll: false)
+        }
+
+        private func evaluatePosition(fromScroll: Bool) {
+            guard let sv = enclosingScrollView, let doc = sv.documentView else { return }
+            let visible = sv.contentView.documentVisibleRect
+            let docH = doc.frame.height
+            let docSizeChanged = abs(docH - lastDocHeight) > 1
+            if docSizeChanged && lastAtBottom && !(controller?.isLiveScrolling ?? false) {
+                // Passive content growth before `scrollToBottom` settles must never falsely unpin the bottom state.
+                lastDocHeight = docH
+                controller?.scrollToBottom(animated: false)
+                return
+            }
+            lastDocHeight = docH
+            let distFromBottom: CGFloat
+            if docH <= visible.height + 1 {
+                distFromBottom = 0
+            } else if doc.isFlipped {
+                // Clamp elastic rubber-band overscroll past the bottom to 0 so it never flickers `atBottom`.
+                distFromBottom = max(0, docH - visible.maxY)
+            } else {
+                distFromBottom = max(0, visible.minY)
+            }
+            let atBottom = distFromBottom <= 44
+            // Only unpin when the user actually scrolled up, not from minor layout transitions.
+            if !atBottom && lastAtBottom && !fromScroll && !(controller?.isLiveScrolling ?? false) {
+                return
+            }
+            if atBottom != lastAtBottom {
+                lastAtBottom = atBottom
+                let cb = onAtBottomChanged
+                DispatchQueue.main.async { cb(atBottom) }
+            }
+        }
+
+        private func detach() {
+            for t in tokens { NotificationCenter.default.removeObserver(t) }
+            tokens.removeAll()
         }
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-        deinit { if let monitor { NSEvent.removeMonitor(monitor) } }
+        deinit { detach() }
     }
 }

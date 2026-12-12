@@ -50,6 +50,22 @@ enum KeyCommands {
         let doc = wc.doc
         let mods = e.modifierFlags.intersection([.command, .option, .control, .shift])
         let chars = (e.charactersIgnoringModifiers ?? "").lowercased()
+        // AI chat shortcuts (⌘N new thread, ⌘K thread switcher, ⌃Tab / ⌃⇧Tab step threads) win even while
+        // the chat composer text view holds keyboard focus.
+        if isAIChatFocused(NSApp.keyWindow) {
+            if mods == .command, chars == "n" {
+                doc.chats.newChat()
+                return nil
+            }
+            if mods == .command, chars == "k" {
+                NotificationCenter.default.post(name: .toggleChatSwitcher, object: doc)
+                return nil
+            }
+            if e.keyCode == 48, mods == .control || mods == [.control, .shift] {
+                doc.chats.step(mods.contains(.shift) ? -1 : 1)
+                return nil
+            }
+        }
         // In a text field everything goes to the field, except Esc, which ends editing. Only *editable* text: a
         // selectable read-only label that swallowed Space made AppKit beep.
         if let t = NSApp.keyWindow?.firstResponder as? NSTextView, t.isEditable {
@@ -79,8 +95,8 @@ enum KeyCommands {
         }
         // Thumbnail workspace: Figma / Photoshop command keys first (they differ from the Resolve-style motion map).
         if doc.isThumbnail, thumbnailCommand(e, doc: doc, mods: mods) { return nil }
-        // Command shortcuts handled here so they work no matter which SwiftUI view has focus.
-        if mods.contains(.command) && !mods.contains(.control) {
+        // Command shortcuts handled here so they work no matter which SwiftUI view has focus (don't catch ⌥⌘ combos).
+        if mods.contains(.command) && !mods.contains(.control) && !mods.contains(.option) {
             switch (chars, mods.contains(.shift)) {
             case ("z", false): doc.undoLatest(); return nil
             case ("z", true): doc.redoLatest(); return nil
@@ -241,5 +257,13 @@ enum KeyCommands {
         default: return e
         }
         return nil
+    }
+
+    private static func isAIChatFocused(_ w: NSWindow?) -> Bool {
+        guard let w else { return false }
+        if w.windowController is ChatWindowController { return true }
+        if w.firstResponder is ChatNSTextView { return true }
+        return AIPanelState.isOpen && Pref.store.string(forKey: Pref.aiPanelTab) != "activity"
+            && FloatingRegions.isFocused(w)
     }
 }

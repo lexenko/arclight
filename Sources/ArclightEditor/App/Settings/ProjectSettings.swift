@@ -137,14 +137,14 @@ struct SceneSettings: View {
                 label: "Canvas", note: "Override the project canvas for this scene only (e.g. a vertical cut-down)."
             ) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Toggle(
+                    ThemedCheckbox(
                         "Use project canvas (\(pw)×\(ph))",
                         isOn: Binding(
                             get: { s.size == nil },
                             set: { on in
                                 doc.setSceneCanvas(on ? nil : [pw, ph])
                             })
-                    ).toggleStyle(.checkbox).font(UI.font)
+                    )
                     if let sz = s.size, sz.count == 2 {
                         CanvasPresetGrid(current: (sz[0], sz[1])) { doc.setSceneCanvas([$0, $1]) }
                         SizeFields(w: sz[0], h: sz[1]) { doc.setSceneCanvas([$0, $1]) }
@@ -154,14 +154,14 @@ struct SceneSettings: View {
             Hairline()
             SettingRow(label: "Frame rate") {
                 VStack(alignment: .leading, spacing: 8) {
-                    Toggle(
+                    ThemedCheckbox(
                         "Use project frame rate (\(fmt(doc.project.fps)) fps)",
                         isOn: Binding(
                             get: { s.fps == nil },
                             set: { on in
                                 doc.setSceneFPS(on ? nil : doc.project.fps)
                             })
-                    ).toggleStyle(.checkbox).font(UI.font)
+                    )
                     if let f = s.fps { FPSPicker(value: f) { doc.setSceneFPS($0) } }
                 }
             }

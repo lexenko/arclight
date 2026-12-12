@@ -165,21 +165,41 @@ struct ThumbnailToolBar: View {
 /// Artboard presets from the tool bar (A adds one like the open artboard).
 private struct ArtboardToolMenu: View {
     let doc: EditorDocument
+    @State private var popover = PopoverToggle()
+    @State private var hover = false
+
     var body: some View {
-        Menu {
-            Section("Add artboard") {
-                ForEach(ArtboardPresets.all, id: \.self) { p in Button(p.title) { doc.addArtboard(preset: p) } }
-            }
-            if let a = doc.target.artboardId, let p = doc.target.thumbnailId {
-                Divider()
-                Button("Duplicate as variant") { doc.duplicateArtboard(a, in: p) }
-            }
+        Button {
+            popover.toggle()
         } label: {
-            Image(systemName: "rectangle.on.rectangle").font(.system(size: 13)).foregroundStyle(UI.label2)
-                .frame(width: 28, height: 26).hitArea()
+            Image(systemName: "rectangle.on.rectangle").font(.system(size: 13))
+                .foregroundStyle(hover || popover.isPresented ? UI.text : UI.label2)
+                .frame(width: 28, height: 26)
+                .background(RoundedRectangle(cornerRadius: 6).fill(hover || popover.isPresented ? UI.hover : .clear))
+                .hitArea()
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 28, height: 26)
+        .buttonStyle(.plain).fixedSize().onHover { hover = $0 }
         .help("Artboards: thumbnail, Shorts cover, square… (A adds one like this)").cursor(.pointingHand)
+        .fastPopover(isPresented: $popover.presented, edge: .trailing, align: .leading) {
+            VStack(alignment: .leading, spacing: 2) {
+                PopoverMenuSection("Add artboard")
+                ForEach(ArtboardPresets.all, id: \.self) { p in
+                    PopoverMenuRow(title: p.title) {
+                        popover.dismiss()
+                        doc.addArtboard(preset: p)
+                    }
+                }
+                if let a = doc.target.artboardId, let p = doc.target.thumbnailId {
+                    PopoverMenuDivider()
+                    PopoverMenuRow(title: "Duplicate as variant", symbol: "plus.square.on.square") {
+                        popover.dismiss()
+                        doc.duplicateArtboard(a, in: p)
+                    }
+                }
+            }
+            .padding(6)
+            .frame(width: 210)
+        }
     }
 }
 

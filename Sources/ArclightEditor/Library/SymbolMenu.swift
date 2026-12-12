@@ -2,44 +2,83 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// "+ Layer ▸ Symbol ▸ pack ▸ symbol": adds one symbol as its own layer. Also offers a crowd of it (a repeater) and,
-/// when a repeater is selected, adding it to that repeater's items.
-struct SymbolsMenu: View {
+/// Custom popover view for picking a symbol (as its own layer, a 3D repeater crowd, or inside a selected repeater).
+struct SymbolsPickerPage: View {
     let doc: EditorDocument
+    let back: () -> Void
+    let close: () -> Void
+    @State private var mode = 0
+    @State private var pack: String = ""
 
     var body: some View {
         let all = Symbols.all(project: doc.url)
         let packs = all.uniqued(by: \.pack).map(\.pack)
-        Menu("Symbol") {
-            packMenus(all, packs) { doc.addSymbolLayer($0) }
-            Divider()
-            Menu("Crowd of Symbol (Repeater, 3D)") { packMenus(all, packs) { doc.addRepeater(symbol: $0) } }
-            if let r = doc.selectedRepeater {
-                Menu("Add to \(r)") { packMenus(all, packs) { doc.useSymbolInSelectedRepeater($0) } }
+        let activePack = packs.contains(pack) ? pack : (packs.first ?? "")
+        let symbols = all.filter { $0.pack == activePack }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Button(action: back) {
+                    HStack(spacing: 3) {
+                        Image(systemName: "chevron.left").font(.system(size: 9, weight: .bold))
+                        Text("Layer").font(UI.small)
+                    }
+                    .foregroundStyle(UI.label2)
+                }
+                .buttonStyle(.plain).cursor(.pointingHand)
+                Spacer()
+                SmallCapsLabel("Symbol")
             }
-        }
-    }
-
-    @ViewBuilder private func packMenus(
-        _ all: [Symbols.Info], _ packs: [String], _ action: @escaping (String) -> Void
-    ) -> some View {
-        ForEach(packs, id: \.self) { pack in
-            Menu(pack.capitalized) {
-                ForEach(all.filter { $0.pack == pack }, id: \.id) { s in
-                    Button {
-                        action(s.id)
-                    } label: {
-                        if let img = SymbolMenuIcon.image(s.id, project: doc.url) { Image(nsImage: img) }
-                        Text(s.name)
+            .padding(.horizontal, 4)
+            let rep = doc.selectedRepeater
+            let modes = rep != nil ? ["Layer", "Crowd", "To \(rep!)"] : ["Layer", "Crowd"]
+            SegmentedChoice(
+                value: modes[min(mode, modes.count - 1)],
+                options: modes
+            ) { picked in
+                mode = modes.firstIndex(of: picked) ?? 0
+            }
+            if packs.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(packs, id: \.self) { p in
+                            let on = p == activePack
+                            Button {
+                                pack = p
+                            } label: {
+                                Text(p.capitalized).font(.system(size: 10.5, weight: on ? .semibold : .regular))
+                                    .outlinedChip(hover: false, on: on, padding: 7, height: 20, cornerRadius: 5)
+                            }
+                            .buttonStyle(.plain).cursor(.pointingHand)
+                        }
                     }
                 }
             }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(symbols, id: \.id) { s in
+                        PopoverMenuRow(
+                            title: s.name,
+                            image: SymbolMenuIcon.image(s.id, project: doc.url)
+                        ) {
+                            switch mode {
+                            case 1: doc.addRepeater(symbol: s.id)
+                            case 2: doc.useSymbolInSelectedRepeater(s.id)
+                            default: doc.addSymbolLayer(s.id)
+                            }
+                            close()
+                        }
+                    }
+                }
+            }
+            .frame(height: 210)
         }
+        .padding(8)
+        .frame(width: 240)
     }
 }
 
 /// Small template images of symbol outlines for menus.
-@MainActor private enum SymbolMenuIcon {
+@MainActor enum SymbolMenuIcon {
     private static var cache: [String: NSImage] = [:]
 
     static func image(_ id: String, project: URL?, size: CGFloat = 16) -> NSImage? {

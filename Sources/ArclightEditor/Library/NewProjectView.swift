@@ -13,6 +13,8 @@ struct NewProjectView: View {
     @State private var fps: Double = 30
     @State private var start: String?
     @State private var error: String?
+    @State private var presetPopover = PopoverToggle()
+    @State private var fpsPopover = PopoverToggle()
 
     var body: some View {
         let p = EditorDocument.presets[preset]
@@ -56,18 +58,39 @@ struct NewProjectView: View {
                 }
             }
             LabeledField("Canvas") {
-                Picker("", selection: $preset) {
-                    ForEach(Array(EditorDocument.presets.enumerated()), id: \.offset) { i, p in
-                        Text(verbatim: p.name).tag(i)
-                    }
+                FieldButton(spacing: 6, height: 26, action: { presetPopover.toggle() }) {
+                    Text(EditorDocument.presets[preset].name).font(UI.font).foregroundStyle(UI.text)
+                        .lineLimit(1).truncationMode(.tail)
                 }
-                .labelsHidden()
+                .fastPopover(isPresented: $presetPopover.presented, edge: .bottom, align: .leading) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(EditorDocument.presets.enumerated()), id: \.offset) { i, p in
+                            OptionRow(title: p.title, detail: "\(p.subtitle) · \(p.w)×\(p.h)", on: preset == i) {
+                                preset = i
+                                presetPopover.dismiss()
+                            }
+                        }
+                    }
+                    .padding(6)
+                    .frame(width: 260)
+                }
             }
             LabeledField("Frame rate") {
-                Picker("", selection: $fps) {
-                    ForEach(EditorDocument.frameRates, id: \.self) { f in Text("\(fmt(f)) fps").tag(f) }
+                FieldButton(spacing: 6, height: 26, action: { fpsPopover.toggle() }) {
+                    Text("\(fmt(fps)) fps").font(UI.font).foregroundStyle(UI.text)
                 }
-                .labelsHidden()
+                .fastPopover(isPresented: $fpsPopover.presented, edge: .bottom, align: .leading) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(EditorDocument.frameRates, id: \.self) { f in
+                            OptionRow(title: "\(fmt(f)) fps", on: abs(fps - f) < 0.001) {
+                                fps = f
+                                fpsPopover.dismiss()
+                            }
+                        }
+                    }
+                    .padding(6)
+                    .frame(width: 170)
+                }
             }
             LabeledField("Starts with") {
                 Text(templates.first { $0.id == start }?.name ?? "Blank scene").font(UI.font).foregroundStyle(UI.text)

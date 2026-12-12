@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var defaultsObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        UserDefaults.standard.set(350, forKey: "NSInitialToolTipDelay")
         AppTheme.apply(AppTheme.stored)
         // A theme saved by anyone (`defaults write`, another process) reaches every window.
         defaultsObserver = NotificationCenter.default.addObserver(

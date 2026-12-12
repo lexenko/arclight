@@ -10,6 +10,12 @@ struct EditorView: View {
     @Preference(Pref.leftWidth) private var leftW: Double = 210
     @Preference(Pref.rightWidth) private var rightW: Double = 360
     @Preference(Pref.timelineHeight) private var timelineH: Double = 280
+    @Preference(Pref.leftVisible) private var leftVisible = true
+    @Preference(Pref.rightVisible) private var rightVisible = true
+    @Preference(Pref.timelineVisible) private var timelineVisible = true
+    @Preference(Pref.aiPanel) private var aiOpen = false
+    @Preference(Pref.aiFloating) private var aiFloating = false
+    @Preference(Pref.aiWidth) private var aiW: Double = 420
     @State private var showExport = false
     @State private var showShortcuts = false
     /// Where the top-bar AI pill is (global), for the panel's open/close animation.
@@ -34,7 +40,13 @@ struct EditorView: View {
                 VStack(spacing: 0) {
                     TopBar(doc: doc, export: { showExport = true })
                     Hairline()
-                    GeometryReader { g in panels(PanelWidths.fit(total: g.size.width, left: leftW, right: rightW)) }
+                    GeometryReader { g in
+                        panels(PanelWidths.fit(
+                            total: g.size.width,
+                            left: leftVisible ? leftW : 0,
+                            right: rightVisible ? rightW : 0,
+                            ai: (aiOpen && !aiFloating) ? aiW : 0))
+                    }
                 }
             }
         }
@@ -61,19 +73,30 @@ struct EditorView: View {
         }
     }
 
+    private struct PanelAnimKey: Equatable {
+        let left: Bool
+        let right: Bool
+        let timeline: Bool
+        let ai: Bool
+    }
+
     private func panels(_ w: PanelWidths) -> some View {
         HStack(spacing: 0) {
-            // One structure in both workspaces (so the sidebar is updated, not rebuilt, on a switch): in Thumbnail the
-            // open artboard's layers sit under the pages (Figma); in Motion that half is collapsed.
-            VSplit(
-                collapsed: !doc.isThumbnail || doc.isEmptyWorkspace,
-                top: { LeftSidebar(doc: doc) },
-                bottom: {
-                    if doc.isThumbnail && !doc.isEmptyWorkspace { ThumbnailLayersPanel(doc: doc) }
-                }
-            )
-            .frame(width: w.left)
-            SideResizeHandle(width: $leftW, range: 160...420, growsRight: true, defaultWidth: 210)
+            if w.left > 0 {
+                // One structure in both workspaces (so the sidebar is updated, not rebuilt, on a switch): in Thumbnail the
+                // open artboard's layers sit under the pages (Figma); in Motion that half is collapsed.
+                VSplit(
+                    collapsed: !doc.isThumbnail || doc.isEmptyWorkspace,
+                    top: { LeftSidebar(doc: doc) },
+                    bottom: {
+                        if doc.isThumbnail && !doc.isEmptyWorkspace { ThumbnailLayersPanel(doc: doc) }
+                    }
+                )
+                .frame(width: w.left)
+                .clipped()
+                .transition(.move(edge: .leading).combined(with: .opacity))
+                SideResizeHandle(width: $leftW, range: 160...420, growsRight: true, defaultWidth: 210)
+            }
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
                     // Thumbnail tools in their own column (the Metal canvas would draw over a floating bar).
@@ -85,9 +108,8 @@ struct EditorView: View {
                         .overlay { if doc.isEmptyWorkspace { EmptyWorkspaceView(doc: doc) } }
                 }
                 // Thumbnails are stills: no timeline.
-                // The timeline stays alive in Thumbnail (hidden, no height): switching back updates it instead of
-                // rebuilding it, which took ~0.1–0.2 s on long scenes.
-                let showTimeline = !doc.isThumbnail && !doc.isEmptyWorkspace
+                // The timeline stays alive in Thumbnail / when hidden: toggling it back slides smoothly in.
+                let showTimeline = !doc.isThumbnail && !doc.isEmptyWorkspace && timelineVisible
                 if showTimeline { ResizeHandle(height: $timelineH) }
                 if !doc.isEmptyWorkspace {
                     Parked(parked: !showTimeline) { TimelineView(doc: doc) }
@@ -100,15 +122,34 @@ struct EditorView: View {
             }
             .frame(minWidth: PanelWidths.minCenter)
             .zIndex(1)
-            SideResizeHandle(width: $rightW, range: 300...640, growsRight: false, defaultWidth: 360)
-                .background(UI.panel).zIndex(11)
-            // Above the viewport column, so the AI panel's shadow never draws over the inspector.
-            InspectorView(doc: doc).frame(width: w.right).background(UI.panel)
-                .clipped()
-                .zIndex(2)
+            if w.right > 0 {
+                SideResizeHandle(width: $rightW, range: 300...640, growsRight: false, defaultWidth: 360)
+                    .background(UI.panel).zIndex(11)
+                // Above the viewport column, so the AI panel's shadow never draws over the inspector.
+                InspectorView(doc: doc).frame(width: w.right).background(UI.panel)
+                    .clipped()
+                    .zIndex(2)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+            if w.ai > 0 {
+                SideResizeHandle(width: $aiW, range: 320...720, growsRight: false, defaultWidth: 420)
+                    .background(UI.panel).zIndex(12)
+                DockedAIPane(doc: doc)
+                    .frame(width: w.ai)
+                    .clipped()
+                    .zIndex(3)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
         }
-        // Floats over everything below the top bar (sidebars, viewport, timeline, inspector); takes no layout space.
-        .overlay { FloatingAIPanel(doc: doc, pill: pill) }
+        .animation(
+            Motion.snappy,
+            value: PanelAnimKey(
+                left: leftVisible, right: rightVisible, timeline: timelineVisible, ai: aiOpen && !aiFloating)
+        )
+        // Floats over everything below the top bar only when floating mode is toggled on.
+        .overlay {
+            if aiFloating { FloatingAIPanel(doc: doc, pill: pill) }
+        }
         .overlay {
             if let ws = doc.switching { WorkspaceCurtain(workspace: ws).transition(.opacity) }
         }
@@ -116,25 +157,27 @@ struct EditorView: View {
     }
 }
 
-/// Side panel widths that fit the window: the left sidebar shrinks first, then the inspector, so the viewport
-/// and transport keep at least `minCenter` points.
+/// Side panel widths that fit the window: the left sidebar shrinks first, then the inspector, then the docked AI
+/// pane, so the viewport and transport keep at least `minCenter` points. Hidden panels (`0`) take no handle width.
 struct PanelWidths: Equatable {
-    var left: Double, right: Double
+    var left: Double, right: Double, ai: Double = 0
 
     static let minCenter: Double = 440
     static let handle: Double = 7
-    static let mins = (left: 160.0, right: 300.0)
+    static let mins = (left: 160.0, right: 300.0, ai: 320.0)
 
-    static func fit(total: Double, left: Double, right: Double) -> PanelWidths {
-        var w = PanelWidths(left: left, right: right)
-        var over = w.left + w.right + minCenter + 2 * handle - total
+    static func fit(total: Double, left: Double, right: Double, ai: Double = 0) -> PanelWidths {
+        var w = PanelWidths(left: left, right: right, ai: ai)
+        let handles = (left > 0 ? handle : 0) + (right > 0 ? handle : 0) + (ai > 0 ? handle : 0)
+        var over = w.left + w.right + w.ai + minCenter + handles - total
         func take(_ v: inout Double, _ min: Double) {
             guard over > 0, v > min else { return }
             let d = Swift.min(over, v - min)
             v -= d; over -= d
         }
-        take(&w.left, mins.left)
-        take(&w.right, mins.right)
+        if w.left > 0 { take(&w.left, mins.left) }
+        if w.right > 0 { take(&w.right, mins.right) }
+        if w.ai > 0 { take(&w.ai, mins.ai) }
         return w
     }
 }

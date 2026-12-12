@@ -7,7 +7,8 @@ import SwiftUI
 struct ChatUsageButton: View {
     let chat: ChatController
     let chats: ChatStore
-    @State private var open = false
+    var compact: Bool = false
+    @State private var popover = PopoverToggle()
     @State private var hover = false
 
     var body: some View {
@@ -16,22 +17,26 @@ struct ChatUsageButton: View {
         let context = chat.transcript.context
         if limits != nil || context != nil || !chat.transcript.totalTokens.isEmpty {
             let fraction = headline.flatMap(Self.used) ?? context?.fraction ?? 0
+            let pct = Int((fraction * 100).rounded())
             Button {
-                open.toggle()
+                popover.toggle()
             } label: {
                 HStack(spacing: 5) {
                     UsageRing(fraction: fraction, tint: Self.tint(fraction, headline?.status ?? limits?.status))
                         .frame(width: 13, height: 13)
-                    Text("\(Int((fraction * 100).rounded()))%").font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                    if !compact {
+                        Text("\(pct)%").font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                    }
                 }
-                .foregroundStyle(hover || open ? UI.text : UI.dim)
-                .padding(.horizontal, 6).frame(height: 24)
-                .background(RoundedRectangle(cornerRadius: 6).fill(hover || open ? UI.hover : .clear))
+                .foregroundStyle(hover || popover.isPresented ? UI.text : UI.dim)
+                .frame(width: compact ? 24 : nil, height: 22)
+                .padding(.horizontal, compact ? 0 : 6)
+                .background(RoundedRectangle(cornerRadius: 5).fill(hover || popover.isPresented ? UI.hover : .clear))
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }
-            .help(headline.map { "\($0.label): \(Int(((Self.used($0) ?? 0) * 100).rounded()))% used" } ?? "Usage")
-            .popover(isPresented: $open, arrowEdge: .bottom) {
+            .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }.fixedSize()
+            .help(headline.map { "\($0.label): \(Int(((Self.used($0) ?? 0) * 100).rounded()))% used" } ?? "Usage & context (\(pct)%)")
+            .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .trailing) {
                 ChatUsagePopover(chat: chat, limits: limits).frame(width: 290)
             }
         }
@@ -71,7 +76,7 @@ private struct ChatUsagePopover: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let l = limits, !l.windows.isEmpty {
-                section(l.source == .cli ? "Plan limits" : "Rate limits") {
+                section(l.source == .api ? "Rate limits" : "Plan limits") {
                     ForEach(l.windows) { w in bar(w.label, ChatUsageButton.used(w), detail: resets(w), status: w.status) }
                     if l.usingOverage == true {
                         Label("Using extra usage", systemImage: "creditcard").font(UI.small).foregroundStyle(UI.warning)

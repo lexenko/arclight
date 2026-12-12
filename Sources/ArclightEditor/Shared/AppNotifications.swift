@@ -17,4 +17,6 @@ extension Notification.Name {
     static let themePresetsChanged = Notification.Name("arclight.themePresetsChanged")
     /// Posted by `AppTheme.apply` after the app theme changed (object: nil).
     static let appThemeChanged = Notification.Name("arclight.appThemeChanged")
+    /// ⌘K in the AI chat: opens or closes the thread switcher popover (object: the document).
+    static let toggleChatSwitcher = Notification.Name("arclight.toggleChatSwitcher")
 }

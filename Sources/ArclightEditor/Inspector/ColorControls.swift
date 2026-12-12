@@ -10,16 +10,20 @@ struct ColorField: View {
     /// Offer the theme colour menu (off when editing a token's own value).
     var tokens = true
     let commit: (String) -> Void
+    @State private var tokenPopover = PopoverToggle()
+    @State private var hover = false
 
     private var tokenKey: String? {
         guard tokens, value.hasPrefix("$") else { return nil }
         let k = String(value.dropFirst())
         return doc.project.theme[k] != nil ? k : nil
     }
+    private var resolved: JSONValue {
+        tokenKey.flatMap { doc.project.theme[$0] } ?? doc.renderer.evaluator.resolve(.string(value))
+    }
+    private var colorTokens: [String] { colorTokenKeys(doc.project.theme) }
 
     var body: some View {
-        let resolved = tokenKey.flatMap { doc.project.theme[$0] } ?? doc.renderer.evaluator.resolve(.string(value))
-        let colorTokens = colorTokenKeys(doc.project.theme)
         HStack(spacing: 6) {
             Button {
                 ColorPanelBridge.shared.open(color: Color(arclight: resolved) ?? .white, doc: doc) { commit($0.hex) }
@@ -34,18 +38,30 @@ struct ColorField: View {
                 TextCommitField(text: value, mono: true, placeholder: "#RRGGBB", commit: commit).frame(minWidth: 64)
             }
             if tokenKey == nil && tokens && !colorTokens.isEmpty {
-                Menu {
-                    Section("Theme colours") {
+                Button {
+                    tokenPopover.toggle()
+                } label: {
+                    Image(systemName: "swatchpalette").font(.system(size: 11))
+                        .foregroundStyle(hover || tokenPopover.isPresented ? UI.text : UI.dim)
+                        .frame(width: 20, height: UI.rowHeight)
+                        .background(RoundedRectangle(cornerRadius: 4).fill(hover || tokenPopover.isPresented ? UI.hover : .clear))
+                        .hitArea()
+                }
+                .buttonStyle(.plain).frame(width: 20).fixedSize().onHover { hover = $0 }
+                .help("Use a theme colour (follows the project theme)").cursor(.pointingHand)
+                .fastPopover(isPresented: $tokenPopover.presented, edge: .leading, align: .leading) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        PopoverMenuSection("Theme colours")
                         ForEach(colorTokens, id: \.self) { t in
-                            Button(tokenMenuTitle(t) + (value == "$" + t ? "  ✓" : "")) { commit("$" + t) }
+                            PopoverMenuRow(title: tokenMenuTitle(t), checked: value == "$" + t) {
+                                tokenPopover.dismiss()
+                                commit("$" + t)
+                            }
                         }
                     }
-                } label: {
-                    Image(systemName: "swatchpalette").font(.system(size: 11)).foregroundStyle(UI.dim)
-                        .frame(width: 20, height: UI.rowHeight).hitArea()
+                    .padding(6)
+                    .frame(width: 220)
                 }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 20).fixedSize()
-                .help("Use a theme colour (follows the project theme)").cursor(.pointingHand)
             }
         }
     }
@@ -72,12 +88,12 @@ private struct TokenChip: View {
     let key: String
     let unlink: () -> Void
     var use: ((String) -> Void)? = nil
-    @State private var open = false
+    @State private var popover = PopoverToggle()
     @State private var hover = false
 
     var body: some View {
         Button {
-            open = true
+            popover.toggle()
         } label: {
             HStack(spacing: 6) {
                 Text("$" + key).font(UI.mono).foregroundStyle(UI.text).lineLimit(1).layoutPriority(1)
@@ -85,7 +101,7 @@ private struct TokenChip: View {
                 Image(systemName: "paintpalette").font(.system(size: 9.5)).foregroundStyle(hover ? UI.dim : UI.faint)
             }
             .padding(.horizontal, 8).frame(minWidth: 56).frame(height: UI.rowHeight)
-            .background(RoundedRectangle(cornerRadius: 6).fill(hover ? UI.hover : UI.field))
+            .background(RoundedRectangle(cornerRadius: 6).fill(hover || popover.isPresented ? UI.hover : UI.field))
             .overlay(
                 RoundedRectangle(cornerRadius: 6).stroke(
                     UI.fieldBorder, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
@@ -94,15 +110,15 @@ private struct TokenChip: View {
         }
         .buttonStyle(.plain).onHover { hover = $0 }.cursor(.pointingHand)
         .help("Theme colour $\(key) — click to edit it for every layer that uses it")
-        .popover(isPresented: $open, arrowEdge: .leading) {
+        .fastPopover(isPresented: $popover.presented, edge: .leading, align: .leading) {
             TokenPopover(
                 doc: doc, key: key,
                 unlink: {
-                    unlink(); open = false
+                    unlink(); popover.dismiss()
                 },
                 use: use.map { u in
                     {
-                        u($0); open = false
+                        u($0); popover.dismiss()
                     }
                 })
         }
@@ -115,6 +131,7 @@ private struct TokenPopover: View {
     let key: String
     let unlink: () -> Void
     var use: ((String) -> Void)? = nil
+    @State private var pickingOther = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -135,16 +152,28 @@ private struct TokenPopover: View {
                 Button("Unlink this layer", action: unlink).buttonStyle(PillButtonStyle()).fixedSize()
                     .help("Use the plain colour here, so later theme changes don't affect this layer")
                 Spacer()
-                if let use {
-                    Menu {
-                        ForEach(colorTokenKeys(doc.project.theme), id: \.self) { t in
-                            Button(tokenMenuTitle(t)) { use("$" + t) }
-                        }
+                if use != nil {
+                    Button {
+                        withMotion(Motion.snappy) { pickingOther.toggle() }
                     } label: {
-                        Text("Use another…").font(.system(size: 12, weight: .medium)).foregroundStyle(UI.text)
+                        HStack(spacing: 4) {
+                            Text("Use another").font(.system(size: 11.5, weight: .medium))
+                            Image(systemName: "chevron.down").font(.system(size: 7.5, weight: .bold))
+                                .rotationEffect(.degrees(pickingOther ? 180 : 0))
+                        }
                     }
-                    .menuStyle(.borderlessButton).fixedSize().cursor(.pointingHand)
+                    .buttonStyle(HoverButtonStyle(name: "use another token", height: 26))
                     .help("Link this layer to a different theme colour")
+                }
+            }
+            if pickingOther, let use {
+                Hairline()
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(colorTokenKeys(doc.project.theme), id: \.self) { t in
+                        PopoverMenuRow(title: tokenMenuTitle(t), checked: t == key) {
+                            use("$" + t)
+                        }
+                    }
                 }
             }
         }

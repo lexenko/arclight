@@ -35,7 +35,7 @@ struct ExprField: View {
                     .lineLimit(1)
             }
         }
-        .popover(isPresented: $open, arrowEdge: .leading) {
+        .fastPopover(isPresented: $open, edge: .leading, align: .leading) {
             ExpressionEditor(doc: doc, slot: slot, initial: source, close: { open = false })
         }
     }

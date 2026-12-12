@@ -162,8 +162,8 @@ private struct HistoryRow: View {
             }
             SmallButton(
                 title: "Compare", symbol: "rectangle.split.2x1", help: "This revision next to the current scene"
-            ) { comparing = true }
-            .popover(isPresented: $comparing, arrowEdge: .trailing) {
+            ) { comparing.toggle() }
+            .fastPopover(isPresented: $comparing, edge: .trailing, align: .leading) {
                 CompareView(doc: doc, thumbs: thumbs, rev: h.rev, source: h.source)
             }
         }

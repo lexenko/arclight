@@ -16,6 +16,11 @@ import Foundation
     /// How close the account is to its usage limits, as the backend last reported them (not saved: the provider
     /// reports it again on the next turn). Per-turn tokens, cost and the context size are in `transcript.turns`.
     private(set) var limits: ChatLimits?
+    /// Approximate live output throughput (tokens/s) while text/thinking is actively streaming.
+    private(set) var liveTokensPerSecond: Double?
+    @ObservationIgnored private var streamChars = 0
+    @ObservationIgnored private var streamActiveTime: Double = 0
+    @ObservationIgnored private var streamLastTick: Date?
 
     let project: URL
     /// What the editor shows right now, put at the start of each message (`EditorDocument.chatNote`).
@@ -76,12 +81,21 @@ import Foundation
 
     func settingsChanged() {
         kind = ChatSettings.backend
-        hasCredentials = kind == .cli || KeychainStore.chatKey() != nil
+        hasCredentials = kind != .api || KeychainStore.chatKey() != nil
     }
 
 
     var statusLine: String {
-        kind == .cli ? "\(ChatSettings.model.label) · your command-line agent" : ChatSettings.model.label
+        switch kind {
+        case .api: return ChatSettings.model.label
+        case .cli: return "\(ChatSettings.model.label) · your command-line agent"
+        case .hermes:
+            let configured = ChatSettings.hermesModel
+            if let m = (backend as? HermesChatBackend)?.activeModel ?? (configured.isEmpty ? nil : configured) {
+                return "\(HermesModelOption.shortId(m)) · Hermes"
+            }
+            return "Hermes Agent"
+        }
     }
 
     // MARK: Intents
@@ -220,9 +234,15 @@ import Foundation
     }
 
     private func noteBackendSwitch() {
-        if let lastKind, lastKind != kind, !transcript.items.isEmpty {
-            transcript.items.append(
-                ChatItem(kind: .notice, text: "Switched how the chat runs: the AI doesn't see the messages above."))
+        if let lastKind, lastKind != kind {
+            // Claude Code and Hermes keep incompatible session IDs; don't pass one harness's session to the other.
+            if (lastKind == .cli && kind == .hermes) || (lastKind == .hermes && kind == .cli) {
+                transcript.cliSession = nil
+            }
+            if !transcript.items.isEmpty {
+                transcript.items.append(
+                    ChatItem(kind: .notice, text: "Switched how the chat runs: the AI doesn't see the messages above."))
+            }
         }
         lastKind = kind
     }
@@ -230,6 +250,10 @@ import Foundation
     /// Runs one turn. `answering` is the row it answers (the user's message or the choice card).
     private func run(_ text: String, attachments: [ChatAttachment] = [], answering item: String?) {
         running = true
+        liveTokensPerSecond = nil
+        streamChars = 0
+        streamActiveTime = 0
+        streamLastTick = Date()
         onChange()
         revision += 1
         let told = aside
@@ -242,9 +266,17 @@ import Foundation
             .joined(separator: "\n")
         let setup = Setup(
             kind: kind, model: ChatSettings.model, effort: ChatSettings.effort, cliPath: ChatSettings.cliPath,
+            hermesPath: ChatSettings.hermesPath, hermesModel: ChatSettings.hermesModel,
             key: kind == .api ? KeychainStore.chatKey() : nil, history: transcript.history,
             session: transcript.cliSession, web: ChatSettings.webSearch)
-        transcript.beginTurn(item: item, backend: setup.kind, model: setup.model.rawValue)
+        let turnModel: String = {
+            if setup.kind == .hermes {
+                if !setup.hermesModel.isEmpty { return setup.hermesModel }
+                return (backend as? HermesChatBackend)?.activeModel ?? "hermes"
+            }
+            return setup.model.rawValue
+        }()
+        transcript.beginTurn(item: item, backend: setup.kind, model: turnModel)
         let reuse = setup.config == backendConfig ? backend : nil
         let server = tools
         task = Task { [weak self] in
@@ -290,12 +322,13 @@ import Foundation
         persist()
     }
 
-    /// Goes back to `item`: the scenes return to where they were when it was sent, the messages from it on are
-    /// taken out, and its text is back in the field to change and send again.
-    func editFrom(_ item: ChatItem) {
+    /// Shared rewind helper: puts scenes back to `item.checkpoint`, drops messages from `item` onward,
+    /// trims model history, and returns the original message's attachments so the caller can edit or resend.
+    private func rewindTo(_ item: ChatItem) -> [ChatAttachment]? {
         guard canGoBack(item), let c = item.checkpoint, let i = transcript.items.firstIndex(where: { $0.id == item.id })
-        else { return }
+        else { return nil }
         let scenes = revert(c)
+        let files = item.attachments ?? []
         transcript.items.removeSubrange(i...)
         transcript.plan = nil
         queue = []
@@ -313,9 +346,26 @@ import Foundation
         backend?.close()
         backend = nil  // made again from the cut history on the next send
         backendConfig = ""
-        insert(item.text, files: item.attachments ?? [])
+        return files
+    }
+
+    /// Goes back to `item`: the scenes return to where they were when it was sent, the messages from it on are
+    /// taken out, and its text is back in the field to change and send again.
+    func editFrom(_ item: ChatItem) {
+        guard let files = rewindTo(item) else { return }
+        insert(item.text, files: files)
         revision += 1
         persist()
+    }
+
+    /// Applies an inline message edit in place: rewinds scenes & later messages, then sends the updated prompt.
+    func commitInlineEdit(_ item: ChatItem, newText: String) {
+        let trimmed = newText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let existingFiles = item.attachments ?? []
+        guard !trimmed.isEmpty || !existingFiles.isEmpty else { return }
+        guard let files = rewindTo(item) else { return }
+        revision += 1
+        post(trimmed, files: files)
     }
 
     /// Gives the chat a name of the user's own (empty: back to the first message).
@@ -351,10 +401,30 @@ import Foundation
     private func drain() {
         let events = inbox.take()
         guard !events.isEmpty else { return }
+        let now = Date()
         var t = transcript
         var l = limits
+        let hadOpenToolBefore = t.items.contains { $0.kind == .tool && $0.ok == nil }
+        var addedChars = 0
         for e in events {
-            if case .limits(let report) = e { l = report.merged(onto: l) } else { t.apply(e) }
+            if case .limits(let report) = e {
+                l = report.merged(onto: l)
+            } else {
+                switch e {
+                case .text(let s), .thinking(let s): addedChars += s.count
+                default: break
+                }
+                t.apply(e, now: now)
+            }
+        }
+        let hasOpenToolAfter = t.items.contains { $0.kind == .tool && $0.ok == nil }
+        if let last = streamLastTick, !hadOpenToolBefore {
+            streamActiveTime += max(0, now.timeIntervalSince(last))
+        }
+        streamLastTick = hasOpenToolAfter ? nil : now
+        streamChars += addedChars
+        if streamActiveTime >= 0.8 && streamChars >= 32 {
+            liveTokensPerSecond = (Double(streamChars) / 4.0) / streamActiveTime
         }
         transcript = t
         if l != limits { limits = l }
@@ -416,6 +486,8 @@ import Foundation
             }
             running = false
             stopping = false
+            liveTokensPerSecond = nil
+            streamLastTick = nil
             task = nil
             revision += 1
             persist()
@@ -442,11 +514,15 @@ import Foundation
         var model: ChatModel
         var effort: ChatEffort
         var cliPath: String
+        var hermesPath: String
+        var hermesModel: String
         var key: String?
         var history: [JSONValue]
         var session: String?
         var web: Bool
-        var config: String { "\(kind)|\(model)|\(effort)|\(cliPath)|\(key?.hashValue ?? 0)|\(web)" }
+        var config: String {
+            "\(kind)|\(model)|\(effort)|\(cliPath)|\(hermesPath)|\(hermesModel)|\(key?.hashValue ?? 0)|\(web)"
+        }
     }
 
     /// A backend for `setup`, starting the tool server if there is none. Runs in the turn's task; what it makes is
@@ -466,10 +542,19 @@ import Foundation
         case .cli:
             guard let exe = CLILocator.locate(custom: setup.cliPath) else {
                 throw ChatAPIError.stream(
-                    "couldn't find the command-line agent. Set its path in Settings ▸ AI ▸ Experimental.")
+                    "couldn't find Claude CLI (`claude`). Set its path in Settings ▸ AI.")
             }
             made = CLIChatBackend(
                 executable: exe, model: setup.model, effort: setup.effort, projectPath: path,
+                serverCommand: MCPSetup.executable,
+                session: setup.session)
+        case .hermes:
+            guard let exe = CLILocator.locateHermes(custom: setup.hermesPath) else {
+                throw ChatAPIError.stream(
+                    "couldn't find Hermes Agent (`hermes`). Set its path in Settings ▸ AI ▸ Chat.")
+            }
+            made = HermesChatBackend(
+                executable: exe, model: setup.hermesModel, effort: setup.effort, projectPath: path,
                 serverCommand: MCPSetup.executable,
                 session: setup.session)
         }

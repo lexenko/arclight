@@ -1,37 +1,29 @@
 import AppKit
 import SwiftUI
 
-/// Dropdown styled like a field. Uses a native pop-up menu (SwiftUI's `Menu` drops the field styling when stretched).
+/// Dropdown styled like a field, opening a snappy custom Arclight popover instead of a native `NSMenu`.
 struct ChoiceField: View {
     let value: String
     let options: [String]
     let commit: (String) -> Void
+    @State private var popover = PopoverToggle()
+
     var body: some View {
-        FieldButton(action: { PopUpMenu.show(options, selected: value, pick: commit) }) {
+        FieldButton(action: { popover.toggle() }) {
             Text(value).font(UI.mono).foregroundStyle(UI.text).lineLimit(1).truncationMode(.tail)
         }
-    }
-}
-
-/// Shows a native menu of plain choices at the mouse, with the current one checked.
-private enum PopUpMenu {
-    final class Target: NSObject {
-        let pick: (String) -> Void
-        init(_ pick: @escaping (String) -> Void) { self.pick = pick }
-        @objc func chosen(_ item: NSMenuItem) { pick(item.title) }
-    }
-
-    static func show(_ options: [String], selected: String?, pick: @escaping (String) -> Void) {
-        let menu = NSMenu()
-        let target = Target(pick)
-        for o in options {
-            let item = NSMenuItem(title: o, action: #selector(Target.chosen(_:)), keyEquivalent: "")
-            item.target = target
-            item.state = o == selected ? .on : .off
-            menu.addItem(item)
+        .fastPopover(isPresented: $popover.presented, edge: .leading, align: .leading) {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(options, id: \.self) { o in
+                    OptionRow(title: o, on: o == value) {
+                        commit(o)
+                        popover.dismiss()
+                    }
+                }
+            }
+            .padding(6)
+            .frame(minWidth: 160, maxWidth: 240)
         }
-        let current = menu.items.first { $0.state == .on }
-        withExtendedLifetime(target) { _ = menu.popUp(positioning: current, at: NSEvent.mouseLocation, in: nil) }
     }
 }
 
@@ -42,11 +34,11 @@ struct CodeField: View {
     let badge: String
     /// Returns an error message to keep the editor open, or nil on success.
     let apply: (String) -> String?
-    @State private var open = false
+    @State private var popover = PopoverToggle()
 
     var body: some View {
         Button {
-            open = true
+            popover.toggle()
         } label: {
             HStack(spacing: 6) {
                 Text(badge).font(.system(size: 9.5, weight: .bold, design: .monospaced)).foregroundStyle(UI.dim)
@@ -57,60 +49,66 @@ struct CodeField: View {
             .fieldChrome()
         }
         .buttonStyle(.plain).cursor(.pointingHand).help("Click to edit as JSON")
-        .popover(isPresented: $open, arrowEdge: .leading) {
+        .fastPopover(isPresented: $popover.presented, edge: .leading, align: .leading) {
             JSONPopover(title: title, text: text) { str in
                 let e = apply(str)
-                if e == nil { open = false }
+                if e == nil { popover.dismiss() }
                 return e
             } cancel: {
-                open = false
+                popover.dismiss()
             }
         }
     }
 }
 
-/// Segmented control for a few options (Vercel style: hairline box, selected segment filled).
+/// Segmented control for a few options (smooth sliding active pill).
 struct SegmentedChoice: View {
     let value: String?
     let options: [String]
     var dimmed = false
     let commit: (String) -> Void
+    @Namespace private var ns
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(options.enumerated()), id: \.offset) { i, o in
-                if i > 0 { Rectangle().fill(UI.fieldBorder).frame(width: 1) }
+        HStack(spacing: 2) {
+            ForEach(Array(options.enumerated()), id: \.offset) { _, o in
                 segment(o)
             }
         }
+        .padding(2)
         .frame(height: UI.rowHeight)
         .background(RoundedRectangle(cornerRadius: 6).fill(UI.field))
-        .clipShape(RoundedRectangle(cornerRadius: 6))
         .overlay(RoundedRectangle(cornerRadius: 6).stroke(UI.fieldBorder, lineWidth: 1))
+        .animation(Motion.snappy, value: value)
     }
 
     private func segment(_ o: String) -> some View {
         let on = o == value
         return Button {
-            commit(o)
+            withMotion(Motion.snappy) { commit(o) }
         } label: {
             Text(o).font(.system(size: 11, weight: on ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.8)
                 .foregroundStyle(on ? (dimmed ? UI.label2 : UI.onAccent) : UI.label2)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(on ? (dimmed ? UI.selected : UI.accent) : Color.clear)
+                .background {
+                    if on {
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(dimmed ? UI.selected : UI.accent)
+                            .matchedGeometryEffect(id: "seg", in: ns)
+                    }
+                }
                 .hitArea()
         }
         .buttonStyle(.plain).cursor(.pointingHand)
     }
 }
 
-/// Small on/off switch.
+/// Custom themed on/off switch.
 struct SwitchField: View {
     let value: Bool
     let commit: (Bool) -> Void
     var body: some View {
-        Toggle("", isOn: Binding(get: { value }, set: { commit($0) }))
-            .labelsHidden().toggleStyle(.switch).controlSize(.mini)
+        ThemedSwitch(isOn: Binding(get: { value }, set: { commit($0) }))
     }
 }
 

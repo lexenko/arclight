@@ -84,7 +84,7 @@ private struct ParamField: View {
                 .fieldChrome(height: 26)
             }
             .buttonStyle(.plain).cursor(.pointingHand)
-            .popover(isPresented: $browsing, arrowEdge: .leading) {
+            .fastPopover(isPresented: $browsing, edge: .leading, align: .leading) {
                 SymbolBrowser(project: projectURL, selected: text) {
                     text = $0; browsing = false
                 }

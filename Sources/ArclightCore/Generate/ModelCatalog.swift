@@ -106,12 +106,36 @@ public enum ModelCatalog {
             bestFor: "rigged, animatable characters (expensive)", speed: "~2 min"),
     ]
 
-    public static var all: [Entry] { images + models3D }
+    public static let alibabaImages: [Entry] = [
+        Entry(
+            id: "alibaba/qwen-image-3.0-pro", kind: .image, label: "Qwen Image 3.0 Pro", price: 0,
+            priceNote: "Token Plan", bestFor: "typography, posters, layouts, photoreal scenes", speed: "~15 s",
+            seed: true),
+        Entry(
+            id: "alibaba/wan2.7-image-pro", kind: .image, label: "Wan 2.7 Image Pro", price: 0,
+            priceNote: "Token Plan", bestFor: "cinematic scenes, high-detail composition", speed: "~15 s",
+            seed: true),
+        Entry(
+            id: "alibaba/wan2.7-image", kind: .image, label: "Wan 2.7 Image", price: 0,
+            priceNote: "Token Plan", bestFor: "fast visual drafts and exploration", speed: "~8 s",
+            seed: true),
+    ]
 
-    public static func entry(_ id: String) -> Entry? { all.first { $0.id == id } }
+    public static var all: [Entry] { images + alibabaImages + models3D }
+
+    public static func entry(_ id: String) -> Entry? {
+        all.first { $0.id == id } ?? alibabaImages.first { AlibabaImageProvider.apiModelName($0.id) == id }
+    }
+
+    public static func isAlibabaModel(_ id: String) -> Bool {
+        let low = id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if low.hasPrefix("alibaba/") { return true }
+        return alibabaImages.contains { AlibabaImageProvider.apiModelName($0.id).lowercased() == low }
+    }
 
     /// Default picks when the setting is Auto.
     public static let defaultImage = "bytedance/seedream/v5.5/text-to-image"
+    public static let defaultAlibabaImage = "alibaba/qwen-image-3.0-pro"
     public static let defaultModel3D = "fal-ai/trellis-2"
 
     /// What an image is for; Auto picks the model from it.

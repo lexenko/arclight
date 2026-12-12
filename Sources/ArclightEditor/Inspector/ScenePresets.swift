@@ -4,21 +4,32 @@ import SwiftUI
 struct PresetMenu: View {
     let title: String
     let items: [(String, () -> Void)]
+    @State private var popover = PopoverToggle()
+    @State private var hover = false
+
     var body: some View {
-        Menu {
-            ForEach(Array(items.enumerated()), id: \.offset) { _, it in Button(it.0, action: it.1) }
+        Button {
+            popover.toggle()
         } label: {
             HStack(spacing: 4) {
                 Text(title).font(.system(size: 11.5, weight: .medium))
                 Image(systemName: "chevron.down").font(.system(size: 7.5, weight: .bold)).foregroundStyle(UI.dim)
             }
-            .foregroundStyle(UI.text)
-            .padding(.horizontal, 8).frame(height: 22)
-            .background(RoundedRectangle(cornerRadius: 5).fill(UI.raised))
-            .overlay(RoundedRectangle(cornerRadius: 5).stroke(UI.border))
-            .hitArea()
+            .outlinedChip(hover: hover || popover.isPresented, padding: 8, height: 22, cornerRadius: 5)
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().cursor(.pointingHand).padding(.trailing, 4)
+        .buttonStyle(.plain).fixedSize().onHover { hover = $0 }.cursor(.pointingHand).padding(.trailing, 4)
+        .fastPopover(isPresented: $popover.presented, edge: .leading, align: .leading) {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(Array(items.enumerated()), id: \.offset) { _, it in
+                    PopoverMenuRow(title: it.0) {
+                        popover.dismiss()
+                        it.1()
+                    }
+                }
+            }
+            .padding(6)
+            .frame(width: 210)
+        }
     }
 }
 

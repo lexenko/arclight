@@ -136,32 +136,56 @@ private struct RowTrailing: View {
 private struct RowMenu: View {
     let doc: EditorDocument
     let slot: Slot
+    @State private var popover = PopoverToggle()
+    @State private var hover = false
 
     var body: some View {
-        Menu {
-            keyEasingMenu(doc, slot)
-            if slot.isTop && slot.rootAnimated {
-                Button("Remove animation (keep current value)") { doc.clearAnimation(in: slot.host, slot.root) }
-            }
-            if slot.isSet {
-                Button(slot.field.defaultValue.map { "Reset to default (\($0.compactString))" } ?? "Remove") {
-                    doc.write(slot, nil)
-                }
-            } else if let d = slot.field.defaultValue {
-                Button("Set to default (\(d.compactString))") { doc.write(slot, d) }
-            }
-            Divider()
-            Button("Copy value") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(
-                    (slot.expr.map { "{\"expr\":\($0.debugDescription)}" }) ?? slot.shown?.compactString ?? "",
-                    forType: .string)
-            }
+        Button {
+            popover.toggle()
         } label: {
-            Image(systemName: "ellipsis").font(.system(size: 11)).foregroundStyle(UI.dim).frame(width: 18, height: 22)
+            Image(systemName: "ellipsis").font(.system(size: 11))
+                .foregroundStyle(hover || popover.isPresented ? UI.text : UI.dim)
+                .frame(width: 18, height: 22)
+                .background(RoundedRectangle(cornerRadius: 4).fill(hover || popover.isPresented ? UI.hover : .clear))
+                .hitArea()
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 18).cursor(.pointingHand)
-        .help(slot.field.doc)
+        .buttonStyle(.plain).frame(width: 18).cursor(.pointingHand).onHover { hover = $0 }
+        .helpIfPresent(slot.field.doc)
+        .fastPopover(isPresented: $popover.presented, edge: .leading, align: .leading) {
+            VStack(alignment: .leading, spacing: 2) {
+                KeyEasingSection(doc: doc, slot: slot) { popover.dismiss() }
+                if slot.isTop && slot.rootAnimated {
+                    PopoverMenuRow(title: "Remove animation (keep current)", symbol: "xmark.circle") {
+                        popover.dismiss()
+                        doc.clearAnimation(in: slot.host, slot.root)
+                    }
+                }
+                if slot.isSet {
+                    PopoverMenuRow(
+                        title: slot.field.defaultValue.map { "Reset to default (\($0.compactString))" } ?? "Remove",
+                        symbol: "arrow.uturn.backward"
+                    ) {
+                        popover.dismiss()
+                        doc.write(slot, nil)
+                    }
+                } else if let d = slot.field.defaultValue {
+                    PopoverMenuRow(title: "Set to default (\(d.compactString))") {
+                        popover.dismiss()
+                        doc.write(slot, d)
+                    }
+                }
+                PopoverMenuDivider()
+                PopoverMenuRow(title: "Copy value", symbol: "doc.on.doc") {
+                    popover.dismiss()
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(
+                        (slot.expr.map { "{\"expr\":\($0.debugDescription)}" }) ?? slot.shown?.compactString ?? "",
+                        forType: .string)
+                }
+            }
+            .padding(6)
+            .frame(width: 240)
+        }
     }
 }
 

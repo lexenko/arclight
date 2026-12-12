@@ -46,8 +46,23 @@ struct ChatWindowView: View {
                         .transition(.move(edge: .leading).combined(with: .opacity))
                     Rectangle().fill(UI.border).frame(width: 1)
                 }
-                ChatView(doc: doc, chat: chats.active).id(chats.activeID)
-                    .transition(.opacity)
+                VStack(spacing: 0) {
+                    HStack(spacing: 6) {
+                        ChatThreadButton(doc: doc, chats: chats)
+                        Spacer(minLength: 4)
+                        ChatUsageButton(chat: chats.active, chats: chats)
+                        IconButton(symbol: "square.and.pencil", help: "New chat (⌘N)") { chats.newChat() }
+                            .disabled(chats.active.transcript.items.isEmpty)
+                        ProjectNotesButton(project: chats.project)
+                        IconButton(symbol: "gearshape", help: "AI settings") { ChatSettingsLink.open() }
+                    }
+                    .padding(.leading, 8).padding(.trailing, 6)
+                    .frame(height: AIPanelLayout.headerHeight)
+                    .background(UI.panel)
+                    Hairline()
+                    ChatView(doc: doc, chat: chats.active).id(chats.activeID)
+                }
+                .transition(.opacity)
             }
             .animation(Motion.snappy, value: sidebar)
             .animation(Motion.animation(UI.fade), value: chats.activeID)

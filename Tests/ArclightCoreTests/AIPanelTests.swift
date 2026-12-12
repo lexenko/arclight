@@ -46,6 +46,15 @@ struct AIPanelTests {
         let tight = PanelWidths.fit(total: 950, left: 210, right: 360)
         #expect(tight.left == PanelWidths.mins.left && tight.right < 360)
         #expect(tight.left + tight.right + PanelWidths.minCenter + 2 * PanelWidths.handle <= 950)
+        // Hidden sidebars (width 0) omit their resize handle width too, giving the viewport and AI pane more room.
+        let hiddenBoth = PanelWidths.fit(total: 900, left: 0, right: 0, ai: 420)
+        #expect(hiddenBoth == PanelWidths(left: 0, right: 0, ai: 420))
+        #expect(PanelWidths.fit(total: 800, left: 0, right: 320, ai: 420) == PanelWidths(left: 0, right: 300, ai: 320))
+    }
+
+    @Test func shortModelFormatsReadableLabel() {
+        #expect(ChatLine.shortModel("claude-opus-5-5") == "Opus 5.5")
+        #expect(ChatLine.shortModel("alibaba-token-plan:qwen4-max") == "qwen4-max")
     }
 
     // MARK: Floating AI panel

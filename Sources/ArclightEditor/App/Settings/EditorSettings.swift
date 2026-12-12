@@ -19,24 +19,25 @@ struct EditorSettings: View {
             SettingRow(
                 label: "Snapping", note: "Snap drags to the playhead, keyframes and layer edges. Toggle anytime with N."
             ) {
-                Toggle(
-                    "",
+                ThemedSwitch(
                     isOn: Binding(
                         get: { doc?.snapping ?? snapping },
                         set: {
                             snapping = $0; doc?.snapping = $0
                         })
                 )
-                .labelsHidden().toggleStyle(.switch)
             }
             Hairline()
             SettingRow(
                 label: "Panels",
                 note:
-                    "Restore the default sidebar and timeline sizes, and put the AI panel back in the top-right corner."
+                    "Restore all sidebars and timeline visibility and sizes, and put the AI panel back at default width."
             ) {
                 Button("Reset layout") {
-                    for k in [Pref.leftWidth, Pref.rightWidth, Pref.timelineHeight, Pref.aiFloat] {
+                    for k in [
+                        Pref.leftWidth, Pref.rightWidth, Pref.timelineHeight, Pref.aiWidth, Pref.aiFloating,
+                        Pref.aiFloat, Pref.leftVisible, Pref.rightVisible, Pref.timelineVisible,
+                    ] {
                         Pref.store.removeObject(forKey: k)
                     }
                 }.buttonStyle(PillButtonStyle())

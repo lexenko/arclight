@@ -7,14 +7,14 @@ import SwiftUI
 struct ProblemsButton: View {
     let doc: EditorDocument
     @State private var problems: [Problem] = []
-    @State private var open = false
+    @State private var popover = PopoverToggle()
 
     var body: some View {
         let errors = problems.filter { $0.severity == .error }.count
         Group {
             if !problems.isEmpty {
                 Button {
-                    open.toggle()
+                    popover.toggle()
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: errors > 0 ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
@@ -28,7 +28,7 @@ struct ProblemsButton: View {
                 }
                 .buttonStyle(.plain).cursor(.pointingHand)
                 .help("\(problems.count) problem\(problems.count == 1 ? "" : "s") in this project")
-                .popover(isPresented: $open, arrowEdge: .bottom) { list }
+                .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .trailing) { list }
             }
         }
         .task(id: CheckKey(scene: doc.scene.id, rev: doc.scene.rev, theme: doc.project.theme)) { await recheck() }
@@ -79,7 +79,7 @@ struct ProblemsButton: View {
     private func jump(_ p: Problem) {
         if p.scene != doc.scene.id { doc.open(scene: p.scene) }
         if let n = p.node { doc.selection = n }
-        open = false
+        popover.dismiss()
     }
 
     /// Runs the doctor on a fresh store off the main thread (it compiles expressions).

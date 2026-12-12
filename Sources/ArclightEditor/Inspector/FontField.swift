@@ -36,13 +36,13 @@ enum FontCatalog {
 struct FontField: View {
     let doc: EditorDocument
     let slot: Slot
-    @State private var open = false
+    @State private var popover = PopoverToggle()
 
     private var value: String { slot.shown?.string ?? "" }
     private var resolved: String { doc.renderer.evaluator.resolve(.string(value)).string ?? value }
 
     var body: some View {
-        FieldButton(spacing: 6, height: 26, action: { open = true }) {
+        FieldButton(spacing: 6, height: 26, action: { popover.toggle() }) {
             if value.hasPrefix("$") {
                 Text(value).font(UI.mono).foregroundStyle(UI.text).lineLimit(1).layoutPriority(1)
             } else {
@@ -51,7 +51,7 @@ struct FontField: View {
             }
         }
         .help(value.hasPrefix("$") ? "Theme font \(value) = \(resolved). Click to choose another font" : slot.field.doc)
-        .popover(isPresented: $open, arrowEdge: .leading) {
+        .fastPopover(isPresented: $popover.presented, edge: .leading, align: .leading) {
             FontPicker(doc: doc, current: value, sample: sample) { doc.write(slot, .string($0)) }
         }
     }
@@ -94,10 +94,12 @@ struct FontPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                FieldBox { TextField("Search fonts", text: $query) }
-                Toggle("Cyrillic", isOn: $cyrillic).toggleStyle(.checkbox).font(UI.small).foregroundStyle(UI.label2)
-                    .fixedSize()
-                    .help("Only fonts that can show Russian text")
+                ThemedTextField(placeholder: "Search fonts", text: $query)
+                ThemedCheckbox(isOn: $cyrillic) {
+                    Text("Cyrillic").font(UI.small).foregroundStyle(UI.label2)
+                }
+                .fixedSize()
+                .help("Only fonts that can show Russian text")
             }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {

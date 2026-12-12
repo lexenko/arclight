@@ -49,14 +49,28 @@ extension MCPServer {
     }
 
     /// The provider for one `image_generate` call: Settings' generate model, or `model` when the call names one.
+    /// Supports both fal.ai and Alibaba Cloud Token Plan (`qwen-image-3.0-pro`, `wan2.7-image`, `wan2.7-image-pro`).
     func generateProvider(model: String?) throws -> ImageProvider {
         let model = model?.trimmingCharacters(in: .whitespaces).lowercased()
-        if let model, !model.isEmpty, model != ModelCatalog.auto, !FalProvider.isModelID(model) {
-            throw ToolError("model '\(model)' isn't a fal model id like \(ModelCatalog.defaultImage), or auto")
+        if let model, !model.isEmpty, model != ModelCatalog.auto,
+            !ModelCatalog.isAlibabaModel(model), !FalProvider.isModelID(model)
+        {
+            throw ToolError(
+                "model '\(model)' isn't a supported model id (fal id like \(ModelCatalog.defaultImage), Alibaba Token Plan id like qwen-image-3.0-pro, or auto)")
         }
-        let p = try falProvider()
-        guard let model, !model.isEmpty, let fal = p as? FalProvider else { return p }
-        return fal.generating(with: model)
+        if let p = imageProviderOverride { return p }
+        guard ImageSettings.enabled else { throw ToolError("\(ImageAIError.noKey)") }
+        if let model, !model.isEmpty, ModelCatalog.isAlibabaModel(model) {
+            guard let p = KeychainStore.alibabaProvider(model: model) else {
+                throw ToolError(
+                    "Alibaba Token Plan key not found (set ALIBABA_TOKEN_PLAN_API_KEY in ~/.hermes/.env or Settings ▸ AI).")
+            }
+            return p
+        }
+        guard let p = KeychainStore.imageProvider(model: model) else {
+            throw ToolError("\(ImageAIError.noKey)")
+        }
+        return p
     }
 
     private static let hostProps: [String: JSONValue] = [
@@ -78,14 +92,18 @@ extension MCPServer {
                 schema: schema([:]), readOnly: true
             ) { [unowned self] _ in
                 let fal = imageProviderOverride != nil || (ImageSettings.enabled && KeychainStore.falKey() != nil)
+                let alibaba = ImageSettings.enabled && KeychainStore.alibabaKey() != nil
                 let m = ImageSettings.models
                 var lines = [
                     "on-device (Apple Vision): image_remove_bg, image_select_subject — always available",
                     "free asset library (Poly Haven, CC0, no key): library_search / library_import — ready-made 3D models and tiling textures; try it before paying to generate",
                     "sound, free: sound_search / sound_import (Openverse: CC sound effects and music), sound_synth (motion effects made on the device), voice_generate engine local (system voices), audio_analyze (beats, hits, phrases → markers)",
+                    alibaba
+                        ? "Alibaba Token Plan: on — image models: alibaba/qwen-image-3.0-pro (typography, posters, layouts, photoreal), alibaba/wan2.7-image-pro (cinematic, high-detail), alibaba/wan2.7-image (fast drafts). Included in the user's Token Plan."
+                        : "Alibaba Token Plan: off",
                     fal
                         ? "fal.ai: on — image model \(m.generate), image → 3D \(m.model3D) (the user's choice in the chat's model menu; auto = Arclight picks from purpose), fill/expand \(m.fill), background \(m.removeBackground), upscale \(m.upscale), depth \(m.depth)"
-                        : "fal.ai: off — the user can add a key in Settings ▸ AI ▸ Image generation (image_generate, image_fill, image_expand, image_upscale, image_depth, model_generate need it)",
+                        : "fal.ai: off — the user can add a key in Settings ▸ AI ▸ Image generation (image_fill, image_expand, image_upscale, image_depth, model_generate need it)",
                 ]
                 if fal {
                     lines.append(

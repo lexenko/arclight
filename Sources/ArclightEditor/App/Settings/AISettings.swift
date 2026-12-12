@@ -2,30 +2,35 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Settings ▸ AI: the in-app chat, who's connected, how to connect Claude Code or any other MCP client, and this
-/// project's path.
+/// Settings ▸ AI: in-app chat connection (Anthropic API, Hermes CLI, or Claude CLI) and AI image/3D models.
 struct AISettings: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SettingRow(
+                label: "Chat",
+                note:
+                    "Connect the in-app chat using an Anthropic API key, Hermes CLI, or your local Claude CLI."
+            ) { ChatSettingsView() }
+            Hairline()
+            SettingRow(
+                label: "Image & 3D",
+                note:
+                    "Optional. Supports Alibaba Cloud Token Plan (from ~/.hermes/.env) and fal.ai for images, Fill, Expand, Upscale, Depth & 3D. Background removal always works on-device."
+            ) { ImageGenerationSettings() }
+        }
+    }
+}
+
+/// Settings ▸ MCP: external coding agents connected to Arclight over stdio MCP.
+struct MCPSettings: View {
     let doc: EditorDocument?
     @ObservedObject private var monitor = AgentMonitor.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingRow(
-                label: "Chat",
-                note:
-                    "Talk to the AI in the AI panel's Chat tab. Uses your own Anthropic API key, billed by Anthropic per use. The key stays in your Keychain."
-            ) { ChatSettingsView() }
-            if ChatSettings.cliAllowed(defaults: Pref.store) {
-                Hairline()
-                SettingRow(
-                    label: "Experimental",
-                    note: "Shown because the experimental command-line chat flag is on."
-                ) { ChatCLISettingsView() }
-            }
-            Hairline()
-            SettingRow(
                 label: "Connected",
-                note: "AI agents using Arclight right now. Each agent session runs its own Arclight MCP server."
+                note: "External AI agents connected to Arclight right now. Each agent session runs its own MCP server."
             ) {
                 VStack(alignment: .leading, spacing: 6) {
                     if monitor.agents.isEmpty {
@@ -40,59 +45,26 @@ struct AISettings: View {
                 .animation(Motion.snappy, value: monitor.agents.map(\.pid))
             }
             Hairline()
-            SettingRow(label: "Claude Code", note: "Run once in a terminal, then start a new Claude Code session.") {
-                VStack(alignment: .leading, spacing: 8) {
+            SettingRow(
+                label: "Connect an agent",
+                note: "Let standalone coding agents (Claude Code, Cursor, Codex, VS Code…) read and edit Arclight projects via MCP."
+            ) {
+                VStack(alignment: .leading, spacing: 10) {
+                    SmallCapsLabel("Claude Code")
                     CodeBox(text: MCPSetup.claudeCodeCommand)
                     CopyButton(
-                        title: "Copy command", value: { MCPSetup.claudeCodeCommand }, symbol: "terminal", primary: true)
-                }
-            }
-            Hairline()
-            SettingRow(
-                label: "Other AI agents",
-                note:
-                    "Cursor, Codex, Claude Desktop, VS Code and any other MCP client: add Arclight as a stdio MCP server in the agent's settings."
-            ) {
-                VStack(alignment: .leading, spacing: 8) {
+                        title: "Copy command", value: { MCPSetup.claudeCodeCommand }, symbol: "terminal",
+                        primary: true)
+                    SmallCapsLabel("Other MCP clients (Cursor, Codex, VS Code…)").padding(.top, 4)
                     CodeBox(text: MCPSetup.configJSON)
                     CopyButton(title: "Copy config", value: { MCPSetup.configJSON }, symbol: "curlybraces")
-                }
-            }
-            if let doc {
-                Hairline()
-                SettingRow(
-                    label: "This project", note: "Paste this path to your AI agent so it opens the right project."
-                ) {
-                    HStack(spacing: 8) {
-                        Text(doc.url.tildePath).font(UI.monoSmall).foregroundStyle(UI.label2)
-                            .lineLimit(1).truncationMode(.middle)
-                        CopyButton(title: "Copy path", value: { doc.url.path }, symbol: "folder")
-                    }
-                }
-            }
-            Hairline()
-            SettingRow(
-                label: "Image generation",
-                note:
-                    "Optional. With your own fal.ai key, thumbnails get Generate image, Generative fill, Expand and Upscale — in the editor and for AI agents. The key stays in your Keychain. Background removal always works on this Mac, without a key."
-            ) { ImageGenerationSettings() }
-            Hairline()
-            SettingRow(
-                label: "Try asking",
-                note:
-                    "Changes appear live in the editor; every call is listed in the AI panel (⌥⌘A) with one-click revert."
-            ) {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(
-                        [
-                            "Open this Arclight project and make a 9:16 version of the intro scene.",
-                            "Make the selected text bigger and slow down its reveal.",
-                            "Add a counter to 72% with a crowd where 72% of the pieces light up.",
-                            "Make a YouTube thumbnail for this episode with two A/B variants.",
-                        ], id: \.self
-                    ) { s in
-                        Text("“\(s)”").font(UI.small).foregroundStyle(UI.label2).fixedSize(
-                            horizontal: false, vertical: true)
+                    if let doc {
+                        SmallCapsLabel("This project").padding(.top, 4)
+                        HStack(spacing: 8) {
+                            Text(doc.url.tildePath).font(UI.monoSmall).foregroundStyle(UI.label2)
+                                .lineLimit(1).truncationMode(.middle)
+                            CopyButton(title: "Copy path", value: { doc.url.path }, symbol: "folder")
+                        }
                     }
                 }
             }
@@ -100,29 +72,50 @@ struct AISettings: View {
     }
 }
 
-/// fal.ai key (Keychain), on/off, and the models used.
+/// Image generation provider settings (Alibaba Token Plan + optional fal.ai) using custom Arclight controls.
 struct ImageGenerationSettings: View {
     @State private var enabled = ImageSettings.enabled
     @State private var models = ImageSettings.models
+    @State private var showModelIds = false
+    @State private var imagePopover = PopoverToggle()
+    @State private var model3DPopover = PopoverToggle()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Toggle("Use fal.ai for image generation", isOn: $enabled).toggleStyle(.switch).controlSize(.small)
-                .onChange(of: enabled) { _, v in ImageSettings.enabled = v }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                ThemedSwitch(isOn: Binding(
+                    get: { enabled },
+                    set: { v in enabled = v; ImageSettings.enabled = v }
+                ))
+                Text("Enable AI image generation").font(UI.small).foregroundStyle(UI.text)
+            }
+            HStack(spacing: 6) {
+                let hasAlibaba = KeychainStore.alibabaKey() != nil
+                StatusDot(color: hasAlibaba && enabled ? UI.success : UI.faint)
+                Text(
+                    hasAlibaba
+                        ? "Alibaba Token Plan ready (Qwen Image 3.0 Pro, Wan 2.7 Image / Pro)"
+                        : "Alibaba Token Plan not found (set ALIBABA_TOKEN_PLAN_API_KEY in ~/.hermes/.env)"
+                )
+                .font(UI.small).foregroundStyle(UI.label2)
+            }
             APIKeyField(
                 name: "fal.ai API key", read: { KeychainStore.falKey() }, write: KeychainStore.setFalKey,
                 ready: enabled ? "Ready" : "Key saved, turned off", on: enabled,
-                missing: "No key — get one at fal.ai ▸ Dashboard ▸ Keys",
+                missing: "Optional — add a fal.ai key for Fill, Expand, Upscale, Depth & 3D",
                 link: ("Open fal.ai", URL(string: "https://fal.ai/dashboard/keys")!))
-            picker("Images", \.generate, ModelCatalog.images)
-            picker("3D models", \.model3D, ModelCatalog.models3D)
+            imagePicker
+            model3DPicker
             Text(
-                "Prices are fal.ai's per result (Nov 2026). Auto picks per request: Seedream 5.5 for photos and cut-outs, GPT Image 2.6 for graphics and lettering, Z-Image Turbo for drafts; Trellis 2 for 3D, Trellis for drafts. If a model rejects a request, another good one is used and the chat says which."
+                "Alibaba Token Plan models run under your Token Plan; fal.ai models bill per result. Auto picks per request: Seedream 5.5 for photos and cut-outs, GPT Image 2.6 for graphics and lettering, Z-Image Turbo for drafts."
             )
             .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true).frame(
                 maxWidth: 420, alignment: .leading)
-            DisclosureGroup("Model ids") {
-                VStack(alignment: .leading, spacing: 5) {
+            DisclosureButton(open: showModelIds, toggle: { withMotion(Motion.snappy) { showModelIds.toggle() } }) {
+                Text("Custom model ids").font(UI.small).foregroundStyle(UI.label2)
+            }
+            if showModelIds {
+                VStack(alignment: .leading, spacing: 6) {
                     model("Generate", \.generate)
                     model("Image → 3D", \.model3D)
                     model("Fill / expand", \.fill)
@@ -134,53 +127,101 @@ struct ImageGenerationSettings: View {
                     }
                     .buttonStyle(PillButtonStyle()).controlSize(.small)
                 }
-                .padding(.top, 4)
+                .padding(.top, 2)
             }
-            .font(UI.small)
         }
     }
 
-    /// Auto, a catalog model (with price), or the custom id typed below.
-    private func picker(
-        _ label: String, _ kp: WritableKeyPath<FalProvider.Models, String>, _ entries: [ModelCatalog.Entry]
-    ) -> some View {
+    private var imagePicker: some View {
         HStack(spacing: 6) {
-            Text(label).font(UI.small).foregroundStyle(UI.label2).frame(width: 90, alignment: .leading)
-            Picker(
-                "",
-                selection: Binding(
-                    get: { models[keyPath: kp] },
-                    set: {
-                        models[keyPath: kp] = $0; ImageSettings.models = models
-                    })
-            ) {
-                Text("Auto (recommended)").tag(ModelCatalog.auto)
-                Divider()
-                ForEach(entries) { e in
-                    Text("\(e.label) — \(e.priceNote) — \(e.bestFor)\(e.expensive ? " (expensive)" : "")").tag(e.id)
-                }
-                let current = models[keyPath: kp]
-                if current != ModelCatalog.auto, !entries.contains(where: { $0.id == current }) {
-                    Divider()
-                    Text("Custom: \(current)").tag(current)
-                }
+            Text("Images").font(UI.small).foregroundStyle(UI.label2).frame(width: 76, alignment: .leading)
+            FieldButton(spacing: 6, height: 26, action: { imagePopover.toggle() }) {
+                Text(displayName(models.generate, in: ModelCatalog.alibabaImages + ModelCatalog.images))
+                    .font(UI.font).foregroundStyle(UI.text).lineLimit(1).truncationMode(.tail)
             }
-            .labelsHidden().controlSize(.small).frame(maxWidth: 330)
+            .frame(maxWidth: 320)
+            .fastPopover(isPresented: $imagePopover.presented, edge: .bottom, align: .leading) {
+                VStack(alignment: .leading, spacing: 4) {
+                    SmallCapsLabel("Alibaba Token Plan").padding(.horizontal, 6)
+                    ForEach(ModelCatalog.alibabaImages) { e in
+                        OptionRow(title: e.label, detail: "\(e.priceNote) · \(e.bestFor)", on: models.generate == e.id) {
+                            models.generate = e.id; ImageSettings.models = models; imagePopover.dismiss()
+                        }
+                    }
+                    SmallCapsLabel("fal.ai").padding(.horizontal, 6).padding(.top, 6)
+                    OptionRow(title: "Auto (recommended)", detail: "Best model for each picture", on: models.generate == ModelCatalog.auto) {
+                        models.generate = ModelCatalog.auto; ImageSettings.models = models; imagePopover.dismiss()
+                    }
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 2) {
+                            ForEach(ModelCatalog.images) { e in
+                                OptionRow(
+                                    title: e.label,
+                                    detail: "\(e.priceNote) · \(e.bestFor)" + (e.expensive ? " (expensive)" : ""),
+                                    on: models.generate == e.id
+                                ) {
+                                    models.generate = e.id; ImageSettings.models = models; imagePopover.dismiss()
+                                }
+                            }
+                        }
+                    }
+                    .frame(height: 190)
+                }
+                .popoverChrome(width: 340)
+            }
         }
+    }
+
+    private var model3DPicker: some View {
+        HStack(spacing: 6) {
+            Text("3D models").font(UI.small).foregroundStyle(UI.label2).frame(width: 76, alignment: .leading)
+            FieldButton(spacing: 6, height: 26, action: { model3DPopover.toggle() }) {
+                Text(displayName(models.model3D, in: ModelCatalog.models3D))
+                    .font(UI.font).foregroundStyle(UI.text).lineLimit(1).truncationMode(.tail)
+            }
+            .frame(maxWidth: 320)
+            .fastPopover(isPresented: $model3DPopover.presented, edge: .bottom, align: .leading) {
+                VStack(alignment: .leading, spacing: 2) {
+                    SmallCapsLabel("3D Models (fal.ai)").padding(.horizontal, 6).padding(.bottom, 2)
+                    OptionRow(
+                        title: "Auto (recommended)", detail: "Trellis 2 ($0.30), Trellis ($0.02) for drafts",
+                        on: models.model3D == ModelCatalog.auto
+                    ) {
+                        models.model3D = ModelCatalog.auto; ImageSettings.models = models; model3DPopover.dismiss()
+                    }
+                    ForEach(ModelCatalog.models3D) { e in
+                        OptionRow(
+                            title: e.label,
+                            detail: "\(e.priceNote) · \(e.bestFor)" + (e.expensive ? " (expensive)" : ""),
+                            on: models.model3D == e.id
+                        ) {
+                            models.model3D = e.id; ImageSettings.models = models; model3DPopover.dismiss()
+                        }
+                    }
+                }
+                .popoverChrome(width: 340)
+            }
+        }
+    }
+
+    private func displayName(_ id: String, in entries: [ModelCatalog.Entry]) -> String {
+        if id == ModelCatalog.auto { return "Auto (recommended)" }
+        return entries.first(where: { $0.id == id })?.label ?? ModelCatalog.entry(id)?.label ?? id
     }
 
     private func model(_ label: String, _ kp: WritableKeyPath<FalProvider.Models, String>) -> some View {
         HStack(spacing: 6) {
             Text(label).font(UI.small).foregroundStyle(UI.label2).frame(width: 90, alignment: .leading)
-            TextField(
-                "",
+            ThemedTextField(
+                placeholder: "",
                 text: Binding(
                     get: { models[keyPath: kp] },
                     set: {
                         models[keyPath: kp] = $0; ImageSettings.models = models
-                    })
+                    }),
+                mono: true
             )
-            .textFieldStyle(.roundedBorder).font(UI.monoSmall).frame(maxWidth: 240)
+            .frame(maxWidth: 240)
         }
     }
 }
@@ -206,8 +247,13 @@ struct APIKeyField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                SecureField(saved ? "Key saved — paste a new one to replace it" : name, text: $key)
-                    .textFieldStyle(.roundedBorder).font(UI.monoSmall).frame(maxWidth: 300)
+                ThemedSecureField(
+                    placeholder: saved ? "Key saved — paste a new one to replace it" : name,
+                    text: $key
+                ) {
+                    if !key.isEmpty { save(key) }
+                }
+                .frame(maxWidth: 300)
                 Button("Save") { save(key) }.buttonStyle(PillButtonStyle(primary: true)).disabled(key.isEmpty)
                 if saved { Button("Remove") { save(nil) }.buttonStyle(PillButtonStyle()) }
             }

@@ -8,62 +8,275 @@ enum ChatSettingsChange {
     static func post() { NotificationCenter.default.post(name: name, object: nil) }
 }
 
-/// Settings ▸ AI ▸ Chat: the API key (Keychain), model and effort.
+/// Settings ▸ AI ▸ Chat: unified connection selector (Anthropic API, Hermes CLI, or Claude CLI), model, and effort.
 struct ChatSettingsView: View {
+    @State private var backend = ChatSettings.backend
     @State private var model = ChatSettings.model
     @State private var effort = ChatSettings.effort
     @State private var stages = Set(ChatSettings.directionStages)
     @State private var web = ChatSettings.webSearch
+    @State private var hermesPath = ChatSettings.hermesPath
+    @State private var hermesModel = ChatSettings.hermesModel
+    @State private var hermesCatalog = HermesModelCatalog.Snapshot()
+    @State private var hermesFound: String?
+    @State private var checkingHermes = false
+    @State private var cliPath = ChatSettings.cliPath
+    @State private var cliFound: String?
+    @State private var checkingCLI = false
+    @State private var modelPopover = PopoverToggle()
+    @State private var modelFilter = ""
+
+    private let connectionLabels = ["Anthropic API", "Hermes CLI", "Claude CLI"]
+
+    private func connectionLabel(_ k: ChatBackendKind) -> String {
+        switch k {
+        case .api: return "Anthropic API"
+        case .hermes: return "Hermes CLI"
+        case .cli: return "Claude CLI"
+        }
+    }
+
+    private func connectionKind(_ label: String) -> ChatBackendKind {
+        switch label {
+        case "Hermes CLI": return .hermes
+        case "Claude CLI": return .cli
+        default: return .api
+        }
+    }
+
+    private var filteredHermesModels: [HermesModelOption] {
+        let q = modelFilter.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return hermesCatalog.models }
+        return hermesCatalog.models.filter {
+            $0.shortName.lowercased().contains(q)
+                || $0.provider.lowercased().contains(q)
+                || $0.id.lowercased().contains(q)
+        }
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            APIKeyField(
-                name: "Anthropic API key", read: { KeychainStore.chatKey() }, write: KeychainStore.setChatKey,
-                ready: "Ready — open the AI panel (⌥⌘A) ▸ Chat",
-                missing: "No key — create one in the Anthropic Console",
-                link: ("Open Console", URL(string: "https://console.anthropic.com/settings/keys")!),
-                changed: ChatSettingsChange.post)
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Text("Model").font(UI.small).foregroundStyle(UI.label2).frame(width: 50, alignment: .leading)
-                Picker("", selection: $model) {
-                    ForEach(ChatModel.allCases, id: \.self) { Text($0.label).tag($0) }
+                Text("Connection").font(UI.small).foregroundStyle(UI.label2).frame(width: 68, alignment: .leading)
+                SegmentedChoice(value: connectionLabel(backend), options: connectionLabels) { label in
+                    let v = connectionKind(label)
+                    backend = v
+                    ChatSettings.backend = v
+                    ChatSettingsChange.post()
+                    if v == .hermes { detectHermes() }
+                    if v == .cli { detectCLI() }
                 }
-                .labelsHidden().frame(width: 130)
-                .onChange(of: model) { _, v in
-                    ChatSettings.model = v; ChatSettingsChange.post()
+                .frame(maxWidth: 320)
+            }
+            if backend == .hermes {
+                Text(
+                    "Uses your local Hermes Agent CLI (hermes acp) with its configured provider, model, and credentials (for example Alibaba Token Plan)."
+                )
+                .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    ThemedTextField(placeholder: "Path (empty: find hermes automatically)", text: $hermesPath, mono: true) {
+                        ChatSettings.hermesPath = hermesPath; ChatSettingsChange.post(); detectHermes(force: true)
+                    }
+                    .frame(maxWidth: 300)
+                    Button("Detect") {
+                        ChatSettings.hermesPath = hermesPath; ChatSettingsChange.post(); detectHermes(force: true)
+                    }
+                    .buttonStyle(PillButtonStyle())
+                    .disabled(checkingHermes)
+                }
+                HStack(spacing: 6) {
+                    StatusDot(color: hermesFound == nil ? UI.faint : UI.success)
+                    Text(checkingHermes ? "Looking…" : hermesFound ?? "Not found — install Hermes or set its path")
+                        .font(UI.small).foregroundStyle(UI.label2).lineLimit(1).truncationMode(.middle)
+                }
+                HStack(spacing: 8) {
+                    Text("Model").font(UI.small).foregroundStyle(UI.label2).frame(width: 68, alignment: .leading)
+                    FieldButton(spacing: 6, height: 26, action: { modelPopover.toggle() }) {
+                        Text(currentHermesModelLabel).font(UI.font).foregroundStyle(UI.text)
+                            .lineLimit(1).truncationMode(.tail)
+                    }
+                    .frame(maxWidth: 300)
+                    .fastPopover(isPresented: $modelPopover.presented, edge: .bottom, align: .leading) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            SmallCapsLabel("Hermes Model")
+                            ThemedTextField(placeholder: "Filter models…", text: $modelFilter)
+                            ScrollView {
+                                LazyVStack(alignment: .leading, spacing: 2) {
+                                    let defDetail =
+                                        hermesCatalog.current.map { "Default: \(HermesModelOption.shortId($0))" }
+                                        ?? "From ~/.hermes/config.yaml"
+                                    OptionRow(title: "Hermes default", detail: defDetail, on: hermesModel.isEmpty) {
+                                        ChatSettings.hermesModel = ""; hermesModel = ""; ChatSettingsChange.post()
+                                        modelPopover.dismiss()
+                                    }
+                                    ForEach(filteredHermesModels) { m in
+                                        OptionRow(
+                                            title: m.shortName,
+                                            detail: m.provider.isEmpty ? m.id : m.provider,
+                                            on: hermesModel == m.id
+                                        ) {
+                                            ChatSettings.hermesModel = m.id; hermesModel = m.id; ChatSettingsChange.post()
+                                            modelPopover.dismiss()
+                                        }
+                                    }
+                                }
+                            }
+                            .frame(height: 220)
+                        }
+                        .popoverChrome(width: 320)
+                        .onDisappear { modelFilter = "" }
+                    }
+                }
+            } else {
+                if backend == .api {
+                    APIKeyField(
+                        name: "Anthropic API key", read: { KeychainStore.chatKey() }, write: KeychainStore.setChatKey,
+                        ready: "Ready — open the AI panel (⌥⌘A) ▸ Chat",
+                        missing: "No key — create one in the Anthropic Console",
+                        link: ("Open Console", URL(string: "https://console.anthropic.com/settings/keys")!),
+                        changed: ChatSettingsChange.post)
+                } else {
+                    HStack(alignment: .top, spacing: 7) {
+                        Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11))
+                            .foregroundStyle(UI.warning)
+                        Text(
+                            "Risky / unsupported by provider: runs through your local Claude Code CLI and its login (subscription or key). Provider terms may not allow consumer subscriptions via third-party apps, and behavior can break across CLI updates."
+                        )
+                        .font(UI.small).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(9)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(UI.warning.opacity(0.1)))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(UI.warning.opacity(0.28), lineWidth: 1))
+                    HStack(spacing: 8) {
+                        ThemedTextField(placeholder: "Path (empty: find claude automatically)", text: $cliPath, mono: true) {
+                            ChatSettings.cliPath = cliPath; ChatSettingsChange.post(); detectCLI()
+                        }
+                        .frame(maxWidth: 300)
+                        Button("Detect") {
+                            ChatSettings.cliPath = cliPath; ChatSettingsChange.post(); detectCLI()
+                        }
+                        .buttonStyle(PillButtonStyle())
+                        .disabled(checkingCLI)
+                    }
+                    HStack(spacing: 6) {
+                        StatusDot(color: cliFound == nil ? UI.faint : UI.success)
+                        Text(checkingCLI ? "Looking…" : cliFound ?? "Not found — install Claude Code or set its path")
+                            .font(UI.small).foregroundStyle(UI.label2).lineLimit(1).truncationMode(.middle)
+                    }
+                }
+                HStack(spacing: 8) {
+                    Text("Model").font(UI.small).foregroundStyle(UI.label2).frame(width: 68, alignment: .leading)
+                    FieldButton(spacing: 6, height: 26, action: { modelPopover.toggle() }) {
+                        Text(model.label).font(UI.font).foregroundStyle(UI.text)
+                    }
+                    .frame(width: 170)
+                    .fastPopover(isPresented: $modelPopover.presented, edge: .bottom, align: .leading) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            SmallCapsLabel("Anthropic Model")
+                            ForEach(ChatModel.allCases, id: \.self) { m in
+                                OptionRow(title: m.label, detail: Self.modelDetail(m), on: m == model) {
+                                    ChatSettings.model = m; model = m; ChatSettingsChange.post()
+                                    modelPopover.dismiss()
+                                }
+                            }
+                        }
+                        .popoverChrome(width: 240)
+                    }
                 }
             }
-            HStack(spacing: 8) {
-                Text("Effort").font(UI.small).foregroundStyle(UI.label2).frame(width: 50, alignment: .leading)
-                Picker("", selection: $effort) {
-                    ForEach(ChatEffort.allCases, id: \.self) { Text($0.label).tag($0) }
+            HStack(alignment: .center, spacing: 8) {
+                Text("Effort").font(UI.small).foregroundStyle(UI.label2).frame(width: 68, alignment: .leading)
+                EffortSlider(selected: effort) { v in
+                    effort = v; ChatSettings.effort = v; ChatSettingsChange.post()
                 }
-                .pickerStyle(.segmented).labelsHidden().frame(width: 200)
-                .onChange(of: effort) { _, v in
-                    ChatSettings.effort = v; ChatSettingsChange.post()
-                }
+                .frame(width: 240)
             }
             Text("Higher effort thinks longer: better on big changes, slower and costlier on small ones.")
                 .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("Ask first").font(UI.small).foregroundStyle(UI.label2).frame(width: 50, alignment: .leading)
-                ForEach(ChatChoice.Stage.direction, id: \.self) { st in
-                    Toggle(st.label, isOn: binding(st)).toggleStyle(.checkbox).font(UI.small)
+            HStack(alignment: .center, spacing: 8) {
+                Text("Ask first").font(UI.small).foregroundStyle(UI.label2).frame(width: 68, alignment: .leading)
+                HStack(spacing: 6) {
+                    ForEach(ChatChoice.Stage.direction, id: \.self) { st in
+                        ChipToggle(title: st.label, isOn: binding(st))
+                    }
                 }
             }
-            .padding(.top, 4)
+            .padding(.top, 2)
             Text(
                 "Before building a new scene, the AI checks these with you in the chat: a short brief, a few style frames to pick from, a storyboard of still beats, and how things move. Turn all off to build straight away, or say “just build it”."
             )
             .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
-            Toggle("Let the AI search the web", isOn: $web).toggleStyle(.switch).controlSize(.small).padding(.top, 4)
-                .onChange(of: web) { _, v in
-                    ChatSettings.webSearch = v; ChatSettingsChange.post()
+            if backend == .api {
+                HStack(spacing: 8) {
+                    ThemedSwitch(isOn: Binding(
+                        get: { web },
+                        set: { v in web = v; ChatSettings.webSearch = v; ChatSettingsChange.post() }
+                    ))
+                    Text("Let the AI search the web").font(UI.small).foregroundStyle(UI.text)
                 }
-            Text(
-                "For references, facts and finding free assets. About 1 cent per search (billed by Anthropic with the chat); up to 5 searches per reply."
-            )
-            .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 2)
+                Text(
+                    "For references, facts and finding free assets. About 1 cent per search (billed by Anthropic with the chat); up to 5 searches per reply."
+                )
+                .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .onAppear {
+            if backend == .hermes { detectHermes() }
+            if backend == .cli { detectCLI() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ChatSettingsChange.name)) { _ in
+            backend = ChatSettings.backend; model = ChatSettings.model
+            hermesModel = ChatSettings.hermesModel; effort = ChatSettings.effort
+        }
+    }
+
+    private var currentHermesModelLabel: String {
+        if hermesModel.isEmpty {
+            return hermesCatalog.current.map { "Hermes default (\(HermesModelOption.shortId($0)))" }
+                ?? "Hermes default"
+        }
+        return hermesCatalog.models.first(where: { $0.id == hermesModel })?.name ?? hermesModel
+    }
+
+    private static func modelDetail(_ m: ChatModel) -> String {
+        switch m {
+        case .opus: return "Best results, slower"
+        case .sonnet: return "Fast and capable"
+        case .haiku: return "Fastest, for small edits"
+        }
+    }
+
+    private func detectHermes(force: Bool = false) {
+        checkingHermes = true
+        let custom = hermesPath
+        Task.detached {
+            let exe = CLILocator.locateHermes(custom: custom)
+            let text = exe.map { e in "\(e.path)" + (CLILocator.hermesVersion(e).map { " · \($0)" } ?? "") }
+            let snap: HermesModelCatalog.Snapshot
+            if let exe {
+                snap = await HermesModelCatalog.fetch(executable: exe, force: force)
+            } else {
+                snap = HermesModelCatalog.Snapshot()
+            }
+            await MainActor.run {
+                hermesFound = text
+                hermesCatalog = snap
+                checkingHermes = false
+            }
+        }
+    }
+
+    private func detectCLI() {
+        checkingCLI = true
+        let custom = cliPath
+        Task.detached {
+            let exe = CLILocator.locate(custom: custom)
+            let text = exe.map { e in "\(e.path)" + (CLILocator.version(e).map { " · \($0)" } ?? "") }
+            await MainActor.run {
+                cliFound = text
+                checkingCLI = false
+            }
         }
     }
 
@@ -74,63 +287,5 @@ struct ChatSettingsView: View {
                 if on { stages.insert(st) } else { stages.remove(st) }
                 ChatSettings.directionStages = Array(stages)
             })
-    }
-}
-
-/// Settings ▸ AI ▸ Experimental (only with the flag on): run the chat through the user's own installed
-/// command-line agent instead of an API key.
-struct ChatCLISettingsView: View {
-    @State private var useCLI = ChatSettings.backend == .cli
-    @State private var path = ChatSettings.cliPath
-    @State private var found: String?
-    @State private var checking = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 7) {
-                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11)).foregroundStyle(UI.warning)
-                Text(
-                    "Uses your own Claude Code install and its login (your subscription or key). Unsupported and may change. Fine for your own use; provider terms may not allow it in an app you give to others."
-                )
-                .font(UI.small).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(8)
-            .background(RoundedRectangle(cornerRadius: 6).fill(UI.warning.opacity(0.1)))
-            Toggle("Run the chat through my installed Claude Code", isOn: $useCLI).toggleStyle(.switch)
-                .controlSize(.small)
-                .onChange(of: useCLI) { _, v in
-                    ChatSettings.backend = v ? .cli : .api; ChatSettingsChange.post()
-                }
-            HStack(spacing: 8) {
-                TextField("Path (empty: find it automatically)", text: $path)
-                    .textFieldStyle(.roundedBorder).font(UI.monoSmall).frame(maxWidth: 300)
-                    .onSubmit {
-                        ChatSettings.cliPath = path; detect()
-                    }
-                Button("Detect") {
-                    ChatSettings.cliPath = path; detect()
-                }.buttonStyle(PillButtonStyle())
-                    .disabled(checking)
-            }
-            HStack(spacing: 6) {
-                StatusDot(color: found == nil ? UI.faint : UI.success)
-                Text(checking ? "Looking…" : found ?? "Not found yet — press Detect").font(UI.small)
-                    .foregroundStyle(UI.label2).lineLimit(1).truncationMode(.middle)
-            }
-        }
-        .onAppear(perform: detect)
-    }
-
-    private func detect() {
-        checking = true
-        let custom = path
-        Task.detached {
-            let exe = CLILocator.locate(custom: custom)
-            let text = exe.map { e in "\(e.path)" + (CLILocator.version(e).map { " · \($0)" } ?? "") }
-            await MainActor.run {
-                found = text
-                checking = false
-            }
-        }
     }
 }

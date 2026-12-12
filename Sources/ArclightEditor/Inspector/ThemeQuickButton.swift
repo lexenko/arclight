@@ -5,19 +5,19 @@ import SwiftUI
 /// (presets, token editor, save as preset).
 struct ThemeQuickButton: View {
     let doc: EditorDocument
-    @State private var open = false
+    @State private var popover = PopoverToggle()
     @State private var hover = false
 
     var body: some View {
         Button {
-            open.toggle()
+            popover.toggle()
         } label: {
             HStack(spacing: 5) {
                 ThemeDots(colors: doc.themeSwatchColors)
                 Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(UI.dim)
             }
             .padding(.horizontal, 7).frame(height: 26)
-            .background(RoundedRectangle(cornerRadius: 6).fill(hover || open ? UI.hover : .clear))
+            .background(RoundedRectangle(cornerRadius: 6).fill(hover || popover.isPresented ? UI.hover : .clear))
             .barHit()
         }
         .buttonStyle(.plain).onHover { hover = $0 }.cursor(.pointingHand)
@@ -25,7 +25,7 @@ struct ThemeQuickButton: View {
             "Project theme: colours and fonts of every scene" + (doc.currentThemePreset.map { " (\($0.name))" } ?? "")
         )
         .accessibilityLabel("Project theme")
-        .popover(isPresented: $open, arrowEdge: .bottom) { ThemePopover(doc: doc) }
+        .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .trailing) { ThemePopover(doc: doc) }
     }
 }
 
@@ -54,10 +54,10 @@ private struct ThemeDots: View {
 /// Scene-inspector row that shows the current theme and opens the theme popover.
 struct ThemeRow: View {
     let doc: EditorDocument
-    @State private var open = false
+    @State private var popover = PopoverToggle()
 
     var body: some View {
-        NavRowButton(action: { open = true }) {
+        NavRowButton(action: { popover.toggle() }) {
             ThemeDots(colors: doc.themeSwatchColors, size: 13)
             Text(doc.currentThemePreset?.name ?? "Custom").font(UI.font).foregroundStyle(UI.text).lineLimit(1)
             Spacer(minLength: 4)
@@ -65,6 +65,6 @@ struct ThemeRow: View {
             Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(UI.faint)
         }
         .help("Pick a preset or edit the theme colours and fonts — every scene restyles")
-        .popover(isPresented: $open, arrowEdge: .leading) { ThemePopover(doc: doc) }
+        .fastPopover(isPresented: $popover.presented, edge: .leading, align: .leading) { ThemePopover(doc: doc) }
     }
 }

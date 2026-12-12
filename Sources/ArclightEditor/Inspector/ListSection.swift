@@ -47,7 +47,7 @@ struct ListSection: View {
             .help(slot.field.doc)
             if isItems {
                 IconButton(symbol: "plus", help: "Add a variant from the symbol library") { picking = true }
-                    .popover(isPresented: $picking, arrowEdge: .leading) {
+                    .fastPopover(isPresented: $picking, edge: .leading, align: .leading) {
                         SymbolBrowser(project: doc.url, selected: nil) { id in
                             add(["symbol": .string(id), "height": .number(rows.last?["height"]?.double ?? 100)])
                             picking = false

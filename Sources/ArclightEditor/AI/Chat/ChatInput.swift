@@ -50,72 +50,73 @@ struct ChatInput: View {
                     }
                 }
                 HStack(spacing: 2) {
-                    IconButton(symbol: "paperclip", help: "Attach images or files (or paste / drop them)") {
-                        pickFiles()
-                    }
-                    .disabled(!chat.hasCredentials)
-                    IconButton(symbol: "camera.viewfinder", help: "Attach the frame the viewer shows now") {
-                        chat.attachFrame()
-                    }
-                    .disabled(!chat.hasCredentials)
                     ChatBrainMenu()
-                    Spacer()
-                    if chat.running {
-                        // Something typed: Return queues it for when the AI is done. Stop stays beside it.
-                        if chat.canSend {
-                            IconButton(
-                                symbol: "text.line.last.and.arrowtriangle.forward",
-                                help: "Queue: sent when the AI finishes (Return)", active: true
-                            ) { chat.send() }
-                            .transition(.scale.combined(with: .opacity))
+                        .layoutPriority(1)
+                    ChatModelMenu()
+                        .layoutPriority(0.5)
+                    Spacer(minLength: 4)
+                    Group {
+                        IconButton(symbol: "paperclip", help: "Attach images or files (or paste / drop them)") {
+                            pickFiles()
                         }
-                        Button {
-                            chat.stop()
-                        } label: {
-                            HStack(spacing: 5) {
-                                if chat.stopping {
-                                    ProgressView().controlSize(.mini)
-                                } else {
-                                    Image(systemName: "stop.fill").font(.system(size: 9))
-                                }
-                                Text(chat.stopping ? "Stopping…" : "Stop").font(UI.small)
+                        .disabled(!chat.hasCredentials)
+                        IconButton(symbol: "camera.viewfinder", help: "Attach the frame the viewer shows now") {
+                            chat.attachFrame()
+                        }
+                        .disabled(!chat.hasCredentials)
+                        if chat.running {
+                            // Something typed: Return queues it for when the AI is done. Stop stays beside it.
+                            if chat.canSend {
+                                IconButton(
+                                    symbol: "text.line.last.and.arrowtriangle.forward",
+                                    help: "Queue: sent when the AI finishes (Return)", active: true
+                                ) { chat.send() }
                             }
-                            .foregroundStyle(UI.text).padding(.horizontal, 9).frame(height: 22)
-                            .background(Capsule().fill(UI.raised)).overlay(Capsule().stroke(UI.border))
-                            .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain).cursor(.pointingHand).disabled(chat.stopping).help("Stop the AI (Esc)")
-                        .transition(.scale(scale: 0.8).combined(with: .opacity))
-                    } else {
-                        Button {
-                            chat.send()
-                        } label: {
-                            Image(systemName: "arrow.up").font(.system(size: 12.5, weight: .bold))
-                                .foregroundStyle(chat.canSend ? UI.onAccent : UI.faint)
-                                .frame(width: 28, height: 28)
-                                .background(Circle().fill(chat.canSend ? UI.accent : UI.raised))
+                            Button {
+                                chat.stop()
+                            } label: {
+                                Group {
+                                    if chat.stopping {
+                                        ProgressView().controlSize(.mini)
+                                    } else {
+                                        Image(systemName: "stop.fill").font(.system(size: 9, weight: .bold))
+                                    }
+                                }
+                                .foregroundStyle(UI.text)
+                                .frame(width: 26, height: 26)
+                                .background(Circle().fill(UI.raised))
+                                .overlay(Circle().strokeBorder(UI.border, lineWidth: 1))
                                 .contentShape(Circle())
+                            }
+                            .buttonStyle(.plain).cursor(.pointingHand).disabled(chat.stopping).help("Stop the AI (Esc)")
+                        } else {
+                            Button {
+                                chat.send()
+                            } label: {
+                                Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold))
+                                    .foregroundStyle(chat.canSend ? UI.onAccent : UI.faint)
+                                    .frame(width: 26, height: 26)
+                                    .background(Circle().fill(chat.canSend ? UI.accent : UI.raised))
+                                    .contentShape(Circle())
+                            }
+                            .buttonStyle(.plain).cursor(.pointingHand).disabled(!chat.canSend).help("Send (Return)")
                         }
-                        .buttonStyle(.plain).cursor(.pointingHand).disabled(!chat.canSend).help("Send (Return)")
-                        .transition(.scale(scale: 0.8).combined(with: .opacity))
                     }
+                    .fixedSize()
+                    .layoutPriority(3)
                 }
                 .padding(.horizontal, 7).padding(.bottom, 7)
-                .animation(Motion.snappy, value: chat.running)
-                .animation(Motion.snappy, value: chat.canSend)
             }
             .padding(.top, 3)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(UI.field))
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(UI.field))
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(focused ? UI.accent.opacity(0.55) : UI.fieldBorder, lineWidth: 1)
+                    .animation(UI.fade, value: focused)
             )
-            .shadow(color: .black.opacity(UI.isDark ? 0.32 : 0.08), radius: 12, y: 4)
-            .animation(UI.fade, value: focused)
+            .shadow(color: .black.opacity(UI.isDark ? 0.16 : 0.05), radius: 4, y: 2)
         }
         .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 12)
-        .animation(Motion.snappy, value: chat.queue)
-        .animation(UI.fade, value: chat.composerNote)
     }
 
     private var placeholder: String {
@@ -477,67 +478,228 @@ private struct ChatQueue: View {
     }
 }
 
-/// The composer's model picker: which model answers and how hard it thinks (the same settings as Settings ▸ AI).
-/// A popover rather than a menu, so it opens with a short animation and shows both choices side by side.
+/// The composer's custom model & effort controls: stationary Arclight popovers using `HeaderChip`, `OptionRow`,
+/// provider filter chips, and `EffortSlider`.
 struct ChatBrainMenu: View {
+    @State private var backend = ChatSettings.backend
     @State private var model = ChatSettings.model
+    @State private var hermesModel = ChatSettings.hermesModel
+    @State private var hermesPath = ChatSettings.hermesPath
+    @State private var hermesCatalog = HermesModelCatalog.Snapshot()
+    @State private var loadingHermes = false
+    @State private var filter = ""
+    @State private var providerFilter: String?
+    @State private var modelPopover = PopoverToggle()
     @State private var effort = ChatSettings.effort
-    @State private var open = false
-    @State private var hover = false
+    @State private var effortPopover = PopoverToggle()
+    @Namespace private var providerNS
+
+    private var modelDisplayName: String {
+        if backend == .hermes {
+            let active = hermesModel.isEmpty ? hermesCatalog.current : hermesModel
+            return active.map(HermesModelOption.shortId) ?? "Hermes"
+        }
+        return model.label
+    }
+
+    private var providers: [String] {
+        var order: [String] = []
+        for m in hermesCatalog.models {
+            let p = m.provider.isEmpty ? "Other" : m.provider
+            if !order.contains(p) { order.append(p) }
+        }
+        let activeId = hermesModel.isEmpty ? (hermesCatalog.current ?? "") : hermesModel
+        if let activeProvider = hermesCatalog.models.first(where: { $0.id == activeId })?.provider,
+            !activeProvider.isEmpty, let idx = order.firstIndex(of: activeProvider), idx > 0
+        {
+            order.remove(at: idx)
+            order.insert(activeProvider, at: 0)
+        }
+        return order
+    }
+
+    private var filteredHermesModels: [HermesModelOption] {
+        let q = filter.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return hermesCatalog.models.filter { m in
+            if let pf = providerFilter {
+                let p = m.provider.isEmpty ? "Other" : m.provider
+                if p != pf { return false }
+            }
+            guard !q.isEmpty else { return true }
+            return m.shortName.lowercased().contains(q)
+                || m.provider.lowercased().contains(q)
+                || m.id.lowercased().contains(q)
+        }
+    }
 
     var body: some View {
-        Button {
-            open.toggle()
-        } label: {
-            HStack(spacing: 4) {
-                if ChatSettings.backend == .cli {
-                    Image(systemName: "terminal").font(.system(size: 9.5, weight: .semibold))
-                        .help("Through your command-line agent")
-                }
-                Text("\(model.label) · \(effort.label)").font(UI.small)
-                Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
-                    .rotationEffect(.degrees(open ? 180 : 0))
-            }
-            .foregroundStyle(hover || open ? UI.text : UI.label2)
-            .padding(.horizontal, 9).frame(height: 24)
-            .background(Capsule().fill(hover || open ? UI.hover : UI.raised.opacity(0.8)))
-            .contentShape(Capsule())
+        HStack(spacing: 2) {
+            modelButton
+                .layoutPriority(1)
+            effortButton
+                .fixedSize()
+                .layoutPriority(2)
         }
-        .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }
-        .animation(Motion.animation(UI.fade), value: hover)
-        .animation(Motion.snappy, value: open)
-        .help("Which model answers, and how hard it thinks")
-        .popover(isPresented: $open, arrowEdge: .top) {
-            VStack(alignment: .leading, spacing: 10) {
-                section("Model") {
+        .onAppear { if backend == .hermes { loadHermesModels() } }
+        .onReceive(NotificationCenter.default.publisher(for: ChatSettingsChange.name)) { _ in
+            let backendChanged = backend != ChatSettings.backend || hermesPath != ChatSettings.hermesPath
+            backend = ChatSettings.backend
+            model = ChatSettings.model
+            hermesModel = ChatSettings.hermesModel
+            hermesPath = ChatSettings.hermesPath
+            effort = ChatSettings.effort
+            if backend == .hermes, backendChanged || hermesCatalog.models.isEmpty { loadHermesModels() }
+        }
+    }
+
+    private var modelButton: some View {
+        HeaderChip(active: modelPopover.isPresented, action: { modelPopover.toggle() }) {
+            HStack(spacing: 4) {
+                if backend == .cli || backend == .hermes {
+                    Image(systemName: "terminal").font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(UI.dim)
+                }
+                Text(modelDisplayName).font(.system(size: 11.5, weight: .medium)).lineLimit(1).truncationMode(.tail)
+                Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
+                    .foregroundStyle(UI.faint)
+                    .rotationEffect(.degrees(modelPopover.isPresented ? 180 : 0))
+            }
+            .frame(maxWidth: 145, alignment: .leading)
+        }
+        .frame(minWidth: 52, alignment: .leading)
+        .help(backend == .hermes ? "Chat model: \(modelDisplayName) (Hermes)" : "Chat model: \(modelDisplayName)")
+        .fastPopover(isPresented: $modelPopover.presented, edge: .top, align: .leading) {
+            VStack(alignment: .leading, spacing: 8) {
+                if backend == .hermes {
+                    HStack(spacing: 6) {
+                        SmallCapsLabel("Hermes Model")
+                        Spacer()
+                        if loadingHermes {
+                            ProgressView().controlSize(.mini)
+                        } else {
+                            IconButton(symbol: "arrow.clockwise", help: "Reload Hermes models") {
+                                loadHermesModels(force: true)
+                            }
+                        }
+                    }
+                    ThemedTextField(placeholder: "Filter models…", text: $filter)
+                    if providers.count > 1 {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 4) {
+                                ProviderChip(title: "All", on: providerFilter == nil, namespace: providerNS) {
+                                    providerFilter = nil
+                                }
+                                ForEach(providers, id: \.self) { p in
+                                    ProviderChip(
+                                        title: shortProvider(p), on: providerFilter == p, namespace: providerNS
+                                    ) {
+                                        providerFilter = (providerFilter == p) ? nil : p
+                                    }
+                                }
+                            }
+                            .animation(Motion.snappy, value: providerFilter)
+                        }
+                    }
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 2) {
+                            let defDetail =
+                                hermesCatalog.current.map { "Default: \(HermesModelOption.shortId($0))" }
+                                ?? "From ~/.hermes/config.yaml"
+                            OptionRow(title: "Hermes default", detail: defDetail, on: hermesModel.isEmpty) {
+                                ChatSettings.hermesModel = ""; hermesModel = ""; ChatSettingsChange.post()
+                                modelPopover.dismiss()
+                            }
+                            ForEach(filteredHermesModels) { m in
+                                OptionRow(
+                                    title: m.shortName,
+                                    detail: m.provider.isEmpty ? m.id : m.provider,
+                                    on: hermesModel == m.id
+                                ) {
+                                    ChatSettings.hermesModel = m.id; hermesModel = m.id; ChatSettingsChange.post()
+                                    modelPopover.dismiss()
+                                }
+                            }
+                            if !loadingHermes, filteredHermesModels.isEmpty {
+                                Text(
+                                    hermesCatalog.models.isEmpty
+                                        ? "No models found. Check Hermes in Settings ▸ AI."
+                                        : "No matching models."
+                                )
+                                .font(UI.small).foregroundStyle(UI.dim).padding(.vertical, 8).padding(.horizontal, 6)
+                            }
+                        }
+                    }
+                    .frame(height: 220)
+                    HStack {
+                        Spacer()
+                        Button("AI settings…") { modelPopover.dismiss(); ChatSettingsLink.open() }
+                            .buttonStyle(HoverButtonStyle(name: "open ai settings", height: 22))
+                    }
+                } else {
+                    SmallCapsLabel("Model")
                     ForEach(ChatModel.allCases, id: \.self) { m in
                         OptionRow(title: m.label, detail: Self.detail(m), on: m == model) {
                             ChatSettings.model = m; model = m; ChatSettingsChange.post()
+                            modelPopover.dismiss()
                         }
                     }
-                }
-                section("Thinking") {
-                    HStack(spacing: 4) {
-                        ForEach(ChatEffort.allCases, id: \.self) { e in
-                            Button {
-                                ChatSettings.effort = e; effort = e; ChatSettingsChange.post()
-                            } label: {
-                                Text(e.label).font(UI.small.weight(e == effort ? .semibold : .regular))
-                                    .foregroundStyle(e == effort ? UI.onAccent : UI.label2)
-                                    .frame(maxWidth: .infinity).frame(height: 24)
-                                    .background(RoundedRectangle(cornerRadius: 6).fill(e == effort ? UI.accent : UI.raised))
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain).cursor(.pointingHand)
-                        }
-                    }
-                    .animation(Motion.snappy, value: effort)
                 }
             }
-            .padding(12).frame(width: 260)
+            .popoverChrome(width: backend == .hermes ? 310 : 250)
+            .onAppear {
+                if backend == .hermes { loadHermesModels() }
+                if providerFilter == nil, let active = providers.first, providers.count > 1, filter.isEmpty {
+                    providerFilter = active
+                }
+            }
+            .onDisappear { filter = "" }
         }
-        .onReceive(NotificationCenter.default.publisher(for: ChatSettingsChange.name)) { _ in
-            model = ChatSettings.model; effort = ChatSettings.effort
+    }
+
+    private func shortProvider(_ p: String) -> String {
+        p.replacingOccurrences(of: " (Token Plan)", with: "")
+    }
+
+    /// Compact, never-truncating effort trigger opening a stationary popover anchored to `.topLeading`.
+    private var effortButton: some View {
+        HeaderChip(active: effortPopover.isPresented, action: { effortPopover.toggle() }) {
+            HStack(spacing: 3) {
+                Image(systemName: "gauge.with.dots.needle.33percent").font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(UI.dim)
+                Text(effort.label).font(.system(size: 11.5, weight: .medium)).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
+                    .foregroundStyle(UI.faint)
+                    .rotationEffect(.degrees(effortPopover.isPresented ? 180 : 0))
+            }
+        }
+        .help("Thinking effort: \(effort.label)")
+        .fastPopover(isPresented: $effortPopover.presented, edge: .top, align: .leading) {
+            VStack(alignment: .leading, spacing: 6) {
+                SmallCapsLabel("Thinking effort")
+                EffortSlider(selected: effort) { e in
+                    effort = e
+                    ChatSettings.effort = e
+                }
+            }
+            .popoverChrome(width: 244)
+            .onDisappear { ChatSettingsChange.post() }
+        }
+    }
+
+    private func loadHermesModels(force: Bool = false) {
+        let custom = ChatSettings.hermesPath
+        Task.detached {
+            guard let exe = CLILocator.locateHermes(custom: custom) else { return }
+            if !force, let cached = HermesModelCatalog.cached(for: exe) {
+                await MainActor.run { hermesCatalog = cached }
+                return
+            }
+            await MainActor.run { loadingHermes = true }
+            let snap = await HermesModelCatalog.fetch(executable: exe, force: force)
+            await MainActor.run {
+                hermesCatalog = snap
+                loadingHermes = false
+            }
         }
     }
 
@@ -548,12 +710,37 @@ struct ChatBrainMenu: View {
         case .haiku: return "Fastest, for small edits"
         }
     }
+}
 
-    private func section<C: View>(_ title: String, @ViewBuilder _ c: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title.uppercased()).font(.system(size: 9.5, weight: .semibold)).tracking(0.5).foregroundStyle(UI.faint)
-            c()
+private struct ProviderChip: View {
+    let title: String
+    let on: Bool
+    let namespace: Namespace.ID
+    let action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button {
+            withMotion(Motion.snappy) { action() }
+        } label: {
+            Text(title).font(.system(size: 10.5, weight: on ? .semibold : .regular))
+                .foregroundStyle(on ? UI.onAccent : hover ? UI.text : UI.label2)
+                .padding(.horizontal, 8).frame(height: 21)
+                .background {
+                    if on {
+                        RoundedRectangle(cornerRadius: 5).fill(UI.accent)
+                            .matchedGeometryEffect(id: "prov", in: namespace)
+                    } else {
+                        RoundedRectangle(cornerRadius: 5).fill(hover ? UI.hover : UI.raised)
+                    }
+                }
+                .overlay {
+                    if !on {
+                        RoundedRectangle(cornerRadius: 5).stroke(UI.border, lineWidth: 1)
+                    }
+                }
+                .contentShape(RoundedRectangle(cornerRadius: 5))
         }
+        .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }
     }
-
 }

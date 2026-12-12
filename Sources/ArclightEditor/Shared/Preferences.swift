@@ -38,10 +38,17 @@ enum Pref {
     static let leftWidth = "ui.leftWidth"
     static let rightWidth = "ui.rightWidth"
     static let timelineHeight = "ui.timelineHeight"
+    static let leftVisible = "ui.panel.leftVisible"
+    static let rightVisible = "ui.panel.rightVisible"
+    static let timelineVisible = "ui.panel.timelineVisible"
 
     // AI panel
     static let aiPanel = "ui.aiPanel"
     static let aiFloat = "ui.aiFloat"
+    /// Whether the AI panel floats over the editor instead of docking as a right-hand workspace pane.
+    static let aiFloating = "ui.aiPanel.floating"
+    /// Docked AI pane width.
+    static let aiWidth = "ui.aiPanel.width"
     /// The AI panel's tab: "chat" or "activity".
     static let aiPanelTab = "ui.aiPanel.tab"
     /// The last activity entry seen in this project (unread badge).

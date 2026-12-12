@@ -89,9 +89,12 @@ enum Shortcuts {
             ]
         ),
         (
-            "AI & window",
+            "AI & panels",
             [
-                (["⌥⌘A"], "Show / hide the floating AI panel (activity, notes, connection)"),
+                (["⌥⌘L"], "Show / hide the left sidebar"),
+                (["⌥⌘T"], "Show / hide the timeline"),
+                (["⌥⌘I"], "Show / hide the properties inspector"),
+                (["⌥⌘A"], "Show / hide the AI panel (chat & activity)"),
                 (["click name"], "Rename project or scene · ↩ or click away saves · Esc cancels"),
             ]
         ),

@@ -13,6 +13,7 @@ struct ChoiceCard: View {
     @State private var comment = ""
     /// The option open in the large viewer.
     @State private var viewing: Int?
+    @FocusState private var commentFocused: Bool
 
     private var answered: ChatChoice.Answer? { choice.answer }
     private var waiting: Bool { answered == nil && chat.transcript.pendingChoice?.id == choice.id }
@@ -28,7 +29,7 @@ struct ChoiceCard: View {
                 SmallCapsLabel(choice.stage.label, color: UI.ai)
                 Spacer(minLength: 0)
                 if let answered, answered.typed { Text("answered below").font(UI.small).foregroundStyle(UI.faint) }
-                if hasVisuals {
+                if hasLiveVisuals {
                     Button {
                         viewing = max(0, choice.options.firstIndex { picked.contains($0.id) } ?? 0)
                     } label: {
@@ -60,7 +61,18 @@ struct ChoiceCard: View {
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 10).fill(UI.raised))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(waiting ? UI.ai.opacity(0.45) : UI.border))
-        .onAppear { picked = answered?.picked ?? [] }
+        .onAppear {
+            if let answered {
+                picked = answered.picked
+            } else if choice.options.count == 1, let sole = choice.options.first {
+                picked = [sole.id]
+            } else {
+                picked = []
+            }
+        }
+        .onChange(of: choice.answer) { _, next in
+            if let next { picked = next.picked }
+        }
         .onDisappear { sounds.stop() }
         .sheet(
             isPresented: Binding(get: { viewing != nil }, set: { if !$0 { viewing = nil } })
@@ -71,12 +83,16 @@ struct ChoiceCard: View {
         }
     }
 
-    private var hasVisuals: Bool { choice.options.contains { $0.visual != nil } }
+    private var hasLiveVisuals: Bool {
+        choice.options.contains { o in o.visual.map { frames.scene(doc, $0.scene) != nil } ?? false }
+    }
 
     private func toggle(_ id: String) {
         guard waiting else { return }
         withMotion(Motion.snappy) {
-            if picked.contains(id) {
+            if choice.options.count == 1 {
+                picked = [id]
+            } else if picked.contains(id) {
                 picked.removeAll { $0 == id }
             } else if choice.multiple {
                 picked.append(id)
@@ -91,27 +107,49 @@ struct ChoiceCard: View {
     private func tile(_ o: ChatChoice.Option) -> some View {
         let on = picked.contains(o.id)
         let dimmed = answered != nil && !on
+        let hasLiveScene = o.visual.map { frames.scene(doc, $0.scene) != nil } ?? false
         return Button {
             toggle(o.id)
         } label: {
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 6) {
                 if let v = o.visual {
-                    ChoiceVisual(doc: doc, frames: frames, visual: v, playing: answered == nil)
-                        .overlay(alignment: .topTrailing) {
-                            Button {
-                                viewing = choice.options.firstIndex(of: o)
-                            } label: {
-                                Image(systemName: "arrow.up.left.and.arrow.down.right")
-                                    .font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
-                                    .frame(width: 20, height: 20)
-                                    .background(Circle().fill(.black.opacity(0.55)))
+                    if hasLiveScene {
+                        ChoiceVisual(doc: doc, frames: frames, visual: v, playing: answered == nil)
+                            .overlay(alignment: .topTrailing) {
+                                Button {
+                                    viewing = choice.options.firstIndex(of: o)
+                                } label: {
+                                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                        .font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                                        .frame(width: 20, height: 20)
+                                        .background(Circle().fill(.black.opacity(0.55)))
+                                }
+                                .buttonStyle(.plain).padding(5).cursor(.pointingHand).help("View large")
                             }
-                            .buttonStyle(.plain).padding(5).cursor(.pointingHand).help("View large")
+                    } else if answered == nil {
+                        HStack(spacing: 5) {
+                            Image(systemName: "film").font(.system(size: 10))
+                            Text("Preview unavailable").font(UI.small)
                         }
+                        .foregroundStyle(UI.faint)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 54)
+                        .background(RoundedRectangle(cornerRadius: 4).fill(UI.field))
+                    }
                 }
-                HStack(spacing: 5) {
-                    Text(o.id).font(UI.monoSmall).foregroundStyle(on ? UI.ai : UI.faint)
-                    Text(o.title).font(UI.small.weight(.semibold)).foregroundStyle(UI.text).lineLimit(1)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(o.id)
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .foregroundStyle(on ? UI.ai : UI.dim)
+                        .padding(.horizontal, 5).padding(.vertical, 1.5)
+                        .background(RoundedRectangle(cornerRadius: 4).fill(on ? UI.ai.opacity(0.16) : UI.raised))
+                        .fixedSize()
+                    Text(o.title)
+                        .font(UI.small.weight(.semibold))
+                        .foregroundStyle(UI.text)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if let n = o.note, !n.isEmpty {
                     Text(n).font(UI.small).foregroundStyle(UI.dim).lineLimit(3)
@@ -121,11 +159,11 @@ struct ChoiceCard: View {
                     ChoiceSoundButtons(doc: doc, player: sounds, option: o, sound: so) { frames.scene(doc, $0) }
                 }
             }
-            .padding(6)
+            .padding(8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 7).fill(on ? UI.ai.opacity(0.10) : UI.panel))
             .overlay(RoundedRectangle(cornerRadius: 7).stroke(on ? UI.ai : UI.border, lineWidth: on ? 1.5 : 1))
-            .opacity(dimmed ? 0.45 : 1)
+            .opacity(dimmed ? 0.55 : 1)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -142,10 +180,14 @@ struct ChoiceCard: View {
                 axis: .vertical
             )
             .textFieldStyle(.plain).font(UI.small).lineLimit(1...4)
+            .focused($commentFocused)
             .onSubmit(confirm)
             .padding(.horizontal, 8).padding(.vertical, 6)
             .background(RoundedRectangle(cornerRadius: 6).fill(UI.field))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(UI.fieldBorder))
+            .overlay(
+                RoundedRectangle(cornerRadius: 6)
+                    .stroke(commentFocused ? UI.accent.opacity(0.55) : UI.fieldBorder)
+            )
             HStack {
                 Spacer()
                 Button(buttonTitle, action: confirm).buttonStyle(PillButtonStyle(primary: true))
@@ -160,6 +202,7 @@ struct ChoiceCard: View {
 
     private var buttonTitle: String {
         if choice.options.isEmpty { return trimmed.isEmpty ? "Looks right" : "Send changes" }
+        if choice.options.count == 1 { return trimmed.isEmpty ? "Looks right" : "Send changes" }
         if picked.isEmpty { return trimmed.isEmpty ? (choice.multiple ? "Pick options" : "Pick one") : "Send comment" }
         if picked.count == 1, let o = choice.options.first(where: { $0.id == picked[0] }) { return "Go with \(o.id)" }
         return "Go with these"

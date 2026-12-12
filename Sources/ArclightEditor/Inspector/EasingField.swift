@@ -46,16 +46,16 @@ extension Easing {
 struct EasingField: View {
     let value: JSONValue?
     let commit: (JSONValue) -> Void
-    @State private var open = false
+    @State private var popover = PopoverToggle()
 
     private var easing: Easing { value.flatMap { try? Easing(json: $0) } ?? .linear }
 
     var body: some View {
-        FieldButton(spacing: 6, height: 26, action: { open = true }) {
+        FieldButton(spacing: 6, height: 26, action: { popover.toggle() }) {
             EasingCurve(easing: easing).frame(width: 22, height: 18)
             Text(easing.label).font(UI.mono).foregroundStyle(UI.text).lineLimit(1).truncationMode(.tail)
         }
-        .popover(isPresented: $open, arrowEdge: .leading) {
+        .fastPopover(isPresented: $popover.presented, edge: .leading, align: .leading) {
             EasingPicker(current: easing) { commit($0.json) }
         }
     }
