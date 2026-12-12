@@ -2,7 +2,6 @@ import CoreGraphics
 import Foundation
 
 extension Renderer {
-    /// Bounds of a 2D node in its own local space (before its world transform), for selection and gizmos.
     public func localBounds(_ n: EvalNode) -> CGRect? {
         switch n.node.type {
         case "shape":

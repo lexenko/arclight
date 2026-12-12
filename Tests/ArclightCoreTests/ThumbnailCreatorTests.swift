@@ -5,11 +5,10 @@ import Testing
 @testable import ArclightCore
 @testable import ArclightMCP
 
-/// Phase 5: thumbnail templates, A/B variants, frames from video / scenes, references.
 @Suite(.serialized) struct ThumbnailCreatorTests {
     @Test func everyThumbnailTemplateDecodesValidatesAndKeepsTheTimestampCornerClear() throws {
         let thumbnails = BuiltInTemplates.all.filter(\.isThumbnail)
-        #expect(thumbnails.count == ThumbnailTemplates.sources.count)  // none silently failed to decode
+        #expect(thumbnails.count == ThumbnailTemplates.sources.count)
         #expect(thumbnails.count >= 6)
         let tp = try TempProject("tpl")
         defer { tp.remove() }
@@ -18,7 +17,6 @@ import Testing
             #expect(a.size == [1280, 720], "\(t.id)")
             let issues = Validator.validate(a.asScene(thumbnail: "p"))
             #expect(issues.isEmpty, "\(t.id): \(issues)")
-            // Image params fall back to the placeholder, which exists.
             for n in a.nodes where n.type == "image" {
                 #expect(n.props["src"] == .value(.string(Templates.placeholderPhoto)), "\(t.id)")
             }
@@ -26,7 +24,6 @@ import Testing
         #expect(
             FileManager.default.fileExists(
                 atPath: tp.store.assetsURL.appendingPathComponent(Templates.placeholderPhoto).path))
-        // Scene templates stay scene templates.
         #expect(BuiltInTemplates.all.filter { !$0.isThumbnail }.map(\.id).contains("title"))
     }
 
@@ -65,8 +62,8 @@ import Testing
         #expect(ids == ["b", "c"])
         #expect(c.artboards.map(\.name) == ["A", "B", "C"])
         let b = try #require(c.artboard("b"))
-        #expect(b.nodes[0].props["color"] != a.nodes[0].props["color"])  // the accent layer changed
-        #expect(b.nodes[1] == a.nodes[1] && b.nodes[2] == a.nodes[2])  // nothing else did
+        #expect(b.nodes[0].props["color"] != a.nodes[0].props["color"])
+        #expect(b.nodes[1] == a.nodes[1] && b.nodes[2] == a.nodes[2])
         #expect(b.background == a.background)
         let (z, _) = try ThumbnailVariants.makeAuto(.zoom, count: 1, of: "a", in: p)
         #expect(z.artboard("b")?.nodes[2].props["scale"] == .value(1.15))
@@ -78,7 +75,6 @@ import Testing
         #expect(m.artboard(mids[0])?.name == "Words")
         #expect(m.artboard(mids[0])?.nodes[0].props["text"] == .value("BYE"))
         #expect(m.artboard("a")?.nodes[0].props["text"] == .value("HI"))
-        // Names in any script make valid ids.
         let (u, uids) = try ThumbnailVariants.make(
             [.init(name: "B · Дверь", ops: []), .init(name: "Пирс", ops: [])], of: "a", in: p)
         #expect(uids == ["b", "variant"])
@@ -88,7 +84,6 @@ import Testing
     @Test(.requiresMetal) func framesFromAVideoAndFromAScene() async throws {
         let tp = try TempProject("frames")
         defer { tp.remove() }
-        // A 2-second clip made by the exporter: a white box moving across black.
         var s = ArclightCore.Scene(id: "clip", duration: 2)
         s.size = [320, 180]; s.fps = 10
         s.nodes = [
@@ -113,7 +108,6 @@ import Testing
             scene: s, time: 1, project: tp.store.project, store: tp.store, renderer: try Renderer())
         #expect(snap.width == 320 && snap.asset.hasPrefix("scene-clip"))
 
-        // Over MCP, a frame lands as the bottom layer of an artboard, filling it.
         try tp.store.save(thumbnail: ArclightCore.Thumbnail(id: "p", artboards: [Artboard(id: "a")]))
         let server = MCPServer(projectPath: tp.url.path)
         _ = try server.tools.first { $0.name == "frame_extract" }!.run([
@@ -130,7 +124,6 @@ import Testing
         #expect(ReferenceAnalyzer.youtubeID("dQw4w9WgXcQ") == "dQw4w9WgXcQ")
         #expect(ReferenceAnalyzer.youtubeID("https://example.com/watch?v=x") == nil)
 
-        // Left half dark blue, right half yellow: two dominant colours, roughly half each.
         let ctx = try #require(ImageData.context(320, 180))
         ctx.setFillColor(CGColor(srgbRed: 0.05, green: 0.1, blue: 0.3, alpha: 1));
         ctx.fill(CGRect(x: 0, y: 0, width: 160, height: 180))

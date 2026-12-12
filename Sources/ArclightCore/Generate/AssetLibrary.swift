@@ -1,11 +1,5 @@
 import Foundation
 
-/// Free, ready-made assets from Poly Haven (polyhaven.com, all CC0: free for any use, no attribution needed):
-/// ~500 3D models and ~900 tiling textures. Searching and importing need no key and cost nothing, so agents look
-/// here before paying for a generated model (`model_generate`) or texture (`image_generate`).
-///
-/// Models come as glTF with separate buffers and textures; they are packed into one .glb (`GLTFPack`) so a
-/// model is a single file in assets/, like a generated one.
 public struct AssetLibrary: Sendable {
     public enum Kind: String, CaseIterable, Sendable {
         case model, texture
@@ -19,7 +13,6 @@ public struct AssetLibrary: Sendable {
         public var categories: [String]
         public var tags: [String]
         public var polycount: Int?
-        /// Real-world size in centimetres (width, height, depth) where known.
         public var sizeCM: [Int]?
 
         public var line: String {
@@ -38,15 +31,11 @@ public struct AssetLibrary: Sendable {
         self.session = session; self.api = api
     }
 
-    // MARK: Search
-
-    /// Items whose id, name, tags or categories match the words of `query`, best first.
     public func search(_ query: String, kind: Kind, limit: Int = 8) async throws -> [Item] {
         let all = try await list(kind)
         let words = query.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count > 1 }
         guard !words.isEmpty else { return Array(all.prefix(limit)) }
         func score(_ i: Item) -> Int {
-            // Whole words only ("hand" must not find "chandelier"); a word may be a prefix ("pot" → "pots").
             let nameWords = Set(
                 (i.name + " " + i.id).lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init))
             let tagWords = Set(
@@ -64,7 +53,6 @@ public struct AssetLibrary: Sendable {
         return ranked.prefix(limit).map(\.item)
     }
 
-    /// Every item of `kind` (one request; the catalog is small).
     public func list(_ kind: Kind) async throws -> [Item] {
         var c = URLComponents(url: api.appendingPathComponent("assets"), resolvingAgainstBaseURL: false)!
         c.queryItems = [URLQueryItem(name: "type", value: kind.apiType)]
@@ -81,16 +69,12 @@ public struct AssetLibrary: Sendable {
         }.sorted { $0.id < $1.id }
     }
 
-    // MARK: Import
-
-    /// Downloads model `id` at `resolution` ("1k", "2k") as one .glb into assets/. Returns the file name.
     public func importModel(_ id: String, resolution: String = "1k", store: ProjectStore) async throws -> String {
         let files = try await json(api.appendingPathComponent("files").appendingPathComponent(id))
         guard let gltf = (files["gltf"]?[resolution] ?? files["gltf"]?["1k"])?["gltf"],
             let url = gltf["url"]?.string
         else { throw ImageAIError.failed("asset library: '\(id)' has no glTF model") }
         let json = try await download(url)
-        // Only the files the glTF actually points at (buffers, the images its materials use).
         let include = gltf["include"]?.object ?? [:]
         var parts: [String: Data] = [:]
         for uri in GLTFPack.uris(json) {
@@ -100,13 +84,12 @@ public struct AssetLibrary: Sendable {
             parts[uri] = try await download(u)
         }
         let glb = try GLTFPack.pack(json: json, files: parts)
-        _ = try GLB.parse(glb)  // refuse anything the renderer can't read before it lands in assets/
+        _ = try GLB.parse(glb)
         let name = try ModelAI.writeModel(glb, base: ImageAI.slug(id), store: store)
         ImageAI.log(store, op: "library", model: "polyhaven", prompt: id, source: nil, asset: name)
         return name
     }
 
-    /// Downloads texture `id`'s colour map at `resolution` into assets/. Returns the file name.
     public func importTexture(_ id: String, resolution: String = "1k", store: ProjectStore) async throws -> String {
         let files = try await json(api.appendingPathComponent("files").appendingPathComponent(id))
         guard let diffuse = files["Diffuse"] ?? files["diff"],
@@ -120,8 +103,6 @@ public struct AssetLibrary: Sendable {
         ImageAI.log(store, op: "library", model: "polyhaven", prompt: id, source: nil, asset: name)
         return name
     }
-
-    // MARK: HTTP
 
     func get(_ url: URL) async throws -> Data {
         try await LibraryHTTP.get(url, session: session) { code in
@@ -139,10 +120,7 @@ public struct AssetLibrary: Sendable {
     }
 }
 
-/// Turns a .gltf and its side files (buffers, images) into one binary .glb: buffers are joined into the BIN chunk
-/// and images are moved into it as buffer views.
 public enum GLTFPack {
-    /// Relative URIs the glTF needs: every buffer, and every image.
     static func uris(_ json: Data) -> [String] {
         guard let g = try? JSONDecoder().decode(JSONValue.self, from: json) else { return [] }
         let all = (g["buffers"]?.array ?? []) + (g["images"]?.array ?? [])
@@ -170,7 +148,6 @@ public enum GLTFPack {
         }
         var bin = Data()
         func align() { while bin.count % 4 != 0 { bin.append(0) } }
-        // Buffers, one after another; remember where each starts.
         var starts: [Int] = []
         for b in g["buffers"]?.array ?? [] {
             align()
@@ -186,7 +163,6 @@ public enum GLTFPack {
             o["buffer"] = 0
             return .object(o)
         }
-        // Images become buffer views.
         var images = g["images"]?.array ?? []
         for i in images.indices {
             guard var img = images[i].object, let uri = img["uri"]?.string else { continue }

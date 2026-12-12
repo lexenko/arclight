@@ -2,9 +2,6 @@ import Metal
 import simd
 
 extension Renderer {
-    /// Light cones: for each lit instance, the screen-space convex hull of a lamp point above it and
-    /// its pool circle, filled with a gradient from 0 at the lamp to 0.14 at the pool, additive.
-    /// {"height": x item height (5.4), "radius": world units (default = pool radius), "intensity": 1, "color"}
     func drawCones(
         _ cone: [String: JSONValue], n: EvalNode, instances: [Instance], world: [SIMD3<Float>], depths: [Float],
         order: [Int], atlas: SpriteAtlas, up: SIMD3<Float>, ax: SIMD3<Float>, az: SIMD3<Float>,
@@ -20,7 +17,6 @@ extension Renderer {
             guard c.w > cam.near else { return nil }
             return SIMD2(c.x / c.w, c.y / c.w)
         }
-        // Hull in NDC; the gradient is measured in pixel-proportional space (x scaled by aspect).
         func px(_ v: SIMD2<Float>) -> SIMD2<Float> { SIMD2(v.x * cam.aspect, v.y) }
         for i in order where instances[i].lit > 0.001 {
             let inst = instances[i], cell = atlas.cell(for: inst)
@@ -57,7 +53,6 @@ extension Renderer {
         enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: verts.count)
     }
 
-    /// Andrew's monotone chain.
     func convexHull(_ pts: [SIMD2<Float>]) -> [SIMD2<Float>] {
         let p = pts.sorted { $0.x != $1.x ? $0.x < $1.x : $0.y < $1.y }
         guard p.count > 2 else { return p }

@@ -3,29 +3,21 @@ import Metal
 import simd
 
 extension Renderer {
-    /// One face of a box in its local space (centred on 0, y down): where it is, which way it faces (outwards), and
-    /// the axes its picture runs along as seen from the side it's meant to be looked at.
     struct BoxFace: Equatable {
         let name: String
         let center: SIMD3<Float>
-        /// Outward normal.
         let normal: SIMD3<Float>
-        /// The picture's x (right) and y (down) directions.
         let right: SIMD3<Float>, down: SIMD3<Float>
         let size: SIMD2<Float>
 
-        /// Face → box local: a quad in the face's xy plane centred on 0 lands on the face.
         var matrix: simd_float4x4 {
             simd_float4x4(columns: (SIMD4(right, 0), SIMD4(down, 0), SIMD4(normal, 0), SIMD4(center, 1)))
         }
     }
 
-    /// The six faces of a box `s` = (w, h, d). Outside, each picture reads upright from outside; `inside` (a room),
-    /// from inside: walls upright, the floor with its top towards the back wall.
     static func boxFaces(_ s: SIMD3<Float>, inside: Bool) -> [BoxFace] {
         let (w, h, d) = (s.x, s.y, s.z)
         let x = SIMD3<Float>(1, 0, 0), y = SIMD3<Float>(0, 1, 0), z = SIMD3<Float>(0, 0, 1)
-        // (name, outward normal, right seen from outside, down, size)
         let faces: [(String, SIMD3<Float>, SIMD3<Float>, SIMD3<Float>, SIMD2<Float>)] = [
             ("front", -z, x, y, SIMD2(w, h)),
             ("back", z, -x, y, SIMD2(w, h)),
@@ -41,8 +33,6 @@ extension Renderer {
         }
     }
 
-    /// A box layer: each face the camera can see (outer faces, or inner ones with `inside`) as a card, with
-    /// simple directional shading. Called once per world stage by `drawCard`.
     func drawBox(_ n: EvalNode, cam: CameraState, assets: URL?, enc: MTLRenderCommandEncoder) {
         let sz = n.props["size"]?.doubles ?? [400, 400, 400]
         guard sz.count >= 3 else { return }
@@ -65,13 +55,11 @@ extension Renderer {
             let nw = world.columns.2
             var normalW = SIMD3(nw.x, nw.y, nw.z)
             normalW = simd_length(normalW) > 1e-9 ? simd_normalize(normalW) : normalW
-            // The side that faces the camera: outward faces from outside, inward ones from inside.
             let facing = simd_dot(normalW, cam.position - centerW)
             if inside ? facing >= 0 : facing <= 0 { continue }
             let lit = simd_dot(inside ? -normalW : normalW, toLight)
             let b = Double(1 - shade + shade * min(max(0.5 + 0.5 * lit, 0), 1))
             let src = spec?["src"]?.string
-            // An image shows its own colours unless the face gives a tint; a plain face takes the box colour.
             let col = RGBA.parse(spec?["color"]) ?? (src == nil ? base : RGBA(1, 1, 1))
             var lin = col.linearPremultiplied(opacity: n.opacity)
             lin.x *= Float(b); lin.y *= Float(b); lin.z *= Float(b)

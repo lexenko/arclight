@@ -2,7 +2,6 @@ import CoreGraphics
 import CoreText
 import Foundation
 
-/// Named artboard sizes for thumbnails.
 public enum ArtboardPresets {
     public struct Preset: Sendable, Hashable {
         public let id: String
@@ -24,22 +23,18 @@ public enum ArtboardPresets {
     public static func size(_ id: String) -> [Int]? { all.first { $0.id == id.lowercased() }?.size }
 }
 
-/// How a thumbnail looks in the YouTube feed: YouTube draws the video length in a dark rounded badge over the
-/// bottom-right corner, so whatever sits there is hidden.
 public enum FeedMock {
-    /// The badge rectangle for an image `w`×`h` (top-left origin), in pixels.
     public static func badgeRect(width w: Double, height h: Double) -> CGRect {
         let bh = max(8, h * 0.11), bw = bh * 2.6, m = max(2, h * 0.035)
         return CGRect(x: w - bw - m, y: h - bh - m, width: bw, height: bh)
     }
 
-    /// A copy of `img` with a "12:34" timestamp badge in the bottom-right corner.
     public static func badge(_ img: CGImage, label: String = "12:34") -> CGImage {
         let w = img.width, h = img.height
         guard let ctx = ImageData.context(w, h) else { return img }
         ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
         let r = badgeRect(width: Double(w), height: Double(h))
-        let cg = CGRect(x: r.minX, y: Double(h) - r.maxY, width: r.width, height: r.height)  // flip to CG
+        let cg = CGRect(x: r.minX, y: Double(h) - r.maxY, width: r.width, height: r.height)
         ctx.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 0.8))
         ctx.addPath(CGPath(roundedRect: cg, cornerWidth: r.height * 0.2, cornerHeight: r.height * 0.2, transform: nil))
         ctx.fillPath()

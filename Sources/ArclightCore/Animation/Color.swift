@@ -1,7 +1,6 @@
 import Foundation
 import simd
 
-/// sRGB color with straight alpha, components 0...1.
 public struct RGBA: Equatable, Sendable {
     public var r, g, b, a: Double
     public init(_ r: Double, _ g: Double, _ b: Double, _ a: Double = 1) {
@@ -14,7 +13,6 @@ public struct RGBA: Equatable, Sendable {
         "yellow": RGBA(1, 0.8, 0), "gray": RGBA(0.5, 0.5, 0.5),
     ]
 
-    /// Accepts `"#RGB"`, `"#RRGGBB"`, `"#RRGGBBAA"`, a CSS-ish name, or `[r, g, b, a?]` in 0...1.
     public static func parse(_ v: JSONValue?) -> RGBA? {
         switch v {
         case .string(let s)?:
@@ -40,7 +38,6 @@ public struct RGBA: Equatable, Sendable {
 
     public var json: JSONValue { [.number(r), .number(g), .number(b), .number(a)] }
 
-    /// `"#RRGGBBAA"`, each component clamped to 0…1 and rounded to 8 bits.
     public var hex: String {
         [r, g, b, a].map { String(format: "%02X", Int((min(max($0, 0), 1) * 255).rounded())) }
             .reduce("#", +)
@@ -48,7 +45,6 @@ public struct RGBA: Equatable, Sendable {
 
     static func toLinear(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
 
-    /// Linear-light, premultiplied, with extra opacity applied. This is what shaders consume.
     public func linearPremultiplied(opacity: Double = 1) -> SIMD4<Float> {
         let al = a * opacity
         return SIMD4(

@@ -1,8 +1,6 @@
 import ArclightCore
 import SwiftUI
 
-/// A direction stage the AI asks about (brief, look, storyboard, motion): the options as tiles drawn from the
-/// draft scenes, a comment field and one button. Once answered it shows what was picked and stays read-only.
 struct ChoiceCard: View {
     let doc: EditorDocument
     let chat: ChatController
@@ -11,13 +9,11 @@ struct ChoiceCard: View {
     @StateObject private var sounds = ChoiceSoundPlayer()
     @State private var picked: [String] = []
     @State private var comment = ""
-    /// The option open in the large viewer.
     @State private var viewing: Int?
     @FocusState private var commentFocused: Bool
 
     private var answered: ChatChoice.Answer? { choice.answer }
     private var waiting: Bool { answered == nil && chat.transcript.pendingChoice?.id == choice.id }
-    /// A storyboard strip needs the whole width; stills and loops sit two to a row.
     private var wide: Bool {
         choice.options.contains { ($0.visual?.times.count ?? 0) > 1 } || choice.options.count == 1
     }
@@ -102,8 +98,6 @@ struct ChoiceCard: View {
         }
     }
 
-    // MARK: Tiles
-
     private func tile(_ o: ChatChoice.Option) -> some View {
         let on = picked.contains(o.id)
         let dimmed = answered != nil && !on
@@ -170,8 +164,6 @@ struct ChoiceCard: View {
         .cursor(waiting ? .pointingHand : .arrow)
         .help(waiting ? "Pick \(o.title)" : o.title)
     }
-
-    // MARK: Answer
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -244,15 +236,12 @@ struct ChoiceCard: View {
     }
 }
 
-/// A tile's picture: one still, a strip of stills, or the scene playing on a loop.
 struct ChoiceVisual: View {
     let doc: EditorDocument
     @ObservedObject var frames: ChoiceFrames
     let visual: ChatChoice.Visual
     let playing: Bool
-    /// Pixel width each frame is rendered at (tiles are about 150 pt wide; strips split the row; the viewer is large).
     var width: Double = 320
-    /// Show only these times instead of the visual's own (the viewer's current storyboard beat).
     var times: [Double]?
 
     var body: some View {
@@ -280,7 +269,6 @@ struct ChoiceVisual: View {
             let i =
                 playing
                 ? Int(ctx.date.timeIntervalSinceReferenceDate * ChoiceFrames.loopFPS) % times.count : times.count / 2
-            // Playing, every frame is asked for up front so the loop fills in; paused, only the one shown.
             if playing {
                 let imgs = times.map { frames.image(doc, scene, $0, width) }
                 frame(imgs[i] ?? imgs.compactMap { $0 }.first, aspect)

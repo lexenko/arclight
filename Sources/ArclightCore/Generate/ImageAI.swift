@@ -2,25 +2,16 @@ import CoreGraphics
 import Foundation
 import simd
 
-/// AI image operations on layers. Each one writes its result into the project's assets/ (via `AssetWriter`), logs
-/// what made it in `.arclight/generations.jsonl`, and returns layer ops for the caller to apply — the editor through
-/// its undoable working copy, MCP through a validated save — so every result is a normal, revertible edit. The
-/// original picture is never overwritten.
 public enum ImageAI {
     public struct Result: Sendable {
         public var asset: String
         public var ops: [JSONValue]
         public var summary: String
-        /// The layer the result is on (new or existing).
         public var layer: String
-        /// For the caller's report: which model made it and what it cost.
         public var note: String = ""
     }
 
-    /// Which provider removes backgrounds: on-device Vision (default, free) or fal.ai.
     public enum CutoutEngine: String, Sendable { case local, fal }
-
-    // MARK: Background removal
 
     public static func removeBackground(
         layer id: String, in scene: Scene, store: ProjectStore, engine: CutoutEngine = .local, fal: ImageProvider? = nil
@@ -38,14 +29,11 @@ public enum ImageAI {
             store, op: "remove_bg", model: engine == .local ? "apple-vision" : "fal", prompt: nil, source: src,
             asset: name)
         var ops: [JSONValue] = [["op": "set", "id": .string(n.id), "src": .string(name)]]
-        // Keep the drawn size when the layer took it from the picture.
         if n.props["width"] == nil && n.props["height"] == nil {
             ops[0] = ["op": "set", "id": .string(n.id), "src": .string(name), "width": .number(Double(img.width))]
         }
         return Result(asset: name, ops: ops, summary: "removed background of \(n.id)", layer: n.id)
     }
-
-    // MARK: Upscale
 
     public static func upscale(
         layer id: String, in scene: Scene, store: ProjectStore, factor: Int, provider: ImageProvider
@@ -55,15 +43,10 @@ public enum ImageAI {
         let name = try write(out, base: stem(src) + "-x\(factor)", store: store)
         log(store, op: "upscale", model: provider.name, prompt: nil, source: src, asset: name)
         var o: [String: JSONValue] = ["op": "set", "id": .string(n.id), "src": .string(name)]
-        // Same size on the canvas, more pixels.
         if n.props["width"] == nil && n.props["height"] == nil { o["width"] = .number(Double(img.width)) }
         return Result(asset: name, ops: [.object(o)], summary: "upscaled \(n.id) ×\(factor)", layer: n.id)
     }
 
-    // MARK: Depth (relief)
-
-    /// Makes a depth map of an image layer's picture and turns the layer into a relief: a 3D surface pushed towards
-    /// the camera where the picture is near, so a camera move through it has real parallax.
     public static func depth(
         layer id: String, in scene: Scene, store: ProjectStore, provider: ImageProvider, amount: Double? = nil
     ) async throws -> Result {
@@ -76,17 +59,12 @@ public enum ImageAI {
         if let amount {
             o["depthAmount"] = .number(amount)
         } else if n.props["depthAmount"] == nil {
-            // A fifth of the picture's drawn width reads as depth without tearing at the edges.
             let w = n.props["width"].flatMap { if case .value(let v) = $0 { return v.double } else { return nil } }
             o["depthAmount"] = .number(((w ?? Double(img.width)) * 0.2).rounded())
         }
         return Result(asset: name, ops: [.object(o)], summary: "depth for \(n.id)", layer: n.id)
     }
 
-    // MARK: Expand (outpaint)
-
-    /// Extends an image layer's picture by `left`/`top`/`right`/`bottom` picture pixels with generated content; the
-    /// layer grows so the original part stays exactly where it was.
     public static func expand(
         layer id: String, in scene: Scene, store: ProjectStore, left: Int, top: Int, right: Int, bottom: Int,
         prompt: String, provider: ImageProvider
@@ -103,7 +81,6 @@ public enum ImageAI {
         }
         let name = try write(out, base: stem(src) + "-expanded", store: store)
         log(store, op: "expand", model: provider.name, prompt: prompt, source: src, asset: name)
-        // Drawn size per picture pixel, and the shift that keeps the old picture in place (layers are centred).
         let shownW =
             n.props["width"].flatMap { if case .value(let v) = $0 { return v.double } else { return nil } }
             ?? n.props["height"].flatMap { if case .value(let v) = $0 { return v.double } else { return nil } }.map {
@@ -122,10 +99,6 @@ public enum ImageAI {
         return Result(asset: name, ops: [.object(o)], summary: "expanded \(n.id)", layer: n.id)
     }
 
-    // MARK: Generative fill
-
-    /// Paints `rect` (canvas pixels) of the rendered scene / artboard following `prompt`; the result is a new image
-    /// layer covering exactly that rectangle, on top (or above `above`), so the original layers stay editable.
     public static func fill(
         rect: CGRect, prompt: String, in scene: Scene, project: Project, store: ProjectStore, renderer: Renderer,
         provider: ImageProvider, above: String? = nil, time: Double = 0
@@ -134,7 +107,6 @@ public enum ImageAI {
         let r = rect.integral.intersection(CGRect(x: 0, y: 0, width: cw, height: ch))
         guard r.width >= 8, r.height >= 8 else { throw ImageAIError.failed("select an area of at least 8×8 px") }
         let frame = try renderer.image(scene: scene, project: project, assets: store.assetsURL, time: time)
-        // Context around the selection helps the model; send a window of up to twice its size.
         let pad = max(r.width, r.height) / 2
         let window = r.insetBy(dx: -pad, dy: -pad).intersection(CGRect(x: 0, y: 0, width: cw, height: ch)).integral
         guard let crop = ImageData.crop(frame, window),
@@ -162,16 +134,11 @@ public enum ImageAI {
         return Result(asset: name, ops: [.object(add)], summary: "generative fill “\(prompt.prefix(40))”", layer: id)
     }
 
-    // MARK: Generate
-
-    /// A new picture from a prompt, saved as an asset; with `place`, also a new image layer centred on `at`
-    /// (default: the canvas centre) at `width`×`height` canvas px.
     public static func generate(
         prompt: String, width: Int, height: Int, in scene: Scene?, project: Project?, store: ProjectStore,
         provider: ImageProvider, place: Bool, at: CGPoint? = nil, seed: Int? = nil,
         options: GenerateOptions = GenerateOptions()
     ) async throws -> Result {
-        // Generators work in multiples of 16 (and want at least 256 px a side); the provider fits each model's limits.
         func snap(_ v: Int) -> Int { max(256, min(2048, (v + 8) / 16 * 16)) }
         let g = try await provider.generate(
             prompt: prompt, width: snap(width), height: snap(height), seed: seed, options: options)
@@ -197,7 +164,6 @@ public enum ImageAI {
         return Result(asset: name, ops: [add], summary: "generated “\(prompt.prefix(40))”", layer: id, note: note)
     }
 
-    /// Bounding box (canvas pixels) of the subject in an image layer, for "select subject".
     public static func subjectRect(
         layer id: String, in scene: Scene, store: ProjectStore, nodes: [EvalNode]
     ) throws
@@ -207,7 +173,6 @@ public enum ImageAI {
         guard let b = try LocalVisionProvider().subjectBounds(image: img),
             let ev = nodes.first(where: { $0.node.id == n.id })
         else { return nil }
-        // Picture pixels → layer space (centred box) → canvas via the layer's world transform.
         let w = ev.props["width"]?.double, h = ev.props["height"]?.double
         let sw = w ?? h.map { $0 * Double(img.width) / Double(img.height) } ?? Double(img.width)
         let sh = h ?? w.map { $0 * Double(img.height) / Double(img.width) } ?? Double(img.height)
@@ -220,8 +185,6 @@ public enum ImageAI {
         let xs = corners.map { CGFloat($0.x) }, ys = corners.map { CGFloat($0.y) }
         return CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
     }
-
-    // MARK: Helpers
 
     static func imageLayer(_ id: String, _ scene: Scene, _ store: ProjectStore) throws -> (Node, String, CGImage) {
         guard let n = scene.node(id) else { throw ModelError.notFound("layer '\(id)'") }
@@ -236,10 +199,8 @@ public enum ImageAI {
         return base.isEmpty ? "image" : base
     }
 
-    /// An asset file-name base from a prompt or id: its first four words ("image" if none).
     static func slug(_ s: String) -> String { Naming.slug(s, maxWords: 4, fallback: "image") }
 
-    /// Writes a PNG into assets/ under a name not already taken (`base.png`, `base-2.png`, …).
     static func write(_ img: CGImage, base: String, store: ProjectStore) throws -> String {
         guard let data = ImageData.png(img) else { throw ImageAIError.badImage }
         return try AssetWriter.writeImage(data, name: Naming.freeFile(base, ext: "png", in: store.assetsURL), to: store)
@@ -255,7 +216,6 @@ public enum ImageAI {
         JSONL.append(e, to: ProjectLayout.hidden("generations.jsonl", in: store.url), encoder: JSONEncoder())
     }
 
-    /// What made each generated asset (newest last).
     public static func history(_ store: ProjectStore) -> [(op: String, prompt: String?, asset: String)] {
         let u = ProjectLayout.hidden("generations.jsonl", in: store.url)
         guard let s = try? String(contentsOf: u, encoding: .utf8) else { return [] }

@@ -2,9 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Left column of the timeline: one row per timeline row (same order, same `TL.rowH`).
-/// Rows are pressed, clicked and dragged with one custom gesture (`NameRow.rowGesture`): click selects (also with
-/// trackpad tap-to-click), drag reorders / re-parents with a drop line, double-click renames.
 struct NamesColumn: View {
     let doc: EditorDocument
     let rows: [TLRow]
@@ -16,13 +13,11 @@ struct NamesColumn: View {
         let kids = LayerTree.children(doc.scene)
         let order = LayerTree.visualOrder(rows)
         let collapsed = ui.collapsed(doc.scene.id)
-        if !doc.playing { ui.thumbTime = doc.viewTime }  // thumbnails stay put while playing
+        if !doc.playing { ui.thumbTime = doc.viewTime }
         let scene = doc.scene
         let dropAt: (CGFloat) -> LayerTree.Drop? = { y in
             LayerTree.dropZone(scene, rows: rows, y: y, rowH: TL.rowH, collapsed: collapsed, dragging: ui.dragging)
         }
-        // Lazy: only rows in view are built (a 70-layer scene built ~1.6 ms per row on every scene or workspace switch).
-        // Rows have a fixed height, so the drop-zone maths and the tracks beside them line up as before.
         return LazyVStack(spacing: 0) {
             ForEach(rows) { r in
                 NameRow(
@@ -39,7 +34,6 @@ struct NamesColumn: View {
     }
 }
 
-/// Filter field, layer count / solo indicator, density toggle. Sits in the ruler row above the names.
 struct LayerListHeader: View {
     let doc: EditorDocument
     @Preference(Pref.layerDensity) private var density = LayerDensity.detailed.rawValue
@@ -91,7 +85,7 @@ struct LayerListHeader: View {
                 help: detailed ? "Detailed rows — switch to compact" : "Compact rows — switch to detailed"
             ) {
                 density = (detailed ? LayerDensity.compact : .detailed).rawValue
-                PrefChanges.shared.write(Pref.layerRowHeight, nil)  // back to that density's own row height
+                PrefChanges.shared.write(Pref.layerRowHeight, nil)
             }
         }
         .padding(.leading, 10).padding(.trailing, 4)

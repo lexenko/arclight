@@ -4,12 +4,11 @@ import Testing
 
 @testable import ArclightCore
 
-/// Depth-correct 3D layers: the world pass hides what is behind a solid 3D layer, whatever the list order.
 @Suite struct SpaceRenderTests {
     func pixel(_ img: CGImage, _ x: Int, _ y: Int) -> (r: UInt8, g: UInt8, b: UInt8) {
         let data = CFDataGetBytePtr(img.dataProvider!.data!)!
         let o = y * img.bytesPerRow + x * 4
-        return (data[o + 2], data[o + 1], data[o])  // BGRA
+        return (data[o + 2], data[o + 1], data[o])
     }
 
     func square(_ id: String, _ color: String, z: Double, size: Double = 80) -> Node {
@@ -30,11 +29,9 @@ import Testing
     }
 
     @Test(.requiresMetal) func nearerLayerHidesALaterLayerBehindIt() throws {
-        // Blue at z 0 is nearer the default camera (it looks along +z) than red at z 300, listed after it.
         let img = try render([square("blue", "#0000FF", z: 0), square("red", "#FF0000", z: 300, size: 400)])
         let c = pixel(img, 100, 100)
         #expect(c.b > 200 && c.r < 30)
-        // Outside the blue square the larger, farther red one still shows (400 px at z 300 is ~190 px on screen).
         let edge = pixel(img, 100, 40)
         #expect(edge.r > 150 && edge.b < 30)
     }
@@ -46,7 +43,6 @@ import Testing
     }
 
     @Test(.requiresMetal) func cameraOnTheOtherSideFlipsTheOrder() throws {
-        // Looking back along -z from z 1500: red (z 300) is now in front of blue (z 0).
         let cam: JSONValue = ["position": [100, 100, 1500], "target": [100, 100, 0], "fov": 40]
         let img = try render(
             [square("blue", "#0000FF", z: 0), square("red", "#FF0000", z: 300, size: 160)], camera: cam)
@@ -74,24 +70,22 @@ import Testing
     }
 
     @Test(.requiresMetal) func roomShowsItsBackWallAndCeilingFromInside() throws {
-        // The default camera (z ≈ −275) is inside a 400×400×2000 room centred on z 500.
         let img = try render([box(["z": 500, "size": [400, 400, 2000], "inside": true])])
         let c = pixel(img, 100, 100)
-        #expect(c.r > 200 && c.g < 30 && c.b < 30)  // back wall
+        #expect(c.r > 200 && c.g < 30 && c.b < 30)
         let up = pixel(img, 100, 2)
-        #expect(up.b > 200 && up.r < 30)  // ceiling
+        #expect(up.b > 200 && up.r < 30)
     }
 
     @Test(.requiresMetal) func roomSeenFromOutsideDropsItsNearWalls() throws {
         let inside = try render([box(["z": 1000, "size": [300, 300, 300], "inside": true])])
         let c = pixel(inside, 100, 100)
-        #expect(c.r > 200 && c.g < 30)  // the back wall, through the missing front
+        #expect(c.r > 200 && c.g < 30)
         let solid = try render([box(["z": 1000, "size": [300, 300, 300]])])
         let s = pixel(solid, 100, 100)
-        #expect(s.g > 200 && s.r < 30)  // a closed box shows its front
+        #expect(s.g > 200 && s.r < 30)
     }
 
-    /// A w×h PNG of one grey level (or colour) in a fresh assets folder.
     func png(_ name: String, in dir: URL, r: CGFloat, g: CGFloat, b: CGFloat, size: Int = 64) throws {
         let ctx = try #require(ImageData.context(size, size))
         ctx.setFillColor(CGColor(red: r, green: g, blue: b, alpha: 1))
@@ -122,16 +116,12 @@ import Testing
         }
         let p = Project(name: "t", size: [200, 200])
         let r = try Renderer()
-        // Flat at z 600 the picture is behind the red card (z 400); pushed 400 px forward (z 200) it hides it.
         let flat = pixel(try r.image(scene: scene(depth: false), project: p, assets: dir, time: 0), 100, 100)
         #expect(flat.r > 200 && flat.b < 30)
         let relief = pixel(try r.image(scene: scene(depth: true), project: p, assets: dir, time: 0), 100, 100)
         #expect(relief.b > 200 && relief.r < 30)
     }
 
-    // MARK: Light pools on box surfaces
-
-    /// A size×size PNG of vertical stripes, 8 px dark (0.2 grey), 8 px light (0.6 grey).
     func stripes(_ name: String, in dir: URL, size: Int = 64) throws {
         let ctx = try #require(ImageData.context(size, size))
         for x in stride(from: 0, to: size, by: 8) {
@@ -144,8 +134,6 @@ import Testing
         try data.write(to: dir.appendingPathComponent(name))
     }
 
-    /// A striped box table top seen from above at an angle, optionally under a warm light pool lying on it.
-    /// Returns the (min, max) luminance along the middle row of the table top.
     func tableTop(pool: [String: JSONValue]?, assets dir: URL) throws -> (lo: Double, hi: Double) {
         var s = Scene(id: "s", duration: 1)
         s.background = .value("#000000")
@@ -159,7 +147,6 @@ import Testing
                 ] as [String: JSONValue]).mapValues { .value($0) })
         ]
         if let pool {
-            // The pool lies flat at the light's y: the table top (100 − 40 / 2).
             nodes.append(
                 Node(
                     id: "spot", type: "light",
@@ -176,13 +163,12 @@ import Testing
     }
 
     @Test(.requiresMetal) func lightPoolShowsOnABoxTable() throws {
-        // The pool used to be drawn before the boxes and was painted over by the table top.
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("pool-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         try stripes("stripes.png", in: dir)
         let dark = try tableTop(pool: nil, assets: dir)
-        #expect(dark.hi > 60 && dark.lo > 5)  // the table top is in view
+        #expect(dark.hi > 60 && dark.lo > 5)
         for blend in ["add", "light"] {
             let lit = try tableTop(
                 pool: ["radius": 200, "color": "#FFC890", "intensity": 2, "blend": .string(blend)], assets: dir)
@@ -199,10 +185,8 @@ import Testing
         let plain = contrast(try tableTop(pool: nil, assets: dir))
         let pool: [String: JSONValue] = ["radius": 200, "color": "#FFC890", "intensity": 1.2]
         var light = pool; light["blend"] = "light"
-        // "light" multiplies the surface: the dark grain stays dark relative to the light grain.
         let kept = contrast(try tableTop(pool: light, assets: dir))
         #expect(kept > plain * 0.75)
-        // "add" (a glow) lifts dark and light grain alike and flattens them.
         let washed = contrast(try tableTop(pool: pool, assets: dir))
         #expect(washed < kept * 0.8)
     }

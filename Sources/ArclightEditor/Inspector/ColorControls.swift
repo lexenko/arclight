@@ -2,12 +2,9 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Colour swatch (opens the system colour panel) + hex field + theme colour menu. A value that uses a theme
-/// token (`$fg`) shows as a chip: click it to edit the token itself (every layer using it changes) or unlink.
 struct ColorField: View {
     let doc: EditorDocument
     let value: String
-    /// Offer the theme colour menu (off when editing a token's own value).
     var tokens = true
     let commit: (String) -> Void
     @State private var tokenPopover = PopoverToggle()
@@ -44,7 +41,10 @@ struct ColorField: View {
                     Image(systemName: "swatchpalette").font(.system(size: 11))
                         .foregroundStyle(hover || tokenPopover.isPresented ? UI.text : UI.dim)
                         .frame(width: 20, height: UI.rowHeight)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(hover || tokenPopover.isPresented ? UI.hover : .clear))
+                        .background(
+                            RoundedRectangle(cornerRadius: 4).fill(
+                                hover || tokenPopover.isPresented ? UI.hover : .clear)
+                        )
                         .hitArea()
                 }
                 .buttonStyle(.plain).frame(width: 20).fixedSize().onHover { hover = $0 }
@@ -67,7 +67,6 @@ struct ColorField: View {
     }
 }
 
-/// 26 pt colour square over a transparency checker.
 private struct ColorSwatch: View {
     let color: Color?
     var body: some View {
@@ -82,7 +81,6 @@ private struct ColorSwatch: View {
     }
 }
 
-/// A value linked to a theme token. Click to edit that token in place.
 private struct TokenChip: View {
     let doc: EditorDocument
     let key: String
@@ -125,7 +123,6 @@ private struct TokenChip: View {
     }
 }
 
-/// Edits one theme colour token from a layer's property.
 private struct TokenPopover: View {
     let doc: EditorDocument
     let key: String
@@ -181,7 +178,6 @@ private struct TokenPopover: View {
     }
 }
 
-/// Transparent-colour checkerboard behind swatches.
 struct CheckerSwatch: View {
     var body: some View {
         Canvas { ctx, size in
@@ -196,7 +192,6 @@ struct CheckerSwatch: View {
     }
 }
 
-/// Drives NSColorPanel for one swatch at a time; one undo step per panel session.
 private final class ColorPanelBridge: NSObject {
     static let shared = ColorPanelBridge()
     private var onChange: ((Color) -> Void)?
@@ -230,12 +225,10 @@ private final class ColorPanelBridge: NSObject {
     }
 }
 
-/// Theme tokens that hold a colour, sorted.
 private func colorTokenKeys(_ theme: [String: JSONValue]) -> [String] {
     theme.filter { RGBA.parse($0.value) != nil }.keys.sorted()
 }
 
-/// "$key  —  meaning" for theme colour menus.
 private func tokenMenuTitle(_ key: String) -> String {
     "$" + key + (ThemePresets.describe(key).map { "  —  " + $0 } ?? "")
 }

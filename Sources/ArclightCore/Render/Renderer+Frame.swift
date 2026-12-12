@@ -3,7 +3,6 @@ import Metal
 import simd
 
 extension Renderer {
-    /// Encodes a frame into `output` (bgra8Unorm_srgb). Used by preview, export and the editor viewport.
     public func encode(
         scene: Scene, project: Project, assets: URL?, time T: Double, scale: Double, transparent: Bool,
         commandBuffer cb: MTLCommandBuffer, targets t: RenderTargets, output: MTLTexture
@@ -17,13 +16,11 @@ extension Renderer {
         let overlay = nodes.filter { !$0.is3D }
         let post = evaluator.sceneValue(scene.post, scene, T: T)?.object ?? [:]
 
-        // With motion blur the world is rendered at several sub-frame times across the shutter and averaged;
-        // the 2D overlay stays sharp.
         var cur: MTLTexture
         let mb = post["motionBlur"]
         let samples = draft ? 1 : max(1, min(16, Int(mb?.double ?? mb?["samples"]?.double ?? 1)))
         if samples > 1 {
-            let shutter = mb?["shutter"]?.double ?? 0.5  // fraction of a frame (0.5 = 180°)
+            let shutter = mb?["shutter"]?.double ?? 0.5
             var w = SIMD4<Float>(1 / Float(samples), 0, 0, 0)
             for i in 0..<samples {
                 let ti = max(0, T + (Double(i) / Double(samples - 1) - 0.5) * shutter / fps)
@@ -42,7 +39,6 @@ extension Renderer {
                 transparent: transparent, assets: assets, cb: cb, t: t)
         }
 
-        // The 2D overlay goes into its own layer, composited after grading (see final_fs).
         let ovTarget = cur === t.hdrA ? t.hdrB : t.hdrA
         var ou = FrameU()
         func overlayPass(clear: Bool) -> MTLRenderCommandEncoder? {
@@ -53,8 +49,6 @@ extension Renderer {
         }
         var enc = overlayPass(clear: true)
         let proj = M.ortho(width: W, height: H)
-        // Layers with effects (and the layers that clip layers rest on) are drawn alone and composited; mask layers
-        // are only drawn as masks.
         let (maskIds, clipBases) = Renderer.maskAndClipBases(overlay)
         let byId = Dictionary(overlay.map { ($0.node.id, $0) }, uniquingKeysWith: { a, _ in a })
         var hasBase = false
@@ -77,7 +71,6 @@ extension Renderer {
             if n.props["clip"]?.bool != true { hasBase = false }
             let mvp = proj * n.world
             let px = Float(scale) * M.maxScale(n.world)
-            // Text whose glyphs touch sums their coverage in passes of its own (no seam at the joints).
             if n.node.type == "text" && glyphsTouch(n, pxScale: px) {
                 e.endEncoding()
                 drawTextUnion(n, mvp: mvp, pxScale: px, cb: cb, t: t, target: ovTarget)
@@ -94,13 +87,11 @@ extension Renderer {
         }
         enc?.endEncoding()
 
-        // Bloom (from world and overlay), then the final grade.
         let bloomIntensity = encodeBloom(post["bloom"], source: cur, overlay: ovTarget, cb: cb, t: t)
         var pu = grade(post, scene: scene, T: T, fps: fps, aspect: W / H, bloomIntensity: bloomIntensity)
         fullscreen(cb, target: output, pso: finalPSO, textures: [cur, t.bloom[0], ovTarget], params: &pu)
     }
 
-    /// World pass (+ depth of field) at time T. Returns the texture holding the result (hdrA or hdrB).
     func renderWorld(
         scene: Scene, nodes world: [EvalNode], T: Double, W: Float, H: Float, scale: Double, transparent: Bool,
         assets: URL?, cb: MTLCommandBuffer, t: RenderTargets
@@ -117,7 +108,6 @@ extension Renderer {
             fu.fog = SIMD4(Float(fog["near"]?.double ?? 1000), Float(fog["far"]?.double ?? 5000), 1, 0)
         }
 
-        // View depth -> window depth (the projection in CameraState.make), for the depth step's push.
         let span = max(cam.far - cam.near, 1e-3)
         fu.misc = SIMD4(cam.far / span, cam.near * cam.far / span, Renderer.coplanarPush, 0)
 
@@ -130,13 +120,7 @@ extension Renderer {
             let models = world.filter { $0.node.type == "model" }
             let cards = world.filter { !["repeater", "light", "model"].contains($0.node.type) }
             for phase in WorldPhase.allCases {
-                // Solids (models, then cards: flat 3D layers and boxes) go before the light pools, in list order:
-                // each is drawn depth-tested, then writes its depth where it is solid, so a layer behind it that comes
-                // later stays hidden. Pools and contact shadows then land on top of a box table or room floor (they
-                // used to be drawn first and were painted over), and repeater sprites and beams are tested against
-                // that depth.
                 if phase == .pools {
-                    // Models are solid: drawn first, they hide what's behind them from every card after.
                     for n in models { drawModel(n, cam: cam, assets: assets, enc: enc) }
                     for n in cards { drawCard(n, cam: cam, scale: scale, assets: assets, enc: enc) }
                 }
@@ -193,7 +177,6 @@ extension Renderer {
         rp.colorAttachments[0].storeAction = .store
         guard let enc = cb.makeRenderCommandEncoder(descriptor: rp) else { return }
         enc.setRenderPipelineState(pso)
-        // Effects limit their passes to the layer's area (the rest of a cleared target stays clear).
         if let scissor { enc.setScissorRect(scissor) }
         for (i, tx) in textures.enumerated() { enc.setFragmentTexture(tx, index: i) }
         enc.setFragmentSamplerState(sampler, index: 0)
@@ -202,11 +185,8 @@ extension Renderer {
         enc.endEncoding()
     }
 
-    /// How far a 3D card's written depth is pushed back, as a fraction of its view depth (0.05 % = 1 px at 2000 px):
-    /// layers stacked on one plane, or within that distance in front of it, draw over it in list order.
     static let coplanarPush: Float = 0.0005
 
-    /// One flat 3D layer in the world pass: colour (depth-tested), then its depth where it is at least half covered.
     func drawCard(_ n: EvalNode, cam: CameraState, scale: Double, assets: URL?, enc: MTLRenderCommandEncoder) {
         let mvp = cam.viewProj * n.world
         let px = pxScale(n, cam: cam, scale: scale)
@@ -226,7 +206,6 @@ extension Renderer {
         enc.setDepthStencilState(depthTest)
     }
 
-    /// Output pixels per node unit, including perspective for 3D nodes (picks raster resolution for text, AA width for shapes).
     func pxScale(_ n: EvalNode, cam: CameraState, scale: Double) -> Float {
         let c = n.world.columns.3
         let depth = max(cam.depth(SIMD3(c.x, c.y, c.z)), cam.near)

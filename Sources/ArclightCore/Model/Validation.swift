@@ -3,13 +3,10 @@ import Foundation
 public struct ValidationIssue: Equatable, CustomStringConvertible, Sendable {
     public var node: String?
     public var message: String
-    /// True for an expression that fails to compile or run; false for structure and schema problems.
     public var isExpression = false
     public var description: String { node.map { "\($0): \(message)" } ?? message }
 }
 
-/// Validation = structure (ids, parents, timing) + the schema (property names, kinds, ranges, choices)
-/// + things only the engine can know (symbols, SVG paths, expressions that compile and run).
 public enum Validator {
     public static func validate(_ scene: Scene, expr: ExprEngine? = nil) -> [ValidationIssue] {
         var issues: [ValidationIssue] = []
@@ -82,8 +79,6 @@ public enum Validator {
         return issues
     }
 
-    /// "'basic/nope' not found — available: …" for a missing symbol of a built-in pack. Project and user packs are
-    /// resolved at render time (Doctor checks them), so other ids are never reported here.
     private static func missingBuiltIn(_ sym: String) -> String? {
         guard sym.hasPrefix("basic/") || sym.hasPrefix("chess/"), !Symbols.exists(sym) else { return nil }
         let pack = sym.split(separator: "/").first.map(String.init) ?? ""

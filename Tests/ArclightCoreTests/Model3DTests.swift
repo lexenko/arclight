@@ -6,7 +6,6 @@ import simd
 @testable import ArclightCore
 @testable import ArclightMCP
 
-/// Builds small binary glTF files in memory: a unit cube (8 corners, 12 triangles, no normals).
 enum TestGLB {
     static func cube(
         color: [Double] = [1, 0, 0, 1], translation: [Double]? = nil, required: [String] = []
@@ -56,13 +55,12 @@ enum TestGLB {
         let m = try GLB.parse(TestGLB.cube(color: [0, 1, 0, 1]))
         #expect(m.vertices.count == 8 && m.triangleCount == 12 && m.parts.count == 1)
         #expect(m.parts[0].color == SIMD4(0, 1, 0, 1))
-        #expect(m.vertices.allSatisfy { abs(simd_length($0.normal) - 1) < 1e-4 })  // filled in
+        #expect(m.vertices.allSatisfy { abs(simd_length($0.normal) - 1) < 1e-4 })
         let b = m.bounds
         #expect(b.min == SIMD3(-1, -1, -1) && b.max == SIMD3(1, 1, 1))
     }
 
     @Test func glbNodeTransformAndAxesConvert() throws {
-        // glTF y up, z towards the viewer → Arclight y down, z into the screen.
         let m = try GLB.parse(TestGLB.cube(translation: [0, 5, 2]))
         let b = m.bounds
         #expect(abs(b.min.y - -6) < 1e-5 && abs(b.max.y - -4) < 1e-5)
@@ -87,7 +85,7 @@ enum TestGLB {
         try "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n".write(to: u, atomically: true, encoding: .utf8)
         let m = try Mesh.load(u)
         #expect(m.triangleCount == 1)
-        #expect(abs(m.bounds.min.y - -1) < 1e-5)  // y flipped like glTF
+        #expect(abs(m.bounds.min.y - -1) < 1e-5)
     }
 
     @Test(.requiresMetal) func modelLayerRendersSolidAndHidesWhatIsBehind() throws {
@@ -114,10 +112,8 @@ enum TestGLB {
             let o = y * img.bytesPerRow + x * 4
             return (data[o + 2], data[o])
         }
-        #expect(px(100, 100).r > 200 && px(100, 100).b < 30)  // the cube, in front
-        // The card (400 px at z 400, ~160 px on screen) shows around the cube.
+        #expect(px(100, 100).r > 200 && px(100, 100).b < 30)
         #expect(px(100, 30).b > 150 && px(100, 30).r < 30)
-        // The fit: an 80 px cube centred on the 1:1 plane is ~94 px across at its near face, so it ends near y 147.
         #expect(px(100, 160).r < 30 && px(100, 160).b > 150)
     }
 
@@ -133,7 +129,7 @@ enum TestGLB {
         let out = try run(["prompt": "mannequin hand", "scene": "s", "z": 300, "material": "clay"])
         let txt = out.compactMap { $0.object?["text"]?.string }.joined()
         #expect(txt.contains("mannequin-hand.glb") && txt.contains("12 triangles"))
-        #expect(out.contains { $0.object?["type"]?.string == "image" })  // turntable sheet
+        #expect(out.contains { $0.object?["type"]?.string == "image" })
         #expect(fake.calls.contains { $0.hasPrefix("generate 1024x1024 mannequin hand, a single object") })
         #expect(fake.calls.contains("model3D"))
         let st = try ProjectStore(url: tp.url)
@@ -144,7 +140,7 @@ enum TestGLB {
         #expect(throws: (any Error).self) { try run(["scene": "s"]) }
         let before = fake.calls.count
         #expect(throws: (any Error).self) { try run(["prompt": "chair", "scene": "missing"]) }
-        #expect(fake.calls.count == before)  // nothing generated for a scene that doesn't exist
+        #expect(fake.calls.count == before)
     }
 
     @Test func guideTeachesSpaces() throws {

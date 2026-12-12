@@ -2,7 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Installed fonts (PostScript names) and which of them cover Cyrillic, computed once.
 enum FontCatalog {
     static let all: [String] = NSFontManager.shared.availableFonts.filter { !$0.hasPrefix(".") }.sorted()
     nonisolated(unsafe) private static var cyrillicCache: [String: Bool] = [:]
@@ -15,8 +14,6 @@ enum FontCatalog {
         return ok
     }
 
-    /// Font lookups by name are slow (each `NSFont(name:)` resolves the font) and the theme editor asks several times
-    /// per token on every redraw: remember the answers. Fonts installed while the app runs are picked up on relaunch.
     nonisolated(unsafe) private static var displayNames: [String: String?] = [:]
 
     static func exists(_ name: String) -> Bool { info(name) != nil }
@@ -31,8 +28,6 @@ enum FontCatalog {
     }
 }
 
-/// Font picker: the current font in its own face; the popover lists theme font tokens first, then every
-/// installed font with a live preview of the layer's text, search and a Cyrillic filter.
 struct FontField: View {
     let doc: EditorDocument
     let slot: Slot
@@ -56,7 +51,6 @@ struct FontField: View {
         }
     }
 
-    /// Preview text: the layer's own text, else "Aa".
     private var sample: String {
         guard case .node(let id) = slot.host, let t = doc.scene.node(id)?.props["text"]?.rawValue(at: 0)?.string else {
             return "Aa"
@@ -70,7 +64,6 @@ struct FontPicker: View {
     let doc: EditorDocument
     let current: String
     let sample: String
-    /// List the project's font tokens first (off when picking a token's own value).
     var showTokens = true
     let pick: (String) -> Void
     @State private var query = ""

@@ -1,21 +1,17 @@
 import Foundation
 
-/// Project-wide health check: everything that would render wrong or not at all.
 public struct Problem: Equatable, Sendable, Identifiable {
     public enum Severity: String, Sendable { case error, warning }
     public var severity: Severity
-    /// "schema", "font", "asset", "symbol", "token", "expression".
     public var kind: String
     public var scene: String
     public var node: String?
     public var message: String
     public var id: String { "\(scene)|\(node ?? "")|\(message)" }
-    /// "error [font] intro/title: …", as `project_check` and `arclight check` print it.
     public var line: String { "\(severity.rawValue) [\(kind)] \(scene)\(node.map { "/" + $0 } ?? ""): \(message)" }
 }
 
 public enum Doctor {
-    /// One problem per line, or "no problems".
     public static func report(_ problems: [Problem]) -> String {
         problems.isEmpty ? "no problems" : problems.map(\.line).joined(separator: "\n")
     }
@@ -34,7 +30,6 @@ public enum Doctor {
             func tokens(_ v: JSONValue, into set: inout Set<String>) {
                 switch v {
                 case .string(let s) where s.hasPrefix("$") && s.count > 1:
-                    // "$accent@25" uses the token "accent" (unless the theme has a key "accent@25").
                     var name = String(s.dropFirst())
                     if theme[name] == nil, let (base, _) = Evaluator.alphaSuffix(s) { name = String(base.dropFirst()) }
                     set.insert(name)
@@ -135,7 +130,6 @@ public enum Doctor {
         return out
     }
 
-    /// The font a text layer asks for: its `font`, else the theme's `$display`; "" when neither resolves.
     public static func fontName(of n: Node, evaluator ev: Evaluator) -> String {
         n.props["font"].map { ev.value($0, t: 0, T: 0) }?.string ?? ev.resolve("$display").string ?? ""
     }

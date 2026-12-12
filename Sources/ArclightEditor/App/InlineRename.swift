@@ -1,8 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// Text that turns into a field on click. Return or clicking anywhere else commits, Esc cancels.
-/// The click that ends editing still goes through to whatever was clicked (e.g. the next name to rename).
 struct InlineRename: View {
     let text: String
     let placeholder: String
@@ -26,15 +24,13 @@ struct InlineRename: View {
                 .background(RoundedRectangle(cornerRadius: 5).fill(hover ? UI.hover : .clear))
                 .barHit()
                 .onHover { hover = $0 }
-                .onClick { _ in editing = true }  // jitter-tolerant (onTapGesture missed moving trackpad taps)
+                .onClick { _ in editing = true }
                 .help(help)
                 .cursor(.iBeam)
         }
     }
 }
 
-/// The editing half of a rename: focuses itself, selects the text, and reports once — the new name
-/// (trimmed, non-empty) or nil when cancelled.
 struct RenameField: View {
     let initial: String
     let placeholder: String
@@ -59,7 +55,6 @@ struct RenameField: View {
             }
             .onSubmit { finish(save: true, resign: true) }
             .onExitCommand { finish(save: false, resign: true) }
-            // Esc is turned into "leave the field" by the app's key handler; it announces it first.
             .onReceive(NotificationCenter.default.publisher(for: .escapeInTextField)) { _ in
                 if focused { state.cancelled = true }
             }
@@ -75,8 +70,6 @@ struct RenameField: View {
     }
 }
 
-/// Calls `action` when the mouse goes down anywhere outside this view (its window or another one).
-/// Never consumes the click.
 private struct ClickOutside: NSViewRepresentable {
     let action: () -> Void
 

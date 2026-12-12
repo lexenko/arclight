@@ -3,12 +3,9 @@ import Foundation
 import Metal
 import simd
 
-/// Rasterized symbol layers (`type: "symbol"`): one symbol's fills drawn as an anti-aliased coverage mask at the
-/// on-screen pixel size (quantized like glyphs so zooms reuse rasters), tinted by the layer's fill in the shader.
 final class SymbolRasterCache {
     struct Entry {
         let texture: MTLTexture
-        /// Quad in layer units (y down, centred on the symbol's bounds), padding included.
         let rect: SIMD4<Float>
     }
 
@@ -32,22 +29,17 @@ final class SymbolRasterCache {
         return s
     }
 
-    /// What a symbol id resolves to besides the id: the project, and the dates of the symbol folders the pack loader
-    /// reads (symbol_save touches its folder), so a rewritten symbol or another project's symbol is not served stale.
     static func stamp(project: URL?) -> String {
         var s = fileDate(Symbols.userLibrary)
         if let project { s = "\(project.path)|\(s)|\(fileDate(project.appendingPathComponent("symbols")))" }
         return s
     }
 
-    /// A file's or folder's modification date as text ("-" when it doesn't exist).
     static func fileDate(_ url: URL) -> String {
         let s = FileStamp.of(url.path)
         return s == 0 ? "-" : "\(s)"
     }
 
-    /// Layer-space size of a symbol drawn `size` px tall at full height (shorter symbols keep their proportion,
-    /// as in repeaters: a pawn is 0.91 of a king).
     static func extent(_ s: VectorSprite, size: Double) -> CGSize {
         let b = s.bounds
         return CGSize(width: b.width * size, height: b.height * size)
@@ -59,20 +51,17 @@ final class SymbolRasterCache {
         let b = s.bounds
         guard !b.isNull, b.width > 0, b.height > 0 else { return nil }
         let ext = Self.extent(s, size: size)
-        // Pixels per layer unit, quantized to 5% steps; capped so huge zooms don't allocate giant textures.
         var q = CGFloat(pow(1.05, (log(max(Double(pixelScale), 0.02)) / log(1.05)).rounded()))
         q = min(q, Self.maxPixels / max(ext.width, ext.height))
         let rasterH = max(1, (ext.height * q).rounded())
-        // The size is part of the key: two sizes can share a raster height but cover different layer units.
         let key = "\(stamp)|\(id)|\(size)|\(Int(rasterH))"
         if let e = rasters[key] { return e }
         if rasters.count > 256 { rasters.removeAll() }
-        let k = rasterH / b.height  // pixels per sprite unit
-        q = rasterH / ext.height  // effective pixels per layer unit
+        let k = rasterH / b.height
+        q = rasterH / ext.height
         let pad: CGFloat = 2
         let w = Int(ceil(b.width * k + pad * 2)), h = Int(ceil(b.height * k + pad * 2))
         guard let ctx = CoverageMask.context(width: w, height: h) else { rasters[key] = .some(nil); return nil }
-        // Sprite paths are y up (CoreGraphics), so the bitmap's first row is the symbol's top.
         ctx.translateBy(x: pad, y: pad)
         ctx.scaleBy(x: k, y: k)
         ctx.translateBy(x: -b.minX, y: -b.minY)
@@ -91,7 +80,6 @@ final class SymbolRasterCache {
 }
 
 extension Renderer {
-    /// A standalone symbol layer: `{"type":"symbol","symbol":"chess/knight","size":300,"fill":"$fg"}`, centred on x,y.
     func drawSymbol(_ n: EvalNode, mvp: simd_float4x4, pxScale: Float, assets: URL?, enc: MTLRenderCommandEncoder) {
         guard
             let e = symbolRasters.get(
@@ -106,7 +94,6 @@ extension Renderer {
         drawTexturedQuad(&u, texture: e.texture, enc: enc)
     }
 
-    /// Local bounds of a symbol layer (nil when the symbol is unknown).
     func symbolBounds(_ n: EvalNode) -> CGRect? {
         guard
             let s = symbolRasters.sprite(

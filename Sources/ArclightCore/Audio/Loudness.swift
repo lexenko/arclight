@@ -2,7 +2,6 @@ import AVFoundation
 import Accelerate
 import Foundation
 
-/// Two channels of samples at 48 kHz: what analysis and the mix work on (mono files fill both channels).
 public struct Stereo: Equatable, Sendable {
     public static let rate = 48000.0
     public var l: [Float]
@@ -12,7 +11,6 @@ public struct Stereo: Equatable, Sendable {
     public var count: Int { l.count }
     public var duration: Double { Double(count) / Self.rate }
 
-    /// Reads a whole file as 48 kHz stereo.
     public static func read(_ url: URL) throws -> Stereo {
         let f = try AVAudioFile(forReading: url)
         let src = f.processingFormat
@@ -46,9 +44,7 @@ public struct Stereo: Equatable, Sendable {
     public var peak: Float { max(vDSP.maximumMagnitude(l), vDSP.maximumMagnitude(r)) }
 }
 
-/// Loudness the way broadcast meters measure it (ITU-R BS.1770): K-weighted, in LUFS, plus true peak.
 public enum Loudness {
-    /// The K-weighting filter (48 kHz): a high shelf then a high-pass, so level matches how loud it is heard.
     public static func kWeighted(_ s: Stereo) -> Stereo { Stereo(l: k(s.l), r: k(s.r)) }
 
     static func k(_ x: [Float]) -> [Float] {
@@ -75,7 +71,6 @@ public enum Loudness {
         meanSquareSum > 1e-12 ? -0.691 + 10 * log10(meanSquareSum) : -120
     }
 
-    /// Loudness of a stretch of K-weighted audio, ungated (LUFS).
     public static func level(_ k: Stereo, _ range: Range<Int>? = nil) -> Double {
         let r = (range ?? 0..<k.count).clamped(to: 0..<k.count)
         guard !r.isEmpty else { return -120 }
@@ -88,8 +83,6 @@ public enum Loudness {
         return Double(m)
     }
 
-    /// Loudness of sliding windows (`window` s long, every 0.1 s) over K-weighted audio. A sound shorter than
-    /// the window gives one value for all of it.
     public static func windows(_ k: Stereo, window: Double) -> [Double] {
         let w = Int(window * Stereo.rate), hop = Int(0.1 * Stereo.rate)
         guard k.count > w else { return k.count > 0 ? [level(k)] : [] }
@@ -99,8 +92,6 @@ public enum Loudness {
         return out
     }
 
-    /// Integrated loudness: the average of 0.4 s blocks, leaving out silence (below −70 LUFS) and passages more
-    /// than 10 LU under the rest, as BS.1770 gates it.
     public static func integrated(_ k: Stereo) -> Double {
         let blocks = windows(k, window: 0.4).filter { $0 > -70 }
         guard !blocks.isEmpty else { return -120 }
@@ -115,7 +106,6 @@ public enum Loudness {
     private static let lock = NSLock()
     private static var fileCache: [String: Double] = [:]
 
-    /// Integrated loudness of a whole file (cached per file + modification time); nil when unreadable.
     public static func integrated(file url: URL) -> Double? {
         let stamp =
             ((try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate]) as? Date)?
@@ -130,14 +120,11 @@ public enum Loudness {
         return v
     }
 
-    /// True peak (dBTP): the highest point of the waveform between samples too, found by 4× interpolation
-    /// around the loudest samples. Also returns where it is (s).
     public static func truePeak(_ s: Stereo) -> (db: Double, at: Double) {
         let sample = s.peak
         guard sample > 0 else { return (-120, 0) }
         var best = sample, bestAt = 0
         let taps = 8
-        // Windowed-sinc kernels for the three in-between positions.
         let kernels: [[Float]] = [0.25, 0.5, 0.75].map { frac in
             (-(taps - 1)...taps).map { j in
                 let x = Double(j) - frac

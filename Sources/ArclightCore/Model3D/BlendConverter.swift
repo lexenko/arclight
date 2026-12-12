@@ -1,9 +1,6 @@
 import Foundation
 
-/// Turns a Blender file into a .glb (with its animation) through the user's own Blender, run in the background.
-/// Arclight can't read .blend itself.
 public enum BlendConverter {
-    /// Blender's executable: the app in /Applications (or ~/Applications), else `blender` on the PATH.
     public static func locate() -> URL? {
         let fm = FileManager.default
         let apps = [
@@ -22,8 +19,6 @@ public enum BlendConverter {
         return nil
     }
 
-    /// The script Blender runs: export everything as one binary glTF with animations, shape keys and skins.
-    /// Paths come after `--` so they are never parsed as Python.
     static let script = """
         import bpy, sys
         out = sys.argv[sys.argv.index('--') + 1]
@@ -35,7 +30,6 @@ public enum BlendConverter {
         ["-b", blend.path, "--python-expr", script, "--", out.path]
     }
 
-    /// Exports `blend` to a .glb next to `out` and returns it. Takes up to `timeout` seconds.
     public static func convert(_ blend: URL, to out: URL, timeout: TimeInterval = 180) throws -> URL {
         guard let exe = locate() else {
             throw MeshError.unsupported(
@@ -46,7 +40,6 @@ public enum BlendConverter {
         let p = Process()
         p.executableURL = exe
         p.arguments = arguments(blend: blend, out: out)
-        // Blender's log goes to a file: a pipe nobody reads would fill up and stall it.
         let log = FileManager.default.temporaryDirectory.appendingPathComponent(
             "arclight-blender-\(UUID().uuidString).log")
         FileManager.default.createFile(atPath: log.path, contents: nil)
@@ -72,7 +65,6 @@ public enum BlendConverter {
 }
 
 extension Mesh {
-    /// One line about a model for the AI: size in triangles and the clips it can play.
     public var summary: String {
         var s = "\(triangleCount) triangles"
         if let r = rig, r.animated {

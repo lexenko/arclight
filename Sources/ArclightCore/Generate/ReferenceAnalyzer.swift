@@ -2,11 +2,8 @@ import CoreGraphics
 import Foundation
 import Vision
 
-/// Looks at a reference thumbnail on this Mac (Vision + simple colour statistics) so a new thumbnail can follow its
-/// *structure* — composition, hierarchy, colour mood — with the user's own photos, theme and words.
 public enum ReferenceAnalyzer {
     public struct Region: Codable, Equatable, Sendable {
-        /// [x, y, w, h] as fractions of the image (top-left origin).
         public var box: [Double]
         public var text: String?
         public var confidence: Double?
@@ -15,17 +12,13 @@ public enum ReferenceAnalyzer {
     public struct Report: Codable, Equatable, Sendable {
         public var width: Int
         public var height: Int
-        /// Dominant colours, most common first, as #RRGGBB with their share of the picture.
         public var palette: [String]
         public var shares: [Double]
         public var text: [Region]
         public var faces: [Region]
-        /// Where the eye goes first (saliency), if found.
         public var focus: [Region]
-        /// "light" or "dark" overall, and contrast between the darkest and lightest palette colours (WCAG ratio).
         public var tone: String
         public var contrast: Double
-        /// Plain-language layout notes (thirds, sides, words, faces).
         public var layout: [String]
     }
 
@@ -71,7 +64,6 @@ public enum ReferenceAnalyzer {
         0.2126 * RGBA.toLinear(c.r) + 0.7152 * RGBA.toLinear(c.g) + 0.0722 * RGBA.toLinear(c.b)
     }
 
-    /// k-means on a 64×36 copy, deterministic seeds spread over the luminance range.
     static func dominantColors(_ img: CGImage, k: Int) -> ([String], [Double]) {
         let w = 64, h = 36
         guard let ctx = ImageData.context(w, h) else { return ([], []) }
@@ -117,7 +109,6 @@ public enum ReferenceAnalyzer {
         return (hex, order.map { (Double(counts[$0]) / Double(px.count)).rounded(places: 2) })
     }
 
-    /// Vision's normalised (bottom-left origin) box → top-left fractions, rounded.
     static func box(_ r: CGRect) -> [Double] {
         [r.minX, 1 - r.maxY, r.width, r.height].map { Double($0).rounded(places: 3) }
     }
@@ -149,7 +140,6 @@ public enum ReferenceAnalyzer {
         }
     }
 
-    /// The public thumbnail of a YouTube video (no API key): `maxresdefault.jpg`, falling back to `hqdefault.jpg`.
     public static func youtubeID(_ s: String) -> String? {
         let t = s.trimmingCharacters(in: .whitespaces)
         if t.range(of: "^[A-Za-z0-9_-]{11}$", options: .regularExpression) != nil { return t }

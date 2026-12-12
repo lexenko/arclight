@@ -2,10 +2,7 @@ import AppKit
 import ArclightCore
 import Foundation
 
-/// Design-system actions on the open document: scenes from templates, inserting templates and symbols,
-/// assets (images, audio, fonts, symbol packs), saving templates.
 extension EditorDocument {
-    /// Adds the theme tokens a template expects (never overwrites the project's).
     func addTokens(for t: Template) {
         let missing = LibraryModel.missingTokens(t, in: store.project)
         guard !missing.isEmpty else { return }
@@ -15,10 +12,8 @@ extension EditorDocument {
         refreshProject()
     }
 
-    /// Canvas used for new scenes (the project's).
     var projectCanvas: (Int, Int) { (project.size.first ?? 1920, project.size.count > 1 ? project.size[1] : 1080) }
 
-    /// Creates a new scene from a template and opens it.
     func newScene(from t: Template, params: [String: JSONValue]) {
         saveNow()
         let id = Naming.unique(LibraryModel.prefix(for: t)) { store.scenes[$0] != nil }
@@ -37,7 +32,6 @@ extension EditorDocument {
         } catch { flash("\(error)") }
     }
 
-    /// Inserts a template's layers into the current scene (undoable).
     func insertTemplate(_ t: Template, params: [String: JSONValue]) {
         do {
             addTokens(for: t)
@@ -51,7 +45,6 @@ extension EditorDocument {
         } catch { flash("\(error)") }
     }
 
-    /// Adds a repeater (a grid of the symbol on the 3D floor), with a camera when the scene has none.
     func addRepeater(symbol: String) {
         addNode(
             "repeater",
@@ -64,7 +57,6 @@ extension EditorDocument {
         }
     }
 
-    /// Adds one symbol as its own 2D layer (centred, theme colour), like any shape.
     func addSymbolLayer(_ symbol: String) {
         let (cw, ch) = project.size(for: scene)
         let name = symbol.split(separator: "/").last.map(String.init) ?? "symbol"
@@ -76,13 +68,11 @@ extension EditorDocument {
             ], idBase: name)
     }
 
-    /// The selected layer, when it is a repeater.
     var selectedRepeater: String? {
         guard let id = selection, scene.node(id)?.type == "repeater" else { return nil }
         return id
     }
 
-    /// Adds `{"symbol": id, "height": 100}` to the selected repeater's items.
     func useSymbolInSelectedRepeater(_ symbol: String) {
         guard let id = selectedRepeater else { addSymbolLayer(symbol); return }
         edit { s in
@@ -95,7 +85,6 @@ extension EditorDocument {
         flash("Added \(symbol) to \(id)")
     }
 
-    /// Adds an image layer for a file in assets/, centred and fitted to half the canvas width.
     func addImageLayer(_ name: String) {
         let (cw, ch) = project.size(for: scene)
         addNode(
@@ -106,7 +95,6 @@ extension EditorDocument {
             ])
     }
 
-    /// Sets the scene's reference audio (keeps offset/gain when replacing a file).
     func useAsSceneAudio(_ name: String) {
         edit { s in
             var a = s.audio ?? AudioRef(src: name)
@@ -116,7 +104,6 @@ extension EditorDocument {
         flash("Scene audio: \(name)")
     }
 
-    /// Asks for files and copies each into the right project folder.
     func importAssetsWithPanel() {
         let urls = FilePicker.files(
             multiple: true, message: "Images and audio go to assets/, fonts to fonts/, symbol packs (.json) to symbols/"
@@ -137,7 +124,6 @@ extension EditorDocument {
         }
     }
 
-    /// Deletes a template file (project or user library) after confirmation.
     func deleteTemplate(_ f: LibraryModel.TemplateFile) {
         let a = NSAlert()
         a.messageText = "Delete template “\(f.template.name)”?"
@@ -151,7 +137,6 @@ extension EditorDocument {
         } catch { flash("\(error)") }
     }
 
-    /// Saves a template built from the current/other scene.
     func saveTemplate(
         from s: Scene, id: String, name: String, description: String?, category: String?,
         scope: Templates.Scope, picks: [LibraryModel.ParamCandidate]

@@ -4,8 +4,6 @@ import Testing
 @testable import ArclightCore
 @testable import ArclightMCP
 
-/// Draft scenes for the direction stages: hidden from the scene list and default exports, their own tokens over the
-/// project theme, dropped when the real scene is copied from them, cleared in one call.
 @Suite struct DraftSceneTests {
     private func run(_ s: MCPServer, _ name: String, _ args: [String: JSONValue]) throws -> String {
         guard let tool = s.tools.first(where: { $0.name == name }) else { throw ToolError("no tool \(name)") }
@@ -30,7 +28,6 @@ import Testing
         #expect(look.theme(over: ["accent": "#FF0000", "bg": "#000"]) == ["accent": "#00E5FF", "bg": "#000"])
         #expect(try run(server, "project_get", [:]).contains("drafts (direction stages"))
 
-        // The real build copies the board but is no draft and uses the project's tokens.
         _ = try run(server, "scene_create", ["id": "intro", "copy_from": "look-a"])
         let intro = try ProjectStore(url: tp.url).scene("intro")
         #expect(!intro.isDraft && intro.theme == nil && intro.nodes.count == 1)

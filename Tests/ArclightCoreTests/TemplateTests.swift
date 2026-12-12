@@ -107,7 +107,6 @@ import Testing
         let scene = try store.scene("stat")
         #expect(scene.nodes.contains { $0.id == "crowd" })
         #expect(ActivityLog.read(project: dir).last?.summary == "new scene stat from template stat-crowd")
-        // The counter tracks the lights and reaches exactly the value.
         let ev = Evaluator(theme: store.project.theme)
         let v = ev.evaluate(scene, T: 5.5).first { $0.node.id == "counter" }?.props["value"]
         #expect(v == .number(72))
@@ -160,15 +159,15 @@ import Testing
         s.nodes = [Node(id: "r", type: "shape", props: ["x": .value(50), "y": .value(50)])]
         let p = Project(name: "p", size: [160, 90])
         let ex = Exporter(renderer: try Renderer())
-        // Several frames in flight: every one is still written, in order, and reported once.
         var seen: [Int] = []
         let r = try ex.export(
             scene: s, project: p, assets: nil, to: dir.appendingPathComponent("s.mp4"), options: ExportOptions()
         ) { f, _ in seen.append(f) }
         #expect(r.frames == 30 && seen == Array(1...30) && FileManager.default.fileExists(atPath: r.url.path))
-        // Cancelled part way: throws, and leaves no half-written file.
         var asked = 0
-        ex.isCancelled = { asked += 1; return asked > 10 }
+        ex.isCancelled = {
+            asked += 1; return asked > 10
+        }
         let out = dir.appendingPathComponent("cut.mp4")
         #expect(throws: CancellationError.self) {
             _ = try ex.export(scene: s, project: p, assets: nil, to: out, options: ExportOptions())

@@ -2,7 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Left column of the sounds lane: how many clips, mute all, remove all.
 struct SoundsLaneHeader: View {
     let doc: EditorDocument
 
@@ -17,8 +16,12 @@ struct SoundsLaneHeader: View {
                 .foregroundStyle(missing > 0 ? UI.warning : UI.dim).frame(width: 16)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Sounds").font(UI.small).foregroundStyle(UI.text)
-                Text(missing > 0 ? "\(missing) file\(missing == 1 ? "" : "s") not found" : "\(sounds.count) clip\(sounds.count == 1 ? "" : "s")" + (rows > 1 ? " · \(rows) rows" : ""))
-                    .font(UI.monoSmall).foregroundStyle(UI.faint).lineLimit(1)
+                Text(
+                    missing > 0
+                        ? "\(missing) file\(missing == 1 ? "" : "s") not found"
+                        : "\(sounds.count) clip\(sounds.count == 1 ? "" : "s")" + (rows > 1 ? " · \(rows) rows" : "")
+                )
+                .font(UI.monoSmall).foregroundStyle(UI.faint).lineLimit(1)
             }
             Spacer(minLength: 2)
             IconButton(
@@ -40,8 +43,6 @@ struct SoundsLaneHeader: View {
     }
 }
 
-/// Sound clips: small waveform boxes at their times, each overlapping clip on a row of its own (the lane grows).
-/// Drag a clip to move it; right-click for mute, gain and remove; click empty space to move the playhead.
 struct SoundsLane: View {
     let doc: EditorDocument
     let width: CGFloat
@@ -92,7 +93,6 @@ struct SoundsLane: View {
             guard dragId == nil else { return }
             if case .active(let p) = phase { hoverId = hit(p, items, rows, map)?.id } else { hoverId = nil }
         }
-        // A clip is clicked to select it, so it shows the pointer (the closed hand while it is being dragged).
         .cursor(dragId != nil && press.dragging ? .closedHand : hoverId != nil ? .pointingHand : .arrow)
         .contextMenu {
             if let id = hoverId, let r = doc.scene.sound(id) {
@@ -166,7 +166,6 @@ struct SoundsLane: View {
             if moved, let r = doc.scene.sound(id) {
                 doc.flash("\(id) at \(fmt(r.offset ?? 0))s")
             } else if !moved {
-                // A click picks the clip (Delete removes it); the playhead stays where it is.
                 doc.selection = nil
                 doc.multiSelection = []
                 doc.selectedSound = id
@@ -217,7 +216,6 @@ struct SoundsLane: View {
 }
 
 extension TimeMap {
-    /// A plain x ↔ t line (inside one clip box).
     struct Linear {
         let x0: CGFloat, t0: Double, pps: CGFloat
         func t(_ x: CGFloat) -> Double { t0 + Double((x - x0) / pps) }
@@ -227,8 +225,6 @@ extension TimeMap {
 extension EditorDocument {
     struct SoundRow { let ref: AudioRef; let clip: AudioClip; let peaks: [Float]?; let row: Int }
 
-    /// Sound clips with their row: sorted by start, each on the first row that is free by then, so no two clips
-    /// on a row overlap. Clips whose file can't be read are left out.
     func soundRows(onLoad: @escaping () -> Void = {}) -> [SoundRow] {
         let key = LaneMemo.key(scene.sounds ?? [], duration: scene.duration, assets: assets)
         if let m = laneMemo.sounds[scene.id], m.key == key { return m.value }
@@ -252,20 +248,18 @@ extension EditorDocument {
             if row == rowEnd.count { rowEnd.append(c.end) } else { rowEnd[row] = c.end }
             rowOf[i] = row
         }
-        // List order keeps the draw / hit order the user knows (later clips on top).
-        return placed.indices.map { SoundRow(ref: placed[$0].0, clip: placed[$0].1, peaks: placed[$0].2.peaks, row: rowOf[$0]) }
+        return placed.indices.map {
+            SoundRow(ref: placed[$0].0, clip: placed[$0].1, peaks: placed[$0].2.peaks, row: rowOf[$0])
+        }
     }
 
-    /// How many rows the sounds lane needs (at least 1).
     var soundRowCount: Int { (soundRows().map(\.row).max() ?? 0) + 1 }
 
-    /// A sound's placement, or nil when its file can't be read.
     func soundClip(_ r: AudioRef, onLoad: @escaping () -> Void = {}) -> (AudioClip, AudioFileCache.Entry)? {
         guard let e = AudioFileCache.shared.entry(SceneAudio.url(r, assets: assets), onLoad: onLoad) else { return nil }
         return (AudioClip(r, fileDuration: e.info.duration, sceneDuration: scene.duration), e)
     }
 
-    /// Changes the sound list in one undoable edit.
     func editSounds(_ change: (inout [AudioRef]) -> Void) {
         edit { s in
             var list = s.sounds ?? []
@@ -274,14 +268,17 @@ extension EditorDocument {
         }
     }
 
-    /// Adds a file from assets/ as a sound clip at the playhead.
     func addSound(_ name: String, at t: Double? = nil) {
         let id = SceneOps.uniqueSoundId(name, in: scene.sounds ?? [])
-        apply([["op": "sound", "id": .string(id), "src": .string(name), "offset": .number(((t ?? time) * 1000).rounded() / 1000)]])
+        apply([
+            [
+                "op": "sound", "id": .string(id), "src": .string(name),
+                "offset": .number(((t ?? time) * 1000).rounded() / 1000),
+            ]
+        ])
         flash("Sound \(id) at \(fmt(t ?? time))s")
     }
 
-    /// "Sound…": imports a sound file and adds it as a clip at the playhead.
     func importSound() {
         guard let u = FilePicker.files([.audio], message: "Choose a sound effect").first else { return }
         do {

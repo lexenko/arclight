@@ -2,17 +2,11 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// The prompt field the AI bar shows.
 enum AIPromptKind: String { case generate, fill, expand }
 
-/// AI pixel tools in the editor. Network and Vision work runs off the main thread; results land as one undoable
-/// edit of the working copy (the new picture stays in assets/, so undo just points the layer back).
 extension EditorDocument {
-    /// fal.ai when the user enabled it and saved a key.
     var falProvider: ImageProvider? { ImageSettings.enabled ? KeychainStore.falProvider() : nil }
-    /// Active image generation provider (Alibaba Token Plan or fal.ai).
     var imageProvider: ImageProvider? { ImageSettings.enabled ? KeychainStore.imageProvider() : nil }
-    /// Cheap enough for every redraw: no provider is built.
     var hasFal: Bool { ImageSettings.enabled && KeychainStore.hasAnyImageKey }
 
     var selectedImageLayer: String? {
@@ -20,7 +14,6 @@ extension EditorDocument {
         return id
     }
 
-    /// Runs an AI operation with a busy label, then applies its ops (and selects the result's layer).
     func runImageAI(
         _ label: String, _ work: @escaping @Sendable (Scene, Project, ProjectStore) async throws -> ImageAI.Result
     ) {
@@ -33,7 +26,7 @@ extension EditorDocument {
                 let r = try await work(s, p, st)
                 await MainActor.run {
                     self.busy = nil
-                    self.libraryVersion += 1  // a new asset
+                    self.libraryVersion += 1
                     guard !r.ops.isEmpty else { self.flash("Saved \(r.asset) to assets"); return }
                     self.apply(r.ops)
                     if !r.layer.isEmpty { self.selection = r.layer }
@@ -55,7 +48,6 @@ extension EditorDocument {
         }
     }
 
-    /// Sets the marquee to the subject of the selected picture (on-device).
     func selectSubject() {
         guard let id = selectedImageLayer else { flash("Select an image layer first"); return }
         do {
@@ -75,7 +67,6 @@ extension EditorDocument {
         }
     }
 
-    /// Expands the selected picture to fill the open artboard's aspect (or by `by` px per side).
     func expandSelection(prompt: String) {
         guard let id = selectedImageLayer else { flash("Select an image layer first"); return }
         guard let fal = falProvider else { needKey(); return }
@@ -87,7 +78,6 @@ extension EditorDocument {
         }
     }
 
-    /// Picture pixels to add so the picture gets the canvas's aspect ratio (split evenly between the sides).
     func expandSides(_ id: String) -> (Int, Int, Int, Int) {
         guard let n = scene.node(id), case .value(let v)? = n.props["src"], let src = v.string,
             let img = try? ImageData.load(AssetPath.url(src, assets: assets))
@@ -128,7 +118,6 @@ extension EditorDocument {
     }
 }
 
-/// Floating bar at the bottom of the Thumbnail canvas: AI actions for the selection (Photoshop's contextual task bar).
 struct AIContextBar: View {
     let doc: EditorDocument
     @State private var prompt = ""
@@ -226,7 +215,6 @@ struct AIContextBar: View {
     }
 }
 
-/// The marquee selection over the open canvas: marching-ants rectangle.
 struct MarqueeOverlay: View {
     let rect: CGRect
     let scale: CGFloat
@@ -244,7 +232,6 @@ struct MarqueeOverlay: View {
     }
 }
 
-/// The image model for Generate, from the same catalog as Settings ▸ AI (Auto picks one per request).
 struct ImageModelPicker: View {
     @State private var models = ImageSettings.models
     @State private var popover = PopoverToggle()

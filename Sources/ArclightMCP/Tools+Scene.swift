@@ -39,7 +39,6 @@ extension MCPServer {
                 var scene = Scene(id: id)
                 if let from = a["copy_from"]?.string {
                     scene = try s.scene(from); scene.id = id; scene.rev = s.scenes[id]?.rev ?? 0
-                    // A real scene built from a draft doesn't stay a draft or keep the draft's own tokens.
                     scene.draft = nil; scene.theme = nil
                 }
                 if a["draft"]?.bool == true { scene.draft = true }

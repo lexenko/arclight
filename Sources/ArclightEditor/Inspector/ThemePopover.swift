@@ -2,7 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Theme popover: preset grid, the token editor and "Save as preset…".
 struct ThemePopover: View {
     let doc: EditorDocument
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -50,7 +49,6 @@ struct ThemePopover: View {
     }
 }
 
-/// Every preset as a small preview tile (background, text in the display font, accent); click applies.
 private struct ThemePresetGrid: View {
     let doc: EditorDocument
     @State private var presets = ThemePresets.all()
@@ -129,7 +127,6 @@ private struct ThemePresetTile: View {
     }
 }
 
-/// "Save as preset…": expands into a name field and saves the current tokens to the user library.
 private struct SavePresetBar: View {
     let doc: EditorDocument
     @State private var naming = false
@@ -173,7 +170,6 @@ private struct SavePresetBar: View {
     }
 }
 
-/// Off-screen rendering of the popover content for `arclight snapshot --panel themepopover`.
 struct ThemePopoverSnapshot: View {
     let doc: EditorDocument
     var body: some View {

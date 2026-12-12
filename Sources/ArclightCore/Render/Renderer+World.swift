@@ -2,13 +2,9 @@ import Foundation
 import Metal
 import simd
 
-/// World-pass drawing phases. Every 3D node is visited once per phase so that ground planes and
-/// light pools always sit under anything standing on them, whatever the node order. Models and cards (boxes
-/// included) are drawn at the start of `pools`, so pools and shadows light the surfaces they lie on.
 enum WorldPhase: Int, CaseIterable { case ground, pools, shadows, objects, beams }
 
 extension Renderer {
-    /// Draws one phase of a repeater (crowd of sprites standing on its local xz plane) or a `light`.
     func drawInstancer(
         _ n: EvalNode, phase: WorldPhase, cam: CameraState, scene: Scene, T: Double, scale: Double, assets: URL?,
         enc: MTLRenderCommandEncoder
@@ -39,13 +35,12 @@ extension Renderer {
         let world = instances.map { pt($0.pos) }
         let depths = world.map { cam.depth($0) }
 
-        // Billboard right vector: camera right flattened against the sprite's up axis.
         var bill = cam.right - simd_dot(cam.right, upN) * upN
         bill = simd_length(bill) < 1e-4 ? simd_normalize(ax) : simd_normalize(bill)
 
         switch phase {
         case .ground:
-            guard !isLight, let gp = n.props["ground"], gp.bool != false else { return }  // floor only when asked for
+            guard !isLight, let gp = n.props["ground"], gp.bool != false else { return }
             let g = n.props["ground"]?.object ?? [:]
             let xs = instances.map(\.pos.x), zs = instances.map(\.pos.z)
             let margin = Float(items.first?["height"]?.double ?? 100) * 3
@@ -54,7 +49,6 @@ extension Renderer {
                 ?? SIMD2((xs.max()! - xs.min()!) + margin * 2, (zs.max()! - zs.min()!) + margin * 2)
             let center = SIMD3((xs.max()! + xs.min()!) / 2, 0, (zs.max()! + zs.min()!) / 2)
             let color = (RGBA.parse(g["color"]) ?? RGBA(0.035, 0.035, 0.035)).linearPremultiplied(opacity: n.opacity)
-            // Checkerboard: {"size": cell (default = grid spacing), "color", "opacity"}; cells centred on grid positions.
             var checker = SIMD4<Float>.zero, checkerColor = SIMD4<Float>.zero
             if let ck = g["checker"], ck.bool != false {
                 let o = ck.object ?? [:]
@@ -75,8 +69,6 @@ extension Renderer {
 
         case .pools:
             let itemH = items.map { $0["height"]?.double ?? 100 }.max() ?? 100
-            // Ambient wash under the crowd that grows with the share of lit instances:
-            // {"radius", "intensity": 0.035, "grow": 0.07, "color", "center": [x, z]}.
             if !isLight, let amb = n.props["ambient"]?.object {
                 let xs = instances.map(\.pos.x), zs = instances.map(\.pos.z)
                 let c =
@@ -99,7 +91,6 @@ extension Renderer {
             let col = (RGBA.parse(pool["color"]) ?? RGBA(1, 1, 1)).linearPremultiplied()
             let intensity = Float(pool["intensity"]?.double ?? 1.2)
             let soft = Float(pool["softness"]?.double ?? 0.5), falloff = Float(pool["falloff"]?.double ?? 1)
-            // Spill: a wide faint glow around each pool that lifts neighbouring silhouettes. {"radius": x pool radius, "intensity"}
             let spill = pool["spill"]?.object
             let spillR = Float(spill?["radius"]?.double ?? 3), spillK = Float(spill?["intensity"]?.double ?? 0.16)
             var quads: [QuadI] = [], spills: [QuadI] = []
@@ -118,10 +109,7 @@ extension Renderer {
                             uv: SIMD4(1, 1.5, 0, 0), color: light(col, ks, alpha: min(1, ks))))
                 }
             }
-            // "blend": "light" brightens the surface under the pool (keeps a texture's grain and contrast; shows
-            // nothing on empty background); "add" (default) adds glow, which also shows on a dark void.
             if pool["blend"]?.string == "light" {
-                // Alpha 0: fog fades the light out with distance instead of tinting it.
                 func surface(_ q: QuadI) -> QuadI { var q = q; q.color.w = 0; return q }
                 drawQuads(spills.map(surface), pso: poolLightPSO, decal: true, vp: &vp, texture: nil, enc: enc)
                 drawQuads(quads.map(surface), pso: poolLightPSO, decal: true, vp: &vp, texture: nil, enc: enc)
@@ -153,8 +141,6 @@ extension Renderer {
             }
 
             if phase == .shadows {
-                // Contact shadows: a dark disc under every instance (light from straight above).
-                // {"radius": fraction of item height (0.17), "opacity": 0.85, "softness": 0.3}
                 if let ct = n.props["contact"]?.object {
                     let op = Float(ct["opacity"]?.double ?? 0.85), soft = Float(ct["softness"]?.double ?? 0.3)
                     let rf = Float(ct["radius"]?.double ?? 0.17)
@@ -171,7 +157,6 @@ extension Renderer {
                     }
                     drawQuads(discs, pso: contactPSO, decal: true, vp: &vp, texture: nil, enc: enc)
                 }
-                // The sprite laid flat on the ground, pointing away from the light.
                 guard let sh = n.props["shadow"]?.object else { return }
                 let opacity = Float(sh["opacity"]?.double ?? 0.6), len = Float(sh["length"]?.double ?? 1)
                 let ang = Float(sh["angle"]?.double ?? 0) * .pi / 180
@@ -195,9 +180,7 @@ extension Renderer {
                         cone, n: n, instances: instances, world: world, depths: depths, order: order, atlas: atlas,
                         up: up, ax: ax, az: az, cam: cam, enc: enc)
                 }
-                // Sprites, far to near. pos.w carries the rim-light amount for lit instances.
                 let baseColor = n.color("color") ?? foreground
-                // Rim: drawn edge highlights for vector items (default 0.8), a soft top glow otherwise (0.12).
                 let rimProp = n.props["rim"]?.double
                 let rimColor = (n.color("rimColor") ?? RGBA.parse(evaluator.resolve("$fg")) ?? RGBA(0.95, 0.93, 0.88))
                     .linearPremultiplied()
@@ -233,7 +216,6 @@ extension Renderer {
         }
     }
 
-    /// Sprite atlas sized for the largest on-screen sprite (power of two, 64...1024 px tall).
     private func atlas(
         items: [[String: JSONValue]], instances: [Instance], depths: [Float], unitScale: Float,
         cam: CameraState, scale: Double, assets: URL?
@@ -244,8 +226,6 @@ extension Renderer {
         let nearest = max(depths.filter { $0 > cam.near }.min() ?? 1000, cam.near)
         let px = maxH * maxScale * unitScale * cam.focalPx / nearest * Float(scale)
         let R = max(64, min(1024, 1 << Int(ceil(log2(max(px * 1.2, 1))))))
-        // Symbols and images can be rewritten on disk (symbol_save, asset_write), and the same items can mean other
-        // art in another project: the key has the project's symbol stamp and each image's date.
         let images = items.compactMap { $0["src"]?.string }.map {
             SymbolRasterCache.fileDate(AssetPath.url($0, assets: assets))
         }
@@ -281,7 +261,6 @@ extension Renderer {
         enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: quads.count)
     }
 
-    /// A light's premultiplied colour: `c` scaled by `k`, with its own alpha.
     private func light(_ c: SIMD4<Float>, _ k: Float, alpha: Float) -> SIMD4<Float> {
         SIMD4(c.x * k, c.y * k, c.z * k, alpha)
     }

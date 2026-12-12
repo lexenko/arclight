@@ -4,17 +4,14 @@ import Testing
 
 @testable import ArclightCore
 
-/// Edge cases of `ThemePresets` matching / naming and `AssetWriter` naming and limits.
 @Suite(.serialized) struct LibraryCharacterizationTests {
     @Test func presetMatchingRules() {
         let p = ThemePreset(
             id: "x", name: "X", tokens: ["bg": "#000000", "fg": "#FFFFFF", "accent": "#FF0000", "display": "Futura"])
-        // Needs bg and fg, at least three shared tokens, and every shared one equal (strings case-insensitively).
         #expect(ThemePresets.matches(p, ["bg": "#000000", "fg": "#ffffff", "accent": "#ff0000", "extra": 1]))
         #expect(!ThemePresets.matches(p, ["bg": "#000000", "fg": "#FFFFFF"]))
         #expect(!ThemePresets.matches(p, ["bg": "#000000", "fg": "#FFFFFF", "accent": "#00FF00"]))
         #expect(!ThemePresets.matches(p, ["fg": "#FFFFFF", "accent": "#FF0000", "display": "Futura"]))
-        // Numbers compare through their string form, so "1" and 1 are the same token value.
         #expect(ThemePresets.same(1, 1) && ThemePresets.same("1", 1) && !ThemePresets.same(1, 2))
     }
 
@@ -50,11 +47,9 @@ import Testing
             bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 2, bitsPerSample: 8, samplesPerPixel: 4,
             hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
         let jpeg = rep.representation(using: .jpeg, properties: [:])!
-        // A known image extension is kept even if it doesn't match the bytes; an unknown one is replaced.
         #expect(try AssetWriter.writeImage(jpeg, name: "photo.png", to: s).src == "photo.png")
         #expect(try AssetWriter.writeImage(jpeg, name: "photo.txt", to: s).src == "photo.jpeg")
         #expect(try AssetWriter.writeImage(jpeg, name: "noext", to: s).src == "noext.jpeg")
-        // Too large is refused before decoding.
         #expect(throws: AssetWriter.Failure.self) {
             try AssetWriter.writeImage(Data(count: AssetWriter.maxBytes + 1), name: "big.png", to: s)
         }

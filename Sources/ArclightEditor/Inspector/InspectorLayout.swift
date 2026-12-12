@@ -1,8 +1,6 @@
 import ArclightCore
 import Foundation
 
-/// How a layer type's schema fields are grouped into inspector sections, and which fields matter for the
-/// layer's current mode (e.g. a line has no corner radius). Fields not listed in a group land in the last one.
 enum InspectorLayout {
     struct Group {
         let title: String
@@ -44,7 +42,6 @@ enum InspectorLayout {
         ],
     ]
 
-    /// Sections for a layer type: (title, fields) in schema order within each group.
     static func sections(for type: String) -> [(String, [Field])] {
         let own = Schema.node(type)?.fields ?? []
         guard let gs = groups[type], !gs.isEmpty else {
@@ -61,7 +58,6 @@ enum InspectorLayout {
         return out.filter { !$0.1.isEmpty }
     }
 
-    /// Whether a field applies to the layer as it is set up now. Fields that are set always show.
     static func relevant(_ f: Field, _ n: Node) -> Bool {
         if n.props[f.name] != nil { return true }
         func mode(_ k: String, _ def: String) -> String { n.props[k]?.rawValue(at: 0)?.string ?? def }

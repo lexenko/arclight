@@ -1,8 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// Help ▸ Install & Security Guide…: why macOS may block or trash Arclight (no paid Apple certificate)
-/// and the exact fix. Mirrors docs/install.md.
 struct InstallHelpView: View {
     let close: () -> Void
     private var appPath: String {
@@ -85,18 +83,16 @@ struct InstallHelpView: View {
     }
 }
 
-/// A shell command in a mono box with a Copy button.
 private struct CommandBox: View {
     let command: String
     @State private var copied = false
-    /// Counts clicks, so each one restarts the "Copied" timer.
     @State private var copies = 0
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Text(command).font(UI.monoSmall).foregroundStyle(UI.text).textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
             Button(copied ? "Copied" : "Copy") {
-                NSPasteboard.general.clearContents(); NSPasteboard.general.setString(command, forType: .string)
+                NSPasteboard.general.copyText(command)
                 withAnimation(UI.fade) { copied = true }
                 copies += 1
             }

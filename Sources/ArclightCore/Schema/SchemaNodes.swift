@@ -195,10 +195,8 @@ extension Schema {
             ], is3D: true),
     ]
 
-    /// Types that are always drawn through the scene camera, with or without `"3d"`.
     public static let always3D: Set<String> = ["repeater", "light", "box", "model"]
 
-    /// One face of a box: `false` hides it.
     static let boxFace = ObjectSchema(
         "face", "One face of a box.",
         [
@@ -209,25 +207,18 @@ extension Schema {
                 default: [1, 1]),
         ])
 
-    /// Symbol a new symbol layer shows when none is given.
     public static let defaultSymbol = "basic/star"
 
     public static func node(_ type: String) -> NodeSchema? { nodes.first { $0.type == type } }
 
-    /// Transform fields + the type's own fields.
     public static func fields(for type: String) -> [Field] {
         transform + (effectTypes.contains(type) ? layerEffects : []) + (node(type)?.fields ?? [])
     }
 
-    /// 2D layer types that take `blend`, `clip`, `mask`, `effects` and `adjust`.
     public static let effectTypes: Set<String> = ["text", "shape", "symbol", "image"]
 
     public static func field(_ type: String, _ name: String) -> Field? { fields(for: type).first { $0.name == name } }
 
-    /// The keyframes of a number setting held directly inside a layer's object setting, e.g. the `{"k": …}` of
-    /// `"pool": {"intensity": {"k": [[0, 0], [1, 1.2]]}}` on a light (`type` "light", `prop` "pool", `key`
-    /// "intensity"). Nil when `value` isn't keyframes or the setting isn't an animatable number: then `{"k": …}` is
-    /// left as it is. The evaluator and the inspector both decide with this.
     public static func nestedKeys(type: String, prop: String, key: String, _ value: JSONValue) -> [Keyframe]? {
         guard value.object?["k"] != nil, let f = field(type, prop)?.kind.objectSchema?.field(key),
             f.kind.isNumeric, f.animatable, case .keys(let ks)? = try? Prop(json: value)

@@ -2,7 +2,6 @@ import ArclightCore
 import Foundation
 
 extension LibraryModel {
-    // MARK: Template files (project / user)
 
     private static var userTemplatesDir: URL {
         AppPaths.library("templates")
@@ -15,7 +14,6 @@ extension LibraryModel {
         var id: String { url.path }
     }
 
-    /// Templates saved as files (project first, then the user library). Built-ins are not files and can't be deleted.
     static func templateFiles(project: URL?) -> [TemplateFile] {
         func load(_ dir: URL, _ scope: Templates.Scope) -> [TemplateFile] {
             let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
@@ -30,17 +28,10 @@ extension LibraryModel {
             + load(userTemplatesDir, .user)
     }
 
-    /// Theme tokens the template expects that the project lacks (never overwrites).
     static func missingTokens(_ t: Template, in project: Project) -> [String: JSONValue] {
         (t.theme ?? [:]).filter { project.theme[$0.key] == nil }
     }
 
-    // MARK: Insert a template's layers into an existing scene
-
-    /// Inserts `source`'s layers into `target`. Every id gets `prefix-` (made unique against the target),
-    /// parents and quoted id references inside expressions (`litCount('crowd')`) follow. Camera, fog and post
-    /// are copied only when the target has none; the scene grows to fit a longer template.
-    /// Returns the new scene and the ids of the inserted layers.
     static func insert(_ source: Scene, into target: Scene, prefix: String) -> (scene: Scene, ids: [String]) {
         var out = target
         var probe = target
@@ -65,7 +56,6 @@ extension LibraryModel {
         return (out, added.map(\.id))
     }
 
-    /// Rewrites `'old'` / `"old"` id references inside expression strings.
     private static func renameRefs(_ p: Prop, _ rename: [String: String]) -> Prop {
         switch p {
         case .expr(let s): return .expr(renameInString(s, rename))
@@ -77,7 +67,6 @@ extension LibraryModel {
     private static func renameInJSON(_ v: JSONValue, _ rename: [String: String]) -> JSONValue {
         switch v {
         case .object(let o):
-            // Nested expressions, e.g. instance: {lit: {expr: "…litCount('crowd')…"}}.
             if o.count == 1, let e = o["expr"]?.string { return .object(["expr": .string(renameInString(e, rename))]) }
             return .object(o.mapValues { renameInJSON($0, rename) })
         case .array(let a): return .array(a.map { renameInJSON($0, rename) })
@@ -94,33 +83,24 @@ extension LibraryModel {
         return out
     }
 
-    /// Id prefix for layers inserted from a template ("lower-third" → "lower-third").
     static func prefix(for t: Template) -> String {
         let s = slug(t.id)
         return s.isEmpty ? "t" : s
     }
 
-    // MARK: Save as template: parameter picker
-
-    /// One value in a scene that can become a template parameter.
     struct ParamCandidate: Identifiable, Equatable {
-        /// Layer id, or "scene".
         var layer: String
-        /// Property ("text", "value", "symbol"…).
         var prop: String
-        /// Path into the layer's JSON (["text"], ["value", "k", 2, 1] for the last keyframe, ["items", 0, "symbol"]).
         var path: [PathItem]
         var kind: String
         var current: JSONValue
         var label: String
         var id: String { layer + "/" + path.map(\.description).joined(separator: ".") }
 
-        /// `<layer>_<prop>` with only letters, digits and `_` (so a whole-string placeholder keeps its type).
         var paramName: String {
             let raw = layer == "scene" ? prop : "\(layer)_\(prop)"
             return raw.map { $0.isLetter || $0.isNumber ? String($0) : "_" }.joined()
         }
-        /// Template.make target, when the value is a whole top-level prop.
         var target: String? { path.count == 1 ? "\(layer).\(prop)" : nil }
     }
 
@@ -138,7 +118,6 @@ extension LibraryModel {
     private static let numberProps = ["value", "size"]
     private static let colorProps = ["color", "fill", "stroke"]
 
-    /// Simple, user-facing values of a scene: texts, counter values, colours, sources, repeater symbols.
     static func candidates(_ scene: Scene) -> [ParamCandidate] {
         var out: [ParamCandidate] = []
         for n in scene.nodes {
@@ -179,8 +158,6 @@ extension LibraryModel {
         return out
     }
 
-    /// Builds a template from the picked candidates: whole props go through `Templates.make`; nested values
-    /// (last keyframe, repeater item symbols) are replaced by `{{name}}` afterwards with their current value as default.
     static func makeTemplate(
         from scene: Scene, id: String, name: String, description: String?, category: String?,
         picks: [ParamCandidate]
@@ -241,7 +218,6 @@ extension LibraryModel {
         }
     }
 
-    /// Template id from a display name ("Brand stat" → "brand-stat"); ASCII only, may be empty.
     static func slug(_ name: String) -> String {
         let s = name.lowercased().map { $0.isASCII && ($0.isLetter || $0.isNumber) ? String($0) : "-" }.joined()
         return s.split(separator: "-").joined(separator: "-")

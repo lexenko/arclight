@@ -1,13 +1,9 @@
 import CoreGraphics
 import Foundation
 
-/// Built-in "chess" symbol pack: pieces built from simple geometric shapes.
-/// Units are fractions of the full height (h = 1); origin at the centre of the base.
 enum ChessPieces {
     static let names = ["pawn", "rook", "knight", "bishop", "queen", "king"]
 
-    /// Builder that accepts the original canvas convention (y down, "up" is negative y)
-    /// and emits y-up CoreGraphics paths.
     private final class B {
         var fills: [CGPath] = []
         let rim = CGMutablePath()
@@ -31,12 +27,10 @@ enum ChessPieces {
         }
         func base(_ w: Double = 0.62) { trap(0, w, -0.055, w); trap(-0.05, w - 0.1, -0.12, w - 0.16) }
 
-        // Rim helpers
         func line(_ y: Double, _ w: Double) { rim.move(to: p(-w / 2, y)); rim.addLine(to: p(w / 2, y)) }
         func seg(_ pts: [(Double, Double)]) {
             rim.move(to: p(pts[0].0, pts[0].1)); for q in pts.dropFirst() { rim.addLine(to: p(q.0, q.1)) }
         }
-        /// Arc in canvas angles (y down), sampled as a polyline so direction is unambiguous.
         func arc(_ cy: Double, _ r: Double, _ a0: Double, _ a1: Double) {
             let n = 24
             seg(

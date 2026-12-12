@@ -1,7 +1,6 @@
 import ArclightCore
 import Foundation
 
-// The activity log is shown live in the editor's Activity panel.
 extension MCPServer {
     func isReadOnly(_ tool: String) -> Bool { tools.first { $0.name == tool }?.readOnly ?? false }
 
@@ -11,7 +10,6 @@ extension MCPServer {
         return nil
     }
 
-    /// One-line description of a call, e.g. "add crowd; set stat; remove pools".
     static func describe(_ tool: String, _ a: [String: JSONValue]) -> String {
         func ids(_ o: [String: JSONValue]) -> String {
             if let n = o["node"]?.object?["id"]?.string { return n }
@@ -85,15 +83,13 @@ extension MCPServer {
                 + (a["markers"]?.string.map { " (\($0) markers)" } ?? "")
         case "audio_transcribe":
             return "get the words of \(a["sound"]?.string ?? a["src"]?.string ?? "the scene audio")"
-        case "sound_notes": return a["add"] != nil || a["write"] != nil ? "note what the sound should be" : "read the sound notes"
+        case "sound_notes":
+            return a["add"] != nil || a["write"] != nil ? "note what the sound should be" : "read the sound notes"
         case "mix_check": return "check the mix of \(a["scene"]?.string ?? "")"
         default: return tool
         }
     }
 
-    /// Logs a call to the project's activity feed; returns whether it changed the project.
-    /// Read-only calls are logged too (with `write: false`), by design: the editor's activity feed is this file, and
-    /// it shows what the agent looked at. So a read appends to `.arclight/activity.jsonl` and touches nothing else.
     @discardableResult
     func log(_ tool: String, _ args: [String: JSONValue], sceneId: String?, before: Scene?, error: String?) -> Bool {
         lastCallFailed = error != nil

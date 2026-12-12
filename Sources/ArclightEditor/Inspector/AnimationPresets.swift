@@ -1,28 +1,21 @@
 import ArclightCore
 import Foundation
 
-/// One-click animations for the "Animate" menu. Each preset is a pure function of the layer that returns the
-/// props to write: keyframes (merged with existing ones in the preset's time span) or a `reveal` object.
 struct AnimationPreset: Identifiable {
     enum Group: String, CaseIterable { case entrance = "In", exit = "Out", emphasis = "Emphasis" }
 
     let id: String
     let title: String
     let group: Group
-    /// Length of the animation (s).
     let duration: Double
     let applies: (Node) -> Bool
-    /// `at`: node-local time the animation starts.
     let make: (_ node: Node, _ at: Double, _ fps: Double) -> [String: Prop]
-
-    func callAsFunction(_ node: Node, at: Double, fps: Double) -> [String: Prop] { make(node, at, fps) }
 }
 
 enum AnimationPresets {
     static let slide = 60.0
 
     static let all: [AnimationPreset] = [
-        // In
         AnimationPreset(id: "fadeIn", title: "Fade", group: .entrance, duration: 0.5, applies: { _ in true }) {
             n, at, fps in
             let a = snap(at, fps)
@@ -74,7 +67,6 @@ enum AnimationPresets {
             id: "typewriter", title: "Typewriter", group: .entrance, duration: 0.8, applies: { $0.type == "text" }
         ) { n, at, fps in
             let chars = max(1, (n.props["text"].flatMap { $0.rawValue(at: at)?.string } ?? "Text").count)
-            // Whole text types on in about 0.8 s, but never faster than 25 ms per character.
             let stagger = max(0.025, min(0.08, 0.8 / Double(chars)))
             return [
                 "reveal": .value([
@@ -102,7 +94,6 @@ enum AnimationPresets {
             let a = snap(at, fps)
             return ["trim": keys(n, "trim", [(a, [0, 0], nil), (a + 0.8, [0, 1], "inOutCubic")])]
         },
-        // Out
         AnimationPreset(id: "fadeOut", title: "Fade", group: .exit, duration: 0.4, applies: { _ in true }) {
             n, at, fps in
             let a = snap(at, fps)
@@ -124,7 +115,6 @@ enum AnimationPresets {
                 "opacity": keys(n, "opacity", [(a + 0.2, base(n, "opacity", 1, at: a), nil), (a + 0.4, 0, "inCubic")]),
             ]
         },
-        // Emphasis
         AnimationPreset(id: "pulse", title: "Pulse", group: .emphasis, duration: 0.5, applies: { _ in true }) {
             n, at, fps in
             let a = snap(at, fps), s = base(n, "scale", 1, at: a)
@@ -146,8 +136,6 @@ enum AnimationPresets {
 
     static func preset(_ id: String) -> AnimationPreset? { all.first { $0.id == id } }
 
-    /// Node-local start time for a preset: entrances and emphasis start at the playhead (or the in point if the
-    /// playhead is before it); exits end at the layer's out point when it has one.
     static func startTime(_ p: AnimationPreset, node: Node, sceneTime: Double, sceneDuration: Double) -> Double {
         let start = node.start ?? 0
         let local = max(0, sceneTime - start)
@@ -156,11 +144,8 @@ enum AnimationPresets {
         return local
     }
 
-    // MARK: Helpers
-
     static func snap(_ t: Double, _ fps: Double) -> Double { fps > 0 ? (t * fps).rounded() / fps : t }
 
-    /// The layer's stored value of a prop at `t` (constants and keyframes), else `def`.
     static func base(_ n: Node, _ prop: String, _ def: JSONValue, at t: Double) -> JSONValue {
         guard let v = n.props[prop]?.rawValue(at: t), v != .null else { return def }
         return v
@@ -170,20 +155,16 @@ enum AnimationPresets {
         base(n, prop, .number(d), at: t).double ?? d
     }
 
-    /// Scales a number or vector scale by `f`.
     static func scaled(_ s: JSONValue, _ f: Double) -> JSONValue {
         if let a = s.doubles, a.count >= 2 { return .array(a.map { .number(($0 * f * 1000).rounded() / 1000) }) }
         return .number(((s.double ?? 1) * f * 1000).rounded() / 1000)
     }
 
-    /// Keyframes merged into the layer's existing prop.
     static func keys(_ n: Node, _ prop: String, _ ks: [(Double, JSONValue, String?)]) -> Prop {
         let new = ks.map { Keyframe(t: ($0.0 * 1000).rounded() / 1000, v: $0.1, ease: $0.2.map(Easing.init)) }
         return (n.props[prop] ?? .value(.null)).mergingKeys(new)
     }
 
-    /// For Count up: (text with {v}, target number, decimals). Uses `value` when the text already has {v},
-    /// otherwise turns the first number in the text into {v}.
     static func countTarget(_ n: Node) -> (String, Double, Int)? {
         guard n.type == "text", let text = n.props["text"]?.rawValue(at: 0)?.string else { return nil }
         if text.contains("{v}") {

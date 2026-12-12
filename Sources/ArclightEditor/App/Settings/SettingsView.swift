@@ -2,14 +2,12 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Settings (⌘,): project canvas & frame rate, per-scene overrides, editor preferences, AI agent (MCP) setup.
 struct SettingsView: View {
     let doc: EditorDocument?
     @State private var tab: String
     @State private var forward = true
     @Namespace private var tabNS
 
-    /// `initialTab`: "Project", "Scene", "Editor" or "AI" (any case).
     init(doc: EditorDocument?, initialTab: String? = nil) {
         self.doc = doc
         let tabs = Self.tabs(doc)

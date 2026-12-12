@@ -2,7 +2,6 @@ import Metal
 import simd
 
 extension Renderer {
-    /// A line shape's end point relative to its start (`to`, default [100, 0]).
     func lineEnd(_ n: EvalNode) -> (dx: Double, dy: Double) {
         let to = n.props["to"]?.doubles ?? [100, 0]
         return (to.first ?? 100, to.count > 1 ? to[1] : 0)

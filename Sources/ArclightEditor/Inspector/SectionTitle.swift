@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Which inspector sections are collapsed (by title), shared by every inspector page for the session.
 private final class InspectorCollapse: ObservableObject {
     static let shared = InspectorCollapse()
     @Published var closed: Set<String> = []
@@ -11,8 +10,6 @@ private final class InspectorCollapse: ObservableObject {
     }
 }
 
-/// Uppercase section header on the inspector grid (`UI.inset`). With `collapsible`, clicking the title
-/// folds the section (chevron after the title); `trailing` holds the section's buttons, right-aligned.
 struct SectionTitle: View {
     let title: String
     var collapsible = false
@@ -51,12 +48,9 @@ struct SectionTitle: View {
     }
 }
 
-/// A collapsible inspector section: header + content (inset on the grid) + hairline. Folding animates
-/// unless reduced motion is on.
 struct CollapsibleSection<Content: View>: View {
     let title: String
     var trailing: AnyView? = nil
-    /// Searching forces sections open.
     var forceOpen = false
     @ViewBuilder let content: Content
     @ObservedObject private var collapse = InspectorCollapse.shared

@@ -108,23 +108,28 @@ extension Schema {
             Field("gain", .number(min: 0, max: 4, step: 0.05), "Volume multiplier.", default: 1),
             Field("fadeIn", .number(min: 0, step: 0.05, unit: "s"), "Fade-in length.", default: 0),
             Field(
-                "fadeOut", .number(min: 0, step: 0.05, unit: "s"), "Fade-out where the audio stops (its end or the scene end).",
+                "fadeOut", .number(min: 0, step: 0.05, unit: "s"),
+                "Fade-out where the audio stops (its end or the scene end).",
                 default: 0),
             Field(
-                "length", .number(min: 0, step: 0.01, unit: "s"), "Seconds played from trim (default: the rest of the file)."),
+                "length", .number(min: 0, step: 0.01, unit: "s"),
+                "Seconds played from trim (default: the rest of the file)."),
             Field(
                 "pitch", .number(min: -24, max: 24, step: 1, unit: "st"),
                 "Pitch shift in semitones (−12 = an octave lower); the length stays the same.", default: 0),
             Field(
                 "rate", .number(min: 0.25, max: 4, step: 0.05),
-                "Speed without changing pitch (0.5 = twice as long). trim and length count in the stretched sound.", default: 1),
+                "Speed without changing pitch (0.5 = twice as long). trim and length count in the stretched sound.",
+                default: 1),
             Field(
                 "lowpass", .number(min: 20, max: 20000, step: 100, unit: "Hz"),
                 "Remove everything above this: softer, darker, further away."),
             Field(
                 "highpass", .number(min: 20, max: 20000, step: 10, unit: "Hz"),
                 "Remove everything below this: thinner, leaves room for voice and bass."),
-            Field("reverb", .number(min: 0, max: 1, step: 0.05), "Reverb amount (0.15–0.35 is plenty); the tail rings past the end.", default: 0),
+            Field(
+                "reverb", .number(min: 0, max: 1, step: 0.05),
+                "Reverb amount (0.15–0.35 is plenty); the tail rings past the end.", default: 0),
             Field("space", .string(), "Reverb space: room, hall, plate or cathedral.", default: "hall"),
             Field("reverse", .bool, "Play backwards.", default: false),
             Field("pan", .number(min: -1, max: 1, step: 0.05), "Stereo position: −1 left, 1 right.", default: 0),

@@ -1,16 +1,10 @@
 import Foundation
 
-/// The fal.ai models Arclight knows how to call well: what each is for, roughly what it costs, and how its request
-/// is shaped (models disagree on how a size is given). Prices are fal's list prices, checked 2026-11-16, for one
-/// default-quality result; token-billed models are estimates. Any other fal id still works (sent Flux-style).
 public enum ModelCatalog {
     public enum Kind: String, Codable, Sendable { case image, model3D }
 
-    /// How a text-to-image model takes its size.
     public enum Sizing: Equatable, Sendable {
-        /// `image_size: {width, height}`, both multiples of `multiple`, area within `area` (pixels).
         case pixels(multiple: Int, area: ClosedRange<Int>)
-        /// `aspect_ratio` from `ratios` plus `resolution` (e.g. "1K").
         case aspect(ratios: [String], resolution: String)
     }
 
@@ -18,28 +12,20 @@ public enum ModelCatalog {
         public var id: String
         public var kind: Kind
         public var label: String
-        /// Rough price of one result in US dollars (default settings, about 1 MP for images).
         public var price: Double
-        /// How the price is shown ("$0.03", "~$0.05", "$0.30").
         public var priceNote: String
-        /// One line: what it's good at.
         public var bestFor: String
         public var speed: String
-        /// Takes `background: "transparent"`.
         public var transparent = false
         public var seed = false
         public var sizing: Sizing = .pixels(multiple: 16, area: 65_536...4_194_304)
-        /// Added to every request (quality defaults and the like).
         public var defaults: [String: JSONValue] = [:]
-        /// 3D: the field the picture goes in, and whether it is a list.
         public var imageField = "image_url"
         public var imageList = false
 
-        /// Over this a single result counts as expensive and the AI should ask first.
         public var expensive: Bool { kind == .image ? price > 0.06 : price > 0.35 }
     }
 
-    /// Lets Arclight choose per request (see `pick`).
     public static let auto = "auto"
 
     static let flexibleSize = Sizing.pixels(multiple: 16, area: 65_536...4_194_304)
@@ -133,17 +119,14 @@ public enum ModelCatalog {
         return alibabaImages.contains { AlibabaImageProvider.apiModelName($0.id).lowercased() == low }
     }
 
-    /// Default picks when the setting is Auto.
     public static let defaultImage = "bytedance/seedream/v5.5/text-to-image"
     public static let defaultAlibabaImage = "alibaba/qwen-image-3.0-pro"
     public static let defaultModel3D = "fal-ai/trellis-2"
 
-    /// What an image is for; Auto picks the model from it.
     public enum Purpose: String, CaseIterable, Sendable {
         case photo, draft, graphic, illustration, background
     }
 
-    /// The model Auto uses for `purpose` (transparent cut-outs go to a model that makes them natively).
     public static func pick(_ purpose: Purpose?, transparent: Bool) -> String {
         switch purpose {
         case .draft?: return transparent ? defaultImage : "fal-ai/z-image/turbo"
@@ -155,7 +138,6 @@ public enum ModelCatalog {
         }
     }
 
-    /// Models to try after `id` fails with a request error (bad input, gone): one other good model, then a cheap one.
     public static func fallbacks(after id: String, transparent: Bool) -> [String] {
         let chain =
             transparent
@@ -164,10 +146,8 @@ public enum ModelCatalog {
         return Array(chain.filter { $0 != id }.prefix(2))
     }
 
-    /// 3D: Auto uses Trellis 2, or the cheap Trellis for drafts.
     public static func pick3D(draft: Bool) -> String { draft ? "fal-ai/trellis" : defaultModel3D }
 
-    /// A short table of the catalog for agents (image_status), cheapest first.
     public static func summary(_ kind: Kind) -> String {
         (kind == .image ? images : models3D).sorted { $0.price < $1.price }.map {
             "  \($0.id) — \($0.label), \($0.priceNote)\($0.expensive ? " (expensive: ask first)" : ""): \($0.bestFor)"
@@ -175,9 +155,6 @@ public enum ModelCatalog {
         }.joined(separator: "\n")
     }
 
-    // MARK: Sizes
-
-    /// `width`×`height` scaled (keeping the aspect) into the model's pixel limits, in multiples of `multiple`.
     static func fit(_ width: Int, _ height: Int, multiple m: Int, area: ClosedRange<Int>) -> (Int, Int) {
         var w = Double(max(width, 1)), h = Double(max(height, 1))
         let a = w * h
@@ -186,7 +163,6 @@ public enum ModelCatalog {
         } else if a > Double(area.upperBound) {
             let k = (Double(area.upperBound) / a).squareRoot(); w *= k; h *= k
         }
-        // Round up when that keeps it under the cap (so the floor is never missed), else down.
         func snap(_ v: Double, up: Bool) -> Int {
             max(m, Int((up ? (v / Double(m)).rounded(.up) : (v / Double(m)).rounded(.down))) * m)
         }
@@ -195,7 +171,6 @@ public enum ModelCatalog {
         return (sw, sh)
     }
 
-    /// The listed ratio closest to `width`/`height` (by log distance).
     static func nearestRatio(_ width: Int, _ height: Int, in ratios: [String]) -> String {
         let target = log(Double(max(width, 1)) / Double(max(height, 1)))
         func value(_ r: String) -> Double {

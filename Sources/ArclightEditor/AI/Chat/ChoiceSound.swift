@@ -2,11 +2,7 @@ import AVFoundation
 import ArclightCore
 import SwiftUI
 
-/// Plays the sound candidates of a choice card: each on its own, or in the scene's mix around where it would
-/// sit. Previews are rendered off the main thread (the same mix and master limiter as an export) and kept for
-/// the session.
 final class ChoiceSoundPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
-    /// The preview that is playing or being prepared ("<option id>:alone" / "<option id>:scene").
     @Published private(set) var active: String?
     @Published private(set) var preparing = false
     @Published private(set) var failed: String?
@@ -23,7 +19,9 @@ final class ChoiceSoundPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate
         if let u = files[key] { start(u, key); return }
         preparing = true
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let result = Result { try SceneMix.preview(sound.clip, in: scene, replace: sound.replace ?? [], assets: assets) }
+            let result = Result {
+                try SceneMix.preview(sound.clip, in: scene, replace: sound.replace ?? [], assets: assets)
+            }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.preparing = false
@@ -46,7 +44,9 @@ final class ChoiceSoundPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate
     }
 
     private func start(_ url: URL, _ key: String) {
-        guard let p = try? AVAudioPlayer(contentsOf: url) else { active = nil; failed = "can't play the preview"; return }
+        guard let p = try? AVAudioPlayer(contentsOf: url) else {
+            active = nil; failed = "can't play the preview"; return
+        }
         p.delegate = self
         player = p
         p.play()
@@ -57,20 +57,20 @@ final class ChoiceSoundPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate
     }
 }
 
-/// The play buttons under a sound option: the sound alone, and in the scene when the option names one.
 struct ChoiceSoundButtons: View {
     let doc: EditorDocument
     @ObservedObject var player: ChoiceSoundPlayer
     let option: ChatChoice.Option
     let sound: ChatChoice.Sound
-    /// Reads a scene by id (the card's cache of scenes on disk).
     let scene: (String) -> Scene?
 
     var body: some View {
         HStack(spacing: 6) {
             button("Sound", key: "\(option.id):alone", scene: nil, help: "Play this sound on its own")
             if let id = sound.scene {
-                button("In the scene", key: "\(option.id):scene", scene: id, help: "Play it in the scene's mix, around where it would sit")
+                button(
+                    "In the scene", key: "\(option.id):scene", scene: id,
+                    help: "Play it in the scene's mix, around where it would sit")
             }
             Spacer(minLength: 0)
         }

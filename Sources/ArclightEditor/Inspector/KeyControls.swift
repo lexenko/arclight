@@ -1,7 +1,6 @@
 import ArclightCore
 import SwiftUI
 
-/// ‹ ◆ › keyframe navigation (After Effects / Resolve style) plus "remove animation" for an animated prop.
 struct KeyControls: View {
     let animated: Bool
     let keyHere: Bool
@@ -10,7 +9,6 @@ struct KeyControls: View {
     let toggle: () -> Void
     let next: () -> Void
     let reset: () -> Void
-    /// Rows keep "remove animation" in their … menu; object headers show it here.
     var showReset = true
 
     var body: some View {
@@ -47,7 +45,6 @@ struct KeyControls: View {
 }
 
 extension KeyControls {
-    /// Keyframe controls for a slot's root prop.
     init(doc: EditorDocument, slot: Slot, showReset: Bool = true) {
         self.init(
             animated: slot.rootAnimated, keyHere: slot.keyHere,
@@ -58,7 +55,6 @@ extension KeyControls {
     }
 }
 
-/// "Easing into this keyframe" expandable section inside inspector `FastPopover` menus when a key exists at the playhead.
 struct KeyEasingSection: View {
     let doc: EditorDocument
     let slot: Slot

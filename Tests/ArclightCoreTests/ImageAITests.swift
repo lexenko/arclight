@@ -5,7 +5,6 @@ import Testing
 @testable import ArclightCore
 @testable import ArclightMCP
 
-/// A stand-in for fal.ai: solid-colour results of the requested size, and a record of what was asked.
 final class FakeProvider: ImageProvider, @unchecked Sendable {
     var name: String { "fake" }
     var calls: [String] = []
@@ -39,13 +38,11 @@ final class FakeProvider: ImageProvider, @unchecked Sendable {
     }
 }
 
-/// Serves canned fal queue responses: submit → status (IN_PROGRESS, then COMPLETED) → result → image bytes.
 final class FalMock: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var log: [String] = []
     nonisolated(unsafe) static var statuses: [String] = []
     nonisolated(unsafe) static var submitCode = 200
     nonisolated(unsafe) static var png = Data()
-    /// Model paths whose submit answers 422 (fallback tests).
     nonisolated(unsafe) static var reject: Set<String> = []
 
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -112,7 +109,7 @@ final class FalMock: URLProtocol, @unchecked Sendable {
         let img = try await fal.generate(prompt: "a cat", width: 64, height: 32, seed: 1)
         #expect(img.width == 64 && img.height == 32)
         #expect(FalMock.log.first == "POST https://queue.test/\(ModelCatalog.defaultImage) Key k123")
-        #expect(FalMock.log.filter { $0.contains("/status") }.count == 3)  // queue, progress, completed
+        #expect(FalMock.log.filter { $0.contains("/status") }.count == 3)
         #expect(FalMock.log.last?.hasPrefix("GET https://cdn.test/out.png") == true)
     }
 
@@ -124,31 +121,26 @@ final class FalMock: URLProtocol, @unchecked Sendable {
         _ = try await fal.generating(with: "fal-ai/flux-pro/v1.1").generate(
             prompt: "x", width: 64, height: 32, seed: nil)
         #expect(FalMock.log.first == "POST https://queue.test/fal-ai/flux-pro/v1.1 Key k")
-        #expect(fal.models.generate == ModelCatalog.auto)  // the original is unchanged
+        #expect(fal.models.generate == ModelCatalog.auto)
 
-        // GPT Image on fal takes {width, height} (a "1536x1024" string was a 422), within its pixel limits.
         let gpt = FalProvider.generateInput(
             model: "openai/gpt-image-2.6/flare/text-to-image", prompt: "x", width: 1280, height: 720, seed: 3,
             options: GenerateOptions(transparent: true, quality: "medium"))
         #expect(gpt["image_size"]?["width"] == 1280 && gpt["image_size"]?["height"] == 720)
         #expect(gpt["background"] == "transparent" && gpt["quality"] == "medium" && gpt["seed"] == nil)
-        // Seedream needs at least 921,600 px: a small request is scaled up, keeping the aspect, in multiples of 16.
         let sd = FalProvider.generateInput(
             model: "bytedance/seedream/v5.5/text-to-image", prompt: "x", width: 512, height: 512, seed: nil)
         let sw = Int(sd["image_size"]?["width"]?.double ?? 0), sh = Int(sd["image_size"]?["height"]?.double ?? 0)
         #expect(sw == sh && sw % 16 == 0 && sw * sh >= 921_600)
-        // Aspect-ratio models get the nearest ratio.
         let f3 = FalProvider.generateInput(
             model: "blackforestlabs/flux-3/text-to-image", prompt: "x", width: 1280, height: 720, seed: nil)
         #expect(f3["aspect_ratio"] == "16:9" && f3["image_size"] == nil)
-        // Raw options win; the transparent flag is dropped on models without it.
         let z = FalProvider.generateInput(
             model: "fal-ai/z-image/turbo", prompt: "x", width: 640, height: 640, seed: 2,
             options: GenerateOptions(transparent: true, extra: ["num_inference_steps": 4]))
         #expect(z["background"] == nil && z["num_inference_steps"] == 4 && z["seed"] == 2)
         let flux = FalProvider.generateInput(model: "fal-ai/flux/dev", prompt: "x", width: 1280, height: 720, seed: 3)
         #expect(flux["image_size"]?["width"] == 1280 && flux["seed"] == 3)
-        // Auto picks by purpose.
         #expect(ModelCatalog.pick(.draft, transparent: false) == "fal-ai/z-image/turbo")
         #expect(ModelCatalog.pick(nil, transparent: true) == ModelCatalog.defaultImage)
         #expect(FalProvider.model3DInput(model: "fal-ai/hyper3d/rodin/v2", image: "d")["input_image_urls"] == ["d"])
@@ -172,7 +164,6 @@ final class FalMock: URLProtocol, @unchecked Sendable {
             prompt: "x", width: 64, height: 32, seed: nil, options: GenerateOptions())
         #expect(g.model == ModelCatalog.defaultImage)
         #expect(g.failed.first?.contains("image_size: Input should be a valid dictionary") == true)
-        // With fallback off the error comes through.
         await #expect(throws: ImageAIError.self) {
             _ = try await fal.generating(with: "openai/gpt-image-2.6/flare/text-to-image").generate(
                 prompt: "x", width: 64, height: 32, seed: nil, options: GenerateOptions(fallback: false))
@@ -223,7 +214,7 @@ final class FalMock: URLProtocol, @unchecked Sendable {
         #expect(FileManager.default.fileExists(atPath: tp.store.assetsURL.appendingPathComponent(cut.asset).path))
         var after = try SceneOps.apply(cut.ops, to: s).scene
         #expect(after.node("photo")?.props["src"] == .value("photo-cutout.png"))
-        #expect(after.node("photo")?.props["width"] == .value(400))  // drawn size kept
+        #expect(after.node("photo")?.props["width"] == .value(400))
 
         let up = try await ImageAI.upscale(layer: "photo", in: after, store: tp.store, factor: 2, provider: fake)
         #expect(up.asset == "photo-cutout-x2.png")
@@ -234,7 +225,7 @@ final class FalMock: URLProtocol, @unchecked Sendable {
             layer: "photo", in: s, store: tp.store, left: 100, top: 0, right: 0, bottom: 0, prompt: "", provider: fake)
         let e = try SceneOps.apply(ex.ops, to: s).scene.node("photo")!
         #expect(e.props["width"] == .value(500) && e.props["height"] == .value(200))
-        #expect(e.props["x"] == .value(250))  // grew left: centre moves left by half the new width
+        #expect(e.props["x"] == .value(250))
         #expect(fake.calls.contains("fill 500x200"))
 
         let gen = try await ImageAI.generate(
@@ -260,7 +251,6 @@ final class FalMock: URLProtocol, @unchecked Sendable {
         #expect(n.props["x"] == .value(140) && n.props["y"] == .value(120) && n.props["width"] == .value(80))
         #expect(out.nodes.map(\.id) == ["photo", r.layer])
         let mask = try #require(fake.lastMask)
-        // The window is the selection plus context around it; the mask is white only over the selection.
         #expect(mask.width == 160 && mask.height == 120)
         await #expect(throws: ImageAIError.self) {
             _ = try await ImageAI.fill(
@@ -281,7 +271,6 @@ final class FalMock: URLProtocol, @unchecked Sendable {
         func run(_ n: String, _ a: [String: JSONValue]) throws -> String {
             try server.tools.first { $0.name == n }!.run(a).compactMap { $0.object?["text"]?.string }.joined()
         }
-        // Without a key (and no override) the fal tools explain how to turn them on.
         let saved = KeychainStore.backend
         KeychainStore.backend = KeychainStore.MemoryBackend()
         defer { KeychainStore.backend = saved }
@@ -297,14 +286,12 @@ final class FalMock: URLProtocol, @unchecked Sendable {
         let gen = try run("image_generate", ["prompt": "sunset", "thumbnail": "t", "width": 512, "height": 512])
         #expect(gen.contains("gen-sunset.png"))
         #expect(throws: (any Error).self) { try run("image_generate", ["prompt": "x", "model": "../etc"]) }
-        _ = try run("image_generate", ["prompt": "dusk", "model": "fal-ai/flux-pro/v1.1"])  // fake provider ignores it
+        _ = try run("image_generate", ["prompt": "dusk", "model": "fal-ai/flux-pro/v1.1"])
         let st = try ProjectStore(url: tp.url)
         #expect(st.thumbnails["t"]?.artboards[0].nodes.count == 2)
         #expect(try run("image_status", [:]).contains("fal.ai: on"))
-        // Scenes work too.
         _ = try run("image_remove_bg", ["scene": "s", "layer": "photo", "engine": "fal"])
         #expect(try ProjectStore(url: tp.url).scenes["s"]?.node("photo")?.props["src"] == .value("photo-cutout.png"))
-        // A depth map turns the layer into a 3D relief.
         let d = try run("image_depth", ["scene": "s", "layer": "photo", "amount": 150])
         #expect(d.contains("-depth.png"))
         let relief = try #require(try ProjectStore(url: tp.url).scenes["s"]?.node("photo"))
@@ -314,7 +301,6 @@ final class FalMock: URLProtocol, @unchecked Sendable {
         #expect(throws: (any Error).self) { try run("image_depth", ["scene": "s", "layer": "photo", "amount": -1]) }
     }
 
-    /// On-device cut-out of a real photo (one of macOS's account pictures), through the same path the editor uses.
     @Test(.enabled(if: FileManager.default.fileExists(atPath: "/Library/User Pictures/Animals/Eagle.heic")))
     func localBackgroundRemovalMakesTheBackgroundTransparent() async throws {
         let tp = try TempProject("cutout")
@@ -327,7 +313,7 @@ final class FalMock: URLProtocol, @unchecked Sendable {
         let ctx = try #require(ImageData.context(img.width, img.height))
         ctx.draw(img, in: CGRect(x: 0, y: 0, width: img.width, height: img.height))
         let d = try #require(ctx.data?.assumingMemoryBound(to: UInt8.self))
-        let corner = d[3]  // top-left alpha: sky, removed
+        let corner = d[3]
         let centre = d[(img.height / 2) * ctx.bytesPerRow + (img.width / 2) * 4 + 3]
         #expect(corner < 20 && centre > 200, "corner \(corner) centre \(centre)")
     }

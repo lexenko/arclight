@@ -6,26 +6,21 @@ import simd
 @testable import ArclightCore
 @testable import ArclightEditor
 
-/// Canvas tools: zoom/pan, rulers, snapping, handles, anchor compensation, align/distribute, selection,
-/// 3D picking and camera orbit (pure geometry), plus the document commands built on them.
 @Suite(.serialized) struct CanvasTests {
     func near(_ a: CGFloat, _ b: CGFloat, _ eps: CGFloat = 1e-6) -> Bool { abs(a - b) <= eps }
     func near(_ a: Double, _ b: Double, _ eps: Double = 1e-6) -> Bool { abs(a - b) <= eps }
     func near(_ a: SIMD3<Float>, _ b: SIMD3<Float>, _ eps: Float = 1e-2) -> Bool { simd_length(a - b) <= eps }
 
-    // MARK: Zoom & pan
-
     @Test func fitLetterboxesAndZoomKeepsPointUnderPointer() {
         let canvas = CGSize(width: 1920, height: 1080), view = CGSize(width: 1000, height: 800)
         #expect(near(ViewZoom.fit(canvas: canvas, view: view, pad: 20), 960 / 1920))
         let s0: CGFloat = 0.5, s1: CGFloat = 2, pan0 = CGSize(width: 30, height: -12)
-        let pointer = CGPoint(x: 710, y: 260)  // viewport coords
+        let pointer = CGPoint(x: 710, y: 260)
         let before = ViewZoom.canvasPoint(pointer, view: view, canvas: canvas, scale: s0, pan: pan0)
         let rel = CGPoint(x: pointer.x - view.width / 2, y: pointer.y - view.height / 2)
         let pan1 = ViewZoom.pan(zoomingFrom: s0, to: s1, at: rel, pan: pan0)
         let after = ViewZoom.canvasPoint(pointer, view: view, canvas: canvas, scale: s1, pan: pan1)
         #expect(near(before.x, after.x, 1e-6) && near(before.y, after.y, 1e-6))
-        // Centre of the viewport at no pan = canvas centre.
         let c = ViewZoom.canvasPoint(CGPoint(x: 500, y: 400), view: view, canvas: canvas, scale: 0.5, pan: .zero)
         #expect(near(c.x, 960) && near(c.y, 540))
         #expect(ViewZoom.clamp(100) == ViewZoom.maxScale && ViewZoom.clamp(0) == ViewZoom.minScale)
@@ -52,13 +47,13 @@ import simd
     }
 
     @Test func rulerStepsAreNiceAndTicksCoverRange() {
-        #expect(RulerMath.step(scale: 1) == 100)  // 60 px → 100
-        #expect(RulerMath.step(scale: 0.5) == 200)  // 120 px → 200
-        #expect(RulerMath.step(scale: 0.25) == 500)  // 240 → 500
-        #expect(RulerMath.step(scale: 4) == 20)  // 15 → 20
-        #expect(RulerMath.step(scale: 8) == 10)  // 7.5 → 10
+        #expect(RulerMath.step(scale: 1) == 100)
+        #expect(RulerMath.step(scale: 0.5) == 200)
+        #expect(RulerMath.step(scale: 0.25) == 500)
+        #expect(RulerMath.step(scale: 4) == 20)
+        #expect(RulerMath.step(scale: 8) == 10)
         #expect(RulerMath.ticks(from: -30, to: 250, step: 100) == [0, 100, 200])
-        #expect(RulerMath.ticks(from: 0, to: 1e9, step: 1).isEmpty)  // too many: drawn as nothing
+        #expect(RulerMath.ticks(from: 0, to: 1e9, step: 1).isEmpty)
     }
 
     @Test func guidesSafeAreasAndThirds() {
@@ -68,49 +63,36 @@ import simd
         #expect(CanvasGuides.thirds(c).xs == [640, 1280] && CanvasGuides.thirds(c).ys == [360, 720])
     }
 
-    // MARK: Snapping
-
     @Test func snapToCanvasCentreAndOtherLayers() {
         let canvas = CGSize(width: 1000, height: 500)
         let (xs, ys) = Snap.targets(canvas: canvas, others: [CGRect(x: 100, y: 100, width: 50, height: 50)])
-        // centre, other's edge, safe
         #expect(xs.contains(500) && xs.contains(150) && xs.contains(50) && ys.contains(125))
-        // A 100-wide box whose centre is at 503: snaps 3 px left to the canvas centre.
         var r = Snap.snap(CGRect(x: 453, y: 300, width: 100, height: 40), xs: xs, ys: ys, threshold: 6)
         #expect(r.offset.width == -3 && r.lines.contains(SnapLine(axis: .x, value: 500)))
-        // Top edge 2 px under the other layer's bottom edge (150).
         r = Snap.snap(CGRect(x: 700, y: 152, width: 10, height: 10), xs: [], ys: ys, threshold: 6)
         #expect(r.offset.height == -2 && r.lines == [SnapLine(axis: .y, value: 150)])
-        // Nothing near: no snap.
         r = Snap.snap(CGRect(x: 300, y: 300, width: 10, height: 10), xs: [0, 1000], ys: [0], threshold: 6)
         #expect(r.offset == .zero && r.lines.isEmpty)
-        // Closest target wins.
         #expect(Snap.best([10], [14, 8], threshold: 6)?.at == 8)
     }
-
-    // MARK: Handles
 
     @Test func handlesAndScaleFactors() {
         let q = [CGPoint(x: 0, y: 0), CGPoint(x: 100, y: 0), CGPoint(x: 100, y: 50), CGPoint(x: 0, y: 50)]
         #expect(Handle.top.point(on: q) == CGPoint(x: 50, y: 0) && Handle.left.point(on: q) == CGPoint(x: 0, y: 25))
         #expect(Handle.topLeft.opposite == .bottomRight && Handle.right.opposite == .left)
         #expect(Handle.allCases.filter(\.isCorner).count == 4)
-        // Corner, free: both axes follow the pointer.
         var f = TransformMath.scaleFactors(
             handle: .bottomRight, v0: CGPoint(x: 50, y: 25), v: CGPoint(x: 100, y: 25), uniform: false)
         #expect(f.x == 2 && f.y == 1)
-        // Corner, ⇧: uniform (projection onto the diagonal).
         f = TransformMath.scaleFactors(
             handle: .bottomRight, v0: CGPoint(x: 50, y: 25), v: CGPoint(x: 100, y: 50), uniform: true)
         #expect(near(f.x, 2) && near(f.y, 2))
-        // Side: one axis only.
         f = TransformMath.scaleFactors(
             handle: .right, v0: CGPoint(x: 50, y: 25), v: CGPoint(x: 75, y: 80), uniform: false)
         #expect(f.x == 1.5 && f.y == 1)
         f = TransformMath.scaleFactors(
             handle: .top, v0: CGPoint(x: 0, y: -25), v: CGPoint(x: 30, y: -50), uniform: false)
         #expect(f.x == 1 && f.y == 2)
-        // Degenerate grab (on the origin) doesn't explode.
         f = TransformMath.scaleFactors(handle: .right, v0: .zero, v: CGPoint(x: 10, y: 0), uniform: false)
         #expect(f.x == 1)
         #expect(TransformMath.scaleValue(1.2, 1.2, wasArray: false) == .number(1.2))
@@ -121,7 +103,6 @@ import simd
     @Test func rotateHandleSitsAboveTheBox() {
         let q = [CGPoint(x: 0, y: 100), CGPoint(x: 100, y: 100), CGPoint(x: 100, y: 150), CGPoint(x: 0, y: 150)]
         #expect(GizmoLayout.rotateHandle(q) == CGPoint(x: 50, y: 100 - GizmoLayout.rotateOffset))
-        // Box rotated 90° clockwise: its "up" now points to +x.
         let r = [CGPoint(x: 50, y: 0), CGPoint(x: 50, y: 100), CGPoint(x: 0, y: 100), CGPoint(x: 0, y: 0)]
         let h = GizmoLayout.rotateHandle(r)
         #expect(near(h.x, 50 + GizmoLayout.rotateOffset) && near(h.y, 50))
@@ -129,7 +110,6 @@ import simd
 
     @Test func rotationFollowsPointerAndSnaps() {
         let pivot = CGPoint(x: 0, y: 0)
-        // Pointer from straight up (−y) to the right (+x): +90° (clockwise on a y-down canvas).
         #expect(
             near(
                 TransformMath.rotation(
@@ -137,7 +117,6 @@ import simd
         #expect(
             TransformMath.rotation(
                 start: 0, pivot: pivot, from: CGPoint(x: 10, y: 0), to: CGPoint(x: 10, y: 2.2), snap: true) == 15)
-        // Crossing ±180° doesn't jump a full turn.
         let r = TransformMath.rotation(
             start: 0, pivot: pivot, from: CGPoint(x: -10, y: -0.1), to: CGPoint(x: -10, y: 0.1), snap: false)
         #expect(abs(r) < 2)
@@ -160,8 +139,6 @@ import simd
         }
     }
 
-    // MARK: Align & distribute
-
     @Test func alignAndDistribute() {
         let rs = [
             CGRect(x: 0, y: 0, width: 10, height: 10), CGRect(x: 50, y: 20, width: 30, height: 10),
@@ -173,21 +150,16 @@ import simd
         #expect(Align.offsets(rs, .top).map(\.height) == [0, -20, -5])
         #expect(Align.offsets(rs, .bottom).map(\.height) == [35, 15, 0])
         #expect(Align.offsets(rs, .vMiddle).map(\.height) == [17.5, -2.5, -2.5])
-        // One rect aligned to the canvas.
         #expect(
             Align.offsets([rs[1]], .hCenter, to: CGRect(x: 0, y: 0, width: 1000, height: 500)) == [
                 CGSize(width: 435, height: 0)
             ])
-        // Distribute: total span 220, widths 60 → gap 80; outermost stay.
         let d = Align.offsets(rs, .distributeH)
         #expect(d.map(\.width) == [0, 40, 0] && d.allSatisfy { $0.height == 0 })
-        // Order follows position, not input order.
         let shuffled = [rs[2], rs[0], rs[1]]
         #expect(Align.offsets(shuffled, .distributeH).map(\.width) == [0, 0, 40])
         #expect(Align.offsets(Array(rs.prefix(2)), .distributeV) == [.zero, .zero])
     }
-
-    // MARK: Selection
 
     @Test func shiftClickTogglesSelection() {
         var r = CanvasSelection.toggle("b", primary: "a", extras: [])
@@ -202,8 +174,6 @@ import simd
         #expect(r.primary == nil)
     }
 
-    // MARK: 3D
-
     @Test func cameraRayMatchesProjection() {
         let w: Float = 1920, h: Float = 1080
         let cams: [JSONValue?] = [
@@ -217,13 +187,11 @@ import simd
                 guard c.w > 0 else { continue }
                 let px = SIMD2((c.x / c.w + 1) / 2 * w, (1 - c.y / c.w) / 2 * h)
                 let ray = cam.ray(at: px, width: w, height: h)
-                // The point lies on the ray: distance from the ray line ≈ 0.
                 let v = p - ray.origin
                 let off = v - simd_dot(v, ray.dir) * ray.dir
                 #expect(simd_length(off) < 0.5, "camera \(String(describing: json)) point \(p)")
             }
         }
-        // Default camera: the canvas centre looks straight ahead and z = 0 maps 1:1 to the canvas.
         let d = CameraState.make(nil, width: w, height: h)
         let r = d.ray(at: SIMD2(100, 200), width: w, height: h)
         let hit = r.origin + r.dir * ((0 - r.origin.z) / r.dir.z)
@@ -232,17 +200,15 @@ import simd
 
     @Test func rayPlaneOrbitAndDolly() {
         #expect(Space3D.hitPlane(origin: SIMD3(0, -100, 0), dir: SIMD3(0, 1, 0), planeY: 50) == SIMD3(0, 50, 0))
-        #expect(Space3D.hitPlane(origin: SIMD3(0, -100, 0), dir: SIMD3(1, 0, 0), planeY: 50) == nil)  // parallel
-        #expect(Space3D.hitPlane(origin: SIMD3(0, -100, 0), dir: SIMD3(0, -1, 0), planeY: 50) == nil)  // behind
+        #expect(Space3D.hitPlane(origin: SIMD3(0, -100, 0), dir: SIMD3(1, 0, 0), planeY: 50) == nil)
+        #expect(Space3D.hitPlane(origin: SIMD3(0, -100, 0), dir: SIMD3(0, -1, 0), planeY: 50) == nil)
         let t = SIMD3<Float>(960, 540, 0), eye = SIMD3<Float>(960, 540, -1000)
-        // Yaw a quarter turn: still 1000 away, same height, moved to the side.
         let e1 = Space3D.orbit(eye: eye, target: t, yaw: .pi / 2, pitch: 0)
         #expect(abs(simd_length(e1 - t) - 1000) < 0.1 && abs(e1.y - 540) < 0.01 && abs(abs(e1.x - 960) - 1000) < 0.1)
-        // Pitch is clamped short of straight overhead (y down: above = smaller y).
         let e2 = Space3D.orbit(eye: eye, target: t, yaw: 0, pitch: 3)
         #expect(e2.y < 540 && abs(simd_length(e2 - t) - 1000) < 0.1 && abs(e2.z - t.z) > 50)
         #expect(near(Space3D.dolly(eye: eye, target: t, factor: 0.5), SIMD3(960, 540, -500)))
-        #expect(near(Space3D.dolly(eye: eye, target: t, factor: 0), SIMD3(960, 540, -10)))  // min distance
+        #expect(near(Space3D.dolly(eye: eye, target: t, factor: 0), SIMD3(960, 540, -10)))
         let (de, dt) = Space3D.eyeTarget(nil, width: 1920, height: 1080)
         let cam = CameraState.make(nil, width: 1920, height: 1080)
         #expect(near(de, cam.position) && dt == SIMD3(960, 540, 0))
@@ -268,8 +234,6 @@ import simd
             pan: CGSize(width: 5, height: -5))
         #expect(o == CGPoint(x: 500 + 5 - 400, y: 400 - 5 - 200))
     }
-
-    // MARK: Document commands
 
     func makeDoc() throws -> (EditorDocument, URL) {
         var s = ArclightCore.Scene(id: "s", duration: 4)
@@ -309,18 +273,15 @@ import simd
         #expect(abs(ra.minX - rb.minX) < 0.5 && doc.scene.node("a")?.props["x"] == .value(100))
         doc.undo()
         #expect(doc.scene.node("b")?.props["x"] == .value(400))
-        // Single layer: align to the canvas centre.
         doc.multiSelection = []; doc.selection = "b"
         doc.align(.hCenter)
         #expect(doc.scene.node("b")?.props["x"] == .value(960))
-        // Nudge needs canvas focus.
         CanvasFocus.doc = nil
         #expect(!doc.nudge(dx: 1, dy: 0))
         CanvasFocus.doc = ObjectIdentifier(doc)
         defer { CanvasFocus.doc = nil }
         #expect(doc.nudge(dx: 10, dy: -1))
         #expect(doc.scene.node("b")?.props["x"] == .value(970) && doc.scene.node("b")?.props["y"] == .value(299))
-        // Animated prop: the nudge auto-keys at the playhead.
         doc.selection = "c"; doc.time = 1
         doc.nudge(dx: 5, dy: 0)
         if case .keys(let ks)? = doc.scene.node("c")?.props["x"] {
@@ -347,16 +308,13 @@ import simd
     @Test(.requiresMetal) func floorPickingAndCameraWrites() throws {
         let (doc, url) = try makeDoc()
         defer { try? FileManager.default.removeItem(at: url) }
-        // Default camera: a canvas pixel maps back to the floor point that projects onto it.
         let p = SIMD3<Float>(700, 800, 250)
         let c = doc.project(p)!
         let back = doc.floorPoint(c, planeY: 800)!
         #expect(near(back, p, 0.5))
-        // Orbit/dolly write position (+ target when missing) as a constant.
         doc.dollyCamera(factor: 0.5)
         let cam = doc.scene.camera?.rawValue(at: 0)?.object
         #expect(cam?["position"] != nil && cam?["target"] == [.number(960), .number(540), .number(0)])
-        // Keyframed camera: a key at the playhead.
         doc.edit { $0.camera = .keys([Keyframe(t: 0, v: ["position": [960, 540, -1500], "target": [960, 540, 0]])]) }
         doc.time = 2
         doc.setCamera(eye: SIMD3(100, 200, -300), target: SIMD3(960, 540, 0))
@@ -386,12 +344,11 @@ import simd
         let img = doc.scene.nodes.first { $0.type == "image" }
         #expect(
             img?.props["src"] == .value("pic.png") && img?.props["x"] == .value(300) && img?.props["y"] == .value(200))
-        #expect(img?.props["width"] == .value(1536))  // 4000×1000 fitted into 80% of 1920×1080
+        #expect(img?.props["width"] == .value(1536))
         #expect(doc.selection == img?.id)
         #expect(doc.scene.audio?.src == "voice.wav")
         #expect(FileManager.default.fileExists(atPath: doc.assets.appendingPathComponent("pic.png").path))
         #expect(FileManager.default.fileExists(atPath: url.appendingPathComponent("fonts/Brand.ttf").path))
-        // Dropping a file that's already in assets/ doesn't delete it.
         doc.dropFiles([doc.assets.appendingPathComponent("pic.png")], at: .zero)
         #expect(FileManager.default.fileExists(atPath: doc.assets.appendingPathComponent("pic.png").path))
     }

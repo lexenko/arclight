@@ -2,7 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// An expression in a field: one-line preview + inline compile error + value at the playhead. Click to edit.
 struct ExprField: View {
     let doc: EditorDocument
     let slot: Slot
@@ -149,7 +148,6 @@ private struct ExpressionEditor: View {
         .buttonStyle(.plain).cursor(.pointingHand).help(h.doc + "\n" + h.insert)
     }
 
-    /// The expression's value at the playhead (for repeater copies: copy 0).
     static func valueText(_ doc: EditorDocument, _ slot: Slot, _ src: String) -> String {
         guard doc.exprError(src) == nil else { return "—" }
         let v = doc.renderer.evaluator.expr.eval(src, t: slot.local, T: doc.time, i: 0, d: doc.scene.duration, n: 1)
@@ -165,7 +163,6 @@ private struct ExpressionEditor: View {
     }
 }
 
-/// Lets SwiftUI buttons insert text at the cursor of the NSTextView.
 private final class CodeEditorController: ObservableObject {
     weak var textView: NSTextView?
     func insert(_ s: String) {
@@ -175,7 +172,6 @@ private final class CodeEditorController: ObservableObject {
     }
 }
 
-/// Monospace plain-text editor (no smart quotes or substitutions).
 private struct CodeTextView: NSViewRepresentable {
     @Binding var text: String
     let controller: CodeEditorController
@@ -210,7 +206,6 @@ private struct CodeTextView: NSViewRepresentable {
         controller.textView = tv
     }
 
-    /// AppKit colours are fixed values: refreshed on every update and on app theme changes (not just at creation).
     static func applyTheme(_ tv: NSTextView) {
         let c = NSColor(UI.text)
         if tv.textColor != c { tv.textColor = c }

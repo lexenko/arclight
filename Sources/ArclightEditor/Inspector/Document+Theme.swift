@@ -1,16 +1,11 @@
 import ArclightCore
 import Foundation
 
-/// Undo history for project theme edits (the scene undo stack only holds scene snapshots). One per document
-/// (`EditorDocument.themeHistory`), so it lives and dies with it.
 final class ThemeHistory {
     var undo: [[String: JSONValue]] = []
     var redo: [[String: JSONValue]] = []
-    /// Last single-token edit (key, time): quick successive edits of one token (colour panel drags) coalesce.
     var last: (key: String, at: Date)?
-    /// Scene as it was at the latest theme edit: if the scene hasn't changed since, ⌘Z undoes the theme first.
     var sceneAtEdit: Scene?
-    /// True right after a theme undo, so ⌘⇧Z redoes the theme first.
     var lastUndoWasTheme = false
 }
 
@@ -18,7 +13,6 @@ extension EditorDocument {
     var canUndoTheme: Bool { !themeHistory.undo.isEmpty }
     var canRedoTheme: Bool { !themeHistory.redo.isEmpty }
 
-    /// Replaces the whole project theme as one undoable step.
     func replaceTheme(_ theme: [String: JSONValue], coalesceKey: String? = nil) {
         let old = project.theme
         guard theme != old else { return }
@@ -35,20 +29,17 @@ extension EditorDocument {
         writeTheme(theme)
     }
 
-    /// Sets (or with nil removes) one token, undoably.
     func setThemeToken(_ key: String, _ value: JSONValue?) {
         var t = project.theme
         t[key] = value
         replaceTheme(t, coalesceKey: value == nil ? nil : key)
     }
 
-    /// Applies a preset: its tokens replace the matching ones, custom extra tokens stay.
     func applyThemePreset(_ preset: ThemePreset) {
         replaceTheme(ThemePresets.applying(preset, to: project.theme))
         flash("Theme: \(preset.name)")
     }
 
-    /// ⌘Z: undoes whichever happened last, a theme edit or a scene edit.
     func undoLatest() {
         let h = themeHistory
         if canUndoTheme, !canUndo || h.sceneAtEdit == scene {
@@ -58,7 +49,6 @@ extension EditorDocument {
         }
     }
 
-    /// ⇧⌘Z: redoes in the reverse order of `undoLatest`.
     func redoLatest() {
         let h = themeHistory
         if canRedoTheme, !canRedo || h.lastUndoWasTheme { redoTheme(); h.sceneAtEdit = scene } else { redo() }
@@ -83,10 +73,8 @@ extension EditorDocument {
         return true
     }
 
-    /// The preset the current theme matches, if any.
     var currentThemePreset: ThemePreset? { ThemePresets.current(project.theme) }
 
-    /// The colours to show for the theme in compact previews: background, text, accent, then pool/muted.
     var themeSwatchColors: [String] {
         let t = project.theme
         return ["bg", "fg", "accent", "muted", "pool"].compactMap { k in

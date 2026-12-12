@@ -1,37 +1,24 @@
 import ArclightCore
 import SwiftUI
 
-/// One schema field at one place: a root prop of a layer or the scene, plus a path inside it.
-/// Reads the stored value at the playhead and writes through `EditorDocument.write` (auto-key aware).
 struct Slot {
     let host: PropHost
     let root: String
     let path: [String]
     let field: Field
-    /// Stored value at the playhead (tokens kept), nil when absent.
     let stored: JSONValue?
-    /// Expression source when the value is an expression.
     let expr: String?
-    /// The root prop is keyframed.
     let rootAnimated: Bool
     let keyHere: Bool
-    /// Node-local (or scene) playhead time for this host.
     let local: Double
-    /// Inside a list (e.g. camera shake): edits apply to every keyframe of a keyframed root, since lists
-    /// don't interpolate.
     var allKeys = false
-    /// A number setting inside a layer's object setting that holds its own keyframes
-    /// (`"pool": {"intensity": {"k": …}}`): `stored` is its value at the playhead, and it is changed only through
-    /// the object's "Edit as JSON…", so a typed or dragged number can't replace the keyframes.
     var keyedInside = false
 
     var isTop: Bool { path.isEmpty }
     var isSet: Bool { stored != nil || expr != nil }
     var id: String { ([root] + path).joined(separator: ".") }
-    /// Value to show: stored, else the schema default.
     var shown: JSONValue? { stored ?? field.defaultValue }
 
-    /// Expressions are evaluated per prop by the engine at the top level, and per copy inside `instance`.
     var exprAllowed: Bool {
         guard field.animatable else { return false }
         switch field.kind {
@@ -41,7 +28,6 @@ struct Slot {
         return isTop || (root == "instance" && path.count == 1)
     }
 
-    /// Top-level animatable props get ‹ ◆ › controls (objects have them in their header).
     var keyable: Bool { isTop && field.animatable && expr == nil }
 }
 
@@ -69,7 +55,6 @@ extension EditorDocument {
 
     func child(_ s: Slot, _ f: Field) -> Slot { child(s, [f.name], f) }
 
-    /// A slot further down the path (e.g. a list row's field: `["0", "symbol"]`).
     func child(_ s: Slot, _ components: [String], _ f: Field) -> Slot {
         var c = slot(s.host, s.root, path: s.path + components, field: f)
         if case .list = s.field.kind { c.allKeys = true } else { c.allKeys = s.allKeys }
@@ -89,7 +74,6 @@ extension EditorDocument {
         }
     }
 
-    /// Switches a slot to an expression (or back to a plain value when `src` is nil).
     func setExpr(_ s: Slot, _ src: String?) {
         if s.isTop {
             if let src {
@@ -102,7 +86,6 @@ extension EditorDocument {
         }
     }
 
-    /// Value of a slot at the playhead as the renderer sees it (tokens resolved, expressions run).
     func evaluated(_ s: Slot) -> JSONValue? {
         if let e = s.expr {
             return renderer.evaluator.value(.expr(e), t: s.local, T: time, duration: scene.duration)
@@ -110,9 +93,8 @@ extension EditorDocument {
         return s.stored.map { renderer.evaluator.resolve($0) }
     }
 
-    /// Begins/updates/ends a drag on a slot (one undo step per drag).
     func scrub(_ s: Slot, _ v: Double, _ phase: ScrubLabel.Phase) {
-        guard !s.keyedInside else { return }  // one number would replace its keyframes
+        guard !s.keyedInside else { return }
         switch phase {
         case .began: beginGesture()
         case .changed: write(s, .number(v))
@@ -121,12 +103,9 @@ extension EditorDocument {
     }
 }
 
-// MARK: - Search
-
 private struct InspectorQueryKey: EnvironmentKey { static let defaultValue = "" }
 
 extension EnvironmentValues {
-    /// Text typed into the inspector search box (lowercased); empty shows everything.
     var inspectorQuery: String {
         get { self[InspectorQueryKey.self] }
         set { self[InspectorQueryKey.self] = newValue }
@@ -134,7 +113,6 @@ extension EnvironmentValues {
 }
 
 extension Field {
-    /// Matches the search text by name, label or doc; objects and lists also match through their fields.
     func matches(_ q: String) -> Bool {
         if q.isEmpty { return true }
         if name.lowercased().contains(q) || label.lowercased().contains(q) || doc.lowercased().contains(q) {
@@ -150,7 +128,6 @@ extension Field {
         }
     }
 
-    /// Number range and step when the field is numeric.
     var numberInfo: (min: Double?, max: Double?, step: Double, unit: String?)? {
         switch kind {
         case .number(let lo, let hi, let st, let u): return (lo, hi, st, u)

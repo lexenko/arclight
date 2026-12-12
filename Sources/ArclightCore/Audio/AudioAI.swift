@@ -1,7 +1,5 @@
 import Foundation
 
-/// AI-generated audio through fal.ai (the user's key, paid): sound effects and music from a description, and
-/// voiceover from text (ElevenLabs). Results land in assets/ like any other sound.
 public enum AudioAI {
     public enum Kind: String, CaseIterable, Sendable {
         case sfx, music, voice
@@ -9,21 +7,13 @@ public enum AudioAI {
 
     public struct Request: Sendable {
         public var kind: Kind
-        /// What it should sound like (sfx, music) or the words to say (voice).
         public var prompt: String
-        /// Seconds (sfx 0.5–30, music 3–600); nil lets the model decide.
         public var duration: Double?
-        /// Music: no singing.
         public var instrumental = true
-        /// Sfx: made to loop seamlessly.
         public var loop = false
-        /// Voice name (ElevenLabs: Rachel, Aria, Roger, Sarah, Laura, Charlie, George, River, Liam, Charlotte, …).
         public var voice: String?
-        /// Voice speed 0.7–1.2.
         public var speed: Double?
-        /// Voice language, ISO 639-1 ("ru", "en").
         public var language: String?
-        /// A fal model id for this call (default: the catalog's first for the kind).
         public var model: String?
         public init(kind: Kind, prompt: String) { self.kind = kind; self.prompt = prompt }
     }
@@ -32,22 +22,26 @@ public enum AudioAI {
         public var asset: String
         public var model: String
         public var duration: Double
-        /// Models that rejected the request before one worked.
         public var failed: [String]
     }
 
-    /// Generates and writes into assets/.
-    public static func generate(_ r: Request, name: String?, store: ProjectStore, provider: AudioProvider) async throws
+    public static func generate(
+        _ r: Request, name: String?, store: ProjectStore, provider: AudioProvider
+    ) async throws
         -> Result
     {
         let prompt = r.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !prompt.isEmpty else { throw ImageAIError.failed(r.kind == .voice ? "no text to say" : "describe the sound") }
+        guard !prompt.isEmpty else {
+            throw ImageAIError.failed(r.kind == .voice ? "no text to say" : "describe the sound")
+        }
         var req = r
         req.prompt = prompt
         let made = try await provider.audio(req)
         let base = AudioFiles.slug(name ?? ((r.kind == .voice ? "voice " : "") + prompt))
         let asset = try AudioFiles.write(made.data, base: base, store: store)
-        ImageAI.log(store, op: r.kind == .voice ? "voice" : "sound", model: made.model, prompt: prompt, source: nil, asset: asset)
+        ImageAI.log(
+            store, op: r.kind == .voice ? "voice" : "sound", model: made.model, prompt: prompt, source: nil,
+            asset: asset)
         let d = SceneAudio.info(store.assetsURL.appendingPathComponent(asset))?.duration ?? 0
         return Result(asset: asset, model: made.model, duration: d, failed: made.failed)
     }
@@ -62,12 +56,10 @@ public struct GeneratedAudio: Sendable {
     }
 }
 
-/// Something that makes audio from a request (fal.ai; tests use a stand-in).
 public protocol AudioProvider: Sendable {
     func audio(_ r: AudioAI.Request) async throws -> GeneratedAudio
 }
 
-/// The fal audio models Arclight knows how to call, in the order tried.
 public enum AudioCatalog {
     public struct Entry: Sendable {
         public var id: String
@@ -103,7 +95,6 @@ public enum AudioCatalog {
         }.joined(separator: "\n")
     }
 
-    /// The request body for a model, shaped by its family.
     static func input(model: String, _ r: AudioAI.Request) -> [String: JSONValue] {
         var b: [String: JSONValue] = [:]
         if model.contains("sound-effects") {
@@ -132,7 +123,6 @@ public enum AudioCatalog {
         return b
     }
 
-    /// The audio file a result links to: `audio.url`, `audio` as a string, or `audio_file.url`.
     static func audioURL(in v: JSONValue) -> String? {
         v["audio"]?["url"]?.string ?? v["audio"]?.string ?? v["audio_file"]?["url"]?.string
             ?? v["audio_url"]?["url"]?.string ?? v["audio_url"]?.string
@@ -140,8 +130,6 @@ public enum AudioCatalog {
 }
 
 extension FalProvider: AudioProvider {
-    /// Tries the request's model (or the catalog's models for the kind, in order) until one works; a model that
-    /// rejects the request (a 4xx other than a bad key or rate limit) moves on to the next.
     public func audio(_ r: AudioAI.Request) async throws -> GeneratedAudio {
         var p = self
         p.timeout = max(timeout, r.kind == .music ? 600 : 240)

@@ -1,7 +1,5 @@
-import AppKit
 import SwiftUI
 
-/// Keyboard map, modelled on DaVinci Resolve's Edit page.
 enum Shortcuts {
     typealias Group = (group: String, items: [(keys: [String], action: String)])
 
@@ -102,7 +100,6 @@ enum Shortcuts {
 }
 
 extension Shortcuts {
-    /// Thumbnail workspace: Figma first, Photoshop where Figma has no key.
     static let thumbnailLeft: [Group] = [
         (
             "Tools",
@@ -207,7 +204,7 @@ struct ShortcutsSheet: View {
             .padding(16)
         }
         .frame(width: 860, height: 600).background(UI.panel)
-        .themedRoot()  // a sheet is its own window: follow theme changes while it's open
+        .themedRoot()
     }
 
     private func column(_ groups: [Shortcuts.Group]) -> some View {

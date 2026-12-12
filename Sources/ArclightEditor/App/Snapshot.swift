@@ -2,13 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// `arclight snapshot <project> --out ui.png`: renders the editor UI (or one panel, `--panel`) to a PNG without
-/// showing anything on screen. Used to check UI changes during development and in CI (Scripts/verify.sh).
-///
-/// Options: `--time`, `--select <layer id | sound:<clip id> | sound:@audio>`, `--tab scenes|history|assets|ai`, `--setup` (see `applySetup`; for thumbnails
-/// `board` fits all artboards and `tool:rect` picks a tool),
-/// `--theme <AppTheme raw value>`, `--size WxH`, `--panel settings|installhelp|shortcuts|inspector|themepopover|timeline|
-/// newproject|welcome|templates|inserttemplate|savetemplate|chat|choiceviewer` (library panels fill `--size`, e.g. 980x640).
 public enum EditorSnapshot {
     public struct Options {
         public var project: String
@@ -20,7 +13,6 @@ public enum EditorSnapshot {
         public var width = 1600
         public var height = 1000
         public var setup: String?
-        /// App theme raw value (`AppTheme`), e.g. "light", "gruvboxDark". Not persisted.
         public var theme: String?
         public init(project: String, out: String) { self.project = project; self.out = out }
     }
@@ -30,7 +22,7 @@ public enum EditorSnapshot {
         var openAI = false, aiLayout = ""
         UserDefaults.standard.setVolatileDomain(
             volatile(theme: o.theme, aiOpen: false), forName: UserDefaults.argumentDomain)
-        AppTheme.apply(AppTheme.stored)  // --theme lives in the volatile domain, so nothing is saved
+        AppTheme.apply(AppTheme.stored)
         let doc: EditorDocument
         do { doc = try Offscreen.openDocument(o.project) } catch {
             FileHandle.standardError.write("cannot open project: \(error)\n".data(using: .utf8)!)
@@ -70,7 +62,6 @@ public enum EditorSnapshot {
         case "chat":
             return AnyView(ChatView(doc: doc, chat: doc.chat).frame(width: CGFloat(o.width)).background(UI.panel))
         case "choiceviewer":
-            // The last choice in the project's saved chat, open large (`--select` picks the option shown).
             guard let c = doc.chat.transcript.items.last(where: { $0.kind == .choice })?.choice else {
                 return AnyView(Text("No choice in this project's chat"))
             }
@@ -98,17 +89,12 @@ public enum EditorSnapshot {
         }
     }
 
-    /// Settings that must not leak in from the user's real preferences.
     static func volatile(theme: String?, aiOpen: Bool, layout: String = "") -> [String: Any] {
         var d: [String: Any] = [Pref.aiPanel: aiOpen, Pref.aiFloat: layout]
         if let theme { d[Pref.theme] = theme }
         return d
     }
 
-    /// `--setup` takes comma-separated items: `zoom:3`, `ai` (open the floating AI panel), `ai:collapsed`,
-    /// `ai:bottomLeading` (or any corner), `switching:thumbnail` (the workspace switch's curtain), `agent[:idle|reading|editing]` (a fake agent session on this project),
-    /// `agents:N` (N fake sessions), `rowH:N` / `audioH:N` / `soundsH:N` (timeline row and lane heights). Real
-    /// sessions are never shown.
     static func applySetup(_ setup: String?, doc: EditorDocument, openAI: inout Bool, layout: inout String) {
         let items = (setup ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         var fakes: [AgentPresence] = []
@@ -136,7 +122,7 @@ public enum EditorSnapshot {
             if kv.count == 2, let key = heights[kv[0]], let v = Double(kv[1]) {
                 Pref.store.set(v, forKey: key)
             } else if it.hasPrefix("switching:"), let ws = Workspace(rawValue: String(it.dropFirst(10))) {
-                doc.switching = ws  // the workspace switch's curtain
+                doc.switching = ws
             } else if it == "ai" {
                 openAI = true
             } else if it.hasPrefix("ai:") {
@@ -156,7 +142,6 @@ public enum EditorSnapshot {
             } else if it.hasPrefix("zoom:"), let f = Double(it.dropFirst(5)) {
                 doc.zoomTimeline(by: f)
             } else if it == "board" {
-                // Thumbnail: frame every artboard once the viewer has laid out.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { doc.postBoard(.fitAll) }
             } else if it.hasPrefix("tool:"), let t = ThumbnailTool(rawValue: String(it.dropFirst(5))) {
                 doc.tool = t

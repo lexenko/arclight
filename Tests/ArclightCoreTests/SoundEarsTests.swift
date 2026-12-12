@@ -5,9 +5,7 @@ import Testing
 @testable import ArclightCore
 @testable import ArclightMCP
 
-/// Every test runs off the cooperative pool (`offPool`): they are CPU-heavy and wait on blocking audio work.
 @Suite(.serialized) struct SoundEarsTests: Sendable {
-    /// A sine in both channels at 48 kHz.
     private func sine(_ hz: Double, amp: Double, seconds: Double, env: (Double) -> Double = { _ in 1 }) -> Stereo {
         let n = Int(seconds * Stereo.rate)
         let x = (0..<n).map { i -> Float in
@@ -30,18 +28,14 @@ import Testing
         try await offPool { try self.loudnessMatchesTheBroadcastMeterBody() }
     }
     private func loudnessMatchesTheBroadcastMeterBody() throws {
-        // BS.1770: a 1 kHz sine at −20 dBFS in both channels reads −20 LUFS.
         let s = sine(1000, amp: 0.1, seconds: 3)
         let k = Loudness.kWeighted(s)
         #expect(abs(Loudness.integrated(k) - -20) < 0.3)
         #expect(abs(Loudness.level(k) - -20) < 0.3)
-        // Half the amplitude is 6 dB quieter; silence in the file is gated out.
         var gapped = sine(1000, amp: 0.05, seconds: 3)
         gapped.l += [Float](repeating: 0, count: 96000); gapped.r += [Float](repeating: 0, count: 96000)
         #expect(abs(Loudness.integrated(Loudness.kWeighted(gapped)) - -26) < 0.4)
-        // Low frequencies count for less.
         #expect(Loudness.level(Loudness.kWeighted(sine(50, amp: 0.1, seconds: 2))) < -23)
-        // True peak of a sine sampled off its crests is still its amplitude.
         let tp = Loudness.truePeak(sine(11025, amp: 0.5, seconds: 0.5))
         #expect(abs(tp.db - -6.02) < 0.3)
     }
@@ -65,7 +59,6 @@ import Testing
         #expect(click.words.contains("sharp attack") && swell.words.contains("slow swell"))
         #expect((click.decayMs ?? 999) < 120)
 
-        // Faults: starts mid-wave, clipped, silent lead-in.
         var bad = sine(200, amp: 1.2, seconds: 0.3)
         bad.l = bad.l.map { min(1, max(-1, $0)) }; bad.r = bad.l
         let d = AudioDescriptors.measure(Stereo(l: Array(bad.l[60...]), r: Array(bad.r[60...])))
@@ -100,7 +93,6 @@ import Testing
 
         let r = SceneMix.render(s, assets: dir)
         #expect(r.stems.count == 4 && r.mix.count == Int(4 * Stereo.rate))
-        // Sample by sample, the mix is voice + clips with their gains.
         let voice = try Stereo.read(dir.appendingPathComponent("voice.wav"))
         let hit = try Stereo.read(dir.appendingPathComponent("hit.wav"))
         let i = Int(1.8 * Stereo.rate)
@@ -116,19 +108,16 @@ import Testing
         #expect(report.warnings.contains { $0.contains("'cut'") && $0.contains("cut mid-sound at 1.5") })
         #expect(report.text.contains("problems:"))
 
-        // The fixes clear the warnings.
         s.sounds?[0].gain = 0.06
         s.sounds?[1].gain = 0.04
         s.sounds?[2].fadeIn = 0.03; s.sounds?[2].fadeOut = 0.05
         let fixed = MixReport.make(s, rendered: SceneMix.render(s, assets: dir))
         #expect(fixed.warnings.isEmpty, "\(fixed.warnings)")
 
-        // Over full scale: flagged.
         s.sounds?[0].gain = 2.5
         #expect(
             MixReport.make(s, rendered: SceneMix.render(s, assets: dir)).warnings.first?.contains("distort") == true)
 
-        // The picture renders.
         let img = try AudioSheet.render(r.mix, lanes: [.init(label: "loud", from: 1, to: 1.5)], marks: [("beat", 0.9)])
         #expect(img.width == 1400 && img.height > 300)
     }
@@ -151,7 +140,6 @@ import Testing
             try call(tool, args).compactMap { $0.object?["text"]?.string }.joined(separator: "\n")
         }
         _ = try run("scene_apply", ["scene": "s", "ops": [["op": "scene", "audio": ["src": "voice.wav"]]]])
-        // level: 10 dB under the voice, whatever the file's own loudness.
         let out = try run("sound_synth", ["preset": "pop", "scene": "s", "at": 1, "level": -10])
         #expect(out.contains("measured:") && out.contains("10 dB under the scene audio"))
         #expect(out.contains("at gain 0."))
@@ -169,8 +157,6 @@ import Testing
         #expect(anText.contains("character:"))
     }
 
-    // MARK: Effects and master
-
     @Test func clipEffectsChangeWhatTheySay() async throws {
         try await offPool { try self.clipEffectsChangeWhatTheySayBody() }
     }
@@ -178,7 +164,6 @@ import Testing
         let project = try TempProject("fx")
         defer { project.remove() }
         let dir = project.url
-        // 300 Hz + 8 kHz for one second, with soft edges.
         let n = Int(Stereo.rate)
         let x = (0..<n).map { i -> Float in
             let t = Double(i) / Stereo.rate
@@ -204,7 +189,7 @@ import Testing
         var wet = AudioRef(src: "two.wav"); wet.reverb = 0.4
         let ring = try Stereo.read(SceneAudio.url(wet, assets: dir))
         let tail = Loudness.level(Loudness.kWeighted(ring), Int(1.3 * Stereo.rate)..<Int(2 * Stereo.rate))
-        #expect(ring.duration > 3.5 && tail > -50)  // the hall rings on after the sound has ended
+        #expect(ring.duration > 3.5 && tail > -50)
         #expect(
             try measure {
                 $0.reverb = 0.4; $0.space = "room"
@@ -215,14 +200,12 @@ import Testing
         }
         #expect(abs(slowLen - 2) < 0.05 && abs((slow.tone ?? 0) - 300) < 6)
 
-        // Reverse: a decaying hit becomes a swell.
         let hit = sine(600, amp: 0.6, seconds: 0.8) { exp(-$0 * 8) * min(1, $0 / 0.002) }
         try write(hit, to: dir.appendingPathComponent("hit.wav"))
         var rev = AudioRef(src: "hit.wav"); rev.reverse = true
         let back = AudioDescriptors.measure(try Stereo.read(SceneAudio.url(rev, assets: dir)))
         #expect((back.attackMs ?? 0) > 300)
 
-        // A mono file goes through every effect too (the reverb unit only takes stereo).
         try AudioFiles.writeWAV(
             SoundSynth.render(.bloop), sampleRate: 48000, to: dir.appendingPathComponent("mono.wav"))
         var all = AudioRef(src: "mono.wav")
@@ -230,7 +213,6 @@ import Testing
         let processed = SceneAudio.url(all, assets: dir)
         #expect(processed.lastPathComponent != "mono.wav" && (SceneAudio.info(processed)?.channels ?? 0) == 2)
 
-        // Ops take the fields and refuse nonsense.
         var sc = Scene(id: "s", duration: 3)
         sc = try SceneOps.apply(
             [
@@ -256,7 +238,6 @@ import Testing
         let project = try TempProject("duck")
         defer { project.remove() }
         let dir = project.url
-        // A "voice" that speaks from 1 s to 2 s, and steady music under it.
         try write(
             sine(300, amp: 0.3, seconds: 4) { $0 >= 1 && $0 < 2 ? 1 : 0 }, to: dir.appendingPathComponent("voice.wav"))
         try write(sine(880, amp: 0.2, seconds: 4), to: dir.appendingPathComponent("music.wav"))
@@ -271,22 +252,18 @@ import Testing
             let i = Int(t * Stereo.rate)
             return ch[i..<(i + 480)].map { abs($0) }.max() ?? 0
         }
-        // Hard left: the right channel is silent; ducked by 12 dB (×0.25) while the voice speaks, back after.
         #expect(peak(0.5, stem.audio.r) < 1e-4)
         let open = peak(0.5, stem.audio.l), ducked = peak(1.5, stem.audio.l), after = peak(3, stem.audio.l)
         #expect(abs(ducked / open - 0.251) < 0.02 && abs(after / open - 1) < 0.02)
-        // No duck asked for: nothing is analysed.
         s.sounds?[0].duck = nil
         #expect(SceneAudio.speech(s, assets: dir).isEmpty)
 
-        // The limiter holds the ceiling and leaves quiet audio alone.
         var hot = sine(200, amp: 0.4, seconds: 1)
         for i in 20000..<21000 { hot.l[i] *= 5; hot.r[i] *= 5 }
         let out = SceneMix.master(hot)
         #expect(out.peak <= SceneMix.ceiling + 1e-4)
         #expect(abs(out.l[40000] - hot.l[40000]) < 0.01)
         #expect(SceneMix.master(sine(200, amp: 0.4, seconds: 1)) == sine(200, amp: 0.4, seconds: 1))
-        // Loudness target.
         let quiet = sine(1000, amp: 0.05, seconds: 3)
         #expect(abs(Loudness.integrated(Loudness.kWeighted(SceneMix.master(quiet, loudness: -16))) - -16) < 0.3)
     }
@@ -303,8 +280,6 @@ import Testing
         let sub = SoundSynth.render(.sub)
         #expect(AudioDescriptors.measure(Stereo(l: sub, r: sub)).bands[0] > 0.6)
     }
-
-    // MARK: Words
 
     private struct FakeScribe: TranscriptProvider {
         let calls = Counter()
@@ -351,7 +326,6 @@ import Testing
         let all = try run("audio_transcribe", ["scene": "s"])
         #expect(all.contains("9 words") && all.contains("transcribed now"))
         #expect(all.contains("2.5–3.9s  Еда была в одном шаге.") && all.contains("неделя.@5"))
-        // Second time: from the saved transcript, no new call; find and mark work on it.
         let found = try run(
             "audio_transcribe", ["scene": "s", "find": "ушла НЕДЕЛЯ", "mark": ["неделя", "нет такого"]])
         #expect(fake.calls.n == 1 && found.contains("saved transcript"))
@@ -360,8 +334,6 @@ import Testing
         let outline = try run("scene_get", ["scene": "s"])
         #expect(outline.contains("say-ned"))
     }
-
-    // MARK: Asking and remembering
 
     @Test func soundChoiceCardsNotesAndPreviews() async throws {
         try await offPool { try self.soundChoiceCardsNotesAndPreviewsBody() }
@@ -374,7 +346,6 @@ import Testing
         try write(sine(300, amp: 0.1, seconds: 6), to: assets.appendingPathComponent("voice.wav"))
         try write(sine(700, amp: 0.4, seconds: 0.5) { exp(-$0 * 9) }, to: assets.appendingPathComponent("a.wav"))
 
-        // The card: a sound per option, with the scene and what it replaces.
         let input: [String: JSONValue] = [
             "stage": "sound", "question": "Which one?",
             "options": [
@@ -396,7 +367,6 @@ import Testing
         #expect(!ChatChoice.Stage.direction.contains(.sound))
         #expect(choice.resultText(.init(picked: ["a"])).contains("the user picked a"))
 
-        // Previews: alone is as long as the clip; in the scene it is the stretch around it, without what it replaces.
         var scene = Scene(id: "s", duration: 6)
         scene.audio = AudioRef(src: "voice.wav")
         var old = AudioRef(src: "a.wav"); old.id = "old"; old.offset = 3; old.gain = 2
@@ -405,11 +375,10 @@ import Testing
         let inScene = try SceneMix.preview(so.clip, in: scene, replace: ["old"], assets: assets)
         defer { try? FileManager.default.removeItem(at: alone); try? FileManager.default.removeItem(at: inScene) }
         #expect(abs((SceneAudio.info(alone)?.duration ?? 0) - 0.5) < 0.05)
-        #expect(abs((SceneAudio.info(inScene)?.duration ?? 0) - 4) < 0.05)  // 1…5 s
+        #expect(abs((SceneAudio.info(inScene)?.duration ?? 0) - 4) < 0.05)
         let heard = try Stereo.read(inScene)
-        #expect(heard.peak < 0.5)  // the loud clip it replaces is not in it
+        #expect(heard.peak < 0.5)
 
-        // Notes: added lines persist, show in the brief and in the chat context.
         let server = MCPServer(projectPath: project.url.path)
         func run(_ name: String, _ args: [String: JSONValue]) throws -> String {
             try server.tools.first { $0.name == name }!.run(args).compactMap { $0.object?["text"]?.string }.joined(
@@ -425,7 +394,6 @@ import Testing
         _ = try run("sound_notes", ["write": "- only this"])
         #expect(SoundNotes.read(project.url) == "- only this")
 
-        // The instructions say the things that were missing.
         let prompt = ChatPrompt.system(instructions: Guide.instructions, projectPath: project.url.path)
         for must in ["You cannot hear", "mix_check", "ask_choice stage \"sound\"", "sound_notes", "guide(\"sound\")"] {
             #expect(prompt.contains(must), "prompt lacks \(must)")

@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Request JSON in a code box, capped in length, with copy.
 struct RequestView: View {
     let text: String
     @State private var all = false

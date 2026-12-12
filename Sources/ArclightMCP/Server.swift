@@ -1,32 +1,25 @@
 import ArclightCore
 import Foundation
 
-/// Minimal MCP server: JSON-RPC 2.0, newline-delimited, over stdio. Logs go to stderr only.
 public final class MCPServer {
     struct Tool {
         let name: String
         let description: String
         let schema: JSONValue
-        /// Calls that never change the project; the activity log and presence show them as reads.
         var readOnly = false
-        let run: ([String: JSONValue]) throws -> [JSONValue]  // MCP content blocks
+        let run: ([String: JSONValue]) throws -> [JSONValue]
     }
 
     var store: ProjectStore?
     private var _renderer: Renderer?
-    /// Tests inject a stand-in for fal.ai here.
     var imageProviderOverride: ImageProvider?
-    /// Tests point the asset library at a mock server.
     var assetLibraryOverride: AssetLibrary?
-    /// Tests point the sound library at a mock server and stand in for fal.ai audio.
     var soundLibraryOverride: SoundLibrary?
     var audioProviderOverride: AudioProvider?
     var transcriptProviderOverride: TranscriptProvider?
-    /// The sound rules have been shown in this session (they ride on the first sound tool's result).
     var soundBriefed = false
     var tools: [Tool] = []
     let out = FileHandle.standardOutput
-    /// This session as shown in the editor's top bar and AI panel. Only written to disk while `run()` serves stdio.
     var presence = AgentPresence(pid: getpid())
     var publishesPresence = false
     var signalSources: [DispatchSourceSignal] = []
@@ -34,8 +27,6 @@ public final class MCPServer {
 
     let chat: Bool
 
-    /// `chat`: the editor's own chat started this server. The project is fixed: it can't be switched or created
-    /// elsewhere, and file outputs stay inside it.
     public init(projectPath: String?, chat: Bool = false) {
         self.chat = chat
         if let p = projectPath { store = try? ProjectStore(url: URL(expandingPath: p)) }
@@ -43,7 +34,6 @@ public final class MCPServer {
         if chat { tools.removeAll { $0.name == "project_create" || $0.name == "project_open" } }
     }
 
-    /// Created on first use: loading the GPU renderer is slow and most tools never need it.
     func renderer() throws -> Renderer {
         if let r = _renderer { return r }
         let r = try Renderer()
@@ -57,15 +47,13 @@ public final class MCPServer {
         return s
     }
 
-    // MARK: Loop
-
     public func run() {
         startPresence()
         while let line = readLine(strippingNewline: true) {
             if line.trimmingCharacters(in: .whitespaces).isEmpty { continue }
             handle(line)
         }
-        Presence.remove(pid: presence.pid)  // stdin closed: the agent session ended
+        Presence.remove(pid: presence.pid)
     }
 
     func handle(_ line: String) {
@@ -76,7 +64,7 @@ public final class MCPServer {
         let id = m["id"]
         let method = m["method"]?.string ?? ""
         let params = m["params"]?.object ?? [:]
-        guard let id else { return }  // notification (e.g. notifications/initialized)
+        guard let id else { return }
 
         func reply(_ result: JSONValue) { send(["jsonrpc": "2.0", "id": id, "result": result]) }
         func error(_ code: Int, _ msg: String) {

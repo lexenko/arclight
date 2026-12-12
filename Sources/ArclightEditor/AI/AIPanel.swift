@@ -2,8 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Open/closed state of the floating AI panel (shared by all windows, remembered between launches).
-/// Position, size and collapsed state live in `AIPanelLayout`.
 enum AIPanelState {
 
     static func toggle() {
@@ -14,8 +12,6 @@ enum AIPanelState {
 
     static var isOpen: Bool { Pref.store.bool(forKey: Pref.aiPanel) }
 
-    /// Esc in an editor window: closes the AI panel only when floating if the last click landed inside it.
-    /// Text fields handle Esc before this.
     @discardableResult
     static func handleEscape(in w: NSWindow?) -> Bool {
         guard isOpen, Pref.store.bool(forKey: Pref.aiFloating), FloatingRegions.isFocused(w) else { return false }
@@ -24,8 +20,6 @@ enum AIPanelState {
     }
 }
 
-/// Docked right-hand AI workspace pane: integrates cleanly alongside the inspector without floating over the canvas,
-/// and registers its frame with `FloatingRegions` so `⌘C`/`⌘A`/`⌘N`/`⌃Tab` route directly to the AI chat.
 struct DockedAIPane: View {
     let doc: EditorDocument
     @Preference(Pref.aiFloating) private var floating = false
@@ -33,33 +27,33 @@ struct DockedAIPane: View {
     @State private var region: CGRect?
 
     var body: some View {
-        AIPanelContent(doc: doc, floating: false, toggleFloating: { withMotion(Motion.snappy) { floating = true } },
-            close: { withMotion(Motion.snappy) { Pref.store.set(false, forKey: Pref.aiPanel) } })
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(
-                GeometryReader { g in
-                    let r = g.frame(in: .global)
-                    Color.clear
-                        .onChange(of: r, initial: true) { _, next in
-                            region = next.isNull ? nil : next
-                            if let window { FloatingRegions.set(region, for: window) }
-                        }
-                }
-            )
-            .background(
-                WindowObserver { w in
-                    if let old = window, old !== w { FloatingRegions.set(nil, for: old) }
-                    window = w
-                    if let w { FloatingRegions.set(region, for: w) }
-                }
-            )
-            .onAppear { FloatingRegions.installFocusTracking() }
-            .onDisappear { if let window { FloatingRegions.set(nil, for: window) } }
+        AIPanelContent(
+            doc: doc, floating: false, toggleFloating: { withMotion(Motion.snappy) { floating = true } },
+            close: { withMotion(Motion.snappy) { Pref.store.set(false, forKey: Pref.aiPanel) } }
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(
+            GeometryReader { g in
+                let r = g.frame(in: .global)
+                Color.clear
+                    .onChange(of: r, initial: true) { _, next in
+                        region = next.isNull ? nil : next
+                        if let window { FloatingRegions.set(region, for: window) }
+                    }
+            }
+        )
+        .background(
+            WindowObserver { w in
+                if let old = window, old !== w { FloatingRegions.set(nil, for: old) }
+                window = w
+                if let w { FloatingRegions.set(region, for: w) }
+            }
+        )
+        .onAppear { FloatingRegions.installFocusTracking() }
+        .onDisappear { if let window { FloatingRegions.set(nil, for: window) } }
     }
 }
 
-/// The AI panel's body with ONE unified 38pt bar (Chat/Activity switch, thread switcher, usage, and pane controls)
-/// instead of stacked toolbars. Used by both `DockedAIPane` and `FloatingAIPanel`.
 struct AIPanelContent: View {
     let doc: EditorDocument
     var floating: Bool = false
@@ -106,8 +100,6 @@ struct AIPanelContent: View {
             if !collapsed {
                 Hairline()
                 ZStack {
-                    // The chat stays built while Activity is shown (it doesn't follow the document, so it costs nothing
-                    // there): coming back is instant instead of laying out a long transcript again.
                     ChatView(doc: doc, chat: doc.chat).id(doc.chat.id)
                         .environment(\.chatVisible, tab == "chat")
                         .opacity(tab == "chat" ? 1 : 0)
@@ -126,7 +118,6 @@ struct AIPanelContent: View {
         }
         .frame(maxHeight: collapsed ? AIPanelLayout.headerHeight : .infinity, alignment: .top)
         .background(UI.panel)
-        // The chat shows its own changes as they happen, so both tabs count as having seen the feed.
         .onAppear { seen = doc.activity.last?.id ?? "" }
         .onChange(of: doc.activity.last?.id) { _, id in seen = id ?? "" }
     }
@@ -235,7 +226,6 @@ struct AIPanelContent: View {
     }
 }
 
-/// "Connect another…" — the setup steps in a popover, for when one agent is already connected.
 private struct ConnectMorePopover: View {
     @State private var popover = PopoverToggle()
     var body: some View {
@@ -246,7 +236,6 @@ private struct ConnectMorePopover: View {
     }
 }
 
-/// Isolated timeline dot so 1-second agent status ticks never rebuild the surrounding header buttons or cancel tooltips.
 private struct AIStatusDot: View {
     let doc: EditorDocument
     @ObservedObject private var monitor = AgentMonitor.shared
@@ -274,8 +263,6 @@ private struct AIStatusText: View {
     }
 }
 
-/// Overflow menu in the unified AI header: consolidates secondary pane actions and project notes into one crisp popover
-/// so narrow panes never overflow or crush tab labels.
 private struct AIPanelMoreMenu: View {
     let doc: EditorDocument
     let floating: Bool
@@ -291,7 +278,9 @@ private struct AIPanelMoreMenu: View {
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
-            IconButton(symbol: "ellipsis", help: "Pane options & project notes", active: menuPopover.isPresented || notesOpen) {
+            IconButton(
+                symbol: "ellipsis", help: "Pane options & project notes", active: menuPopover.isPresented || notesOpen
+            ) {
                 menuPopover.toggle()
             }
             if hasNotes {
@@ -388,8 +377,6 @@ private struct MenuActionRow: View {
     }
 }
 
-/// Top-bar pill: is an AI agent connected, and is it reading or editing this project right now?
-/// Click toggles the AI panel. `compact` shows only the icon and dot.
 struct AIStatusPill: View {
     let doc: EditorDocument
     var compact = false
@@ -440,15 +427,12 @@ struct AIStatusPill: View {
             )
             .fixedSize()
         }
-        // The floating panel opens out of the pill.
         .background(
             GeometryReader { g in Color.clear.preference(key: AIPillFrameKey.self, value: g.frame(in: .global)) })
     }
 
-    /// The panel is open but shows only its header (its feed isn't visible, so new changes still count as unseen).
     private var collapsed: Bool { AIPanelLayout.decode(layoutRaw)?.collapsed ?? false }
 
-    /// AI calls logged since the panel's feed was last visible (0 until the panel has been opened once for this project).
     private var unseen: Int {
         guard !seen.isEmpty, doc.activity.contains(where: { $0.id == seen }) else { return 0 }
         return doc.activity.reversed().prefix { $0.id != seen }.filter(\.isAI).count

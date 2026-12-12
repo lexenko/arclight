@@ -16,7 +16,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         UserDefaults.standard.set(350, forKey: "NSInitialToolTipDelay")
         AppTheme.apply(AppTheme.stored)
-        // A theme saved by anyone (`defaults write`, another process) reaches every window.
         defaultsObserver = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: nil, queue: .main
         ) { _ in
@@ -25,8 +24,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = MainMenu.build()
         ScrollClickGuard.install()
         ClickTrace.installIfEnabled()
-        // The handler's result goes straight back: nil swallows the key. `?? e` here passed handled keys on to the
-        // window too, so Space played/stopped *and* beeped.
         let monitor = LocalEventMonitor([.keyDown, .keyUp]) { e in
             e.type == .keyUp ? KeyCommands.handleUp(e) : KeyCommands.handle(e)
         }
@@ -50,21 +47,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         for w in windows { w.doc.saveNow() }
-        // After any queued write, so a late one can't bring the list back.
         Self.presenceQueue.sync { Presence.write(EditorPresence(pid: getpid(), projects: [])) }
     }
 
-    /// Tells MCP servers which projects this editor has open (`editor_state` reports whether the user is watching).
     private func publishPresence() {
         let paths = windows.map { Presence.key($0.doc.url) }
-        // One serial queue: writes land in the order the window list changed, so the file ends with the latest
-        // list (on a concurrent queue an older write could finish last).
         Self.presenceQueue.async { Presence.write(EditorPresence(pid: getpid(), projects: paths)) }
     }
 
     private static let presenceQueue = DispatchQueue(label: "arclight.presence", qos: .utility)
-
-    // MARK: Windows
 
     func open(_ url: URL) {
         if let existing = windows.first(where: { $0.doc.url.standardizedFileURL == url.standardizedFileURL }) {
@@ -98,13 +89,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         showWelcome()
     }
 
-    // MARK: Menu actions
-
     @objc func openDocument(_ sender: Any?) {
         if let u = FilePicker.project(message: "Choose an .arclight project") { open(u) }
     }
 
-    /// ⌘N — the New Project window: name, location, canvas, frame rate and a starting template.
     @objc func newDocument(_ sender: Any?) {
         if let w = newProjectWindow { w.makeKeyAndOrderFront(nil); return }
         let w = AppWindows.open(
@@ -119,8 +107,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
             .themedRoot())
         newProjectWindow = w
-        // Closed with the red button: forget it too, so ⌘N opens a fresh form instead of the closed window.
-        // (No queue: runs synchronously while the window closes, on the main thread.)
         newProjectCloseObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.willCloseNotification, object: w, queue: nil
         ) { [weak self, weak w] _ in
@@ -131,10 +117,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// ⌘, — settings for the frontmost project (or editor-only settings from the home screen).
     @objc func showSettings(_ sender: Any?) { showSettings(tab: nil) }
 
-    /// Settings opened on one tab ("AI", …).
     func showSettings(tab: String?) {
         let doc =
             (NSApp.keyWindow?.windowController as? EditorWindowController)?.doc
@@ -146,7 +130,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             background: .panel, content: SettingsView(doc: doc, initialTab: tab))
     }
 
-    /// Help ▸ Install & Security Guide…: keeping macOS from blocking or trashing the unsigned app.
     @objc func showInstallHelp(_ sender: Any?) {
         installHelpWindow?.close()
         installHelpWindow = AppWindows.open(
@@ -154,7 +137,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             content: InstallHelpView(close: { [weak self] in self?.installHelpWindow?.close() }).themedRoot())
     }
 
-    /// Shows "Version 0.1.0 (alpha)" whether or not the app runs from a bundle with an Info.plist.
     @objc func showAbout(_ sender: Any?) {
         NSApp.orderFrontStandardAboutPanel(options: [
             .applicationName: "Arclight", .applicationVersion: ArclightVersion.number,
@@ -164,7 +146,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func toggleAIPanel(_ sender: Any?) { AIPanelState.toggle() }
 
-    /// View ▸ App Theme: switches the editor's colours (all windows update live).
     @objc func setAppTheme(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let t = AppTheme(rawValue: raw) else { return }
         AppTheme.apply(t)
@@ -181,7 +162,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension AppDelegate: NSMenuItemValidation {
-    /// Keeps the Click Diagnostics and App Theme checkmarks in sync (the theme can also change in Settings).
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(toggleClickTrace(_:)) { item.state = ClickTrace.enabled ? .on : .off }
         if item.action == #selector(setAppTheme(_:)) {

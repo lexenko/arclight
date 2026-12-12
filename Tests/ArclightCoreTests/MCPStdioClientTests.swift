@@ -5,7 +5,6 @@ import Testing
 
 private final class Anchor {}
 
-/// The chat's MCP client against the real `arclight mcp` binary built next to the tests.
 @Suite(.serialized) struct MCPStdioClientTests {
     @Test(.requiresMetal) func handshakeListsToolsAndCallsAreLoggedUnderTheChatsName() async throws {
         let bundle = Bundle(for: Anchor.self)

@@ -3,7 +3,6 @@ import Testing
 
 @testable import ArclightCore
 
-/// Thumbnail pages: JSON shape, old-project compatibility, theme link, store save / conflict / history / revert.
 @Suite struct ThumbnailModelTests {
     private func sample() -> Thumbnail {
         var a = Artboard(id: "a", name: "A")
@@ -16,7 +15,6 @@ import Testing
         let p = sample()
         let back = try JSONDecoder().decode(Thumbnail.self, from: JSONEncoder().encode(p))
         #expect(back == p)
-        // Minimal JSON fills in a YouTube-sized artboard at the origin and a project-linked theme.
         let min = try JSONDecoder().decode(
             Thumbnail.self, from: Data(#"{"id":"p","artboards":[{"id":"a"}]}"#.utf8))
         #expect(min.theme == .project)
@@ -34,7 +32,7 @@ import Testing
         let project = Project(name: "x")
         let t = project.theme(for: p)
         #expect(t["accent"] == "#FF0000")
-        #expect(t["fg"] == project.theme["fg"])  // tokens the copy lacks still resolve
+        #expect(t["fg"] == project.theme["fg"])
         #expect(project.theme(for: sample()) == project.theme)
     }
 
@@ -70,14 +68,12 @@ import Testing
         let again = try ProjectStore(url: tp.url)
         #expect(again.thumbnails["thumb"]?.artboards.first?.nodes.first?.id == "title")
         #expect(again.orderedThumbnails.map(\.id) == ["thumb"])
-        // A thumbnail file dropped in by hand is picked up and ordered after the known ones.
         var other = sample(); other.id = "aaa"
         try JSONEncoder().encode(other).write(to: tp.url.appendingPathComponent("thumbnails/aaa.json"))
         try again.reload()
         #expect(again.project.thumbnails == ["thumb", "aaa"])
     }
 
-    /// The names from before thumbnails were renamed (a "previews" key and folder) are no longer read.
     @Test func prerenameNamesAreNotRead() throws {
         let tp = try TempProject("thumbnail-legacy")
         defer { tp.remove() }
@@ -104,7 +100,6 @@ import Testing
         let r = try tp.store.revertThumbnail("thumb", to: 1)
         #expect(r.rev == 3)
         #expect(r.artboards[0].nodes[0].props["text"] == .value("HELLO"))
-        // Thumbnail history lives apart from scene history.
         #expect(tp.store.history("thumb").isEmpty)
     }
 
@@ -116,7 +111,7 @@ import Testing
         s.nodes[0].props["size"] = .value(200)
         let out = try tp.store.save(artboardScene: s, thumbnail: "thumb", artboard: "a", expectedRev: p.rev)
         #expect(out.artboards[0].nodes[0].props["size"] == .value(200))
-        #expect(tp.store.scenes.isEmpty)  // never becomes a motion scene
+        #expect(tp.store.scenes.isEmpty)
     }
 
     @Test func duplicateArtboardIdsAreRejected() throws {

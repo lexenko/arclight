@@ -1,16 +1,11 @@
 import AppKit
 import ArclightCore
 import SwiftUI
-import UniformTypeIdentifiers
 
-/// Per-document timeline state that isn't scene data: selected keyframes, copied keys, whether the timeline
-/// was the last thing clicked (so ⌫ / ⌥← → act on keys), and one-time warnings.
 @Observable final class TimelineUIState {
     var selectedKeys: Set<KeyRef> = []
     @ObservationIgnored var clipboard: KeyEdit.Clip?
-    /// True after a click in the timeline tracks / ruler, false after a click anywhere else in the window.
     @ObservationIgnored var focused = false
-    /// Layers we already warned about (expressions can't follow a trimmed start).
     @ObservationIgnored var warnedExpr: Set<String> = []
 }
 
@@ -24,7 +19,6 @@ extension EditorDocument {
         return s
     }
 
-    /// Keys the keyboard acts on: selected keys while the timeline has focus.
     private var activeKeys: Set<KeyRef>? {
         let ui = timelineUI
         guard ui.focused else { return nil }
@@ -32,9 +26,6 @@ extension EditorDocument {
         return k.isEmpty ? nil : k
     }
 
-    // MARK: Keyframes
-
-    /// ⌫ in the timeline: deletes the selected keys. Returns false when there are none (delete the layer instead).
     func deleteSelectedKeys() -> Bool {
         guard let keys = activeKeys else { return false }
         edit { $0 = KeyEdit.delete($0, keys) }
@@ -43,7 +34,6 @@ extension EditorDocument {
         return true
     }
 
-    /// ⌥← / ⌥→: nudges the selected keys by frames. Returns false when there are none.
     func nudgeSelectedKeys(_ frames: Int) -> Bool {
         guard let keys = activeKeys else { return false }
         let r = KeyEdit.move(scene, keys, by: Double(frames) / fps)
@@ -62,8 +52,6 @@ extension EditorDocument {
         flash(c.items.count == 1 ? "Copied keyframe" : "Copied \(c.items.count) keyframes")
     }
 
-    /// Pastes copied keys at the playhead: onto the selected layer when a single other layer is selected, else
-    /// back onto the layers they came from.
     func pasteKeys() {
         guard let c = timelineUI.clipboard else { return }
         let sources = Set(c.items.map(\.node))
@@ -76,9 +64,6 @@ extension EditorDocument {
         timelineUI.selectedKeys = r.refs
     }
 
-    // MARK: Markers
-
-    /// M: adds "marker-N" at the playhead.
     func addMarkerAtPlayhead() {
         let t = (time * fps).rounded() / fps
         if let m = scene.markers?.first(where: { abs($0.t - t) < 0.5 / fps }) {
@@ -97,17 +82,11 @@ extension EditorDocument {
 
     func removeMarker(_ name: String) { apply([MarkerEdit.removeOp(name)]) }
 
-    // MARK: Loop / work area
-
-    /// ⌘L: loop playback on / off.
     func toggleLoop() {
         loopEnabled.toggle()
         flash(loopEnabled ? (workArea != nil ? "Loop work area" : "Loop on") : "Loop off")
     }
 
-    // MARK: Audio
-
-    /// "Audio…": imports a sound file into the project's assets and makes it the scene's reference audio.
     func importAudio() {
         guard let u = FilePicker.files([.audio], message: "Choose a voiceover or music file").first else { return }
         do {

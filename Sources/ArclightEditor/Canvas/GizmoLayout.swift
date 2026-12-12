@@ -2,14 +2,9 @@ import ArclightCore
 import CoreGraphics
 import Foundation
 
-/// Where the selection box, handles, rotate handle and anchor crosshair are, in canvas-view points
-/// (canvas px × scale). Built once per render from the evaluated layers.
 struct GizmoLayout {
-    /// Single layer: its oriented quad. Several: the axis-aligned union box. TL, TR, BR, BL.
     var box: [CGPoint]?
-    /// Outlines of every selected 2D layer (when several are selected).
     var outlines: [[CGPoint]] = []
-    /// The one transformable layer (single selection): enables rotate and anchor.
     var single: EvalNode?
     var pivot: CGPoint?
     var rotate: CGPoint?
@@ -35,7 +30,6 @@ struct GizmoLayout {
         return L
     }
 
-    /// Rotate handle: above the top edge's midpoint, along the box's own "up".
     static func rotateHandle(_ q: [CGPoint]) -> CGPoint {
         let top = Handle.top.point(on: q), bottom = Handle.bottom.point(on: q)
         var d = CGPoint(x: top.x - bottom.x, y: top.y - bottom.y)

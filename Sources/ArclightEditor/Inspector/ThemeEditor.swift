@@ -1,8 +1,6 @@
-import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Nothing-selected inspector section: the project's theme tokens.
 struct ThemeEditor: View {
     let doc: EditorDocument
 
@@ -21,9 +19,6 @@ struct ThemeEditor: View {
     }
 }
 
-/// Editable list of theme tokens, grouped into colours, fonts and other values, with an "add token" row.
-/// Used by the scene inspector and the theme popover (callers add the header and insets).
-/// Every edit is undoable (`setThemeToken`).
 struct ThemeTokenList: View {
     let doc: EditorDocument
     @State private var newKey = ""
@@ -42,7 +37,7 @@ struct ThemeTokenList: View {
         let theme = doc.project.theme
         let keys = sortedKeys(theme)
         let groups: [(String, Kind)] = [("Colours", .color), ("Fonts", .font), ("Other", .other)]
-        let kinds = Dictionary(uniqueKeysWithValues: keys.map { ($0, kind($0, theme[$0]!)) })  // once per key
+        let kinds = Dictionary(uniqueKeysWithValues: keys.map { ($0, kind($0, theme[$0]!)) })
         VStack(alignment: .leading, spacing: UI.rowSpacing) {
             ForEach(groups, id: \.0) { name, kd in
                 let ks = keys.filter { kinds[$0] == kd }
@@ -58,7 +53,6 @@ struct ThemeTokenList: View {
         }
     }
 
-    /// Standard tokens first (in their usual order), then the rest alphabetically.
     private func sortedKeys(_ t: [String: JSONValue]) -> [String] {
         let std = ThemePresets.standardKeys.filter { t[$0] != nil }
         return std + t.keys.filter { !ThemePresets.standardKeys.contains($0) }.sorted()
@@ -118,7 +112,6 @@ struct ThemeTokenList: View {
     }
 }
 
-/// `$key` with its plain-language meaning underneath (for the standard tokens).
 private struct TokenLabel: View {
     let key: String
     var body: some View {
@@ -133,7 +126,6 @@ private struct TokenLabel: View {
     }
 }
 
-/// A font token's value: shown in its own face; click to pick from installed fonts.
 private struct ThemeFontField: View {
     let doc: EditorDocument
     let value: String
@@ -142,7 +134,9 @@ private struct ThemeFontField: View {
 
     var body: some View {
         let missing = !FontCatalog.exists(value)
-        FieldButton(spacing: 6, border: missing ? UI.warning.opacity(0.6) : UI.fieldBorder, action: { popover.toggle() }) {
+        FieldButton(
+            spacing: 6, border: missing ? UI.warning.opacity(0.6) : UI.fieldBorder, action: { popover.toggle() }
+        ) {
             Text(missing ? value : FontCatalog.displayName(value)).font(.custom(value, size: 12.5))
                 .foregroundStyle(missing ? UI.warning : UI.text).lineLimit(1).truncationMode(.tail)
         }

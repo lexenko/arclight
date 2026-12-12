@@ -2,21 +2,17 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Gallery of templates with previews and a category filter; the selected template's parameters are edited in a
-/// generated form with a live preview. Creates a new scene, or inserts the layers into the current scene.
 struct TemplateGallery: View {
     enum Mode { case newScene, insert, newArtboard }
     let doc: EditorDocument
     let mode: Mode
     let close: () -> Void
-    /// Template selected when the gallery opens (snapshots; defaults to the first).
     var initial: String?
     @State private var category: String?
     @State private var selected: String?
     @State private var values: [String: String] = [:]
 
     var body: some View {
-        // Thumbnails (thumbnail templates) when adding an artboard; scene templates for new scenes.
         let all = Templates.all(project: doc.url).filter {
             mode == .newArtboard ? $0.isThumbnail : mode == .newScene ? !$0.isThumbnail : true
         }
@@ -77,7 +73,6 @@ struct TemplateGallery: View {
     }
 }
 
-/// Small toggle pill used for filters.
 private struct Chip: View {
     let title: String
     let on: Bool
@@ -95,7 +90,6 @@ private struct Chip: View {
     }
 }
 
-/// Grid of template cards (optionally with a leading "Blank" card).
 struct TemplateGrid: View {
     let templates: [Template]
     let selected: String?
@@ -178,7 +172,6 @@ private struct BlankCard: View {
     }
 }
 
-/// Right pane: big live preview, description, parameter form, actions.
 private struct TemplateDetail: View {
     let doc: EditorDocument
     let template: Template

@@ -2,10 +2,7 @@ import ArclightCore
 import Foundation
 import simd
 
-// MARK: 3D
-
 enum Space3D {
-    /// Where a ray meets the horizontal plane y = `planeY` (nil when parallel or behind the eye).
     static func hitPlane(origin o: SIMD3<Float>, dir d: SIMD3<Float>, planeY: Float) -> SIMD3<Float>? {
         guard abs(d.y) > 1e-6 else { return nil }
         let t = (planeY - o.y) / d.y
@@ -22,7 +19,6 @@ enum Space3D {
         .array([v.x, v.y, v.z].map { .number((Double($0) * 10).rounded() / 10) })
     }
 
-    /// Eye and target of a camera value, with the same defaults as `CameraState.make`.
     static func eyeTarget(
         _ camera: JSONValue?, width w: Float, height h: Float
     ) -> (eye: SIMD3<Float>, target: SIMD3<Float>) {
@@ -33,7 +29,6 @@ enum Space3D {
         return (eye, target)
     }
 
-    /// Orbits `eye` around `target`: yaw about the vertical (y-down) axis, pitch clamped to ±85°.
     static func orbit(eye: SIMD3<Float>, target: SIMD3<Float>, yaw dyaw: Float, pitch dpitch: Float) -> SIMD3<Float> {
         let off = eye - target
         let r = simd_length(off)
@@ -44,7 +39,6 @@ enum Space3D {
         return target + SIMD3(r * cos(pitch) * sin(yaw), -r * sin(pitch), r * cos(pitch) * cos(yaw))
     }
 
-    /// Moves `eye` along the line to `target` by factor `k` (distance × k), never closer than `minDist`.
     static func dolly(eye: SIMD3<Float>, target: SIMD3<Float>, factor k: Float, minDist: Float = 10) -> SIMD3<Float> {
         let off = eye - target
         let r = simd_length(off)

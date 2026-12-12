@@ -1,10 +1,7 @@
 import AVFoundation
 import Foundation
 
-/// Reference audio: file info, waveform peaks for the timeline, and muxing into exported video.
 public enum SceneAudio {
-    /// Resolves `audio.src` against the project's assets folder (absolute paths allowed).
-    /// With effects set (`pitch`, `rate`, filters, `reverb`, `reverse`) this is the processed copy (rendered on first use; the original if that fails).
     public static func url(_ a: AudioRef, assets: URL?) -> URL {
         let src = AssetPath.url(a.src, assets: assets)
         guard let fx = ClipFX(a), FileManager.default.fileExists(atPath: src.path) else { return src }
@@ -24,17 +21,15 @@ public enum SceneAudio {
             duration: Double(f.length) / fmt.sampleRate, sampleRate: fmt.sampleRate, channels: Int(fmt.channelCount))
     }
 
-    /// Works out `speech` ahead of the first Play (it decodes the whole voice file), off the main thread.
     public static func warm(_ scene: Scene, assets: URL?) {
         DispatchQueue.global(qos: .utility).async { _ = speech(scene, assets: assets) }
     }
 
     private static var speechCache: [String: [ClosedRange<Double>]] = [:]
 
-    /// When the scene audio is speaking (its phrases between pauses, in scene time) — what `duck` follows.
-    /// Empty unless some clip ducks.
     public static func speech(_ scene: Scene, assets: URL?) -> [ClosedRange<Double>] {
-        guard let a = scene.audio, a.mute != true, (scene.sounds ?? []).contains(where: { ($0.duck ?? 0) > 0 && $0.mute != true })
+        guard let a = scene.audio, a.mute != true,
+            (scene.sounds ?? []).contains(where: { ($0.duck ?? 0) > 0 && $0.mute != true })
         else { return [] }
         let u = url(a, assets: assets)
         let stamp = FileStamp.of(u.path)
@@ -59,7 +54,6 @@ public enum SceneAudio {
     private static var peakCache: [String: [Float]] = [:]
     private static let lock = NSLock()
 
-    /// Peak level (0…1) per bucket across the whole file, for drawing a waveform. Cached per file + size.
     public static func peaks(_ url: URL, buckets: Int) -> [Float] {
         let stamp = FileStamp.of(url.path)
         let key = "\(url.path)|\(stamp)|\(buckets)"
@@ -94,7 +88,6 @@ public enum SceneAudio {
         return peaks
     }
 
-    /// Runs async AVFoundation loading synchronously (exports run on a background thread).
     static func sync<T>(_ f: @escaping @Sendable () async throws -> T) throws -> T {
         let sem = DispatchSemaphore(value: 0)
         var result: Result<T, Error>!
@@ -105,8 +98,6 @@ public enum SceneAudio {
         return try result.get()
     }
 
-    /// Where a clip lands in a scene: file seconds `fileStart…` play at scene time `at` for `length` seconds.
-    /// The same placement the editor's timeline and playback use (`AudioClip`).
     public struct Placement: Equatable, Sendable {
         public var fileStart: Double
         public var at: Double
@@ -123,8 +114,6 @@ public enum SceneAudio {
         return length > 0.01 ? Placement(fileStart: start, at: at, length: length) : nil
     }
 
-    /// Writes `video` + the scene's audio into `output`. Video samples are copied as-is (no re-encode, alpha kept);
-    /// audio is placed at `offset`, trimmed, gain/fades applied, cut at the scene end, and encoded as AAC.
     public static func mux(
         video: URL, audio a: AudioRef, assets: URL?, sceneDuration: Double, output: URL, fileType: AVFileType
     ) throws {
@@ -132,8 +121,6 @@ public enum SceneAudio {
             video: video, clips: [a], assets: assets, sceneDuration: sceneDuration, output: output, fileType: fileType)
     }
 
-    /// Writes `video` + every clip (reference audio and sounds, mixed) into `output`. Returns false — and writes
-    /// nothing — when no clip is heard inside the scene.
     @discardableResult
     public static func mux(
         video: URL, clips: [AudioRef], assets: URL?, sceneDuration: Double, output: URL, fileType: AVFileType
@@ -146,7 +133,6 @@ public enum SceneAudio {
             return (v, try await v.load(.formatDescriptions).first)
         }
 
-        // Place every clip on its own composition track; the mix output sums them.
         let comp = AVMutableComposition()
         let ts: CMTimeScale = 48000
         func t(_ s: Double) -> CMTime { CMTime(seconds: s, preferredTimescale: ts) }

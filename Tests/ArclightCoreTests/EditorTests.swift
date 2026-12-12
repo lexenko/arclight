@@ -5,7 +5,6 @@ import Testing
 @testable import ArclightEditor
 
 @Suite(.serialized, .requiresMetal) struct EditorDocumentTests {
-    /// One scene "s" with a text layer "title" (constant x, animated opacity).
     static var scene: ArclightCore.Scene {
         var s = ArclightCore.Scene(id: "s", duration: 4)
         s.nodes = [
@@ -24,10 +23,10 @@ import Testing
         defer { project.remove() }
         let rev0 = doc.scene.rev
 
-        doc.set("title", "x", 200)  // constant → set
+        doc.set("title", "x", 200)
         #expect(doc.scene.node("title")?.props["x"] == .value(200))
         doc.time = 2
-        doc.set("title", "opacity", 0.5)  // animated → auto-key at t=2
+        doc.set("title", "opacity", 0.5)
         guard case .keys(let ks)? = doc.scene.node("title")?.props["opacity"] else { Issue.record("not keyed"); return }
         #expect(ks.map(\.t) == [0, 1, 2] && ks[2].v == .number(0.5))
 
@@ -56,15 +55,14 @@ import Testing
     @Test func liveReloadPicksUpExternalWrites() throws {
         let (doc, project) = try makeDoc(scene: Self.scene)
         defer { project.remove() }
-        // Simulate an AI agent editing through MCP (separate store, same files).
         let other = try ProjectStore(url: project.url)
         var s = try other.scene("s")
         s.nodes[0].props["text"] = .value("From the agent")
-        Thread.sleep(forTimeInterval: 1.1)  // file mtime resolution
+        Thread.sleep(forTimeInterval: 1.1)
         try other.save(scene: s, summary: "mcp")
         doc.poll()
         #expect(doc.scene.node("title")?.props["text"] == .value("From the agent"))
-        doc.undo()  // the user's previous state is still reachable
+        doc.undo()
         #expect(doc.scene.node("title")?.props["text"] == .value("Hi"))
     }
 
@@ -113,25 +111,24 @@ import Testing
 
         doc.time = 2
         let fit = doc.tlVisible
-        #expect(fit > doc.scene.duration)  // room after the end
+        #expect(fit > doc.scene.duration)
         doc.zoomTimeline(by: 4, anchor: 2)
         let v = doc.tlVisible
         #expect(abs(v - fit / 4) < 1e-9 && doc.tlOffset <= 2 && doc.tlOffset + v >= 2)
-        // Regression: scrolling past the end must never change the scale (it used to collapse to a white bar).
         for _ in 0..<500 { doc.setTimelineOffset(doc.tlOffset + 0.5) }
         #expect(doc.tlVisible == v && doc.tlOffset + v <= doc.panLimit + 1e-9 && doc.maxTime > doc.scene.duration)
-        doc.setDuration(10)  // a longer scene doesn't rescale the view
+        doc.setDuration(10)
         #expect(doc.scene.duration == 10 && doc.tlVisible == v)
         doc.zoomToFit(animated: false)
         #expect(abs(doc.tlZoom - 1) < 1e-9 && doc.tlOffset == 0 && doc.tlVisible >= 12)
-        doc.zoomTimeline(by: 1 / 1000)  // zoom-out is bounded too
+        doc.zoomTimeline(by: 1 / 1000)
         #expect(doc.tlVisible <= doc.panLimit + 1e-9)
 
         doc.time = 2
-        doc.snapping = true  // not the stored preference: another suite writes it in parallel
-        #expect(doc.snapTime(1.03, tolerance: 0.1) == 1)  // snaps to the opacity key at t=1
+        doc.snapping = true
+        #expect(doc.snapTime(1.03, tolerance: 0.1) == 1)
         doc.snapping = false
-        #expect(abs(doc.snapTime(1.03, tolerance: 0.1) - 31.0 / 30) < 1e-9)  // frame only
+        #expect(abs(doc.snapTime(1.03, tolerance: 0.1) - 31.0 / 30) < 1e-9)
 
         doc.selection = "title"
         doc.copySelection()

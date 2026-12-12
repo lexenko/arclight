@@ -2,10 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Time ruler. Click or drag to scrub (also past END, where the viewer holds the last frame); drag the END tab to
-/// change the duration (snaps to keys, markers, the playhead); markers live in the band on top (drag to move,
-/// double-click to rename, right-click for colour / delete / expression); ⌥-drag sets the work area
-/// (⌥-click clears it). The ruler keeps counting past END; that area is hatched (not rendered).
 struct Ruler: View {
     let doc: EditorDocument
     let width: CGFloat
@@ -56,12 +52,9 @@ struct Ruler: View {
 
     static let endFont = Font.system(size: 8.5, weight: .bold)
 
-    // MARK: Hit testing
-
     private func markerHit(_ p: CGPoint, _ map: TimeMap) -> String? {
         guard p.y <= TL.markerBandH + 2 else { return nil }
         let ms = doc.scene.markers ?? []
-        // Flag spans from the line to the right; prefer the closest line.
         return ms.filter { p.x >= map.x($0.t) - 4 && p.x <= map.x($0.t) + 40 }
             .min { abs(map.x($0.t) - p.x) < abs(map.x($1.t) - p.x) }?.name
     }
@@ -82,8 +75,6 @@ struct Ruler: View {
         return
             "Click or drag to move the playhead (past END the viewer shows the last frame) · drag END to change the length · ⌥-drag sets the loop work area · M adds a marker"
     }
-
-    // MARK: Gestures
 
     private func changed(_ g: DragGesture.Value, _ map: TimeMap, _ d: Double) {
         let tol = map.snapTolerance
@@ -133,7 +124,6 @@ struct Ruler: View {
         case .marker(let name, _)?:
             doc.endGesture()
             if !wasDrag {
-                // Click: playhead to the marker; second click on the same marker renames it.
                 if let lc = lastClick, lc.name == name, Date().timeIntervalSince(lc.at) < NSEvent.doubleClickInterval {
                     startRename(name); lastClick = nil
                 } else {
@@ -153,8 +143,6 @@ struct Ruler: View {
         }
         drag = nil
     }
-
-    // MARK: Rename
 
     private func startRename(_ name: String) {
         renameText = name
@@ -184,8 +172,6 @@ struct Ruler: View {
         }
     }
 
-    // MARK: Context menu
-
     @ViewBuilder private func menu() -> some View {
         if let name = hoverMarker, let m = doc.scene.marker(name) {
             Button("Rename…") { startRename(name) }
@@ -197,8 +183,7 @@ struct Ruler: View {
                 Button("Default") { doc.updateMarker(name, color: .some(nil)) }.disabled(m.color == nil)
             }
             Button("Copy \(MarkerEdit.expression(name))") {
-                let pb = NSPasteboard.general
-                pb.clearContents(); pb.setString(MarkerEdit.expression(name), forType: .string)
+                NSPasteboard.general.copyText(MarkerEdit.expression(name))
                 doc.flash("Copied \(MarkerEdit.expression(name))")
             }
             Button("Move Playhead Here") { doc.time = doc.clampedTime(m.t) }

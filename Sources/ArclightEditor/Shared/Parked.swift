@@ -1,10 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// Shows `content` in a hosting view of its own that leaves the window while `parked`. A panel hidden this way isn't
-/// updated by the changes made meanwhile, and when it comes back it is updated once, from its last state: the
-/// timeline hidden behind the Thumbnails workspace no longer follows every artboard edit, and returning to Motion
-/// finds it as it was instead of redrawing every row.
 struct Parked<Content: View>: NSViewRepresentable {
     let parked: Bool
     @ViewBuilder let content: Content

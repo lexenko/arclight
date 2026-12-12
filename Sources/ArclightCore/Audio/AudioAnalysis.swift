@@ -1,24 +1,15 @@
 import Accelerate
 import Foundation
 
-/// What's in a sound file, in times an agent can animate to: tempo and beats (music), onsets (hits, every new
-/// sound), phrases between pauses (voiceover lines), loudness and the loudest moment.
 public struct AudioAnalysis: Equatable, Sendable {
     public var duration: Double
-    /// Peak and average (RMS) level, dBFS.
     public var peakDB: Double
     public var rmsDB: Double
-    /// Beats per minute when the file has a steady pulse, else nil.
     public var bpm: Double?
-    /// Beat times (s) when there is a tempo.
     public var beats: [Double]
-    /// Times (s) where a new sound starts, strongest first is not implied: in time order.
     public var onsets: [Double]
-    /// Stretches of sound between pauses (s): voiceover sentences, musical phrases.
     public var phrases: [ClosedRange<Double>]
-    /// Time of the loudest 0.5 s (the drop, the shout).
     public var loudest: Double
-    /// Level per second, 0…1 (relative to the loudest second), for a quick sense of the shape.
     public var energy: [Double]
 
     static let rate = 22050.0
@@ -37,7 +28,6 @@ public struct AudioAnalysis: Equatable, Sendable {
         if !x.isEmpty { vDSP_measqv(x, 1, &ms, vDSP_Length(x.count)) }
         func db(_ v: Double) -> Double { v > 1e-9 ? 20 * log10(v) : -120 }
 
-        // Short-time RMS (10 ms) for pauses and loudness.
         let win = max(1, Int(sr * 0.01))
         var rms: [Double] = []
         var i = 0
@@ -53,7 +43,6 @@ public struct AudioAnalysis: Equatable, Sendable {
         let onsets = pickPeaks(flux, fps: fps)
         let (bpm, beats) = tempo(flux, fps: fps, duration: duration, onsets: onsets)
 
-        // Loudest half second.
         var loudest = 0.0, best = -1.0
         let span = 50
         if rms.count > 0 {
@@ -64,7 +53,6 @@ public struct AudioAnalysis: Equatable, Sendable {
                 if acc > best { best = acc; loudest = Double(max(0, k - span / 2)) * 0.01 }
             }
         }
-        // Energy per second.
         var energy: [Double] = []
         for s in stride(from: 0, to: rms.count, by: 100) {
             let part = rms[s..<min(rms.count, s + 100)]
@@ -80,12 +68,13 @@ public struct AudioAnalysis: Equatable, Sendable {
             energy: energy)
     }
 
-    /// Spectral flux: how much new energy appears in each hop (log magnitudes, positive changes only).
     static func onsetStrength(_ x: [Float], sr: Double) -> [Double] {
-        guard x.count > frame, let dft = try? vDSP.DiscreteFourierTransform(
+        guard x.count > frame,
+            let dft = try? vDSP.DiscreteFourierTransform(
                 previous: nil, count: frame, direction: .forward, transformType: .complexComplex, ofType: Float.self)
         else { return [] }
-        let window = vDSP.window(ofType: Float.self, usingSequence: .hanningDenormalized, count: frame, isHalfWindow: false)
+        let window = vDSP.window(
+            ofType: Float.self, usingSequence: .hanningDenormalized, count: frame, isHalfWindow: false)
         var prev = [Float](repeating: 0, count: frame / 2)
         var out: [Double] = []
         let zeros = [Float](repeating: 0, count: frame)
@@ -104,7 +93,6 @@ public struct AudioAnalysis: Equatable, Sendable {
             out.append(f)
             start += hop
         }
-        // Remove the slow trend so loud passages don't count as one long onset.
         let w = 16
         var smooth = out
         for k in out.indices {
@@ -114,7 +102,6 @@ public struct AudioAnalysis: Equatable, Sendable {
         return smooth
     }
 
-    /// Local maxima clearly above their surroundings, at least 70 ms apart.
     static func pickPeaks(_ f: [Double], fps: Double) -> [Double] {
         guard let mx = f.max(), mx > 0 else { return [] }
         let gap = Int(0.07 * fps)
@@ -123,8 +110,8 @@ public struct AudioAnalysis: Equatable, Sendable {
         let threshold = max(mean + 1.5 * sd, mx * 0.12)
         var out: [Double] = []
         var last = -gap
-        // The edges count as silence, so a file that starts on a hit has an onset at 0.
-        for k in f.indices where f[k] >= threshold && f[k] >= (k > 0 ? f[k - 1] : 0)
+        for k in f.indices
+        where f[k] >= threshold && f[k] >= (k > 0 ? f[k - 1] : 0)
             && f[k] > (k + 1 < f.count ? f[k + 1] : 0)
         {
             if k - last < gap { continue }
@@ -134,10 +121,7 @@ public struct AudioAnalysis: Equatable, Sendable {
         return out
     }
 
-    /// Tempo from the autocorrelation of the onset strength (60–180 BPM, leaning to ~115), then a beat grid at the
-    /// phase that lands on the most onset energy, each beat nudged to the nearest strong onset.
     static func tempo(_ f: [Double], fps: Double, duration: Double, onsets: [Double]) -> (Double?, [Double]) {
-        // A pulse needs enough hits to be one (a voiceover's few word starts aren't).
         guard duration >= 4, f.count > Int(fps * 3), Double(onsets.count) >= max(6, duration * 0.8) else {
             return (nil, [])
         }
@@ -155,7 +139,6 @@ public struct AudioAnalysis: Equatable, Sendable {
             scores.append(s / energy)
             if v > bestScore { bestScore = v; bestLag = lag }
         }
-        // A real pulse stands out from the average lag; speech and noise don't.
         let avg = scores.reduce(0, +) / Double(scores.count)
         guard bestLag > 0, scores[bestLag - minLag] > avg * 1.35 else { return (nil, []) }
         let period = Double(bestLag)
@@ -175,13 +158,11 @@ public struct AudioAnalysis: Equatable, Sendable {
             beats.append((Double(at) / fps).rounded(places: 3))
             k += period
         }
-        // Most beats must land on a real onset, or the "tempo" is just the spacing of a few sounds.
         let onBeat = beats.filter { b in onsets.contains { abs($0 - b) < 0.07 } }.count
         guard Double(onBeat) >= Double(beats.count) * 0.5 else { return (nil, []) }
         return ((60 * fps / period).rounded(places: 1), beats)
     }
 
-    /// Runs of sound separated by ≥ 0.3 s quieter than 30 dB below the peak; runs under 0.15 s are dropped.
     static func phrases(_ rms: [Double], step: Double, peak: Double) -> [ClosedRange<Double>] {
         guard peak > 0 else { return [] }
         let floor = peak * pow(10, -30.0 / 20) * 0.5
@@ -210,7 +191,6 @@ public struct AudioAnalysis: Equatable, Sendable {
 
     public static func round2(_ x: Double) -> Double { x.rounded(places: 2) }
 
-    /// A short text report for agents.
     public var summary: String {
         var lines = [
             "duration \(Format.number(Self.round2(duration)))s, peak \(Format.number(peakDB)) dBFS, average \(Format.number(rmsDB)) dBFS, loudest at \(Format.number(loudest))s"
@@ -225,7 +205,8 @@ public struct AudioAnalysis: Equatable, Sendable {
         lines.append("onsets (\(onsets.count)): " + list(onsets, max: 40))
         lines.append(
             "phrases between pauses (\(phrases.count)): "
-                + phrases.prefix(24).map { "\(Format.number($0.lowerBound))–\(Format.number($0.upperBound))" }.joined(separator: ", ")
+                + phrases.prefix(24).map { "\(Format.number($0.lowerBound))–\(Format.number($0.upperBound))" }.joined(
+                    separator: ", ")
                 + (phrases.count > 24 ? ", …" : ""))
         lines.append("energy per second (0–1): " + energy.prefix(60).map { Format.number($0) }.joined(separator: " "))
         return lines.joined(separator: "\n")

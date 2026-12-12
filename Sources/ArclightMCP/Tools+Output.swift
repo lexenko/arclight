@@ -67,7 +67,6 @@ extension MCPServer {
                 if let pid = a["thumbnail"]?.string { return try exportThumbnail(pid, a, store: s) }
                 let ids = a["scenes"]?.array?.compactMap(\.string) ?? s.orderedScenes.map(\.id)
                 guard !ids.isEmpty else { throw ToolError("nothing to export") }
-                // Scene ids become file names in out_dir.
                 for id in ids { try SafeName.component(id, what: "scene id") }
                 var o = ExportOptions()
                 if let f = a["format"]?.string {
@@ -125,7 +124,6 @@ extension MCPServer {
             ) { [unowned self] a in
                 let s = try requireStore()
                 var src = URL(expandingPath: try a.str("path"))
-                // A bare name already in assets/ (to see a model's clips again).
                 let inAssets = s.assetsURL.appendingPathComponent(try a.str("path"))
                 if !FileManager.default.fileExists(atPath: src.path), try !a.str("path").contains("/"),
                     FileManager.default.fileExists(atPath: inAssets.path)
@@ -138,7 +136,6 @@ extension MCPServer {
                 var name = try a["name"]?.string.map { try SafeName.fileName($0) }
                 var file = src
                 if src.pathExtension.lowercased() == "blend" {
-                    // Blender files go through the user's Blender to a .glb with the animation.
                     let base =
                         (name.map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
                             ?? src.deletingPathExtension().lastPathComponent)
@@ -157,7 +154,8 @@ extension MCPServer {
                     let d = try? AudioDescriptors.measure(s.assetsURL.appendingPathComponent(n))
                 {
                     return text(
-                        "src: \(n) (\(Format.number(d.duration.rounded(places: 2)))s)\nmeasured: \(d.line)\nPlace it with scene_apply {\"op\":\"sound\",\"src\":\"\(n)\",\"offset\":t}; audio_analyze {src, image:true} shows more.")
+                        "src: \(n) (\(Format.number(d.duration.rounded(places: 2)))s)\nmeasured: \(d.line)\nPlace it with scene_apply {\"op\":\"sound\",\"src\":\"\(n)\",\"offset\":t}; audio_analyze {src, image:true} shows more."
+                    )
                 }
                 guard Mesh.extensions.contains(src.pathExtension.lowercased()) else { return text("src: " + n) }
                 let mesh = try Mesh.load(s.assetsURL.appendingPathComponent(n))
@@ -166,7 +164,6 @@ extension MCPServer {
         ]
     }
 
-    /// `export` for a thumbnail page: one image per artboard, named `<thumbnail>_<artboard>.<ext>`.
     func exportThumbnail(_ id: String, _ a: [String: JSONValue], store s: ProjectStore) throws -> [JSONValue] {
         let p = try s.thumbnail(id)
         let ids = a["artboards"]?.array?.compactMap(\.string) ?? p.artboards.map(\.id)

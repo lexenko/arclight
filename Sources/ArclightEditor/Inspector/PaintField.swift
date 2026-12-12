@@ -2,8 +2,6 @@ import ArclightCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Colour or gradient. Gradients: `{"linear":[x0,y0,x1,y1] | "radial":[cx,cy,r], "stops":[[pos, colour]…]}` in
-/// layer pixels from the centre, up to 4 stops.
 struct PaintField: View {
     let doc: EditorDocument
     let slot: Slot
@@ -125,8 +123,6 @@ private struct GradientEditor: View {
         }
     }
 
-    // MARK: Writes
-
     private func write(_ g: [String: JSONValue]) { doc.write(slot, .object(g)) }
 
     private func stopsJSON(_ s: [(Double, String)]) -> JSONValue { .array(s.map { [.number($0.0), .string($0.1)] }) }
@@ -157,7 +153,6 @@ private struct GradientEditor: View {
 
     private func angle(_ l: [Double]) -> Double { atan2(l[3] - l[1], l[2] - l[0]) * 180 / .pi }
 
-    /// Rotates the gradient line around its centre, keeping its length.
     private func setAngle(_ l: [Double], _ deg: Double) {
         let cx = (l[0] + l[2]) / 2, cy = (l[1] + l[3]) / 2, h = hypot(l[2] - l[0], l[3] - l[1]) / 2
         let a = deg * .pi / 180
@@ -191,7 +186,6 @@ private struct GradientEditor: View {
     }
 }
 
-/// File picker that copies the chosen file into the project's assets/ folder.
 struct AssetField: View {
     let doc: EditorDocument
     let slot: Slot
@@ -221,7 +215,6 @@ struct AssetField: View {
 }
 
 extension UTType {
-    /// 3D model files a model layer can show (see `Mesh.extensions`).
     static var models3D: [UTType] {
         Mesh.extensions.sorted().compactMap { UTType(filenameExtension: $0) }
     }

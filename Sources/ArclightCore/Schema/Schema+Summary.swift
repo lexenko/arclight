@@ -1,7 +1,6 @@
 import Foundation
 
 extension Schema {
-    /// One line describing a layer, e.g. "“45%” · HelveticaNeue 300" or "Repeater · grid 40×36 · person, knight".
     public static func summary(_ n: Node, childCount: Int = 0) -> String {
         func c(_ k: String) -> JSONValue? { if case .value(let v)? = n.props[k] { return v }; return nil }
         func num(_ k: String) -> String? { c(k)?.numberValue.map(Format.number) }

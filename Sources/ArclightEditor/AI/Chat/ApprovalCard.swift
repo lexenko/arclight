@@ -1,8 +1,6 @@
 import ArclightCore
 import SwiftUI
 
-/// A permission the agent asks for mid-turn (its own shell or file tools): what it wants to do and the picks
-/// Hermes offered. Once answered it shows the outcome and stays read-only.
 struct ApprovalCard: View {
     let chat: ChatController
     let approval: ChatApproval

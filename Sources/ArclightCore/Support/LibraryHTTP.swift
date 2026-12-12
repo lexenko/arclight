@@ -1,7 +1,5 @@
 import Foundation
 
-/// GET requests to the free asset libraries (Openverse, Poly Haven): no key, a 60 s timeout, and the library's own
-/// message for a failed status code.
 enum LibraryHTTP {
     static func get(_ url: URL, session: URLSession, failure: (Int) -> String) async throws -> Data {
         var r = URLRequest(url: url)

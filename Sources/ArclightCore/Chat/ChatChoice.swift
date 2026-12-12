@@ -1,14 +1,9 @@
 import Foundation
 
-/// A question the AI asks in the chat at one of the direction stages (brief, look, storyboard, motion; see the
-/// MCP guide's "direction" topic), shown as a card the user answers with a click. It comes from the chat-only
-/// `ask_choice` tool: the turn stops there, and the answer goes back as that call's result on the next turn.
 public struct ChatChoice: Codable, Equatable, Sendable {
     public enum Stage: String, Codable, CaseIterable, Sendable {
         case brief, look, storyboard, motion, sound
 
-        /// The stages asked before a new scene is built (Settings ▸ AI ▸ Chat). `sound` isn't one: it is asked
-        /// whenever a sound is a matter of taste.
         public static let direction: [Stage] = [.brief, .look, .storyboard, .motion]
 
         public var label: String {
@@ -22,7 +17,6 @@ public struct ChatChoice: Codable, Equatable, Sendable {
         }
     }
 
-    /// What a tile shows: a still of a scene, a strip of stills (storyboard), or the scene looping (motion test).
     public struct Visual: Codable, Equatable, Sendable {
         public var scene: String
         public var times: [Double]
@@ -33,9 +27,6 @@ public struct ChatChoice: Codable, Equatable, Sendable {
         }
     }
 
-    /// A sound the tile plays: a clip as it would be placed (file, gain, effects), on its own and, with `scene`,
-    /// in the scene's mix at the clip's `offset` — with the clips named in `replace` left out, so a candidate is
-    /// heard instead of what it would replace.
     public struct Sound: Codable, Equatable, Sendable {
         public var clip: AudioRef
         public var scene: String?
@@ -58,10 +49,8 @@ public struct ChatChoice: Codable, Equatable, Sendable {
     }
 
     public struct Answer: Codable, Equatable, Sendable {
-        /// Ids of the picked options (empty for a brief, or when the user only commented).
         public var picked: [String]
         public var comment: String
-        /// The user typed in the message field instead of using the card.
         public var typed: Bool
 
         public init(picked: [String] = [], comment: String = "", typed: Bool = false) {
@@ -69,11 +58,9 @@ public struct ChatChoice: Codable, Equatable, Sendable {
         }
     }
 
-    /// The `tool_use` id: the answer is that call's result.
     public var id: String
     public var stage: Stage
     public var question: String
-    /// Longer text under the question (the brief itself, at the brief stage).
     public var body: String?
     public var options: [Option]
     public var multiple: Bool
@@ -89,7 +76,6 @@ public struct ChatChoice: Codable, Equatable, Sendable {
 
     public static let toolName = "ask_choice"
 
-    /// The tool definition sent with every request (it isn't one of the MCP server's tools).
     public static var tool: JSONValue {
         let visual: JSONValue = [
             "type": "object",
@@ -118,7 +104,10 @@ public struct ChatChoice: Codable, Equatable, Sendable {
                         "src": ["type": "string", "description": "Sound file in assets/"],
                         "scene": ["type": "string", "description": "Scene to hear it in"],
                         "at": ["type": "number", "description": "Scene time it would start at"],
-                        "replace": ["type": "array", "items": ["type": "string"], "description": "Clip ids left out of the preview"],
+                        "replace": [
+                            "type": "array", "items": ["type": "string"],
+                            "description": "Clip ids left out of the preview",
+                        ],
                         "gain": ["type": "number"], "trim": ["type": "number"], "length": ["type": "number"],
                         "fadeIn": ["type": "number"], "fadeOut": ["type": "number"], "pitch": ["type": "number"],
                         "lowpass": ["type": "number"], "highpass": ["type": "number"], "reverb": ["type": "number"],
@@ -153,7 +142,6 @@ public struct ChatChoice: Codable, Equatable, Sendable {
         ]
     }
 
-    /// Reads an `ask_choice` call. Throws a message for the model when the input can't be shown.
     public static func parse(id: String, input: [String: JSONValue]) throws -> ChatChoice {
         guard let s = input["stage"]?.string, let stage = Stage(rawValue: s) else {
             throw ChatChoiceError("stage must be one of brief, look, storyboard, motion, sound")
@@ -201,7 +189,6 @@ public struct ChatChoice: Codable, Equatable, Sendable {
             multiple: input["multiple"]?.bool ?? false)
     }
 
-    /// The answer in words, as the tool result the model reads.
     public func resultText(_ a: Answer) -> String {
         let comment = a.comment.trimmingCharacters(in: .whitespacesAndNewlines)
         if a.typed { return "\(stage.label): the user answered in their own words: \(comment)" }

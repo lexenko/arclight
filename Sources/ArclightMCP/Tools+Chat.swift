@@ -2,9 +2,6 @@ import ArclightCore
 import Foundation
 
 extension MCPServer {
-    /// `ask_choice` for the editor's chat when it runs through a command-line agent (`arclight mcp --chat`). The
-    /// editor reads the call from the agent's output and shows the card; this only checks the input and tells the
-    /// model to stop and wait.
     func chatChoiceTool() -> Tool {
         let def = ChatChoice.tool
         return Tool(
@@ -22,7 +19,6 @@ extension MCPServer {
         }
     }
 
-    /// `update_plan` for the CLI chat: the editor reads the call from the agent's output; this only checks it.
     func chatPlanTool() -> Tool {
         let def = ChatPlan.tool
         return Tool(

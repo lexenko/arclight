@@ -1,8 +1,6 @@
 import Foundation
 
-/// The chat's system prompt, request body and the conversions between MCP tool output and API content blocks.
 public enum ChatPrompt {
-    /// Frozen for the whole conversation (it heads the cached prompt prefix): no times, no editor state.
     public static func system(instructions: String, projectPath: String) -> String {
         """
         You are the AI assistant built into the Arclight editor. The user is chatting with you in the editor's AI \
@@ -114,9 +112,6 @@ public enum ChatPrompt {
         """
     }
 
-    /// The Messages API request body and the beta flags it needs.
-    /// Anthropic's own web tools, run on their side: search ($10 per 1,000 searches) and fetch (tokens only).
-    /// Search filters its results with code before they reach the context (dynamic filtering), keeping turns small.
     public static let webTools: [JSONValue] = [
         ["type": "web_search_20260318", "name": "web_search", "max_uses": 5],
         ["type": "web_fetch_20260209", "name": "web_fetch", "max_uses": 5],
@@ -131,18 +126,15 @@ public enum ChatPrompt {
             "max_tokens": 64000,
             "stream": true,
             "system": [["type": "text", "text": .string(system)]],
-            // Sorted, so the tool list (the start of the cached prefix) is byte-identical on every request.
             "tools": .array(
                 tools.sorted { $0.name < $1.name }.map(tool) + [ChatChoice.tool, ChatPlan.tool] + (web ? webTools : [])),
             "messages": .array(messages),
             "thinking": ["type": "adaptive", "display": "summarized"],
             "output_config": ["effort": .string(effort.rawValue)],
-            // Caches the conversation up to its newest message; the next request reads it back.
             "cache_control": ["type": "ephemeral"],
         ]
         var beta: [String] = []
         if model.hasServerFallback {
-            // A request the model declines is re-run on a fallback model inside the same call.
             body["fallbacks"] = "default"
             beta.append("server-side-fallback-2026-07-01")
         }
@@ -154,13 +146,10 @@ public enum ChatPrompt {
         if schema["type"] == nil { schema["type"] = "object" }
         return [
             "name": .string(t.name), "description": .string(t.description), "input_schema": .object(schema),
-            // Big inputs (whole scenes) stream as they're written; the engine checks the JSON before running a tool.
             "eager_input_streaming": true,
         ]
     }
 
-    /// MCP content blocks → `tool_result` content: text stays text, images become base64 image blocks (so the model
-    /// can look at what it rendered), anything else becomes its JSON as text.
     public static func toolContent(_ mcp: [JSONValue]) -> [JSONValue] {
         let out: [JSONValue] = mcp.map { b in
             switch b["type"]?.string {
@@ -181,7 +170,6 @@ public enum ChatPrompt {
         return out.isEmpty ? [["type": "text", "text": "(no output)"]] : out
     }
 
-    /// The tool's text output, shortened for the chat row.
     public static func summary(_ mcp: [JSONValue], limit: Int = 400) -> String {
         let s = mcp.compactMap { $0["type"]?.string == "text" ? $0["text"]?.string : nil }.joined(separator: "\n")
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -193,26 +181,20 @@ public enum ChatPrompt {
     }
 
     public static func compact(_ v: JSONValue) -> String {
-        let enc = JSONEncoder()
-        enc.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        return (try? enc.encode(v)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        JSONFormat.compactString(v) ?? ""
     }
 
-    /// What the chat says when the model declines (`stop_reason: refusal`).
     static func declined(_ details: JSONValue?) -> String {
         if let c = details?["category"]?.string { return "The model declined this request (\(c))." }
         return "The model declined this request."
     }
 
-    /// Which direction stages the user wants before a new scene is built, sent with each user message.
     public static func directionNote(_ stages: [ChatChoice.Stage]) -> String {
         stages.isEmpty
             ? "<direction>off: build new scenes directly, no stages</direction>"
             : "<direction>ask first: " + stages.map(\.rawValue).joined(separator: ", ") + "</direction>"
     }
 
-    /// The project's sound notes (what the user wants it to sound like), sent with each user message.
-    /// The user's standing notes on the project (`ProjectNotes`), as sent with each message.
     public static func projectNote(_ notes: String?) -> String? {
         notes.map {
             "<project_notes>\nThe user's standing notes for this project. Follow them in every reply.\n\($0)\n</project_notes>"
@@ -223,7 +205,6 @@ public enum ChatPrompt {
         notes.map { "<sound>\n\($0)\n</sound>" }
     }
 
-    /// The note on what the editor shows, put at the start of each user message.
     public static func editorNote(
         workspace: String, target: String?, selection: [String], time: Double?
     ) -> String {

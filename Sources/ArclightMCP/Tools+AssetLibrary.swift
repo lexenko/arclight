@@ -1,8 +1,6 @@
 import ArclightCore
 import Foundation
 
-/// Free ready-made 3D models and textures (Poly Haven, CC0): search, then import into assets/ and optionally place
-/// a model in a scene. No key, no cost — the first place to look before model_generate or a generated texture.
 extension MCPServer {
     var assetLibrary: AssetLibrary { assetLibraryOverride ?? AssetLibrary() }
 

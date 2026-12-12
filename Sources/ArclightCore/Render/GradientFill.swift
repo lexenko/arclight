@@ -1,7 +1,5 @@
 import simd
 
-/// Gradient fill for shapes: `{"linear":[x0,y0,x1,y1],"stops":[[0,"#000"],[1,"#0000"]]}` or
-/// `{"radial":[cx,cy,r],"stops":[...]}`, in the shape's local units (origin at its centre). Up to 4 stops.
 struct GradientFill {
     var grad: SIMD4<Float>, info: SIMD4<Float>, stops: SIMD4<Float>, colors: [SIMD4<Float>]
 

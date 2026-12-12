@@ -5,8 +5,6 @@ import SwiftUI
 struct TransportBar: View {
     let doc: EditorDocument
 
-    /// Narrow timelines step down (frame-step and zoom buttons go first; their shortcuts still work) rather than
-    /// pushing the panel wider than the window.
     enum Density { case full, compact, tight }
 
     var body: some View {
@@ -16,10 +14,12 @@ struct TransportBar: View {
             bar(.tight)
         }
         .padding(.horizontal, 8).frame(height: 36)
-        .environment(\.barHitHeight, 36)  // buttons take clicks across the whole bar height
+        .environment(\.barHitHeight, 36)
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .clipped()
-        .onAppear { AudioPlayback.attach(doc); SceneAudio.warm(doc.scene, assets: doc.assets) }
+        .onAppear {
+            AudioPlayback.attach(doc); SceneAudio.warm(doc.scene, assets: doc.assets)
+        }
         .onChange(of: doc.scene.id) { _, _ in SceneAudio.warm(doc.scene, assets: doc.assets) }
     }
 
@@ -38,7 +38,6 @@ struct TransportBar: View {
                 .font(UI.mono).foregroundStyle(UI.text).frame(width: 78, alignment: .leading)
                 .padding(.leading, 6).fixedSize()
                 .help("Playhead · ← → step frames, Home / End jump")
-            // Secondary info steps down too (most important last to go).
             ViewThatFits(in: .horizontal) {
                 info(duration: true, frame: true, chips: true)
                 info(duration: true, frame: false, chips: true)
@@ -123,7 +122,6 @@ struct TransportBar: View {
     }
 }
 
-/// Shows the work area range; × clears it.
 private struct WorkAreaChip: View {
     let range: ClosedRange<Double>
     let clear: () -> Void
@@ -148,7 +146,6 @@ private struct WorkAreaChip: View {
     }
 }
 
-/// A label of the playhead's time that follows it during playback without redrawing the bar around it.
 private struct PlayheadText: View {
     let clock: PlayClock
     let text: (Double) -> String

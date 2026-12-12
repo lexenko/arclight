@@ -1,7 +1,5 @@
 import Foundation
 
-/// Easing curve. JSON: a name (`"outExpo"`, `"inOutCubic"`, `"linear"`, `"hold"`,
-/// `"outBack"`, `"spring"`) or a cubic bezier `[x1, y1, x2, y2]`.
 public enum Easing: Equatable, Sendable {
     case linear
     case hold
@@ -58,7 +56,6 @@ public enum Easing: Equatable, Sendable {
 
     static func named(_ n: String, _ x: Double) -> Double {
         if n == "spring" {
-            // Underdamped spring; cos(4.5π) = 0 so it lands exactly on 1.
             return 1 - exp(-6 * x) * cos(x * 4.5 * .pi)
         }
         let kind: String, fn: String

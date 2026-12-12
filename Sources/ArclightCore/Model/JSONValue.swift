@@ -1,7 +1,5 @@
 import Foundation
 
-/// Untyped JSON value. Props are stored as JSON so the format stays open-ended
-/// and patchable by agents without schema migrations.
 public enum JSONValue: Codable, Equatable, Sendable {
     case null
     case bool(Bool)
@@ -71,17 +69,14 @@ public enum JSONValue: Codable, Equatable, Sendable {
 
     public subscript(key: String) -> JSONValue? { object?[key] }
 
-    /// `value` as a JSONValue (a round trip through its JSON encoding).
     public init<T: Encodable>(encoding value: T) throws {
         self = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(value))
     }
 
-    /// Re-decodes this value as `T` (a round trip through JSON).
     public func decoded<T: Decodable>(as type: T.Type) throws -> T {
         try JSONDecoder().decode(T.self, from: JSONEncoder().encode(self))
     }
 
-    /// Converts a Foundation object (e.g. from JavaScriptCore) to JSONValue.
     public init(any: Any?) {
         switch any {
         case nil, is NSNull: self = .null

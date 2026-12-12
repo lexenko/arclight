@@ -3,10 +3,7 @@ import CoreGraphics
 import Foundation
 import simd
 
-/// AI pixel tools for agents: background removal (on-device, free), and with the user's fal.ai key generation,
-/// generative fill, expand and upscale. Every result is a new asset plus a normal (revertible) layer edit.
 extension MCPServer {
-    /// Where a layer lives: a motion scene, or an artboard of a thumbnail page.
     struct LayerHost {
         let scene: Scene
         let project: Project
@@ -39,7 +36,6 @@ extension MCPServer {
         }
     }
 
-    /// fal.ai, if the user enabled it and saved a key (tests inject their own).
     func falProvider() throws -> ImageProvider {
         if let p = imageProviderOverride { return p }
         guard ImageSettings.enabled, let p = KeychainStore.falProvider() else {
@@ -48,22 +44,22 @@ extension MCPServer {
         return p
     }
 
-    /// The provider for one `image_generate` call: Settings' generate model, or `model` when the call names one.
-    /// Supports both fal.ai and Alibaba Cloud Token Plan (`qwen-image-3.0-pro`, `wan2.7-image`, `wan2.7-image-pro`).
     func generateProvider(model: String?) throws -> ImageProvider {
         let model = model?.trimmingCharacters(in: .whitespaces).lowercased()
         if let model, !model.isEmpty, model != ModelCatalog.auto,
             !ModelCatalog.isAlibabaModel(model), !FalProvider.isModelID(model)
         {
             throw ToolError(
-                "model '\(model)' isn't a supported model id (fal id like \(ModelCatalog.defaultImage), Alibaba Token Plan id like qwen-image-3.0-pro, or auto)")
+                "model '\(model)' isn't a supported model id (fal id like \(ModelCatalog.defaultImage), Alibaba Token Plan id like qwen-image-3.0-pro, or auto)"
+            )
         }
         if let p = imageProviderOverride { return p }
         guard ImageSettings.enabled else { throw ToolError("\(ImageAIError.noKey)") }
         if let model, !model.isEmpty, ModelCatalog.isAlibabaModel(model) {
             guard let p = KeychainStore.alibabaProvider(model: model) else {
                 throw ToolError(
-                    "Alibaba Token Plan key not found (set ALIBABA_TOKEN_PLAN_API_KEY in ~/.hermes/.env or Settings ▸ AI).")
+                    "Alibaba Token Plan key not found (set ALIBABA_TOKEN_PLAN_API_KEY in ~/.hermes/.env or Settings ▸ AI)."
+                )
             }
             return p
         }

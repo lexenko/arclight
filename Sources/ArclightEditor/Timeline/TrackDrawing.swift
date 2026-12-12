@@ -1,17 +1,12 @@
-import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Draws the track area: rows, bars, diamonds (selected ones highlighted), the past-END hatch on top,
-/// work area, marker lines and the playhead.
 struct TrackDrawing {
     let doc: EditorDocument
     let rows: [TLRow]
     let map: TimeMap
     let selected: Set<KeyRef>
 
-    /// Draws into a canvas showing the track area from content y `top` down (`size` is the canvas's own size).
-    /// Rows outside it are skipped; full-height marks (work area, END, markers, playhead) are the same at any y.
     func draw(_ ctx: GraphicsContext, _ size: CGSize, top: CGFloat = 0) {
         let d = doc.scene.duration
         let ex = map.x(d)
@@ -23,7 +18,6 @@ struct TrackDrawing {
                         height: size.height)),
                 with: .color(UI.text.opacity(0.03)))
         }
-        // Selected key times per row: node → local times (all props) and node.prop → local times.
         var selByNode: [String: Set<Double>] = [:], selByProp: [String: Set<Double>] = [:]
         for k in selected {
             selByNode[k.node, default: []].insert(k.t); selByProp["\(k.node).\(k.prop)", default: []].insert(k.t)
@@ -35,7 +29,6 @@ struct TrackDrawing {
         if first < last {
             for i in first..<last { drawRow(rc, size, i, rows[i], d, selByNode, selByProp) }
         }
-        // Over the rows, so bars and keys that run past END read as "outside the scene".
         TimelineInk.drawPastEnd(ctx, size, endX: ex)
         TimelineInk.drawEndLine(ctx, size, endX: ex)
         if size.width - ex > 330 {
@@ -65,7 +58,7 @@ struct TrackDrawing {
         }
         ctx.fill(
             Path(CGRect(x: 0, y: y + TL.rowH - 1, width: size.width, height: 1)), with: .color(TimelineInk.rowLine))
-        if r.prop == nil && !LayerTree.isPinned(r.node.id) {  // camera/look rows have keys only, no bar
+        if r.prop == nil && !LayerTree.isPinned(r.node.id) {
             let a = map.x(r.node.start ?? 0), b = map.x(r.node.end ?? d)
             let bar = CGRect(x: a, y: y + 5, width: max(b - a, 2), height: TL.rowH - 10)
             let hidden = r.node.props["visible"] == .value(false)
@@ -77,7 +70,7 @@ struct TrackDrawing {
                 ctx.fill(shape, with: .color(tint.opacity(selected ? 0.5 : 0.38)))
             }
             ctx.stroke(shape, with: .color(selected ? UI.accent.opacity(0.8) : TimelineInk.barStroke), lineWidth: 1)
-            if selected {  // trim handles: small grips at both edges
+            if selected {
                 for x in [a + 2, b - 4] {
                     ctx.fill(
                         Path(roundedRect: CGRect(x: x, y: y + TL.rowH / 2 - 5, width: 2, height: 10), cornerRadius: 1),

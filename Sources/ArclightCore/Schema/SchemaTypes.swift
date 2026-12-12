@@ -1,30 +1,24 @@
 import Foundation
 
-/// What a property holds. Drives the inspector widgets, validation and the generated docs.
 public indirect enum FieldKind: Sendable {
     case number(min: Double? = nil, max: Double? = nil, step: Double = 1, unit: String? = nil)
     case integer(min: Int? = nil, max: Int? = nil)
     case bool
     case color
-    /// Colour or gradient `{"linear":[…]|"radial":[…],"stops":[…]}`.
     case paint
     case string(multiline: Bool = false)
     case font
     case choice([String])
     case vector(labels: [String], unit: String? = nil)
-    /// A number, or a vector with the given labels (e.g. scale 1 or [sx, sy]).
     case numberOrVector(labels: [String])
-    /// A number shorthand, or an object for full control (e.g. bloom 0.5 or {intensity, threshold}).
     case numberOrObject(ObjectSchema)
     case object(ObjectSchema)
     case list(ObjectSchema)
     case easing
     case asset(String)
     case symbol
-    /// Anything JSON (escape hatch, edited as code).
     case json
 
-    /// A number or a whole number.
     var isNumeric: Bool {
         switch self {
         case .number, .integer: return true
@@ -32,7 +26,6 @@ public indirect enum FieldKind: Sendable {
         }
     }
 
-    /// The settings of an object field (`.object`, or the object form of `.numberOrObject`).
     var objectSchema: ObjectSchema? {
         switch self {
         case .object(let o), .numberOrObject(let o): return o
@@ -70,9 +63,7 @@ public struct Field: Sendable {
     public let doc: String
     public let defaultValue: JSONValue?
     public let animatable: Bool
-    /// Hidden behind "More" in the inspector.
     public let advanced: Bool
-    /// The object may be set to `false` to turn it off (e.g. "ground": false).
     public let canDisable: Bool
 
     public init(
@@ -104,7 +95,6 @@ public struct ObjectSchema: Sendable {
 public struct NodeSchema: Sendable {
     public let type: String
     public let label: String
-    /// SF Symbol name for the editor.
     public let icon: String
     public let doc: String
     public let fields: [Field]

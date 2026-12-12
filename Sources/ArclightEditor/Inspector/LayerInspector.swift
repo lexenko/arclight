@@ -2,7 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Inspector for one layer: header (+ Animate presets), Timing, Transform, the type's own sections, Custom props.
 struct LayerInspector: View {
     let doc: EditorDocument
     let node: Node
@@ -25,7 +24,6 @@ struct LayerInspector: View {
             ForEach(InspectorLayout.sections(for: node.type), id: \.0) { title, fields in
                 section(title, fields.filter { InspectorLayout.relevant($0, node) })
             }
-            // Blend, clip, mask, outline / shadow / glow / blur, colour adjustments (2D layers).
             if Schema.effectTypes.contains(node.type),
                 query.isEmpty || "effects blend clip mask outline shadow glow blur adjust".contains(query)
             {
@@ -84,7 +82,6 @@ private struct TimingSection: View {
     }
 }
 
-/// Animate menu, clear animation, duplicate, delete.
 private struct LayerActions: View {
     let doc: EditorDocument
     let node: Node
@@ -156,7 +153,6 @@ private struct AnimateMenu: View {
     }
 }
 
-/// Props the schema doesn't know (custom data, `_`-prefixed, or typos), edited as JSON.
 private struct CustomSection: View {
     let doc: EditorDocument
     let node: Node

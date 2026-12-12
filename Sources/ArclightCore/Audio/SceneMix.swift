@@ -1,17 +1,13 @@
 import AVFoundation
 import Foundation
 
-/// The scene's sound rendered to samples: every clip placed, trimmed and faded exactly as the editor plays it and
-/// the export mixes it, then summed. What `mix_check` measures.
 public enum SceneMix {
-    /// One clip as it is heard: its samples (gain and fades applied) from scene sample `start`.
     public struct Stem: Sendable {
         public var id: String
         public var ref: AudioRef
         public var clip: AudioClip
         public var start: Int
         public var audio: Stereo
-        /// The scene's reference audio (voiceover or music), as opposed to a sound clip.
         public var isReference: Bool
         public var range: Range<Int> { start..<(start + audio.count) }
     }
@@ -19,7 +15,6 @@ public enum SceneMix {
     public struct Rendered: Sendable {
         public var stems: [Stem]
         public var mix: Stereo
-        /// Files that could not be read (named in reports, left out of the mix).
         public var missing: [String]
     }
 
@@ -55,18 +50,17 @@ public enum SceneMix {
                 mix.r[a + i] += out.r[i]
             }
             stems.append(
-                Stem(id: isRef ? "audio" : (ref.id ?? ref.src), ref: ref, clip: clip, start: a, audio: out, isReference: isRef))
+                Stem(
+                    id: isRef ? "audio" : (ref.id ?? ref.src), ref: ref, clip: clip, start: a, audio: out,
+                    isReference: isRef))
         }
         return Rendered(stems: stems, mix: mix, missing: missing)
     }
 }
 
 extension SceneMix {
-    /// Sample-peak ceiling of the master limiter (leaves room for peaks between samples: about −1 dBTP).
     public static let ceiling = Float(pow(10, -1.5 / 20))
 
-    /// The master bus: an optional gain to reach `loudness` (LUFS, at most +12 dB), then a look-ahead limiter
-    /// so nothing leaves louder than the ceiling. Quiet mixes pass through untouched.
     public static func master(_ mix: Stereo, loudness: Double? = nil) -> Stereo {
         var out = mix
         if let target = loudness {
@@ -78,8 +72,6 @@ extension SceneMix {
         }
         let n = out.count
         guard n > 0, out.peak > ceiling else { return out }
-        // Gain each sample needs, held over a 5 ms window either side and smoothed, so the limiter moves before
-        // the peak arrives; then a slower recovery (about 80 ms) so it doesn't pump.
         let look = 240
         var need = [Float](repeating: 1, count: n)
         for i in 0..<n {
@@ -118,14 +110,14 @@ extension SceneMix {
 
     private static func vDSPScale(_ x: [Float], _ g: Float) -> [Float] { x.map { $0 * g } }
 
-    /// Writes samples as a 48 kHz stereo 24-bit WAV.
     public static func write(_ s: Stereo, to url: URL) throws {
         let fmt = AVAudioFormat(standardFormatWithSampleRate: Stereo.rate, channels: 2)!
         let settings: [String: Any] = [
             AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: Stereo.rate, AVNumberOfChannelsKey: 2,
             AVLinearPCMBitDepthKey: 24, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
         ]
-        let file = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+        let file = try AVAudioFile(
+            forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
         guard let buf = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(max(1, s.count))) else {
             throw RenderError.setup("audio buffer")
         }
@@ -137,9 +129,6 @@ extension SceneMix {
 }
 
 extension SceneMix {
-    /// A sound candidate rendered for listening, through the master like an export: on its own (`scene` nil),
-    /// or in the scene's mix from 2 s before it to 1.5 s after, with the clips in `replace` left out. Returns a
-    /// temporary WAV.
     public static func preview(_ clip: AudioRef, in scene: Scene?, replace: [String] = [], assets: URL?) throws -> URL {
         var c = clip
         var s: Scene
@@ -167,32 +156,27 @@ extension SceneMix {
         if let w = window?.clamped(to: 0..<mix.count), !w.isEmpty {
             mix = Stereo(l: Array(mix.l[w]), r: Array(mix.r[w]))
         }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("arclight-preview-\(UUID().uuidString).wav")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "arclight-preview-\(UUID().uuidString).wav")
         try write(mix, to: url)
         return url
     }
 
-    /// Seconds a clip plays for (its file after effects, trimmed and cut by `length`).
     static func info(_ c: AudioRef, assets: URL?) -> Double {
         let d = SceneAudio.info(SceneAudio.url(c, assets: assets))?.duration ?? 0
         return max(0, min(d - max(0, c.trim ?? 0), c.length ?? .infinity))
     }
 }
 
-/// How the scene's sound sits together, measured: overall loudness and peaks, then each clip against everything
-/// else playing at that moment — the sound equivalent of rendering frames to look at them.
 public struct MixReport: Sendable {
     public struct Row: Sendable {
         public var id: String
         public var src: String
         public var from: Double
         public var to: Double
-        /// Scene time of the clip's loudest 0.4 s.
         public var peakAt: Double
-        /// Loudness (LUFS) of the clip in that window, and of everything else playing in the same window.
         public var level: Double
         public var rest: Double
-        /// Loudness of the reference audio in that window (nil when it is silent there or this is it).
         public var reference: Double?
         public var isReference: Bool
         public var marker: String?
@@ -202,16 +186,17 @@ public struct MixReport: Sendable {
     public var lufs: Double
     public var truePeakDB: Double
     public var truePeakAt: Double
-    /// Integrated loudness of the reference audio.
     public var referenceLufs: Double?
     public var rows: [Row]
     public var warnings: [String]
 
-    public static func make(_ scene: Scene, rendered r: SceneMix.Rendered, from: Double? = nil, to: Double? = nil) -> MixReport {
+    public static func make(
+        _ scene: Scene, rendered r: SceneMix.Rendered, from: Double? = nil, to: Double? = nil
+    ) -> MixReport {
         let kMix = Loudness.kWeighted(r.mix)
         let tp = Loudness.truePeak(r.mix)
         var warnings: [String] = r.missing.map { "'\($0)' not found in assets/ — it is silent" }
-        var refK: Stereo?  // the reference audio on the scene's timeline, K-weighted
+        var refK: Stereo?
         var refLufs: Double?
         if let ref = r.stems.first(where: \.isReference) {
             var placed = Stereo(count: r.mix.count)
@@ -228,7 +213,6 @@ public struct MixReport: Sendable {
             if let from, to0 < from { continue }
             if let to, from0 > to { continue }
             let k = Loudness.kWeighted(stem.audio)
-            // Loudest 0.4 s of the clip (all of it when shorter).
             var best = 0, bestLevel = -200.0
             if k.count <= win {
                 bestLevel = Loudness.level(k)
@@ -242,7 +226,6 @@ public struct MixReport: Sendable {
             }
             let n = min(win, k.count)
             let scene0 = stem.start + best
-            // Everything else in that window: the mix minus this clip (K-weighting is linear).
             var rest = Stereo(count: n)
             for i in 0..<n {
                 rest.l[i] = kMix.l[scene0 + i] - k.l[best + i]
@@ -250,7 +233,6 @@ public struct MixReport: Sendable {
             }
             let refHere = stem.isReference ? nil : refK.map { Loudness.level($0, scene0..<(scene0 + n)) }
             let peakAt = Double(scene0) / Stereo.rate + Double(n) / Stereo.rate / 2
-            // Where the sound starts being heard, against the nearest marker.
             let stemPeak = stem.audio.peak
             let heard =
                 (0..<stem.audio.count).first { max(abs(stem.audio.l[$0]), abs(stem.audio.r[$0])) >= stemPeak * 0.05 }
@@ -258,40 +240,48 @@ public struct MixReport: Sendable {
             let near = (scene.markers ?? []).min { abs($0.t - heard) < abs($1.t - heard) }
             let marker = near.flatMap { m -> String? in
                 let d = heard - m.t
-                return abs(d) <= 0.5 ? "\(m.name) \(d >= 0 ? "+" : "−")\(Format.number(abs(d).rounded(places: 2)))s" : nil
+                return abs(d) <= 0.5
+                    ? "\(m.name) \(d >= 0 ? "+" : "−")\(Format.number(abs(d).rounded(places: 2)))s" : nil
             }
             func r1(_ v: Double) -> Double { v.rounded(places: 1) }
             let row = Row(
                 id: stem.id, src: stem.ref.src, from: AudioAnalysis.round2(from0), to: AudioAnalysis.round2(to0),
                 peakAt: AudioAnalysis.round2(peakAt), level: r1(bestLevel), rest: r1(Loudness.level(rest)),
-                // The scene audio counts as playing there when it is within 20 dB of its usual level.
-                reference: refHere.flatMap { v in refLufs.map { v > $0 - 20 } == true ? r1(v) : nil }, isReference: stem.isReference, marker: marker)
+                reference: refHere.flatMap { v in refLufs.map { v > $0 - 20 } == true ? r1(v) : nil },
+                isReference: stem.isReference, marker: marker)
             rows.append(row)
 
             let name = stem.isReference ? "the scene audio" : "'\(stem.id)'"
             if !stem.isReference {
                 if bestLevel < -70 {
-                    warnings.append("\(name) is practically silent (\(Format.number(row.level)) LUFS) — raise its level or remove it")
+                    warnings.append(
+                        "\(name) is practically silent (\(Format.number(row.level)) LUFS) — raise its level or remove it"
+                    )
                 } else if row.rest > -70, bestLevel < row.rest - 24 {
                     warnings.append(
-                        "\(name) at \(Format.number(row.peakAt))s is buried: \(Format.number(r1(row.rest - bestLevel))) dB under what plays with it")
+                        "\(name) at \(Format.number(row.peakAt))s is buried: \(Format.number(r1(row.rest - bestLevel))) dB under what plays with it"
+                    )
                 }
-                // Against the voice at that moment, or (between words) a little under its usual level.
                 if let v = row.reference, let rl = refLufs, bestLevel > max(v, rl - 6) - 3 {
                     warnings.append(
-                        "\(name) at \(Format.number(row.peakAt))s competes with the scene audio: clip \(Format.number(row.level)) LUFS, scene audio \(Format.number(v)) there — effects usually sit 6–12 dB under a voice")
+                        "\(name) at \(Format.number(row.peakAt))s competes with the scene audio: clip \(Format.number(row.level)) LUFS, scene audio \(Format.number(v)) there — effects usually sit 6–12 dB under a voice"
+                    )
                 } else if row.reference == nil, let rl = refLufs, bestLevel > rl + 6 {
                     warnings.append(
-                        "\(name) at \(Format.number(row.peakAt))s is \(Format.number(r1(bestLevel - rl))) dB louder than the scene audio's usual level — it will jump out")
+                        "\(name) at \(Format.number(row.peakAt))s is \(Format.number(r1(bestLevel - rl))) dB louder than the scene audio's usual level — it will jump out"
+                    )
                 }
             }
-            // Cuts with signal still present and no fade click.
             func loud(_ x: ArraySlice<Float>) -> Bool { (x.map { abs($0) }.max() ?? 0) > 0.02 }
             if stem.clip.fadeIn <= 0, from0 > 0.001, loud(stem.audio.l.prefix(8)) || loud(stem.audio.r.prefix(8)) {
-                warnings.append("\(name) starts mid-sound at \(Format.number(row.from))s with no fade (click) — add fadeIn 0.01–0.05")
+                warnings.append(
+                    "\(name) starts mid-sound at \(Format.number(row.from))s with no fade (click) — add fadeIn 0.01–0.05"
+                )
             }
             if stem.clip.fadeOut <= 0, loud(stem.audio.l.suffix(8)) || loud(stem.audio.r.suffix(8)) {
-                warnings.append("\(name) is cut mid-sound at \(Format.number(row.to))s with no fade (click) — add fadeOut 0.02 or more")
+                warnings.append(
+                    "\(name) is cut mid-sound at \(Format.number(row.to))s with no fade (click) — add fadeOut 0.02 or more"
+                )
             }
         }
         let lufs = Loudness.integrated(kMix)
@@ -311,7 +301,8 @@ public struct MixReport: Sendable {
             "mix: \(Format.number(lufs)) LUFS integrated, true peak \(Format.number(truePeakDB)) dBTP at \(Format.number(truePeakAt))s"
                 + (referenceLufs.map { "; scene audio \(Format.number($0)) LUFS" } ?? "; no scene audio")
         ]
-        lines.append("clips (level = loudest 0.4s of the clip in LUFS; rest = everything else playing then; Δ = level − rest):")
+        lines.append(
+            "clips (level = loudest 0.4s of the clip in LUFS; rest = everything else playing then; Δ = level − rest):")
         for r in rows {
             var l =
                 "  \(r.id)  \(Format.number(r.from))–\(Format.number(r.to))s  loudest at \(Format.number(r.peakAt))s  level \(Format.number(r.level))"
@@ -325,7 +316,9 @@ public struct MixReport: Sendable {
             lines.append(l)
         }
         if rows.isEmpty { lines.append("  (no sound in this range)") }
-        lines.append(warnings.isEmpty ? "no problems measured" : "problems:\n" + warnings.map { "  ! " + $0 }.joined(separator: "\n"))
+        lines.append(
+            warnings.isEmpty
+                ? "no problems measured" : "problems:\n" + warnings.map { "  ! " + $0 }.joined(separator: "\n"))
         return lines.joined(separator: "\n")
     }
 }

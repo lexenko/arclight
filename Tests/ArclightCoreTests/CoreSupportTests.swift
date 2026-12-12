@@ -3,7 +3,6 @@ import Testing
 
 @testable import ArclightCore
 
-/// Shared Core helpers: paths, timestamps, JSON formats, change sources.
 @Suite struct CoreSupportTests {
     @Test func appPaths() {
         #expect(AppPaths.support.path.hasSuffix("/Library/Application Support/Arclight"))
@@ -46,7 +45,6 @@ import Testing
         #expect(try String(contentsOf: log, encoding: .utf8) == "{\"a\":1,\"b\":\"a/b\"}\n{\"a\":2,\"b\":\"a/b\"}\n")
     }
 
-    /// "claude" is the legacy activity source value for any AI agent, kept so older projects still load.
     @Test func changeSourceRawValuesAreFileFormat() {
         #expect(ChangeSource.ai.rawValue == "claude")
         #expect(ChangeSource.editor.rawValue == "editor")
@@ -87,7 +85,6 @@ import Testing
         #expect(try JSONValue(encoding: Sample()) == ["a": 1, "b": "a/b"])
     }
 
-    /// The slug flavours the call sites use: asset bases (four words), sound bases (Latin), artboard ids (ASCII).
     @Test func namingSlugs() {
         #expect(Naming.slug("  Brand — Dark!! v2 ") == "brand-dark-v2")
         #expect(Naming.slug("---") == "" && Naming.slug("---", fallback: "theme") == "theme")

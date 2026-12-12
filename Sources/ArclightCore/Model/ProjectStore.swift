@@ -2,15 +2,6 @@ import CoreText
 import Foundation
 import Observation
 
-/// A project on disk:
-/// ```
-/// Name.arclight/
-///   project.json
-///   scenes/<id>.json
-///   thumbnails/<id>.json  (thumbnail pages; optional)
-///   assets/
-///   .arclight/          activity log, notes, chats
-/// ```
 @Observable public final class ProjectStore {
     public let url: URL
     public internal(set) var project: Project
@@ -28,7 +19,6 @@ import Observation
         try reload()
     }
 
-    /// Fonts in `<project>/fonts` are registered for this process so projects render the same on any Mac.
     private static var registeredFonts = Set<String>()
     public static func registerFonts(in project: URL) {
         let dir = project.appendingPathComponent("fonts")
@@ -40,8 +30,6 @@ import Observation
         }
     }
 
-    /// Decoded files by path, with the modification date and size they had: `reload` decodes only what changed
-    /// (an agent's edit touches one scene; a project has dozens).
     @ObservationIgnored private var decodedScenes: [String: (date: Date?, size: Int, scene: Scene)] = [:]
     @ObservationIgnored private var decodedThumbnails: [String: (date: Date?, size: Int, page: Thumbnail)] = [:]
 
@@ -50,7 +38,6 @@ import Observation
         return (a?[.modificationDate] as? Date, (a?[.size] as? NSNumber)?.intValue ?? -1)
     }
 
-    /// Re-reads everything from disk (the editor and the MCP server both write).
     public func reload() throws {
         ProjectStore.registerFonts(in: url)
         let pdata = try Data(contentsOf: url.appendingPathComponent(ProjectLayout.projectFile))
@@ -72,7 +59,6 @@ import Observation
                 throw ModelError.invalid("\(f.lastPathComponent): \(error)")
             }
         }
-        // Scene order follows project.json, with scenes found on disk appended.
         let known = Set(scenes.keys)
         project.scenes = project.scenes.filter(known.contains) + known.subtracting(project.scenes).sorted()
         thumbnails = [:]
@@ -105,9 +91,7 @@ import Observation
         return try ProjectStore(url: url)
     }
 
-    /// The project's scenes in order, without drafts.
     public var orderedScenes: [Scene] { project.scenes.compactMap { scenes[$0] }.filter { !$0.isDraft } }
-    /// Draft scenes (direction stages) in order.
     public var draftScenes: [Scene] { project.scenes.compactMap { scenes[$0] }.filter(\.isDraft) }
     public var orderedThumbnails: [Thumbnail] { project.thumbnails.compactMap { thumbnails[$0] } }
 
@@ -117,8 +101,6 @@ import Observation
         return first
     }
 
-    /// Saves a scene, bumping `rev`, and records a history snapshot. Pass `expectedRev` to reject writes based on a
-    /// stale copy.
     @discardableResult
     public func save(
         scene: Scene, expectedRev: Int? = nil, summary: String = "edit", source: ChangeSource = .cli
@@ -142,19 +124,15 @@ import Observation
         return s
     }
 
-    // MARK: History — .history/<scene>/<rev>.json plus log.jsonl
-
     public struct HistoryEntry: Codable, Sendable, Identifiable {
         public var rev: Int
         public var time: String
         public var summary: String
-        /// A `ChangeSource` raw value (nil in projects saved before this was recorded).
         public var source: String?
         public var changed: [String]?
         public var id: Int { rev }
     }
 
-    /// The saved snapshot of a revision, if it is still kept.
     public func snapshot(_ id: String, rev: Int) -> Scene? {
         guard SafeName.isComponent(id) else { return nil }
         return JSONFile.read(Scene.self, from: historyFile(id, rev))
@@ -167,12 +145,10 @@ import Observation
     }
     func historyFile(_ id: String, _ rev: Int) -> URL { historyDir(id).appendingPathComponent("\(rev).json") }
 
-    /// History logs keep the default encoder and whole-second times: existing logs must stay readable and uniform.
     func snapshot(_ s: Scene, summary: String, source: String? = nil, changed: [String]? = nil) {
         recordHistory(s, key: s.id, rev: s.rev, summary: summary, source: source, changed: changed)
     }
 
-    /// Writes revision `rev` of a scene or thumbnail to `.history/<key>/` and logs it; keeps the newest `historyLimit`.
     func recordHistory<T: Encodable>(
         _ value: T, key: String, rev: Int, summary: String, source: String?, changed: [String]?
     ) {
@@ -203,7 +179,6 @@ import Observation
         return all.filter { FileManager.default.fileExists(atPath: historyFile(id, $0.rev).path) }
     }
 
-    /// Restores a snapshot as a new revision (history is never rewritten).
     @discardableResult
     public func revert(_ id: String, to rev: Int, source: ChangeSource = .cli) throws -> Scene {
         try SafeName.component(id, what: "scene id")
@@ -214,23 +189,18 @@ import Observation
         return try save(scene: old, summary: "revert to \(rev)", source: source)
     }
 
-    /// Copies a file into assets/ and returns the name to use as `src`.
     public func importAsset(from src: URL, name: String? = nil) throws -> String {
         try FileManager.default.createDirectory(at: assetsURL, withIntermediateDirectories: true)
         let n = try SafeName.component(name ?? src.lastPathComponent, what: "asset name")
         let dest = assetsURL.appendingPathComponent(n)
         if FileManager.default.fileExists(atPath: dest.path) {
-            // Importing a file that already is this asset (same path, a symlink, or a case-only difference on a
-            // case-insensitive volume) must not delete it.
             if ProjectStore.sameFile(src, dest) { return n }
             try FileManager.default.removeItem(at: dest)
         }
-        // Copy what a symlink points to: a copied (often relative) link would dangle inside assets/.
         try FileManager.default.copyItem(at: src.resolvingSymlinksInPath(), to: dest)
         return n
     }
 
-    /// Whether two URLs name the same file on disk (compared by file identity, not by path).
     static func sameFile(_ a: URL, _ b: URL) -> Bool {
         func identity(_ u: URL) -> (any NSObjectProtocol)? {
             (try? u.resolvingSymlinksInPath().resourceValues(forKeys: [.fileResourceIdentifierKey]))?

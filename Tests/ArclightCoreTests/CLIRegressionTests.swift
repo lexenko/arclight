@@ -3,12 +3,8 @@ import Testing
 
 @testable import ArclightCore
 
-// Regression tests for the CLI (`arclight render` / `export`) and SceneOps bugs found in the 0.1.0 release work. The executable target cannot be
-// imported, so the CLI items run the built `arclight` binary in a child process.
-
 private final class BundleAnchor {}
 
-/// Runs the built `arclight` binary with a private home folder and presence folder.
 private enum CLIChild {
     struct Outcome {
         var reason: Process.TerminationReason
@@ -25,7 +21,6 @@ private enum CLIChild {
         return url
     }
 
-    /// `home` overrides the private home folder (the caller creates and removes it).
     static func run(_ args: [String], home given: URL? = nil) throws -> Outcome {
         let bin = try binary()
         let fm = FileManager.default
@@ -56,7 +51,6 @@ private enum CLIChild {
     }
 }
 
-/// A tiny project (64x36, 10 fps) with one 0.2 s scene "s", in a scratch folder.
 private struct CLIFixture {
     let root: URL
     let project: URL
@@ -83,7 +77,6 @@ private struct CLIFixture {
 }
 
 @Suite(.serialized) struct CLIRegressionTests {
-    /// CLI-1: with several --time values and an out path whose directory contains ".png", only the extension is suffixed (out_0.png, out_1.png).
     @Test(.requiresMetal) func cli1_renderSuffixesOnlyTheFileName() throws {
         let fx = try CLIFixture()
         defer { fx.remove() }
@@ -93,14 +86,12 @@ private struct CLIFixture {
         let r = try CLIChild.run(["render", fx.project.path, "--time", "0", "--time", "0.1", "--out", out])
         #expect(r.status == 0, "exit \(r.status): \(r.stderr)")
         #expect(fx.exists("a.png.d/out_0.png") && fx.exists("a.png.d/out_1.png"))
-        // An out path without an extension gets one per frame instead of every frame overwriting it.
         let bare = fx.root.appendingPathComponent("frame").path
         let r2 = try CLIChild.run(["render", fx.project.path, "--time", "0", "--time", "0.1", "--out", bare])
         #expect(r2.status == 0, "exit \(r2.status): \(r2.stderr)")
         #expect(fx.exists("frame_0.png") && fx.exists("frame_1.png"))
     }
 
-    /// CLI-2: a non-numeric --time or --scale must fail with a non-zero exit and an error message, not silently become 0 / 1.
     @Test(
         .requiresMetal,
         arguments: [
@@ -117,7 +108,6 @@ private struct CLIFixture {
         #expect(!fx.exists("o.png"), "nothing rendered")
     }
 
-    /// CLI-2: export checks --scale and --fps the same way.
     @Test(arguments: [["--scale", "abc"], ["--fps", "x"], ["--fps", "1e300"], ["--scale", "-1"]])
     func cli2_exportRejectsBadNumbers(_ bad: [String]) throws {
         let fx = try CLIFixture()
@@ -129,7 +119,6 @@ private struct CLIFixture {
         #expect(!fx.exists("exp"), "nothing exported")
     }
 
-    /// CLI-3: `export --format png` works (ExportFormat includes png): exit 0 and `<out>/s_png/s_00000.png` exists.
     @Test(.requiresMetal) func cli3_exportPngWorks() throws {
         let fx = try CLIFixture()
         defer { fx.remove() }
@@ -139,7 +128,6 @@ private struct CLIFixture {
         #expect(fx.exists("exp/s_png/s_00000.png") && fx.exists("exp/s_png/s_00001.png"))
     }
 
-    /// CLI-3: the usage text and the bad-format error must list png among the formats.
     @Test func cli3_exportFormatMessagesMentionPng() throws {
         let fx = try CLIFixture()
         defer { fx.remove() }
@@ -150,7 +138,6 @@ private struct CLIFixture {
         #expect(help.stdout.contains("--format mp4|hevc|prores|png"), "usage line")
     }
 
-    /// CLI-4: `remove` returns the removed ids in a deterministic order (the order requested), not Set order.
     @Test func cli4_removeReturnsIdsInRequestOrder() throws {
         var s = ArclightCore.Scene(id: "s", duration: 1)
         s.nodes = (0..<12).map { Node(id: "n\($0)", type: "shape") }
@@ -158,7 +145,6 @@ private struct CLIFixture {
         let r = try SceneOps.apply([["op": "remove", "ids": .array(order.map { .string($0) })]], to: s)
         try #require(Set(r.changed) == Set(order), "setup: same ids")
         #expect(r.changed == order)
-        // A root is followed by its descendants, and an id named twice (or under a removed root) appears once.
         var t = ArclightCore.Scene(id: "t", duration: 1)
         t.nodes = [
             Node(id: "g", type: "group"), Node(id: "c", type: "shape", parent: "g"), Node(id: "x", type: "shape"),

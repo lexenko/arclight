@@ -3,25 +3,22 @@ import ArclightCore
 import SwiftUI
 import simd
 
-/// One canvas drag: what it grabbed at mouse-down and how pointer movement maps to edits.
-/// Every transform drag is wrapped in `beginGesture/endGesture` (one undo step).
 @Observable final class GizmoSession {
     enum Mode: Equatable {
         case none, move, scale(Handle), rotate, anchor(compensate: Bool), marquee(additive: Bool)
         case move3D, orbitPending, orbit, pan
     }
 
-    // Published feedback drawn by the overlay.
-    var marquee: CGRect?  // canvas px
+    var marquee: CGRect?
     var snapLines: [SnapLine] = []
     var readout: String?
-    var readoutAt = CGPoint.zero  // canvas-view points
+    var readoutAt = CGPoint.zero
     var mode = Mode.none
 
     struct Item {
         let node: EvalNode
-        let rect: CGRect  // canvas AABB at start
-        let pivot: CGPoint  // canvas pivot at start
+        let rect: CGRect
+        let pivot: CGPoint
         let scale: (Double, Double)
         let scaleArray: Bool
     }
@@ -32,7 +29,7 @@ import simd
     @ObservationIgnored var startView = CGPoint.zero
     @ObservationIgnored var startMouse = CGPoint.zero
     @ObservationIgnored var box0 = CGRect.zero
-    @ObservationIgnored var toUnscaled = matrix_identity_float4x4  // canvas → single layer's rotated, unscaled frame at its pivot
+    @ObservationIgnored var toUnscaled = matrix_identity_float4x4
     @ObservationIgnored var worldInv = matrix_identity_float4x4
     @ObservationIgnored var snapX: [CGFloat] = []
     @ObservationIgnored var snapY: [CGFloat] = []
@@ -42,21 +39,16 @@ import simd
     @ObservationIgnored var eye0 = SIMD3<Float>(repeating: 0)
     @ObservationIgnored var target0 = SIMD3<Float>(repeating: 0)
     @ObservationIgnored var pan0 = CGSize.zero
-    /// Press timing: edits only start once the press is clearly a drag (tap-to-click never nudges a layer).
     @ObservationIgnored var press = PressTracker()
-    /// Layer clicked at mouse-down (for "click a layer of a multi-selection selects just it").
     @ObservationIgnored var clicked: String?
     @ObservationIgnored var clickAdditive = false
 
     var isActive: Bool { mode != .none }
 
-    /// Tests pin the keys: a key held on the real keyboard would change what a drag does.
     nonisolated(unsafe) static var heldKeys: NSEvent.ModifierFlags?
     static var mods: NSEvent.ModifierFlags { heldKeys ?? NSEvent.modifierFlags }
     static var spaceDown: Bool { CGEventSource.keyState(.combinedSessionState, key: 49) }
     static var mouse: CGPoint { let m = NSEvent.mouseLocation; return CGPoint(x: m.x, y: -m.y) }
-
-    // MARK: Begin
 
     func begin(at v: CGPoint, doc: EditorDocument, vp: ViewportState, nodes: [EvalNode], layout: GizmoLayout) {
         let s = vp.scale
@@ -68,7 +60,6 @@ import simd
         endEditing()
 
         if Self.spaceDown {
-            // Space-drag pans. The global key handler toggles playback on Space; keep the viewer still.
             doc.playing = false
             pan0 = vp.pan; mode = .pan
             return
@@ -97,7 +88,6 @@ import simd
                 doc.multiSelection = []
                 doc.selection = id
             } else if doc.selection != id, doc.multiSelection.contains(id) {
-                // Keep the group; make the grabbed layer primary.
                 var extra = doc.multiSelection; extra.remove(id)
                 if let p = doc.selection { extra.insert(p) }
                 doc.multiSelection = extra; doc.selection = id
@@ -134,7 +124,6 @@ import simd
     private func startSingle(_ n: EvalNode, doc: EditorDocument, mode md: Mode) {
         startItems([n], doc: doc)
         guard let it = items.first else { return }
-        // world = M0 · S · T(−anchor)  ⇒  M0 = world · T(anchor) · S⁻¹
         let a = n.anchor
         let sx = abs(it.scale.0) < 1e-6 ? 1e-6 : it.scale.0, sy = abs(it.scale.1) < 1e-6 ? 1e-6 : it.scale.1
         let m0 = n.world * M.translate(Float(a.x), Float(a.y), 0) * M.scale(Float(1 / sx), Float(1 / sy), 1)
@@ -152,11 +141,9 @@ import simd
         (snapX, snapY) = Snap.targets(canvas: doc.canvasSize, others: others)
     }
 
-    /// Topmost pickable 2D layer under a canvas point.
     func hit(_ c: CGPoint, doc: EditorDocument, pickBackgrounds: Bool, in list: [EvalNode]? = nil) -> EvalNode? {
         for n in (list ?? nodes).reversed() where !n.is3D && !doc.isLocked(n.node.id) {
             guard let b = doc.renderer.localBounds(n) else { continue }
-            // Full-frame layers (backgrounds, gradients) are only picked with ⌥, so clicking empty canvas deselects.
             if !pickBackgrounds && doc.isFullFrame(n) { continue }
             let l = n.world.inverse * SIMD4<Float>(Float(c.x), Float(c.y), 0, 1)
             if b.insetBy(dx: -4, dy: -4).contains(CGPoint(x: CGFloat(l.x), y: CGFloat(l.y))) { return n }
@@ -164,16 +151,12 @@ import simd
         return nil
     }
 
-    // MARK: End
-
-    /// Returns true when the press was a click (never became a drag).
     @discardableResult
     func end(doc: EditorDocument) -> Bool {
         let wasClick = press.end()
         switch mode {
         case .move:
             doc.endGesture()
-            // Click (no drag) on a layer of a multi-selection: select just that layer.
             if wasClick, !clickAdditive, let id = clicked, !doc.multiSelection.isEmpty {
                 doc.multiSelection = []; doc.selection = id
             }
@@ -185,7 +168,6 @@ import simd
                 doc.multiSelection = []; doc.selection = nil
             }
         case .orbitPending:
-            // ⌥-click without a drag: pick (backgrounds included) like before.
             if let n = hit(startC, doc: doc, pickBackgrounds: true) {
                 doc.multiSelection = []; doc.selection = n.node.id
             } else {

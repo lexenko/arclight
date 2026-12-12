@@ -3,8 +3,6 @@ import Testing
 
 @testable import ArclightMCP
 
-/// Everything a user can do in the Thumbnail workspace, an agent can do over MCP. When a Thumbnail feature is added to
-/// the editor, add it here with the tool that does the same — the test fails if that tool doesn't exist.
 @Suite struct ThumbnailParityTests {
     static let uiActions: [(action: String, tool: String)] = [
         ("create a thumbnail page", "thumbnail_create"),

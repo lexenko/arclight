@@ -9,8 +9,6 @@ import Testing
         try TempProject("notes").url
     }
 
-    /// Sends one tools/call through the JSON-RPC handler (logs it); returns the tool's text output by running it directly
-    /// so the test doesn't have to capture stdout.
     @discardableResult
     func call(_ server: MCPServer, _ tool: String, _ args: JSONValue) -> (text: String, isError: Bool) {
         let msg: JSONValue = [
@@ -55,7 +53,6 @@ import Testing
         let other = Notes.load(project: url)[1]
 
         #expect(call(server, "note_list", [:]).text.contains("make it red"))
-        // editor_state lists open notes.
         try Data(#"{"scene":"s","selection":"title","time":1,"playing":false}"#.utf8).write(
             to: url.appendingPathComponent(".state.json"))
         let st = call(server, "editor_state", [:])
@@ -73,7 +70,6 @@ import Testing
         #expect(call(server, "note_list", ["status": "all"]).text.split(separator: "\n").count == 2)
         #expect(!call(server, "editor_state", [:]).text.contains(n.id))
 
-        // Both are logged: list as a read, resolve as a write with a readable summary.
         let log = ActivityLog.read(project: url)
         let list = log.first { $0.tool == "note_list" }, resolve = log.first { $0.tool == "note_resolve" && $0.ok }
         #expect(list?.write == false && list?.summary == "read notes")

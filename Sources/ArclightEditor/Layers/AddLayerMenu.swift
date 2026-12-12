@@ -3,8 +3,6 @@ import ArclightCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// "+ Layer": every kind of layer, placed for the current canvas (centred, sized relative to it).
-/// New layers start at the playhead.
 struct AddLayerMenu: View {
     let doc: EditorDocument
     @State private var popover = PopoverToggle()
@@ -29,7 +27,9 @@ struct AddLayerMenu: View {
                 SymbolsPickerPage(
                     doc: doc,
                     back: { showSymbols = false },
-                    close: { popover.dismiss(); showSymbols = false }
+                    close: {
+                        popover.dismiss(); showSymbols = false
+                    }
                 )
             } else {
                 mainList

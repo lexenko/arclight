@@ -1,19 +1,13 @@
 import CoreGraphics
 import Foundation
 
-/// AI 3D models: a picture of one object (generated from a prompt, or an asset) → background removed on-device →
-/// image-to-3D (fal.ai) → a .glb in assets/. The picture is kept next to it (`<name>-ref.png`) so the model can be
-/// remade or compared.
 public enum ModelAI {
     public struct Result: Sendable {
-        /// The model file in assets/.
         public var asset: String
-        /// The picture it was made from, in assets/.
         public var reference: String
         public var triangles: Int
     }
 
-    /// What's added to a prompt so the picture suits image-to-3D: one whole object, nothing around it.
     static let objectStyle =
         "a single object, the whole of it in view, centred, on a plain light grey studio background, soft even light, no shadows, no text"
 
@@ -34,7 +28,6 @@ public enum ModelAI {
         } else {
             throw ImageAIError.failed("model_generate needs a prompt or a source image")
         }
-        // A clean cut-out gives image-to-3D a clear silhouette; on-device, and skipped if it finds nothing.
         let cutout = (try? LocalVisionProvider().removeBackground(image: picture)) ?? picture
         let glb = try await provider.model3D(image: cutout)
         let mesh: Mesh
@@ -46,7 +39,6 @@ public enum ModelAI {
         return Result(asset: asset, reference: reference, triangles: mesh.triangleCount)
     }
 
-    /// Writes .glb bytes into assets/ under a free name (`base.glb`, `base-2.glb`, …).
     static func writeModel(_ data: Data, base: String, store: ProjectStore) throws -> String {
         try FileManager.default.createDirectory(at: store.assetsURL, withIntermediateDirectories: true)
         let name = Naming.freeFile(base, ext: "glb", in: store.assetsURL)
@@ -54,7 +46,6 @@ public enum ModelAI {
         return name
     }
 
-    /// A small scene that turns the model once (front, right, back, left at t = 0…3), for a contact sheet.
     public static func turntable(_ asset: String, project: Project) -> Scene {
         let (w, h) = project.size(for: Scene(id: "turntable", duration: 4))
         var s = Scene(id: "turntable", duration: 4)

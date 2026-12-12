@@ -1,12 +1,3 @@
-// Helper for Scripts/verify.sh, compiled on demand with swiftc (not part of the package).
-//
-//   verify-tool imgdiff <threshold> <max-fraction> <diff-dir>   reads "name<TAB>baseline<TAB>current[<TAB>max-fraction]"
-//                                                               lines on stdin (the optional field overrides the default)
-//   verify-tool mcpnorm <work-dir> <image-dir>                  JSON-RPC transcript on stdin → normalised text on stdout
-//
-// imgdiff: a pixel differs when any channel differs by more than <threshold> (0–255). An image passes when the
-// differing pixels are at most <max-fraction> of the image and the sizes match. Failing images get a diff PNG
-// (changed pixels in red over a dimmed copy of the baseline) in <diff-dir>. Exit 1 if any image fails.
 import AppKit
 import Foundation
 
@@ -95,7 +86,6 @@ func imgdiff(threshold: Int, maxFraction: Double, diffDir: URL) -> Int32 {
             failed += 1
             let out = diffDir.appendingPathComponent(name.replacingOccurrences(of: "/", with: "__"))
             diff.writePNG(out)
-            // Region in top-left coordinates (CGContext rows run bottom-up).
             print(
                 "FAIL \(name): \(stats), region x \(minX)–\(maxX) y \(pa.h - 1 - maxY)–\(pa.h - 1 - minY); diff: \(out.path)"
             )
@@ -107,10 +97,6 @@ func imgdiff(threshold: Int, maxFraction: Double, diffDir: URL) -> Int32 {
     return failed == 0 ? 0 : 1
 }
 
-// MARK: MCP transcript normalisation
-
-/// Replaces volatile parts of the transcript: the work-dir path, ISO timestamps, durations in export lines,
-/// base64 image payloads (decoded and saved to <image-dir> for a pixel comparison instead) and the server version.
 func mcpnorm(work: String, imageDir: URL) -> Int32 {
     try? FileManager.default.createDirectory(at: imageDir, withIntermediateDirectories: true)
     var n = 0

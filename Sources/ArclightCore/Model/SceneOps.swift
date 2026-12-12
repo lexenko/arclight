@@ -1,19 +1,5 @@
 import Foundation
 
-/// Batch edits applied atomically to a scene. Designed for agents: small payloads, many edits per call.
-///
-/// Ops (every op is a JSON object with an `op` field):
-/// - `{"op":"add","node":{...},"before"|"after":"id"}` — insert (default: on top of everything).
-/// - `{"op":"set","id":"x"|"ids":[...],"size":120,"fill":null}` — merge props/meta; `null` removes.
-/// - `{"op":"key","id":"x","prop":"opacity","keys":[[0,0],[0.5,1,"outCubic"]]}` — merge keyframes by time
-///   (turns a constant into keyframes; add `"replace":true` to overwrite).
-/// - `{"op":"remove","id"|"ids"}` — removes nodes and their descendants.
-/// - `{"op":"move","id":"x","before"|"after":"y"}` or `{"op":"move","id":"x","index":0}` — reorder (draw order).
-/// - `{"op":"duplicate","id":"x","as":"y", ...props}` — copies a node (and its subtree) with prop overrides.
-/// - `{"op":"shift","id"|"ids","by":0.5}` — moves nodes in time (in/out).
-/// - `{"op":"scene","duration":6,"background":"#111","name":"..."}` — scene-level fields.
-/// - `{"op":"sound","id":"whoosh-1","src":"whoosh.wav","offset":1.2,"gain":0.8}` — adds a sound clip or merges
-///   fields into the one with that id (`null` removes a field); `{"op":"sound","id":"x","remove":true}` deletes it.
 public enum SceneOps {
     public struct Result {
         public var scene: Scene
@@ -42,8 +28,6 @@ public enum SceneOps {
             scene: s, changed: changed.filter { seen.insert($0).inserted }, summary: summary.joined(separator: "; "))
     }
 
-    /// Editor-style edit: sets `prop` on node `id`. If the prop is keyframed, inserts or replaces the key at
-    /// node-local time `t` (auto-key); otherwise sets the constant. Expressions are replaced by the value.
     public static func setProp(
         _ scene: inout Scene, id: String, prop: String, value: JSONValue, localTime t: Double,
         ease: Easing? = nil
@@ -62,8 +46,6 @@ public enum SceneOps {
         }
     }
 
-    /// Toggles a keyframe at node-local time `t` holding `current` (turning a constant into keyframes, or
-    /// removing the key; the last key removed leaves a constant).
     public static func toggleKey(
         _ scene: inout Scene, id: String, prop: String, current: JSONValue, localTime t: Double
     ) {
@@ -83,21 +65,21 @@ public enum SceneOps {
         }
     }
 
-    /// A node id not used in the scene: `base`, `base-2`, `base-3`, …
     public static func uniqueId(_ base: String, in scene: Scene) -> String {
         Naming.unique(base, in: Set(scene.nodes.map(\.id)))
     }
 
-    /// A sound id not used yet, from the file name: `whoosh`, `whoosh-2`, …
     public static func uniqueSoundId(_ src: String, in sounds: [AudioRef]) -> String {
         let stem = ((src as NSString).lastPathComponent as NSString).deletingPathExtension
         return Naming.unique(Naming.slug(stem, maxWords: 3, fallback: "sound"), in: Set(sounds.compactMap(\.id)))
     }
 
-    /// `r` with the op's clip fields merged in (`null` clears one).
     static func mergeSound(_ r: AudioRef, _ o: [String: JSONValue]) throws -> AudioRef {
         guard var obj = try JSONValue(encoding: r).object else { return r }
-        for k in ["src", "offset", "trim", "length", "gain", "fadeIn", "fadeOut", "mute", "pitch", "rate", "lowpass", "highpass", "reverb", "space", "reverse", "pan", "duck"] {
+        for k in [
+            "src", "offset", "trim", "length", "gain", "fadeIn", "fadeOut", "mute", "pitch", "rate", "lowpass",
+            "highpass", "reverb", "space", "reverse", "pan", "duck",
+        ] {
             guard let v = o[k] else { continue }
             if k == "src", v == .null { continue }
             obj[k] = v == .null ? nil : v
@@ -111,7 +93,9 @@ public enum SceneOps {
         if let v = obj["pan"]?.double, !(-1...1).contains(v) { throw ModelError.invalid("pan must be −1…1") }
         if let v = obj["duck"]?.double, !(0...40).contains(v) { throw ModelError.invalid("duck must be 0…40 dB") }
         for k in ["lowpass", "highpass"] {
-            if let v = obj[k]?.double, !(20...20000).contains(v) { throw ModelError.invalid("\(k) must be 20…20000 Hz") }
+            if let v = obj[k]?.double, !(20...20000).contains(v) {
+                throw ModelError.invalid("\(k) must be 20…20000 Hz")
+            }
         }
         if let v = obj["space"]?.string, !ClipFX.spaces.contains(v) {
             throw ModelError.invalid("space must be one of \(ClipFX.spaces.joined(separator: ", "))")
@@ -138,8 +122,6 @@ public enum SceneOps {
         return out
     }
 
-    /// A scene duration from outside: at most `SafeNumber.maxDuration` (a duration <= 0 is left for the validator,
-    /// which reports it with the scene's other problems).
     public static func duration(_ d: Double) throws -> Double {
         guard !d.isNaN, d <= SafeNumber.maxDuration else {
             throw ModelError.invalid("duration must be at most \(SafeNumber.describe(SafeNumber.maxDuration)) seconds")
@@ -158,7 +140,6 @@ public enum SceneOps {
         try v.decoded(as: Node.self)
     }
 
-    /// Applies prop/meta fields onto a node; `null` deletes.
     static func merge(_ fields: [String: JSONValue], into n: inout Node) throws {
         for (k, v) in fields where k != "op" && k != "id" && k != "ids" && k != "as" {
             switch k {
@@ -209,7 +190,6 @@ public enum SceneOps {
 
         case "remove":
             let targets = try ids(o)
-            // Request order, each root followed by its descendants; every id once.
             var gone: [String] = [], seen = Set<String>()
             for id in targets {
                 _ = try index(s, id)
@@ -270,7 +250,9 @@ public enum SceneOps {
             if let p = o["post"] { s.post = p == .null ? nil : try Prop(json: p) }
             if let a = o["audio"] { s.audio = a == .null ? nil : try a.decoded(as: AudioRef.self) }
             if let l = o["loudness"] {
-                if let v = l.double, !(-40 ... -6).contains(v) { throw ModelError.invalid("loudness must be −40…−6 LUFS") }
+                if let v = l.double, !(-40 ... -6).contains(v) {
+                    throw ModelError.invalid("loudness must be −40…−6 LUFS")
+                }
                 s.loudness = l.double
             }
             if let list = o["sounds"] {
@@ -306,7 +288,6 @@ public enum SceneOps {
             return []
 
         case "marker":
-            // {"op":"marker","name":"lock","t":3.4,"color":"#FC0"} adds or moves; {"op":"marker","name":"lock","remove":true} deletes.
             guard let name = o["name"]?.string, !name.isEmpty else { throw ModelError.invalid("needs 'name'") }
             var list = s.markers ?? []
             list.removeAll { $0.name == name }

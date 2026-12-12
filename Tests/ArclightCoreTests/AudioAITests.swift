@@ -6,7 +6,6 @@ import Testing
 @testable import ArclightEditor
 @testable import ArclightMCP
 
-/// Serves a tiny Openverse: one search answer, one item and its mp3-less WAV file.
 final class OpenverseMock: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var files: [String: Data] = [:]
     nonisolated(unsafe) static var requests: [String] = []
@@ -19,14 +18,14 @@ final class OpenverseMock: URLProtocol, @unchecked Sendable {
         let body = OpenverseMock.files[u.path]
         client?.urlProtocol(
             self,
-            didReceive: HTTPURLResponse(url: u, statusCode: body == nil ? 404 : 200, httpVersion: nil, headerFields: nil)!,
+            didReceive: HTTPURLResponse(
+                url: u, statusCode: body == nil ? 404 : 200, httpVersion: nil, headerFields: nil)!,
             cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: body ?? Data())
         client?.urlProtocolDidFinishLoading(self)
     }
 }
 
-/// Stands in for fal.ai audio: returns a short WAV and remembers the request.
 final class FakeAudio: AudioProvider, @unchecked Sendable {
     var requests: [AudioAI.Request] = []
     let wav: Data
@@ -37,8 +36,6 @@ final class FakeAudio: AudioProvider, @unchecked Sendable {
     }
 }
 
-/// Runs blocking work (MCP tools and the exporter wait on async work with semaphores) on its own thread, so it
-/// never holds one of Swift Testing's cooperative threads while the work it waits for needs one.
 func offPool<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
     try await withCheckedThrowingContinuation { c in
         Thread { c.resume(with: Result { try work() }) }.start()
@@ -58,8 +55,6 @@ func offPool<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async thro
         return try tool.run(a).compactMap { $0.object?["text"]?.string }.joined(separator: "\n")
     }
 
-    // MARK: Model
-
     @Test func soundOpsAddMergeAndRemoveClips() throws {
         var s = Scene(id: "s", duration: 4)
         s = try SceneOps.apply(
@@ -69,7 +64,7 @@ func offPool<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async thro
                 ["op": "sound", "id": "pop", "src": "pop.wav", "offset": 1],
             ], to: s
         ).scene
-        #expect(s.sounds?.map(\.id) == ["whoosh-2", "pop", "whoosh"])  // sorted by time
+        #expect(s.sounds?.map(\.id) == ["whoosh-2", "pop", "whoosh"])
         s = try SceneOps.apply([["op": "sound", "id": "pop", "gain": 0.5, "mute": true, "offset": .null]], to: s).scene
         let pop = try #require(s.sound("pop"))
         #expect(pop.gain == 0.5 && pop.mute == true && pop.offset == nil && pop.src == "pop.wav")
@@ -81,9 +76,12 @@ func offPool<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async thro
         #expect(s.sounds?.count == 2)
         s = try SceneOps.apply([["op": "scene", "sounds": .array([])]], to: s).scene
         #expect(s.sounds == nil)
-        // Round trip through JSON, and an old scene without sounds still decodes.
         var withSound = s
-        withSound.sounds = [{ var r = AudioRef(src: "a.wav"); r.id = "a"; r.length = 0.4; return r }()]
+        withSound.sounds = [
+            {
+                var r = AudioRef(src: "a.wav"); r.id = "a"; r.length = 0.4; return r
+            }()
+        ]
         let back = try JSONDecoder().decode(Scene.self, from: JSONEncoder().encode(withSound))
         #expect(back.sounds?.first?.length == 0.4)
         #expect(Schema.checkScene(back).isEmpty)
@@ -98,15 +96,12 @@ func offPool<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async thro
         #expect(p == .init(fileStart: 0.5, at: 1, length: 1))
         let c = AudioClip(a, fileDuration: 4, sceneDuration: 5)
         #expect(c.end == 2 && c.audibleEnd == 2)
-        // The fade ends where the clip stops, not at the scene end.
         #expect(abs(c.envelope(at: 1.75) - 0.5) < 1e-9 && c.envelope(at: 1.2) == 1 && c.envelope(at: 2) == 0)
         var b = AudioRef(src: "x.wav"); b.offset = -1
         #expect(SceneAudio.placement(b, fileDuration: 4, sceneDuration: 2) == .init(fileStart: 1, at: 0, length: 2))
         b.offset = 3
         #expect(SceneAudio.placement(b, fileDuration: 4, sceneDuration: 3) == nil)
     }
-
-    // MARK: Synth, files, analysis
 
     @Test func synthPresetsAreAudibleBoundedAndRepeatable() throws {
         for p in SoundSynth.Preset.allCases {
@@ -125,7 +120,8 @@ func offPool<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async thro
         #expect(name == "riser.wav")
         let info = try #require(SceneAudio.info(tp.store.assetsURL.appendingPathComponent(name)))
         #expect(abs(info.duration - 1.5) < 0.01)
-        #expect(try SoundSynth.write(.riser, duration: nil, pitch: 0, seed: 1, name: nil, store: tp.store) == "riser-2.wav")
+        #expect(
+            try SoundSynth.write(.riser, duration: nil, pitch: 0, seed: 1, name: nil, store: tp.store) == "riser-2.wav")
     }
 
     @Test func audioFilesSniffAndRefuseWhatCantPlay() throws {
@@ -140,11 +136,10 @@ func offPool<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async thro
         AudioFiles.credit(tp.store, asset: "pop.wav", line: "“Pop” by Someone, CC BY 4.0")
         AudioFiles.credit(tp.store, asset: "pop.wav", line: "“Pop” by Someone, CC BY 4.0")
         let credits = try String(contentsOf: tp.store.assetsURL.appendingPathComponent("CREDITS.md"), encoding: .utf8)
-        #expect(credits.components(separatedBy: "pop.wav").count == 2)  // written once
+        #expect(credits.components(separatedBy: "pop.wav").count == 2)
     }
 
     @Test func analysisFindsTempoBeatsAndPhrases() {
-        // Clicks at 120 BPM for 8 s.
         let sr = 22050.0
         var x = [Float](repeating: 0, count: Int(8 * sr))
         for b in 0..<16 {
@@ -155,7 +150,6 @@ func offPool<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async thro
         #expect(r.bpm.map { abs($0 - 120) < 3 } == true, "bpm \(String(describing: r.bpm))")
         #expect(r.onsets.count >= 14 && r.onsets.count <= 17, "onsets \(r.onsets)")
         #expect(r.beats.contains { abs($0 - 2.25) < 0.04 }, "beats \(r.beats)")
-        // Two "sentences" of tone with a pause between: two phrases, no tempo.
         var v = [Float](repeating: 0, count: Int(4 * sr))
         for i in 0..<v.count {
             let t = Double(i) / sr
@@ -163,21 +157,21 @@ func offPool<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async thro
         }
         let p = AudioAnalysis.analyze(samples: v, sampleRate: sr)
         #expect(p.phrases.count == 2, "\(p.phrases)")
-        #expect(abs((p.phrases.first?.lowerBound ?? 0) - 0.2) < 0.03 && abs((p.phrases.last?.upperBound ?? 0) - 3.6) < 0.03)
+        #expect(
+            abs((p.phrases.first?.lowerBound ?? 0) - 0.2) < 0.03 && abs((p.phrases.last?.upperBound ?? 0) - 3.6) < 0.03)
         #expect(p.bpm == nil)
         #expect(p.summary.contains("phrases between pauses (2)"))
     }
 
     @Test func speechVoiceListingAndPicking() {
         let vs = Speech.parse(
-            "Albert              en_US    # Hello!\nMilena              ru_RU    # Привет!\nEddy (English (US)) en_US    # Hi\nSamantha            en_US    # Hi\n")
+            "Albert              en_US    # Hello!\nMilena              ru_RU    # Привет!\nEddy (English (US)) en_US    # Hi\nSamantha            en_US    # Hi\n"
+        )
         #expect(vs.map(\.name) == ["Albert", "Milena", "Eddy (English (US))", "Samantha"])
         #expect(Speech.pick(nil, text: "Привет, мир", from: vs)?.name == "Milena")
         #expect(Speech.pick(nil, text: "Hello world", from: vs)?.name == "Samantha")
         #expect(Speech.pick("eddy", text: "x", from: vs)?.name == "Eddy (English (US))")
     }
-
-    // MARK: fal request shapes
 
     @Test func falAudioRequestsFollowEachModel() {
         var r = AudioAI.Request(kind: .sfx, prompt: "door creak")
@@ -197,8 +191,6 @@ func offPool<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async thro
         #expect(AudioCatalog.audioURL(in: ["audio": "https://x/b.wav"]) == "https://x/b.wav")
     }
 
-    // MARK: MCP tools
-
     @Test func toolsSearchImportSynthGenerateAndAnalyze() async throws {
         try await offPool { try Self.toolsScenario() }
     }
@@ -213,8 +205,13 @@ func offPool<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async thro
             "license_version": "4.0", "source": "freesound", "foreign_landing_url": "https://freesound.org/s/1",
             "url": "https://files.test/whoosh.wav", "filetype": "wav", "tags": [["name": "whoosh"]],
         ]
-        let ogg: JSONValue = ["id": "ogg-1", "title": "Ogg only", "license": "cc0", "url": "https://files.test/a.ogg", "filetype": "ogg"]
-        let long: JSONValue = ["id": "long-1", "title": "Long", "license": "cc0", "duration": 90000, "url": "https://files.test/l.mp3", "filetype": "mp3"]
+        let ogg: JSONValue = [
+            "id": "ogg-1", "title": "Ogg only", "license": "cc0", "url": "https://files.test/a.ogg", "filetype": "ogg",
+        ]
+        let long: JSONValue = [
+            "id": "long-1", "title": "Long", "license": "cc0", "duration": 90000, "url": "https://files.test/l.mp3",
+            "filetype": "mp3",
+        ]
         OpenverseMock.files = [
             "/v1/audio": try JSONEncoder().encode(JSONValue.object(["results": [ogg, long, item]])),
             "/v1/audio/abc-123": try JSONEncoder().encode(item),
@@ -230,7 +227,7 @@ func offPool<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async thro
 
         let found = try run(server, "sound_search", ["query": "whoosh", "kind": "sfx", "max_seconds": 10])
         #expect(found.contains("abc-123 — Big Whoosh") && found.contains("credit needed"))
-        #expect(!found.contains("ogg-1") && !found.contains("long-1"))  // unplayable format, too long
+        #expect(!found.contains("ogg-1") && !found.contains("long-1"))
         #expect(OpenverseMock.requests.first?.contains("source=freesound") == true)
         #expect(OpenverseMock.requests.first?.contains("license_type=commercial,modification") == true)
 
@@ -241,7 +238,7 @@ func offPool<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async thro
 
         _ = try run(server, "sound_synth", ["preset": "impact", "scene": "s", "at": 3, "id": "land"])
         _ = try run(server, "sound_generate", ["kind": "music", "prompt": "uplifting pop", "scene": "s"])
-        #expect(fake.requests.last?.kind == .music && fake.requests.last?.duration == 6)  // fills the scene
+        #expect(fake.requests.last?.kind == .music && fake.requests.last?.duration == 6)
         try tp.store.reload()
         let s = try tp.store.scene("s")
         #expect(s.sounds?.map(\.id) == ["big-whoosh", "land"])
@@ -267,7 +264,8 @@ func offPool<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async thro
         defer { tp.remove() }
         let dir = tp.store.assetsURL
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        try AudioFiles.writeWAV(SoundSynth.render(.impact, duration: 0.5), sampleRate: 48000, to: dir.appendingPathComponent("hit.wav"))
+        try AudioFiles.writeWAV(
+            SoundSynth.render(.impact, duration: 0.5), sampleRate: 48000, to: dir.appendingPathComponent("hit.wav"))
         var s = Scene(id: "s", duration: 1.5)
         s.nodes = [Node(id: "r", type: "shape", props: ["width": .value(40), "height": .value(40)])]
         var hit = AudioRef(src: "hit.wav"); hit.id = "hit"; hit.offset = 0.6
@@ -278,7 +276,6 @@ func offPool<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async thro
         let asset = AVURLAsset(url: out)
         let tracks = try SceneAudio.sync { try await asset.loadTracks(withMediaType: .audio).count }
         #expect(tracks == 1)
-        // A sound wholly past the scene end: nothing audible, the video is kept without audio.
         s.sounds![0].offset = 5
         _ = try Exporter(renderer: try Renderer()).export(
             scene: s, project: Project(name: "p", size: [160, 90]), assets: dir, to: out, options: ExportOptions())

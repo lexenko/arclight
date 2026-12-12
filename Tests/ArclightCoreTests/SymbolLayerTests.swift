@@ -4,7 +4,6 @@ import Testing
 
 @testable import ArclightCore
 
-/// Standalone `symbol` layers: one symbol drawn as its own 2D layer.
 @Suite struct SymbolLayerTests {
     private func scene(_ props: [String: Prop]) -> Scene {
         var s = Scene(id: "s", duration: 1)
@@ -26,7 +25,7 @@ import Testing
         let ok = scene(["symbol": .value("chess/knight"), "size": .value(300), "fill": .value("#FF0000")])
         #expect(Validator.validate(ok).isEmpty)
         let bad = scene(["symbol": .value("chess/dragon")])
-        #expect(Validator.validate(bad).first?.message.contains("chess/knight") == true)  // lists what exists
+        #expect(Validator.validate(bad).first?.message.contains("chess/knight") == true)
         let wrongKind = scene(["size": .value("big")])
         #expect(!Validator.validate(wrongKind).isEmpty)
     }
@@ -54,8 +53,8 @@ import Testing
         for i in stride(from: 0, to: img.bytesPerRow * img.height, by: 4) {
             if d[i + 1] > 200 { lit += 1 } else if d[i + 1] > 20 { partial += 1 }
         }
-        #expect(lit > 2000)  // a ~190 px tall knight
-        #expect(partial > 50)  // anti-aliased edges
+        #expect(lit > 2000)
+        #expect(partial > 50)
         let b = try #require(r.localBounds(r.evaluator.evaluate(s, T: 0)[0]))
         #expect(abs(b.midX) < 0.01 && abs(b.midY) < 0.01 && b.height > 150 && b.height <= 200)
     }

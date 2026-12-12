@@ -1,10 +1,8 @@
 import ArclightCore
 import SwiftUI
 
-/// One connected agent: name, what it's doing, which project, its last call, and Disconnect.
 struct AgentRow: View {
     let agent: AgentPresence
-    /// The window's project (nil in Settings without a project).
     let project: URL?
     @ObservedObject private var monitor = AgentMonitor.shared
 
@@ -93,7 +91,6 @@ struct AgentRow: View {
     }
 }
 
-/// A small status dot that gently pulses while busy (static with reduced motion and in off-screen snapshots).
 struct StatusDot: View {
     let color: Color
     var pulsing = false

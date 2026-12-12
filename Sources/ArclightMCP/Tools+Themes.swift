@@ -1,7 +1,6 @@
 import ArclightCore
 import Foundation
 
-/// Theme preset tools: restyle the whole project (colours + fonts) in one call.
 extension MCPServer {
     static let themePresetListTool = "theme_presets"
 

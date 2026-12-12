@@ -1,8 +1,6 @@
 import ArclightCore
 import SwiftUI
 
-/// The options of a choice card, large: one at a time on a dark stage, with a filmstrip of all of them below.
-/// ← → flip between options (and storyboard beats), Space picks, Return goes with the pick, Esc closes.
 struct ChoiceViewer: View {
     let doc: EditorDocument
     let chat: ChatController
@@ -50,8 +48,6 @@ struct ChoiceViewer: View {
         .onAppear { stageFocused = true }
         .onChange(of: index) { _, _ in beat = 0 }
     }
-
-    // MARK: Parts
 
     private var header: some View {
         HStack(spacing: 8) {
@@ -103,7 +99,6 @@ struct ChoiceViewer: View {
         .buttonStyle(.plain).opacity(enabled ? 1 : 0).disabled(!enabled).cursor(.pointingHand)
     }
 
-    /// Storyboard beats: small frames along the bottom of the stage.
     private var beatStrip: some View {
         HStack(spacing: 6) {
             ForEach(Array(beats.enumerated()), id: \.offset) { i, t in
@@ -206,9 +201,6 @@ struct ChoiceViewer: View {
         .buttonStyle(.plain).cursor(.pointingHand)
     }
 
-    // MARK: Actions
-
-    /// Through the storyboard's beats first, then to the next option.
     private func step(_ d: Int) {
         withMotion(UI.fade) {
             if beats.count > 1, beats.indices.contains(beat + d) {

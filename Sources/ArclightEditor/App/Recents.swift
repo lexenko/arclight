@@ -11,7 +11,6 @@ enum Recents {
             (Pref.store.stringArray(forKey: Pref.recentProjects) ?? []).filter { $0 != url.path },
             forKey: Pref.recentProjects)
     }
-    /// Display name from project.json (falls back to the folder name).
     static func name(_ url: URL) -> String {
         if let d = try? Data(contentsOf: url.appendingPathComponent("project.json")),
             let p = try? JSONDecoder().decode(Project.self, from: d)

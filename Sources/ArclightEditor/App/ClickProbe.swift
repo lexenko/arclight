@@ -1,16 +1,12 @@
 import AppKit
 import SwiftUI
 
-/// `arclight clickprobe`: development checks for "clicks while the pointer moves don't register". Each probe builds
-/// an off-screen window, replays real NSEvent sequences into it and prints what fired. Nothing is shown on screen.
-/// This file: the app's button kinds in isolation; ClickProbe+Editor.swift: the real editor.
 public enum ClickProbe {
     final class Counter: ObservableObject {
         @Published var hits: [String: Int] = [:]
         func hit(_ k: String) { hits[k, default: 0] += 1 }
     }
 
-    /// One of each button kind, 30 pt rows 50 pt apart.
     struct Probe: View {
         @ObservedObject var c: Counter
         @State private var hover = false
@@ -20,16 +16,18 @@ public enum ClickProbe {
                 IconButton(symbol: "gear", help: "icon") { c.hit("icon") }.frame(width: 120, height: 30)
                 Button("pill") { c.hit("pill") }.buttonStyle(PillButtonStyle()).frame(width: 120, height: 30)
                 Text("onClick").frame(width: 120, height: 30).hitArea().onClick { _ in c.hit("onClick") }
-                // The gesture `.onClick` replaces, kept here to show the difference.
                 Text("tap").frame(width: 120, height: 30).hitArea().onTapGesture { c.hit("tap") }
                 Button("hoverPlain") { c.hit("hoverPlain") }.buttonStyle(.plain).frame(width: 120, height: 30)
                     .background(hover ? UI.hover : .clear).hitArea().onHover { hover = $0 }.cursor(.pointingHand).help(
                         "x")
-                // Buttons inside areas with gestures of their own (panel headers, toolbars, scroll views).
-                HStack { IconButton(symbol: "gear", help: "x") { c.hit("inDouble") }; Spacer() }
-                    .frame(width: 120, height: 30).hitArea().onTapGesture(count: 2) { c.hit("double") }
-                HStack { IconButton(symbol: "gear", help: "x") { c.hit("inDrag") }; Spacer() }
-                    .frame(width: 120, height: 30).hitArea().gesture(DragGesture(minimumDistance: 3).onChanged { _ in })
+                HStack {
+                    IconButton(symbol: "gear", help: "x") { c.hit("inDouble") }; Spacer()
+                }
+                .frame(width: 120, height: 30).hitArea().onTapGesture(count: 2) { c.hit("double") }
+                HStack {
+                    IconButton(symbol: "gear", help: "x") { c.hit("inDrag") }; Spacer()
+                }
+                .frame(width: 120, height: 30).hitArea().gesture(DragGesture(minimumDistance: 3).onChanged { _ in })
                 ScrollView { IconButton(symbol: "gear", help: "x") { c.hit("inScroll") }.frame(width: 120, height: 30) }
                     .frame(width: 120, height: 30)
             }
@@ -38,7 +36,6 @@ public enum ClickProbe {
         }
     }
 
-    /// Clicks every button kind with moving / jittery / zero-length presses (the ways trackpad tap-to-click arrives).
     public static func run() -> Int32 {
         Offscreen.startApp()
         let c = Counter()
@@ -49,7 +46,6 @@ public enum ClickProbe {
         host.layoutSubtreeIfNeeded()
 
         let names = ["plain", "icon", "pill", "onClick", "tap", "hoverPlain"]
-        // Row centre, from the host's top-left, in window coordinates.
         func centre(_ i: Int) -> NSPoint {
             let yTop = 20 + 15 + CGFloat(i) * 50
             let local = NSPoint(x: 80, y: host.isFlipped ? yTop : host.bounds.height - yTop)
@@ -63,7 +59,6 @@ public enum ClickProbe {
             mouse.send(type, p, after: step, clickCount: type == .mouseMoved ? 0 : 1)
         }
 
-        // (label, moves before the press without a pause, drag distance during the press, pause before the press)
         let scenarios: [(String, Bool, CGFloat, Double)] = [
             ("still", false, 0, 0.3), ("moving-in, no drag", true, 0, 0), ("moving, drag 2pt", true, 2, 0),
             ("moving, drag 5pt", true, 5, 0), ("moving, drag 10pt", true, 10, 0), ("still, drag 5pt", false, 5, 0.3),
@@ -79,14 +74,13 @@ public enum ClickProbe {
                     send(.mouseMoved, NSPoint(x: p.x - CGFloat(k) * 8, y: p.y)); if !moving { Offscreen.pump(0.01) }
                 }
                 if pause > 0 { Offscreen.pump(pause) }
-                if pause < 0 { step = 0 }  // down and up with the same timestamp, back to back (seen from tap-to-click)
+                if pause < 0 { step = 0 }
                 send(.leftMouseDown, p)
                 if drag > 0 {
                     for k in 1...3 { send(.leftMouseDragged, NSPoint(x: p.x + drag * CGFloat(k) / 3, y: p.y)) }
                 }
                 send(.leftMouseUp, NSPoint(x: p.x + drag, y: p.y))
                 step = 0.008
-                // keeps moving after release
                 for k in 1...4 { send(.mouseMoved, NSPoint(x: p.x + drag + CGFloat(k) * 8, y: p.y)) }
                 Offscreen.pump(0.15)
                 let ok = c.hits[n, default: 0] > before
@@ -100,8 +94,6 @@ public enum ClickProbe {
         return failures == 0 ? 0 : 1
     }
 
-    /// Reproduces the lost-click bug: press, a zero-movement trackpad scroll ("may begin"), release.
-    /// "with guard" drops that scroll the way `ScrollClickGuard` does in the app.
     public static func scrollCancel() -> Int32 {
         Offscreen.startApp()
         let c = Counter()
@@ -117,7 +109,7 @@ public enum ClickProbe {
                 let cg = CGEvent(
                     scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: 0, wheel3: 0)
             else { return nil }
-            cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: 128)  // kCGScrollPhaseMayBegin
+            cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: 128)
             cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
             let screen = w.convertPoint(toScreen: p)
             cg.location = CGPoint(x: screen.x, y: (NSScreen.screens.first?.frame.height ?? 0) - screen.y)
@@ -147,9 +139,6 @@ public enum ClickProbe {
         return 0
     }
 
-    /// Trackpad taps the way macOS delivers them, through the app's event queue (so `ScrollClickGuard`'s monitors see
-    /// them): a zero-movement "touch" scroll before or during the press, down and up with the same timestamp.
-    /// Run without the guard, then with it.
     public static func taps() -> Int32 {
         Offscreen.startApp()
         let c = Counter()
@@ -159,7 +148,9 @@ public enum ClickProbe {
         w.orderFrontRegardless()
         Offscreen.pump(0.5)
         let names = ["plain", "icon", "onClick", "hoverPlain", "inDouble", "inDrag", "inScroll"]
-        let rows = ["plain": 0, "icon": 1, "pill": 2, "onClick": 3, "hoverPlain": 5, "inDouble": 6, "inDrag": 7, "inScroll": 8]
+        let rows = [
+            "plain": 0, "icon": 1, "pill": 2, "onClick": 3, "hoverPlain": 5, "inDouble": 6, "inDrag": 7, "inScroll": 8,
+        ]
         var time = ProcessInfo.processInfo.systemUptime
         func mouse(_ type: NSEvent.EventType, _ p: NSPoint, _ dt: Double) -> NSEvent? {
             time += dt
@@ -172,7 +163,7 @@ public enum ClickProbe {
                 let cg = CGEvent(
                     scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: 0, wheel3: 0)
             else { return nil }
-            cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)  // 128 may begin, 8 cancelled
+            cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
             cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
             let screen = w.convertPoint(toScreen: p)
             cg.location = CGPoint(x: screen.x, y: (NSScreen.screens.first?.frame.height ?? 0) - screen.y)
@@ -182,7 +173,9 @@ public enum ClickProbe {
             for e in events.compactMap({ $0 }) { NSApp.postEvent(e, atStart: false) }
             let end = Date().addingTimeInterval(0.35)
             while Date() < end {
-                if let e = NSApp.nextEvent(matching: .any, until: Date().addingTimeInterval(0.01), inMode: .default, dequeue: true) {
+                if let e = NSApp.nextEvent(
+                    matching: .any, until: Date().addingTimeInterval(0.01), inMode: .default, dequeue: true)
+                {
                     NSApp.sendEvent(e)
                 }
             }
@@ -190,12 +183,24 @@ public enum ClickProbe {
         let scenarios: [(String, (NSPoint) -> [NSEvent?])] = [
             ("tap", { p in [mouse(.leftMouseDown, p, 0.01), mouse(.leftMouseUp, p, 0)] }),
             ("touch, tap", { p in [touch(p, phase: 128), mouse(.leftMouseDown, p, 0.08), mouse(.leftMouseUp, p, 0)] }),
-            ("tap with touch inside", { p in
-                [mouse(.leftMouseDown, p, 0.01), touch(p, phase: 128), touch(p, phase: 8), mouse(.leftMouseUp, p, 0.016)]
-            }),
-            ("touch, tap, cancel inside", { p in
-                [touch(p, phase: 128), mouse(.leftMouseDown, p, 0.08), touch(p, phase: 8), mouse(.leftMouseUp, p, 0.016)]
-            }),
+            (
+                "tap with touch inside",
+                { p in
+                    [
+                        mouse(.leftMouseDown, p, 0.01), touch(p, phase: 128), touch(p, phase: 8),
+                        mouse(.leftMouseUp, p, 0.016),
+                    ]
+                }
+            ),
+            (
+                "touch, tap, cancel inside",
+                { p in
+                    [
+                        touch(p, phase: 128), mouse(.leftMouseDown, p, 0.08), touch(p, phase: 8),
+                        mouse(.leftMouseUp, p, 0.016),
+                    ]
+                }
+            ),
         ]
         var lost = 0
         for guarded in [false, true] {
@@ -204,7 +209,9 @@ public enum ClickProbe {
             for (label, events) in scenarios {
                 var line = "  " + label.padding(toLength: 26, withPad: " ", startingAt: 0)
                 for n in names {
-                    let p = NSPoint(x: n == "inDouble" || n == "inDrag" ? 31 : 80, y: size.height - (20 + 15 + CGFloat(rows[n]!) * 50))
+                    let p = NSPoint(
+                        x: n == "inDouble" || n == "inDrag" ? 31 : 80,
+                        y: size.height - (20 + 15 + CGFloat(rows[n]!) * 50))
                     let before = c.hits[n, default: 0]
                     run([mouse(.mouseMoved, p, 0.05)] + events(p))
                     let ok = c.hits[n, default: 0] > before

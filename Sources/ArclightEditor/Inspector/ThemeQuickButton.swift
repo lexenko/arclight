@@ -1,8 +1,6 @@
 import ArclightCore
 import SwiftUI
 
-/// Top-bar button for the project theme: the palette as overlapping dots + a chevron. Click → `ThemePopover`
-/// (presets, token editor, save as preset).
 struct ThemeQuickButton: View {
     let doc: EditorDocument
     @State private var popover = PopoverToggle()
@@ -29,7 +27,6 @@ struct ThemeQuickButton: View {
     }
 }
 
-/// Up to four overlapping colour dots (background first, outlined so a black dot shows on black chrome).
 private struct ThemeDots: View {
     let colors: [String]
     var size: CGFloat = 14
@@ -51,7 +48,6 @@ private struct ThemeDots: View {
     }
 }
 
-/// Scene-inspector row that shows the current theme and opens the theme popover.
 struct ThemeRow: View {
     let doc: EditorDocument
     @State private var popover = PopoverToggle()

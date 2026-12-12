@@ -3,9 +3,7 @@ import Testing
 
 @testable import ArclightCore
 
-/// Pins the current behaviour of every `SceneOps` op and editor helper, so refactors can't change it unnoticed.
 @Suite struct SceneOpsCharacterizationTests {
-    /// Draw order bottom → top: g{a, b{c}}, d.
     func scene() -> ArclightCore.Scene {
         var s = ArclightCore.Scene(id: "s", duration: 4)
         s.nodes = [
@@ -28,8 +26,6 @@ import Testing
         do { _ = try apply(ops); return "" } catch { return "\(error)" }
     }
 
-    // MARK: add / move
-
     @Test func addInsertsOnTopOrRelative() throws {
         #expect(ids(try apply([["op": "add", "node": ["id": "n", "type": "shape"]]]).scene).last == "n")
         #expect(
@@ -44,11 +40,8 @@ import Testing
         #expect(ids(try apply([["op": "move", "id": "d", "index": 0]]).scene) == ["d", "g", "a", "b", "c"])
         #expect(ids(try apply([["op": "move", "id": "g", "after": "d"]]).scene) == ["a", "b", "c", "d", "g"])
         #expect(ids(try apply([["op": "move", "id": "d", "before": "a"]]).scene) == ["g", "d", "a", "b", "c"])
-        // Move only moves the node itself, never its children.
         #expect(ids(try apply([["op": "move", "id": "b", "index": 0]]).scene) == ["b", "g", "a", "c", "d"])
     }
-
-    // MARK: set / key
 
     @Test func setMergesPropsAndMeta() throws {
         let s = try apply([
@@ -58,7 +51,6 @@ import Testing
         #expect(s.node("d")?.props["y"] == .value(7) && s.node("d")?.name == "Named")
         #expect(s.node("d")?.start == 0.5 && s.node("d")?.end == 3)
         #expect(s.node("a")?.props["x"] == nil && s.node("a")?.type == "repeater" && s.node("a")?.parent == nil)
-        // Keyframes and expressions are parsed from their JSON forms.
         let k = try apply([["op": "set", "id": "a", "x": ["k": [[1, 10], [0, 0]]], "y": ["expr": "t*2"]]]).scene.node(
             "a")
         #expect(k?.props["x"] == .keys([Keyframe(t: 0, v: 0), Keyframe(t: 1, v: 10)]))
@@ -66,11 +58,9 @@ import Testing
     }
 
     @Test func keyMergesByTimeOrReplaces() throws {
-        // A constant becomes the key at t = 0.
         let merged = try apply([["op": "key", "id": "a", "prop": "x", "keys": [[1, 5, "outCubic"]]]]).scene.node("a")?
             .props["x"]
         #expect(merged == .keys([Keyframe(t: 0, v: 1), Keyframe(t: 1, v: 5, ease: .named("outCubic"))]))
-        // Same time replaces that key; others stay.
         let base = try apply([["op": "key", "id": "a", "prop": "x", "keys": [[0, 0], [2, 2]]]]).scene
         let again = try apply([["op": "key", "id": "a", "prop": "x", "keys": [[2, 9]]]], to: base).scene.node("a")?
             .props["x"]
@@ -78,19 +68,15 @@ import Testing
         let replaced = try apply([["op": "key", "id": "a", "prop": "x", "keys": [[3, 3]], "replace": true]], to: base)
             .scene
         #expect(replaced.node("a")?.props["x"] == .keys([Keyframe(t: 3, v: 3)]))
-        // An expression is dropped when keys are merged in (it has no value at t = 0).
         let ex = try apply([
             ["op": "set", "id": "a", "x": ["expr": "t"]], ["op": "key", "id": "a", "prop": "x", "keys": [[1, 1]]],
         ]).scene
         #expect(ex.node("a")?.props["x"] == .keys([Keyframe(t: 1, v: 1)]))
     }
 
-    // MARK: remove / duplicate / shift
-
     @Test func removeTakesDescendants() throws {
         let r = try apply([["op": "remove", "id": "g"]])
         #expect(ids(r.scene) == ["d"])
-        // `changed` comes from a Set: its order is not stable, only its contents.
         #expect(Set(r.changed) == ["g", "a", "b", "c"])
     }
 
@@ -100,7 +86,6 @@ import Testing
         #expect(r.scene.node("g2")?.props["x"] == .value(50) && r.scene.node("g2")?.parent == nil)
         #expect(r.scene.node("a-g2")?.parent == "g2" && r.scene.node("c-g2")?.parent == "b-g2")
         #expect(r.changed == ["g2", "a-g2", "b-g2", "c-g2"])
-        // Without a position the copies go on top of everything.
         #expect(ids(try apply([["op": "duplicate", "id": "d", "as": "d2"]]).scene).last == "d2")
     }
 
@@ -111,8 +96,6 @@ import Testing
         #expect(r.node("a")?.start == 0.5 && r.node("a")?.end == nil)
         #expect(r.node("d")?.start == 0.5 && r.node("d")?.end == 2.5)
     }
-
-    // MARK: scene / marker
 
     @Test func sceneFieldsAndNulls() throws {
         var s = scene()
@@ -145,8 +128,6 @@ import Testing
         #expect(gone.markers == nil)
     }
 
-    // MARK: Results and errors
-
     @Test func summaryAndChangedAreDeduplicated() throws {
         let r = try apply([
             ["op": "set", "id": "a", "x": 2], ["op": "set", "ids": ["a", "d", "c", "g"], "y": 1],
@@ -167,13 +148,10 @@ import Testing
         #expect(message([["op": "duplicate", "id": "a", "as": "d"]]) == "op 0 (duplicate): id 'd' already exists")
         #expect(message([["op": "shift", "id": "a"]]) == "op 0 (shift): needs 'by' (seconds)")
         #expect(message([["op": "marker", "name": "m"]]) == "op 0 (marker): needs 't' (seconds)")
-        // A failing op leaves the input untouched (ops apply to a copy).
         let s = scene()
         _ = try? SceneOps.apply([["op": "remove", "id": "d"], ["op": "zap"]], to: s)
         #expect(ids(s) == ["g", "a", "b", "c", "d"])
     }
-
-    // MARK: Editor helpers
 
     @Test func setPropAutoKeysWhenAnimated() {
         var s = scene()
@@ -186,12 +164,10 @@ import Testing
                 == .keys([
                     Keyframe(t: 0, v: 0, ease: .named("outCubic")), Keyframe(t: 1, v: 5, ease: .named("outCubic")),
                 ]))
-        // Within 0.1 ms of a key: replaces it (and its ease when given).
         SceneOps.setProp(&s, id: "a", prop: "x", value: 6, localTime: 1.00004, ease: .named("linear"))
         #expect(s.node("a")?.props["x"]?.keyCount == 2)
         guard case .keys(let ks)? = s.node("a")?.props["x"] else { Issue.record("not keys"); return }
         #expect(ks[1].v == 6 && ks[1].ease == .named("linear"))
-        // An expression is replaced by the value.
         s.nodes[1].props["y"] = .expr("t")
         SceneOps.setProp(&s, id: "a", prop: "y", value: 3, localTime: 0)
         #expect(s.node("a")?.props["y"] == .value(3))
@@ -205,7 +181,6 @@ import Testing
         #expect(s.node("a")?.props["x"]?.keyCount == 2)
         SceneOps.toggleKey(&s, id: "a", prop: "x", current: 2, localTime: 1.5)
         SceneOps.toggleKey(&s, id: "a", prop: "x", current: 7, localTime: 0.5)
-        // The last key removed leaves the current value as a constant.
         #expect(s.node("a")?.props["x"] == .value(7))
     }
 

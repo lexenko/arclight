@@ -1,7 +1,6 @@
 import ArclightCore
 import SwiftUI
 
-/// One schema field: picks a scalar row, an object sub-section or a list editor by kind.
 struct FieldRow: View {
     let doc: EditorDocument
     let slot: Slot
@@ -24,7 +23,6 @@ struct FieldRow: View {
     }
 }
 
-/// Fields that render their editor under the label (wide editors).
 private func stacked(_ s: Slot) -> Bool {
     if s.expr != nil { return false }
     switch s.field.kind {
@@ -36,7 +34,6 @@ private func stacked(_ s: Slot) -> Bool {
     }
 }
 
-/// label · editor · keyframe controls · ƒx · options.
 private struct ScalarRow: View {
     let doc: EditorDocument
     let slot: Slot
@@ -83,13 +80,11 @@ private struct ScalarRow: View {
 
 func clamp(_ v: Double, _ lo: Double?, _ hi: Double?) -> Double { min(hi ?? .infinity, max(lo ?? -.infinity, v)) }
 
-/// Drag sensitivity: about the step per pixel, finer for small ranges.
 func scrubStep(_ step: Double, _ lo: Double?, _ hi: Double?) -> Double {
     if let lo, let hi, hi > lo { return min(step, max((hi - lo) / 300, 0.001)) }
     return step
 }
 
-/// Keyframe controls, ƒx toggle and the options menu.
 private struct RowTrailing: View {
     let doc: EditorDocument
     let slot: Slot
@@ -97,7 +92,6 @@ private struct RowTrailing: View {
     var extra: AnyView? = nil
 
     var body: some View {
-        // Fixed columns from the right: … menu, ƒx, ◆ — empty slots keep them lined up across rows.
         HStack(spacing: 0) {
             if let extra { extra }
             if slot.keyable {
@@ -132,7 +126,6 @@ private struct RowTrailing: View {
     }
 }
 
-/// "…" menu: easing into the key here, remove animation, reset.
 private struct RowMenu: View {
     let doc: EditorDocument
     let slot: Slot
@@ -177,10 +170,8 @@ private struct RowMenu: View {
                 PopoverMenuDivider()
                 PopoverMenuRow(title: "Copy value", symbol: "doc.on.doc") {
                     popover.dismiss()
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(
-                        (slot.expr.map { "{\"expr\":\($0.debugDescription)}" }) ?? slot.shown?.compactString ?? "",
-                        forType: .string)
+                    NSPasteboard.general.copyText(
+                        (slot.expr.map { "{\"expr\":\($0.debugDescription)}" }) ?? slot.shown?.compactString ?? "")
                 }
             }
             .padding(6)
@@ -189,8 +180,6 @@ private struct RowMenu: View {
     }
 }
 
-/// A `numberOrObject` field holding the number shorthand (e.g. bloom 0.5): edited as its first sub-field,
-/// with a button to expand into the full object.
 private struct ShorthandRow: View {
     let doc: EditorDocument
     let slot: Slot

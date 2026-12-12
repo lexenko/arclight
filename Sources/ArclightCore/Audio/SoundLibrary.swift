@@ -1,12 +1,7 @@
 import Foundation
 
-/// Free sounds and music from the open web through Openverse (api.openverse.org, no key): Creative Commons sound
-/// effects from Freesound and music from Jamendo, Wikimedia and others. Results are limited to licences that
-/// allow commercial use and editing by default. Every import is credited in `assets/CREDITS.md`, since most
-/// sounds are CC BY (free, but the creator must be named where the video is published).
 public struct SoundLibrary: Sendable {
     public enum Kind: String, CaseIterable, Sendable {
-        /// Sound effects (Freesound).
         case sfx
         case music
         case any
@@ -27,7 +22,6 @@ public struct SoundLibrary: Sendable {
         public var tags: [String]
         public var attribution: String?
 
-        /// "CC0", "CC BY 4.0", …
         public var licenseName: String {
             let l = license.lowercased()
             if l == "cc0" { return "CC0" }
@@ -35,7 +29,6 @@ public struct SoundLibrary: Sendable {
             return "CC " + l.uppercased() + (licenseVersion.map { " \($0)" } ?? "")
         }
 
-        /// Whether the creator must be named (everything but CC0 / public domain).
         public var needsCredit: Bool { !["cc0", "pdm"].contains(license.lowercased()) }
 
         public var line: String {
@@ -48,10 +41,10 @@ public struct SoundLibrary: Sendable {
             return s
         }
 
-        /// The credit line kept in CREDITS.md.
         public var credit: String {
             if let a = attribution, !a.isEmpty { return a + (landing.map { " (\($0))" } ?? "") }
-            return "“\(title)”" + (creator.map { " by \($0)" } ?? "") + ", \(licenseName)" + (landing.map { " — \($0)" } ?? "")
+            return "“\(title)”" + (creator.map { " by \($0)" } ?? "") + ", \(licenseName)"
+                + (landing.map { " — \($0)" } ?? "")
         }
     }
 
@@ -61,16 +54,11 @@ public struct SoundLibrary: Sendable {
         self.session = session; self.api = api
     }
 
-    // MARK: Search
-
-    /// Sounds matching `query`, best first. `maxSeconds` / `minSeconds` filter by length; `commercial` keeps only
-    /// licences that allow commercial use and changes (no NC / ND).
     public func search(
         _ query: String, kind: Kind = .any, limit: Int = 8, minSeconds: Double? = nil, maxSeconds: Double? = nil,
         commercial: Bool = true
     ) async throws -> [Item] {
         var c = URLComponents(url: api.appendingPathComponent("audio/"), resolvingAgainstBaseURL: false)!
-        // 20 is the most Openverse allows without a key (more answers HTTP 401).
         var q = [URLQueryItem(name: "q", value: query), URLQueryItem(name: "page_size", value: "20")]
         if commercial { q.append(URLQueryItem(name: "license_type", value: "commercial,modification")) }
         switch kind {
@@ -94,12 +82,11 @@ public struct SoundLibrary: Sendable {
         return out
     }
 
-    /// One Openverse result, with a file Core Audio can read (the main file or an alternative), else nil.
     static func item(_ r: JSONValue) -> Item? {
         guard let id = r["id"]?.string else { return nil }
         func playable(_ type: String?) -> Bool {
-            guard let t = type?.lowercased() else { return true }  // unknown: checked after download
-            return AudioFiles.readable.contains(t) || t == "mp32"  // Jamendo's "mp32" is an mp3
+            guard let t = type?.lowercased() else { return true }
+            return AudioFiles.readable.contains(t) || t == "mp32"
         }
         var file = r["url"]?.string
         var type = r["filetype"]?.string
@@ -119,17 +106,16 @@ public struct SoundLibrary: Sendable {
             attribution: r["attribution"]?.string)
     }
 
-    /// The details of one sound by id.
     public func get(_ id: String) async throws -> Item {
-        let v = try await json(api.appendingPathComponent("audio").appendingPathComponent(id).appendingPathComponent(""))
+        let v = try await json(
+            api.appendingPathComponent("audio").appendingPathComponent(id).appendingPathComponent(""))
         guard let item = Self.item(v) else { throw ImageAIError.failed("sound '\(id)' has no file Arclight can play") }
         return item
     }
 
-    // MARK: Import
-
-    /// Downloads sound `id` into assets/ and credits it. Returns the item and the file name.
-    public func importSound(_ id: String, name: String? = nil, store: ProjectStore) async throws -> (
+    public func importSound(
+        _ id: String, name: String? = nil, store: ProjectStore
+    ) async throws -> (
         item: Item, asset: String
     ) {
         let item = try await get(id)
@@ -139,11 +125,12 @@ public struct SoundLibrary: Sendable {
         let data = try await get(u)
         let asset = try AudioFiles.write(data, base: AudioFiles.slug(name ?? item.title), store: store)
         AudioFiles.credit(store, asset: asset, line: item.credit)
-        ImageAI.log(store, op: "sound", model: "openverse/\(item.source)", prompt: item.title, source: item.landing, asset: asset)
+        ImageAI.log(
+            store, op: "sound", model: "openverse/\(item.source)", prompt: item.title, source: item.landing,
+            asset: asset)
         return (item, asset)
     }
 
-    /// Downloads a search result to a temporary file and measures it (nothing is kept).
     public func measure(_ item: Item) async throws -> AudioDescriptors {
         guard let u = URL(string: item.fileURL), u.scheme == "https" || u.scheme == "http" else {
             throw ImageAIError.failed("sound library: bad file URL")
@@ -157,8 +144,6 @@ public struct SoundLibrary: Sendable {
         defer { try? FileManager.default.removeItem(at: tmp) }
         return try AudioDescriptors.measure(tmp)
     }
-
-    // MARK: HTTP
 
     func get(_ url: URL) async throws -> Data {
         try await LibraryHTTP.get(url, session: session) { code in

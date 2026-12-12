@@ -30,7 +30,7 @@ import Testing
         #expect(abs((SceneAudio.info(wav)?.duration ?? 0) - 2) < 0.01)
         let p = SceneAudio.peaks(wav, buckets: 100)
         #expect(p.count == 100)
-        #expect(p[10] > 0.15 && p[10] < 0.25 && p[80] > 0.7)  // quiet first half, loud second half
+        #expect(p[10] > 0.15 && p[10] < 0.25 && p[80] > 0.7)
     }
 
     @Test(.requiresMetal) func exportMuxesAudioAndKeepsAlpha() throws {
@@ -71,7 +71,6 @@ import Testing
         let dir = project.url
         defer { project.remove() }
         try tone(dir.appendingPathComponent("tone.wav"), channels: 2, amplitude: { _ in 0.5 })
-        // The second scene has sound, the first is silent: its sound must start after the first scene.
         let quiet = Scene(id: "a", duration: 1)
         var loud = Scene(id: "b", duration: 1.5)
         loud.audio = AudioRef(src: "tone.wav")
@@ -86,7 +85,6 @@ import Testing
         let at = { (t: Double) in mix.l[Int(t * Stereo.rate)] }
         #expect((0..<1000).allSatisfy { abs(at(0.2 + Double($0) / 10000)) < 0.001 }, "silent while scene a plays")
         #expect((0..<1000).contains { abs(at(1.6 + Double($0) / 10000)) > 0.1 }, "tone during scene b")
-        // Scenes of different shapes can't share one video.
         var tall = Scene(id: "c", duration: 1); tall.size = [180, 320]
         #expect(throws: (any Error).self) {
             try ex.export(scenes: [quiet, tall], project: p, assets: dir, to: out, options: ExportOptions())

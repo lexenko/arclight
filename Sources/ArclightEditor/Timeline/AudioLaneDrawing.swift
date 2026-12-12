@@ -2,14 +2,12 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Clip box, waveform (scaled by the gain envelope), gain/fade line and handles.
 struct AudioLaneDrawing {
     let clip: AudioClip
     let ref: AudioRef
     let peaks: [Float]?
     let map: TimeMap
     var gainLabel = false
-    /// Selected (Delete removes it).
     var picked = false
 
     func draw(_ ctx: GraphicsContext, _ size: CGSize) {
@@ -22,7 +20,6 @@ struct AudioLaneDrawing {
         if picked {
             ctx.stroke(Path(roundedRect: box, cornerRadius: 3), with: .color(UI.accent), lineWidth: 1.5)
         }
-        // Waveform: one bar per pixel column, mirrored around the middle.
         if let peaks, !peaks.isEmpty, c.fileDuration > 0 {
             var wave = Path()
             let mid = box.midY, half = box.height / 2 - 1
@@ -49,7 +46,6 @@ struct AudioLaneDrawing {
             Text((ref.src as NSString).lastPathComponent).font(.system(size: 9.5, weight: .medium)).foregroundColor(
                 UI.label2),
             at: CGPoint(x: max(box.minX, 0) + 5, y: box.minY + 7), anchor: .leading)
-        // Gain envelope line: 0 at the audible start, ramps for the fades.
         let a = c.audibleStart, e = c.audibleEnd
         guard e > a else { return }
         var ts = [a, a + c.fadeIn, c.fadeOutStart, e].filter { $0 >= a && $0 <= e }

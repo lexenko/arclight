@@ -1,8 +1,6 @@
 import Foundation
 
 extension Schema {
-    /// Problems with one node's props: unknown names (with suggestions), wrong value kinds, bad choices.
-    /// Props starting with "_" are free-form custom data and are never checked.
     public static func check(_ n: Node) -> [String] {
         let known = fields(for: n.type)
         var out: [String] = []
@@ -18,7 +16,6 @@ extension Schema {
         return out
     }
 
-    /// Scene-level fields (camera, fog, post…).
     public static func checkScene(_ s: Scene) -> [String] {
         var out: [String] = []
         for (name, p) in [("camera", s.camera), ("fog", s.fog), ("post", s.post), ("background", s.background)] {
@@ -57,7 +54,6 @@ extension Schema {
     }
 
     private static func checkValue(_ v: JSONValue, _ f: Field, path: String, nestedKeys: Bool = false) -> [String] {
-        // Theme tokens are accepted anywhere a scalar is expected.
         if case .string(let s) = v, s.hasPrefix("$") { return [] }
         if f.canDisable, v == .bool(false) { return [] }
         func bad(_ expected: String) -> [String] { ["\(path) should be \(expected), got \(v.compactDescription)"] }
@@ -126,10 +122,7 @@ extension Schema {
                 out.append("\(path).\(k) is not a \(o.name) setting" + suggestion(k, o.fields.map(\.name)))
                 continue
             }
-            // Nested values may themselves be expressions inside per-instance objects.
             if let p = try? Prop(json: sub), case .expr = p { continue }
-            // A number setting directly inside a layer's object setting may hold its own keyframes
-            // (`"pool": {"intensity": {"k": [...]}}`); the evaluator interpolates them (see `nestedKeyframes`).
             if nestedKeys, f.kind.isNumeric, case .keys(let ks)? = try? Prop(json: sub) {
                 if !f.animatable { out.append("\(path).\(k) can't be animated — set a plain value"); continue }
                 out += ks.flatMap { checkValue($0.v, f, path: "\(path).\(k)@\(Format.number($0.t))s") }
@@ -140,7 +133,6 @@ extension Schema {
         return out
     }
 
-    /// " — did you mean 'color'?" for near misses.
     static func suggestion(_ s: String, _ options: [String]) -> String {
         let l = s.lowercased()
         let best = options.map { ($0, levenshtein(l, $0.lowercased())) }.min { $0.1 < $1.1 }
@@ -165,7 +157,6 @@ extension Schema {
 }
 
 extension JSONValue {
-    /// Strict number (no string/bool coercion).
     var numberValue: Double? { if case .number(let d) = self { return d }; return nil }
 
     var compactDescription: String {

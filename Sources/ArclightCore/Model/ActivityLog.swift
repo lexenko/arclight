@@ -1,27 +1,19 @@
 import Foundation
 
-/// One thing that happened to a project: an MCP tool call by an AI agent, or an editor save.
 public struct ActivityEntry: Codable, Equatable, Identifiable, Sendable {
     public var id: String
     public var time: String
-    /// A `ChangeSource` raw value: "claude" (any AI agent), "editor" or "cli".
     public var source: String
-    /// Display name of the AI agent for MCP calls ("Claude Code", "Cursor"); nil in older logs and for the editor.
     public var agent: String?
-    /// MCP tool name, or "edit" for editor saves.
     public var tool: String
     public var scene: String?
-    /// One-line human summary ("add crowd; set stat").
     public var summary: String
-    /// Node ids added, removed or modified.
     public var changed: [String]?
     public var revBefore: Int?
     public var revAfter: Int?
     public var ok: Bool
     public var error: String?
-    /// True if the call changed the project (vs. a read like scene_get / render_frames).
     public var write: Bool
-    /// Compact request detail (e.g. the ops JSON), truncated, for an expandable view.
     public var detail: String?
 
     public init(
@@ -37,10 +29,8 @@ public struct ActivityEntry: Codable, Equatable, Identifiable, Sendable {
         self.agent = agent
     }
 
-    /// Whether this came from an AI agent (MCP).
     public var isAI: Bool { source == ChangeSource.ai.rawValue }
 
-    /// "Claude Code", "AI" for agent calls of unknown name, "You", "Command line".
     public var who: String {
         switch ChangeSource(rawValue: source) {
         case .ai: return agent ?? "AI"
@@ -52,17 +42,14 @@ public struct ActivityEntry: Codable, Equatable, Identifiable, Sendable {
     public var date: Date? { Timestamp.parse(time) }
 }
 
-/// Append-only activity feed at `<project>/.arclight/activity.jsonl`, shared by the MCP server and the editor.
 public enum ActivityLog {
     public static func url(_ project: URL) -> URL { ProjectLayout.hidden("activity.jsonl", in: project) }
 
-    /// Appends one entry (best effort; logging never fails the caller). Keeps the file under ~2 MB.
     public static func append(_ e: ActivityEntry, project: URL) {
         let f = url(project)
         if let size = JSONL.append(e, to: f), size > 2_000_000 { trim(f, keep: 2000) }
     }
 
-    /// The most recent `limit` entries, oldest first.
     public static func read(project: URL, limit: Int = 500) -> [ActivityEntry] {
         guard let s = try? String(contentsOf: url(project), encoding: .utf8) else { return [] }
         let dec = JSONDecoder()
@@ -71,13 +58,10 @@ public enum ActivityLog {
         }
     }
 
-    /// The log's size in bytes (0 when there is none).
     public static func size(project: URL) -> UInt64 {
         ((try? FileManager.default.attributesOfItem(atPath: url(project).path)[.size]) as? NSNumber)?.uint64Value ?? 0
     }
 
-    /// The entries appended after byte `offset` (whole lines only) and the offset after them. nil when the file is
-    /// now shorter than `offset` (it was trimmed): read it again from the start.
     public static func read(project: URL, after offset: UInt64) -> (entries: [ActivityEntry], offset: UInt64)? {
         guard let h = try? FileHandle(forReadingFrom: url(project)) else { return offset == 0 ? ([], 0) : nil }
         defer { try? h.close() }
@@ -98,7 +82,6 @@ public enum ActivityLog {
     }
 }
 
-/// Which nodes differ between two versions of a scene.
 public enum SceneDiff {
     public struct Result: Equatable, Sendable {
         public var added: [String] = []
@@ -108,7 +91,6 @@ public enum SceneDiff {
         public var all: [String] { added + removed + modified }
         public var isEmpty: Bool { all.isEmpty && !sceneChanged }
 
-        /// "added crowd; removed pools; changed stat, label".
         public var summary: String {
             var parts: [String] = []
             func list(_ ids: [String]) -> String {
@@ -134,7 +116,6 @@ public enum SceneDiff {
             r.sceneChanged =
                 a.duration != b.duration || a.background != b.background || a.camera != b.camera
                 || a.fog != b.fog || a.post != b.post || a.size != b.size || a.fps != b.fps || a.name != b.name
-            // Pure reorders count as modified layers.
             if r.all.isEmpty, a.nodes.map(\.id) != b.nodes.map(\.id) { r.modified = b.nodes.map(\.id) }
         }
         return r

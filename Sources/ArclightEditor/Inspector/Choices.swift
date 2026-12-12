@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// Dropdown styled like a field, opening a snappy custom Arclight popover instead of a native `NSMenu`.
 struct ChoiceField: View {
     let value: String
     let options: [String]
@@ -27,12 +26,10 @@ struct ChoiceField: View {
     }
 }
 
-/// One-line preview of JSON / an expression; click to edit in a code popover.
 struct CodeField: View {
     let title: String
     let text: String
     let badge: String
-    /// Returns an error message to keep the editor open, or nil on success.
     let apply: (String) -> String?
     @State private var popover = PopoverToggle()
 
@@ -61,7 +58,6 @@ struct CodeField: View {
     }
 }
 
-/// Segmented control for a few options (smooth sliding active pill).
 struct SegmentedChoice: View {
     let value: String?
     let options: [String]
@@ -103,7 +99,6 @@ struct SegmentedChoice: View {
     }
 }
 
-/// Custom themed on/off switch.
 struct SwitchField: View {
     let value: Bool
     let commit: (Bool) -> Void
@@ -113,6 +108,5 @@ struct SwitchField: View {
 }
 
 extension View {
-    /// Greys out a widget that shows a default (the field isn't set yet; editing it adds it).
     func defaulted(_ on: Bool) -> some View { opacity(on ? 0.5 : 1) }
 }

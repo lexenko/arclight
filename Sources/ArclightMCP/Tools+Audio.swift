@@ -1,10 +1,6 @@
 import ArclightCore
 import Foundation
 
-/// Sound for agents: find free sounds and music on the web (Openverse), make motion sound effects on the device,
-/// speak voiceovers (system voices, or ElevenLabs on fal.ai), generate effects and music (fal.ai), and analyse a
-/// track for beats, hits and pauses to animate to. Every tool can place its result in a scene: as the reference
-/// audio (music, voiceover) or as a sound clip at a time (`sounds`).
 extension MCPServer {
     var soundLibrary: SoundLibrary { soundLibraryOverride ?? SoundLibrary() }
 
@@ -18,13 +14,10 @@ extension MCPServer {
         return p
     }
 
-    /// Tools that make or place sound: the first one called in a session carries the rules below.
     static let soundTools: Set<String> = [
         "sound_synth", "sound_search", "sound_import", "sound_generate", "voice_generate",
     ]
 
-    /// The working rules for sound, in short, with the project's sound notes: appended once per session so an
-    /// agent that never opened guide("sound") still works by them.
     func soundBrief() -> String {
         var s = """
             — Sound rules (shown once; guide("sound") has the rest) —
@@ -49,7 +42,6 @@ extension MCPServer {
         return p
     }
 
-    /// Placement arguments shared by every tool that makes a sound.
     static let placeProps: [String: JSONValue] = [
         "scene": prop("string", "Scene to put it in (optional; without it the file just lands in assets/)"),
         "at": prop("number", "Scene time (s) where it starts (default 0)"),
@@ -76,7 +68,6 @@ extension MCPServer {
         placeProps.merging(extra) { $1 }
     }
 
-    /// Puts `asset` into the scene named by `a["scene"]`, if any. Returns report lines.
     func place(_ asset: String, _ a: [String: JSONValue], store s: ProjectStore, defaultAs: String) throws -> [String] {
         let measured = try? AudioDescriptors.measure(s.assetsURL.appendingPathComponent(asset))
         let head = measured.map { ["measured: " + $0.line] } ?? []
@@ -93,7 +84,6 @@ extension MCPServer {
             "gain", "fadeIn", "fadeOut", "length", "trim", "pitch", "lowpass", "highpass", "reverb", "space", "pan",
         ] { if let v = a[k], v != .null { fields[k] = v } }
         let mode = a["as"]?.string ?? defaultAs
-        // Loudness of the scene audio as placed, to set and report the clip's level against it.
         let refLufs: Double? =
             mode == "audio"
             ? nil
@@ -147,7 +137,6 @@ extension MCPServer {
         return lines
     }
 
-    /// The sound a tool reads: `sound` (a clip id) or the audio of `scene`, else the file `src` in assets/.
     func audioSource(_ a: [String: JSONValue], store s: ProjectStore) throws -> (ref: AudioRef, scene: Scene?) {
         guard let sid = a["scene"]?.string else { return (AudioRef(src: try a.str("src")), nil) }
         let sc = try s.scene(sid)
@@ -282,7 +271,7 @@ extension MCPServer {
                     p, duration: d, pitch: pitch, seed: seed, soft: soft, name: a["name"]?.string, store: s)
                 var lines = ["asset \(info(asset, store: s)) — synthesised \(p.rawValue) (free)"]
                 var placeArgs = a
-                placeArgs["pitch"] = nil  // already baked into the synthesised file
+                placeArgs["pitch"] = nil
                 lines += try place(asset, placeArgs, store: s, defaultAs: "sound")
                 return text(lines.joined(separator: "\n"))
             },
@@ -409,7 +398,6 @@ extension MCPServer {
                     throw ToolError("'\(ref.src)' not found in assets/")
                 }
                 var r = try AudioAnalysis.analyze(url)
-                // File time → scene time, keeping only what is heard inside the scene.
                 if let sc = scene {
                     let shift = (ref.offset ?? 0) - (ref.trim ?? 0)
                     let p = SceneAudio.placement(ref, fileDuration: r.duration, sceneDuration: sc.duration)
@@ -455,7 +443,6 @@ extension MCPServer {
                         return blocks + text(out + "\nno \(kind) found — no markers written")
                     }
                     let picked = Array(times.prefix(maxN))
-                    // Replace this kind's earlier markers so a re-run doesn't pile up stale ones.
                     var ops: [JSONValue] = (sc.markers ?? []).filter { m in
                         m.name.hasPrefix(prefix + "-") && Int(m.name.dropFirst(prefix.count + 1)) != nil
                     }.map { ["op": "marker", "name": .string($0.name), "remove": true] }
@@ -492,7 +479,6 @@ extension MCPServer {
             ) { [unowned self] a in
                 let s = try requireStore()
                 let (ref, scene) = try audioSource(a, store: s)
-                // The original file: effects don't change the words, and stretching is undone below.
                 let file = AssetPath.url(ref.src, assets: s.assetsURL)
                 guard FileManager.default.fileExists(atPath: file.path) else {
                     throw ToolError("'\(ref.src)' not found in assets/")
@@ -507,7 +493,6 @@ extension MCPServer {
                         try await Transcript.of(file, language: language, store: s, provider: provider)
                     }
                 }
-                // File time → scene time (a stretched clip plays its words 1/rate apart).
                 let rate = ref.rate ?? 1
                 let shift = scene != nil ? (ref.offset ?? 0) - (ref.trim ?? 0) : 0
                 func at(_ x: Double) -> Double { (x / rate + shift).rounded(places: 2) }
@@ -526,7 +511,6 @@ extension MCPServer {
                                     "\(Format.number(at($0.lowerBound)))–\(Format.number(at($0.upperBound)))s"
                                 }.joined(separator: ", "))
                 } else {
-                    // In a scene, only what is said while the scene runs (a long voiceover covers many scenes).
                     let end = scene?.duration ?? .infinity
                     var skipped = 0
                     for line in t.lines {

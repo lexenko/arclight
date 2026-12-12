@@ -1,11 +1,7 @@
 import ArclightCore
 import Foundation
 
-// Pure helpers for editing values nested inside props (e.g. `pool.radius`, `reveal.from.y`, `items.0.symbol`).
-// Path components address object keys; a numeric component addresses an array index.
-
 extension JSONValue {
-    /// The value at `path` (the value itself for an empty path), or nil when absent.
     func value(at path: [String]) -> JSONValue? {
         guard let head = path.first else { return self }
         let rest = Array(path.dropFirst())
@@ -18,8 +14,6 @@ extension JSONValue {
         }
     }
 
-    /// A copy with `path` set to `v` (nil removes it). Missing or non-object parents (e.g. a `false`
-    /// "off" switch or a number shorthand) become objects; an empty path replaces the whole value.
     func setting(path: [String], to v: JSONValue?) -> JSONValue {
         guard let head = path.first else { return v ?? .null }
         let rest = Array(path.dropFirst())
@@ -46,8 +40,6 @@ extension JSONValue {
 }
 
 extension Prop {
-    /// The stored value at node-local time `t` without resolving theme tokens: constants as-is, keyframes
-    /// interpolated (an exact key wins). Expressions return nil (they need the evaluator).
     func rawValue(at t: Double) -> JSONValue? {
         switch self {
         case .value(let v): return v
@@ -64,17 +56,11 @@ extension Prop {
         }
     }
 
-    /// The keyframe at `t` (within half a frame), if any.
     func key(at t: Double, fps: Double) -> Keyframe? {
         guard case .keys(let ks) = self else { return nil }
         return ks.first { abs($0.t - t) < 0.5 / fps }
     }
 
-    /// Sets `path` inside this prop to `v` at node-local time `t`.
-    /// - Constants are edited in place. Expressions are replaced by the value.
-    /// - Keyframed props get a key at `t` (an existing key there is edited; otherwise a new key holding the
-    ///   interpolated value is inserted), like auto-key.
-    /// - Removing (`v == nil`) a nested field from a keyframed prop removes it from every key.
     func setting(path: [String], to v: JSONValue?, at t: Double) -> Prop? {
         let ft = (t * 1000).rounded() / 1000
         switch self {
@@ -101,7 +87,6 @@ extension Prop {
         }
     }
 
-    /// Adds a key at `t` holding `current`, or removes the key there (the last key removed leaves a constant).
     func togglingKey(at t: Double, current: JSONValue) -> Prop {
         let ft = (t * 1000).rounded() / 1000
         switch self {
@@ -117,7 +102,6 @@ extension Prop {
         }
     }
 
-    /// Sets the easing of the key at `t` (arriving at it).
     func settingEase(_ e: Easing, at t: Double, fps: Double) -> Prop {
         guard case .keys(var ks) = self, let k = ks.firstIndex(where: { abs($0.t - t) < 0.5 / fps }) else {
             return self
@@ -126,7 +110,6 @@ extension Prop {
         return .keys(ks)
     }
 
-    /// Merges keyframes: existing keys inside the new keys' time span are replaced.
     func mergingKeys(_ new: [Keyframe]) -> Prop {
         guard let lo = new.map(\.t).min(), let hi = new.map(\.t).max() else { return self }
         var ks: [Keyframe]
@@ -139,7 +122,6 @@ extension Prop {
     }
 }
 
-/// A nested value that is itself an expression (`{"expr": "…"}`), as used inside `instance`.
 extension JSONValue {
     var nestedExpr: String? {
         guard let o = object, o.count == 1, let s = o["expr"]?.string else { return nil }

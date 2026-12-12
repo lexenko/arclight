@@ -12,7 +12,6 @@ extension Schema {
         }.joined(separator: "\n")
     }
 
-    /// Nested objects referenced by a list of fields (for "see below" sections).
     private static func nestedObjects(_ fields: [Field]) -> [ObjectSchema] {
         var out: [ObjectSchema] = [], seen = Set<String>()
         func visit(_ fs: [Field]) {
@@ -29,7 +28,6 @@ extension Schema {
         return out
     }
 
-    /// Reference text for one layer type (used by the MCP guide).
     public static func reference(type: String) -> String {
         guard let n = node(type) else { return "" }
         var s = "# \(type) — \(n.label)\(n.is3D ? " (3D)" : "")\n\(n.doc)\nProperties:\n" + fieldLines(n.fields)
@@ -48,7 +46,6 @@ extension Schema {
         return s
     }
 
-    /// Full reference as Markdown (written to docs/scene-format.md by `arclight docs`).
     public static func markdown() -> String {
         var md =
             "# Arclight scene format\n\nGenerated from the schema in `Sources/ArclightCore/Schema/`. Do not edit by hand.\n\n"

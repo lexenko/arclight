@@ -2,8 +2,6 @@ import ArclightCore
 import CoreGraphics
 import Foundation
 
-/// 3D models for agents: `model_generate` makes a .glb from a prompt or a picture (fal.ai image-to-3D) and can
-/// place it as a model layer.
 extension MCPServer {
     func modelTools() -> [Tool] {
         [
@@ -49,7 +47,6 @@ extension MCPServer {
                 guard prompt?.isEmpty == false || source?.isEmpty == false else {
                     throw ToolError("give a prompt or a source picture")
                 }
-                // Check the target scene before paying for a model that couldn't be placed.
                 if let sid = a["scene"]?.string { _ = try s.scene(sid) }
                 let r = try blocking {
                     try await ModelAI.generate(

@@ -1,7 +1,5 @@
 import Foundation
 
-/// A named set of project theme tokens (colours and fonts) that restyles every scene in one step.
-/// Built-in presets ship with the app; users save their own to `~/Library/Application Support/Arclight/library/themes/*.json`.
 public struct ThemePreset: Codable, Equatable, Sendable, Identifiable {
     public var id: String
     public var name: String
@@ -12,21 +10,15 @@ public struct ThemePreset: Codable, Equatable, Sendable, Identifiable {
         self.id = id; self.name = name; self.description = description; self.tokens = tokens
     }
 
-    /// Shipped with the app (cannot be deleted or overwritten).
     public var isBuiltIn: Bool { ThemePresets.builtIn.contains { $0.id == id } }
 
     public func color(_ key: String) -> String? { tokens[key]?.string }
 }
 
 public enum ThemePresets {
-    /// Tokens the built-in templates and examples use. Every built-in preset defines all of them.
-    ///   bg / fg / muted — background, main text and secondary text · accent — highlights
-    ///   ink — dark figures (crowd symbols) · pool — light-pool / spotlight colour · floor — 3D ground
-    ///   display / body — headline and body fonts
     public static let standardKeys = ["bg", "fg", "muted", "accent", "ink", "pool", "floor", "display", "body"]
     public static let fontKeys: Set<String> = ["display", "body"]
 
-    /// Plain-language description of a standard token (UI help, MCP listing).
     public static func describe(_ key: String) -> String? {
         switch key {
         case "bg": return "Background"
@@ -42,7 +34,6 @@ public enum ThemePresets {
         }
     }
 
-    /// Fonts used here ship with every Mac (macOS 14+).
     public static let builtIn: [ThemePreset] = [
         p(
             "mono-black", "Mono Black", "The default: warm white on black, condensed Helvetica.",
@@ -103,9 +94,6 @@ public enum ThemePresets {
             ])
     }
 
-    // MARK: Library
-
-    /// Where user presets live. Overridable for tests.
     nonisolated(unsafe) public static var userDir: URL = AppPaths.library("themes")
 
     public static func user() -> [ThemePreset] {
@@ -119,10 +107,8 @@ public enum ThemePresets {
         }
     }
 
-    /// Built-in presets first, then the user's.
     public static func all() -> [ThemePreset] { builtIn + user() }
 
-    /// Finds a preset by id or (case-insensitive) name.
     public static func get(_ idOrName: String) -> ThemePreset? {
         let q = idOrName.trimmingCharacters(in: .whitespaces).lowercased()
         let list = all()
@@ -130,7 +116,6 @@ public enum ThemePresets {
             ?? list.first { Naming.slug($0.name) == Naming.slug(q) }
     }
 
-    /// Saves `tokens` as a user preset named `name` (replacing a user preset of the same name). Returns it.
     @discardableResult
     public static func save(name: String, tokens: [String: JSONValue], description: String? = nil) throws -> ThemePreset
     {
@@ -144,7 +129,6 @@ public enum ThemePresets {
         return preset
     }
 
-    /// Deletes a user preset. Built-in presets cannot be deleted.
     public static func delete(_ id: String) throws {
         guard !builtIn.contains(where: { $0.id == id }) else {
             throw ModelError.invalid("built-in presets can't be deleted")
@@ -156,15 +140,10 @@ public enum ThemePresets {
         try FileManager.default.removeItem(at: url)
     }
 
-    // MARK: Applying
-
-    /// The project theme after applying `preset`: its tokens replace the matching ones; every other token
-    /// (the user's custom extras like `$whisper` or `$piece`) is kept unchanged.
     public static func applying(_ preset: ThemePreset, to theme: [String: JSONValue]) -> [String: JSONValue] {
         theme.merging(preset.tokens) { _, new in new }
     }
 
-    /// Whether the theme currently looks like `preset` (every preset token the theme has is equal, and bg/fg exist).
     public static func matches(_ preset: ThemePreset, _ theme: [String: JSONValue]) -> Bool {
         guard theme["bg"] != nil, theme["fg"] != nil else { return false }
         var shared = 0
@@ -176,7 +155,6 @@ public enum ThemePresets {
         return shared >= 3
     }
 
-    /// The built-in or user preset the theme matches, if any (user presets win, they are more specific).
     public static func current(_ theme: [String: JSONValue]) -> ThemePreset? {
         all().reversed().first { matches($0, theme) }
     }

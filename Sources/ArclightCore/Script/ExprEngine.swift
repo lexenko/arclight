@@ -1,12 +1,6 @@
 import Foundation
 import JavaScriptCore
 
-/// Evaluates prop expressions with JavaScriptCore.
-///
-/// An expression sees `t` (node-local seconds), `T` (scene seconds), `i` (instance index),
-/// `d` (scene duration) and helpers: `ease(name, x)`, `clamp`, `lerp`, `rand(seed)`, `noise(x)`,
-/// `wiggle(freq, amp, seed?)`. Single-statement expressions are returned implicitly;
-/// use `return` for multi-statement bodies (told apart by parsing, see `form(_:)`).
 public final class ExprEngine {
     let ctx: JSContext
     private var cache: [String: JSValue] = [:]
@@ -40,9 +34,7 @@ public final class ExprEngine {
         }
         """
 
-    /// Supplies live repeater stats to `litFraction(id)`, `litCount(id)` and `instanceCount(id)`.
     public var litProvider: ((String) -> (lit: Int, total: Int))?
-    /// Supplies scene marker times to `marker(name)` (NaN when missing).
     public var markerProvider: ((String) -> Double?)?
 
     public init() {
@@ -70,17 +62,11 @@ public final class ExprEngine {
             """)
     }
 
-    /// How a source runs: as one expression whose value is returned, or as a statement body with its own `return`.
     enum Form: Equatable { case expression, body }
 
-    /// Shared by every engine (a renderer has one each): a failed parse costs JavaScriptCore a symbolicated stack.
     nonisolated(unsafe) private static var formCache: [String: Form] = [:]
     private static let formLock = NSLock()
 
-    /// Classifies a source by parsing it; nothing is run. It is an expression when `return (src);` parses.
-    /// Otherwise it is a statement body when it parses as a function body but not as a script, which means it
-    /// has a `return` of its own (outside nested functions). A source that parses nowhere is a body, so the
-    /// syntax error reported is the body's; anything else (`1; 2`) stays an expression and reports its error.
     func form(_ src: String) -> Form {
         if let f = Self.formLock.withLock({ Self.formCache[src] }) { return f }
         let f: Form
@@ -95,7 +81,6 @@ public final class ExprEngine {
         return f
     }
 
-    /// Whether `script` is syntactically valid. Only the syntax is checked; nothing is evaluated.
     private func parses(_ script: String) -> Bool {
         let s = JSStringCreateWithCFString(script as CFString)
         defer { JSStringRelease(s) }
@@ -116,7 +101,6 @@ public final class ExprEngine {
         return f
     }
 
-    /// Returns a message if the expression fails to compile or throws at t = 0.
     public func compileError(_ src: String) -> String? {
         lastError = nil
         guard let f = function(src) else { return lastError ?? "does not compile" }
@@ -126,8 +110,6 @@ public final class ExprEngine {
 
     private var batchCache: [String: JSValue] = [:]
 
-    /// Evaluates an expression for instances 0..<n in one JS call (fast path for repeaters).
-    /// Returns nil if it fails; non-numeric results come back as NaN.
     public func evalBatch(_ src: String, t: Double, T: Double, d: Double, n: Int) -> [Double]? {
         let f: JSValue
         if let c = batchCache[src] {

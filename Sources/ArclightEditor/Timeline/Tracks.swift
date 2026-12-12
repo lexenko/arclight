@@ -2,23 +2,12 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Layer bars and keyframes.
-///
-/// - Diamond: click selects it (⇧/⌘-click adds or removes); drag moves every selected key; right-click for easing,
-///   copy, paste, delete. A click without dragging also moves the playhead to the key.
-/// - Bar: drag retimes the layer; left edge trims the start (content stays put); right edge sets the out point.
-/// - Empty track space: drag scrubs. ⌥-drag anywhere (or drag in the empty area below the rows) draws a
-///   selection box around keys; add ⇧ to add to the selection.
-/// Moves snap to frames and (with Snap on) to the playhead, keys, edges and markers. A press only becomes a drag
-/// once it clearly moves (`ClickSlop`), so trackpad tap-to-click always selects / places the playhead.
-/// Past END: moving a key or a layer's start there extends the scene to include it (`SceneExtent`).
 struct Tracks: View {
     let doc: EditorDocument
     let ui: TimelineUIState
     let rows: [TLRow]
     let width: CGFloat
     var minHeight: CGFloat = 120
-    /// Height of the scroll view the tracks sit in (taller than `minHeight` when lanes sit above them).
     var viewportHeight: CGFloat
 
     init(doc: EditorDocument, rows: [TLRow], width: CGFloat, minHeight: CGFloat = 120, viewportHeight: CGFloat? = nil) {
@@ -29,10 +18,8 @@ struct Tracks: View {
     private enum Hit: Equatable { case none, key(Int, Double), bar(Int), edgeIn(Int), edgeOut(Int) }
     private enum Drag {
         case scrub
-        /// Click below the rows: becomes a box once it moves, else deselects and moves the playhead.
         case pendingBox
         case box(additive: Bool, base: Set<KeyRef>)
-        /// `grab` = scene time of the grabbed diamond; `refs` = keys being moved; `onRelease` = selection if not dragged.
         case keys(grab: Double, refs: Set<KeyRef>, onRelease: Set<KeyRef>?)
         case shift(String), trimIn(String), trimOut(String)
     }
@@ -42,18 +29,14 @@ struct Tracks: View {
     private var moved: Bool { press.dragging }
     @State private var box: CGRect?
     @State private var hoverCursor = NSCursor.arrow
-    /// Keys under the pointer (for the right-click menu).
     @State private var hoverKeys: Set<KeyRef> = []
 
-    /// Top of the scrolled-to part of the track area (content points), for drawing only what is in view.
     @State private var visibleTop: CGFloat = 0
 
     var body: some View {
         let map = TimeMap(doc: doc, width: width)
         let d = doc.scene.duration
         let fullH = max(CGFloat(rows.count) * TL.rowH, minHeight)
-        // The canvas covers only the visible window (`viewportHeight` is the scroll view's height), not the whole track
-        // area: a 70-layer scene is ~3000 pt tall, and rasterising all of it took ~65 ms on every scene change.
         let top = min(max(0, visibleTop), max(0, fullH - viewportHeight))
         let canvasH = min(fullH, viewportHeight + TL.rowH)
         ZStack(alignment: .topLeading) {
@@ -94,21 +77,17 @@ struct Tracks: View {
                 .onEnded { _ in ended() })
     }
 
-    /// Right-click target: the whole selection when the key under the pointer is part of it, else that key.
     private var menuKeys: Set<KeyRef> {
         guard !hoverKeys.isEmpty else { return [] }
         return hoverKeys.isSubset(of: ui.selectedKeys) ? ui.selectedKeys : hoverKeys
     }
 
-    // MARK: Hit testing
-
     private func hit(_ p: CGPoint, map: TimeMap, d: Double) -> Hit {
         let i = Int(floor(p.y / TL.rowH))
         guard i >= 0, i < rows.count else { return .none }
         let r = rows[i], t0 = map.t(p.x)
-        if doc.isLocked(r.node.id) { return .none }  // locked layers (and camera/look rows) can't be edited
+        if doc.isLocked(r.node.id) { return .none }
         let cy = CGFloat(i) * TL.rowH + TL.rowH / 2
-        // Generous diamond target: ±7 pt sideways, most of the row height.
         if abs(p.y - cy) <= max(8, TL.rowH / 2 - 4), let k = TL.keyTimes(r).min(by: { abs($0 - t0) < abs($1 - t0) }),
             abs(map.x(k) - p.x) < 7
         {
@@ -142,8 +121,6 @@ struct Tracks: View {
         if cursor != hoverCursor { hoverCursor = cursor }
         if keys != hoverKeys { hoverKeys = keys }
     }
-
-    // MARK: Gestures
 
     private func begin(_ g: DragGesture.Value, map: TimeMap, d: Double, tol: Double) {
         endEditing()
@@ -252,10 +229,9 @@ struct Tracks: View {
         switch drag {
         case .keys(let k, _, let release)? where !moved:
             if let release { ui.selectedKeys = release }
-            doc.playing = false  // like scrubbing: the playhead stays on the clicked key
+            doc.playing = false
             doc.time = doc.clampedTime(k)
         case .pendingBox?:
-            // Click below the rows: deselect everything and move the playhead there.
             doc.selection = nil
             ui.selectedKeys = []
         default: break
@@ -266,7 +242,6 @@ struct Tracks: View {
         hoverCursor = .arrow
     }
 
-    /// Keys whose diamonds lie inside a box (track coordinates).
     private func keys(in r: CGRect, map: TimeMap) -> Set<KeyRef> {
         guard r.width > 0 || r.height > 0 else { return [] }
         let range = map.t(r.minX)...map.t(r.maxX)

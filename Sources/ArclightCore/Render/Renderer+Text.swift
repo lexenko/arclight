@@ -4,7 +4,6 @@ import Metal
 import simd
 
 extension Renderer {
-    /// Expands `{v}` with the numeric `value` prop (count-ups): `decimals`, `thousands` separator.
     static func formatText(_ n: EvalNode) -> String {
         var text = n.str("text", "")
         if text.contains("{v}") {
@@ -40,8 +39,6 @@ extension Renderer {
         return l
     }
 
-    /// One glyph of a text layer, ready to draw: its uniforms (tinted with the layer's colour and opacity), coverage
-    /// texture, and its own reveal alpha.
     struct GlyphQuad {
         var u: TexU
         let texture: MTLTexture
@@ -57,17 +54,10 @@ extension Renderer {
         }
     }
 
-    /// Whether negative tracking pushes neighbouring glyphs within half an output pixel of each other, where edges
-    /// blended one glyph at a time would leave a lighter seam at the joint. Text at zero or positive tracking keeps
-    /// the font's own spacing and takes the cheaper path (its ink boxes overlap only for kerned pairs, which don't
-    /// touch).
     func glyphsTouch(_ n: EvalNode, pxScale: Float) -> Bool {
         n.num("tracking", 0) < 0 && layout(n).minInkGap < 0.5 / CGFloat(max(pxScale, 1e-6))
     }
 
-    /// Draws a text layer whose glyphs touch: their coverage is summed into `t.cover` in a pass of its own, then
-    /// tinted onto `target` at once, so a joint is as solid as the glyphs. Where glyphs don't overlap this equals
-    /// `drawText`. Call it between render passes.
     func drawTextUnion(
         _ n: EvalNode, mvp: simd_float4x4, pxScale: Float, cb: MTLCommandBuffer, t: RenderTargets,
         target: MTLTexture
@@ -97,8 +87,6 @@ extension Renderer {
         let size = n.num("size", 100)
         let color = textColor(n)
 
-        // Kinetic reveal: {"by":"word","stagger":0.05,"duration":0.6,"delay":0,"ease":"outExpo",
-        //                  "from":{"opacity":0,"y":40,"x":0,"scale":1,"rotation":0},"mask":true,"order":"forward"}
         let rv = n.props["reveal"]?.object
         let mode = rv?["by"]?.string ?? "char"
         let stagger = rv?["stagger"]?.double ?? 0.03, dur = max(rv?["duration"]?.double ?? 0.6, 1e-3)
@@ -130,7 +118,6 @@ extension Renderer {
                 unitAlpha = fv("opacity", 1) + (1 - fv("opacity", 1)) * p
                 let c = l.unitCenter[mode]?[idx] ?? CGPoint(x: g.x, y: g.baseline)
                 let s = Float(fv("scale", 1) + (1 - fv("scale", 1)) * p)
-                // skew: degrees of slant (positive leans the top to the right), easing back to upright.
                 var shear = matrix_identity_float4x4
                 shear.columns.1.x = -tan(Float(fv("skew", 0) * q) * .pi / 180)
                 unitM =

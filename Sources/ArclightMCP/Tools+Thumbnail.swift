@@ -2,9 +2,7 @@ import ArclightCore
 import CoreGraphics
 import Foundation
 
-/// Thumbnail pages (YouTube thumbnails, Shorts covers, A/B variants): artboards whose layers are scene nodes.
 extension MCPServer {
-    /// Validates every artboard as the scene it renders as, then saves.
     func saveValidated(_ p: Thumbnail, store s: ProjectStore, expectedRev: Int?, summary: String) throws -> Thumbnail {
         var problems: [String] = []
         let expr = try renderer().evaluator.expr
@@ -29,7 +27,6 @@ extension MCPServer {
         for a in p.artboards where only?.contains(a.id) ?? true {
             out +=
                 "artboard \(a.id)\(a.name.map { " \"\($0)\"" } ?? "")  \(a.width)x\(a.height) at (\(Format.number(a.x)), \(Format.number(a.y)))\n"
-            // Reuse the scene outline for layers; drop its header line (the artboard line above replaces it).
             let body = Outline.scene(a.asScene(thumbnail: p.id), project: project).split(
                 separator: "\n", omittingEmptySubsequences: false
             ).dropFirst()
@@ -193,8 +190,6 @@ extension MCPServer {
                 let s = try requireStore()
                 let p = try s.thumbnail(try a.str("thumbnail"))
                 guard var ops = a["ops"]?.array, !ops.isEmpty else { throw ToolError("ops must be a non-empty array") }
-                // Size presets ("shorts") work in artboard ops too. Only there, and only for text: a layer's `size` is
-                // its font size, and JSONValue.string also renders numbers as text.
                 ops = try ops.map { op in
                     guard var o = op.object, o["op"]?.string?.hasPrefix("artboard_") == true,
                         let z = o["size"], case .string = z

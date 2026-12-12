@@ -1,29 +1,18 @@
 import Accelerate
 import Foundation
 
-/// What a sound is like, in numbers an agent can act on without hearing it: how loud, how bright, where its
-/// energy sits, how fast it starts and how long it rings.
 public struct AudioDescriptors: Equatable, Sendable {
     public var duration: Double
-    /// Integrated loudness (LUFS) and the loudest 0.4 s.
     public var lufs: Double
     public var momentaryMax: Double
     public var truePeakDB: Double
-    /// Peak minus loudness: high = spiky (clicks, hits), low = dense (pads, compressed music).
     public var crest: Double
-    /// Spectral centroid (Hz): the "centre of gravity" of the spectrum, heard as brightness.
     public var centroid: Double
-    /// Share of energy per band, 0…1: below 80 Hz, 80–250, 250–2k, 2–5k, 5–10k, above 10k.
     public var bands: [Double]
-    /// The strongest steady tone (Hz) when the sound is tonal.
     public var tone: Double?
-    /// Seconds of near-silence before the sound starts.
     public var lead: Double
-    /// Time from the start of the sound to most of its peak level (ms), and from the peak down 20 dB (ms).
-    /// Nil for long files, where they say little.
     public var attackMs: Double?
     public var decayMs: Double?
-    /// The file starts or ends mid-wave (a click when played), or has flat-topped samples.
     public var abruptStart: Bool
     public var abruptEnd: Bool
     public var clipped: Bool
@@ -41,7 +30,6 @@ public struct AudioDescriptors: Equatable, Sendable {
         let mono = s.mono
         let (centroid, bands, tone) = spectrum(mono)
 
-        // 2 ms peak envelope.
         let win = 96
         var env: [Float] = []
         var i = 0
@@ -81,7 +69,6 @@ public struct AudioDescriptors: Equatable, Sendable {
             abruptEnd: edge(s.l.suffix(4)) || edge(s.r.suffix(4)), clipped: clipped)
     }
 
-    /// Average power spectrum of the sounding parts → centroid, band shares and the strongest steady tone.
     static func spectrum(_ x: [Float]) -> (centroid: Double, bands: [Double], tone: Double?) {
         let frame = 4096
         var bands = [Double](repeating: 0, count: bandEdges.count + 1)
@@ -91,7 +78,8 @@ public struct AudioDescriptors: Equatable, Sendable {
             let dft = try? vDSP.DiscreteFourierTransform(
                 previous: nil, count: frame, direction: .forward, transformType: .complexComplex, ofType: Float.self)
         else { return (0, bands, nil) }
-        let window = vDSP.window(ofType: Float.self, usingSequence: .hanningDenormalized, count: frame, isHalfWindow: false)
+        let window = vDSP.window(
+            ofType: Float.self, usingSequence: .hanningDenormalized, count: frame, isHalfWindow: false)
         let zeros = [Float](repeating: 0, count: frame)
         var power = [Double](repeating: 0, count: frame / 2)
         var frames: [[Float]] = []
@@ -103,10 +91,11 @@ public struct AudioDescriptors: Equatable, Sendable {
             energies.append(vDSP.meanSquare(seg))
             start += frame / 2
         }
-        let floor = (energies.max() ?? 0) * 1e-5  // leave out frames 50 dB under the loudest
+        let floor = (energies.max() ?? 0) * 1e-5
         for (seg, e) in zip(frames, energies) where e > floor {
             var re = [Float](repeating: 0, count: frame), im = [Float](repeating: 0, count: frame)
-            dft.transform(inputReal: vDSP.multiply(seg, window), inputImaginary: zeros, outputReal: &re, outputImaginary: &im)
+            dft.transform(
+                inputReal: vDSP.multiply(seg, window), inputImaginary: zeros, outputReal: &re, outputImaginary: &im)
             for b in 0..<(frame / 2) { power[b] += Double(re[b] * re[b] + im[b] * im[b]) }
         }
         let hz = Stereo.rate / Double(frame)
@@ -119,10 +108,11 @@ public struct AudioDescriptors: Equatable, Sendable {
             bands[bandEdges.firstIndex { f < $0 } ?? bandEdges.count] += power[b]
         }
         bands = bands.map { ($0 / total).rounded(places: 2) }
-        // Strongest peak between 40 Hz and 4 kHz; tonal when it carries a good part of the energy.
         let lo = Int(40 / hz), hi = Int(4000 / hz)
         var tone: Double?
-        if let (b, p) = power[lo...hi].enumerated().max(by: { $0.element < $1.element }).map({ ($0.offset + lo, $0.element) }),
+        if let (b, p) = power[lo...hi].enumerated().max(by: { $0.element < $1.element }).map({
+            ($0.offset + lo, $0.element)
+        }),
             b > 1
         {
             let around = power[(b - 2)...(b + 2)].reduce(0, +)
@@ -135,57 +125,68 @@ public struct AudioDescriptors: Equatable, Sendable {
         return (weighted / total, bands, tone)
     }
 
-    /// "A3", "C#5": the nearest note to a frequency.
     public static func note(_ hz: Double) -> String {
         let n = Int((12 * log2(hz / 440)).rounded()) + 69
         let names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
         return "\(names[((n % 12) + 12) % 12])\(n / 12 - 1)"
     }
 
-    /// The character in plain words, from the numbers.
     public var words: String {
         var w: [String] = []
         w.append(
-            centroid < 500 ? "very dark" : centroid < 1200 ? "dark, warm" : centroid < 2500 ? "neutral"
-                : centroid < 5000 ? "bright" : "very bright, thin")
+            centroid < 500
+                ? "very dark"
+                : centroid < 1200
+                    ? "dark, warm"
+                    : centroid < 2500
+                        ? "neutral"
+                        : centroid < 5000 ? "bright" : "very bright, thin")
         if bands[0] > 0.3 { w.append("sub-heavy (little of it survives phone speakers)") }
         if bands[3] > 0.3 { w.append("a lot of 2–5 kHz (the harsh zone)") }
-        if let a = attackMs { w.append(a < 6 ? "sharp attack" : a < 30 ? "quick attack" : a < 120 ? "soft attack" : "slow swell") }
+        if let a = attackMs {
+            w.append(a < 6 ? "sharp attack" : a < 30 ? "quick attack" : a < 120 ? "soft attack" : "slow swell")
+        }
         if let d = decayMs { w.append(d < 120 ? "short" : d < 600 ? "medium tail" : "long tail") }
         if crest > 18 { w.append("spiky") } else if crest < 8 { w.append("dense") }
         return w.joined(separator: ", ")
     }
 
-    /// Things that will be heard as faults.
     public var faults: [String] {
         var f: [String] = []
         if clipped { f.append("clipped (flat-topped samples)") }
         if truePeakDB > -0.1 { f.append("peaks at full scale — gain above 1 will distort") }
         if abruptStart { f.append("starts mid-wave: add fadeIn 0.01") }
         if abruptEnd { f.append("ends mid-wave: add fadeOut 0.02 or more") }
-        if lead > 0.05 { f.append("\(Format.number(lead))s of silence before it starts: set trim \(Format.number(lead)) or place it that much earlier") }
+        if lead > 0.05 {
+            f.append(
+                "\(Format.number(lead))s of silence before it starts: set trim \(Format.number(lead)) or place it that much earlier"
+            )
+        }
         return f
     }
 
-    /// A short report for agents.
     public var summary: String {
         var lines = [
             "loudness \(Format.number(lufs)) LUFS (loudest 0.4s \(Format.number(momentaryMax))), true peak \(Format.number(truePeakDB)) dBTP",
             "character: \(words)",
             "brightness (centroid) \(Format.number(centroid)) Hz"
-                + (tone.map { "; strongest tone \(Format.number($0)) Hz (\(Self.note($0)))" } ?? "; no steady tone (noise or mixed)"),
-            "energy: " + zip(Self.bandNames, bands).map { "\($0) \(Int(($1 * 100).rounded()))%" }.joined(separator: ", "),
+                + (tone.map { "; strongest tone \(Format.number($0)) Hz (\(Self.note($0)))" }
+                    ?? "; no steady tone (noise or mixed)"),
+            "energy: "
+                + zip(Self.bandNames, bands).map { "\($0) \(Int(($1 * 100).rounded()))%" }.joined(separator: ", "),
         ]
         if let a = attackMs, let d = decayMs {
-            lines.append("attack \(Format.number(a)) ms, decay \(Format.number(d)) ms, sound starts at \(Format.number(lead))s in the file")
+            lines.append(
+                "attack \(Format.number(a)) ms, decay \(Format.number(d)) ms, sound starts at \(Format.number(lead))s in the file"
+            )
         }
         if !faults.isEmpty { lines.append("faults: " + faults.joined(separator: "; ")) }
         return lines.joined(separator: "\n")
     }
 
-    /// One line, for tools that report a new sound.
     public var line: String {
         "\(Format.number(lufs)) LUFS, peak \(Format.number(truePeakDB)) dBTP, \(words)"
-            + (tone.map { ", tone \(Self.note($0))" } ?? "") + (faults.isEmpty ? "" : " — " + faults.joined(separator: "; "))
+            + (tone.map { ", tone \(Self.note($0))" } ?? "")
+            + (faults.isEmpty ? "" : " — " + faults.joined(separator: "; "))
     }
 }

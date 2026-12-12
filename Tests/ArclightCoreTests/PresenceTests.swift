@@ -20,7 +20,6 @@ import Testing
         #expect(a == b)
         #expect(b.projects == ["/tmp/A.arclight", "/tmp/B.arclight"] && b.project == "/tmp/B.arclight")
         #expect(b.lastTool == "scene_apply" && b.tool == nil && b.lastWrite == true)
-        // Minimal file from an older/other writer still decodes.
         let min = try JSONDecoder().decode(
             AgentPresence.self, from: Data(#"{"pid":7,"started":"2026-01-01T00:00:00Z","projects":[]}"#.utf8))
         #expect(min.displayName == "AI agent" && min.activity() == .idle)
@@ -65,7 +64,6 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("100.json").path))
         Presence.remove(pid: 200, dir: dir)
         #expect(Presence.agents(dir: dir, alive: { _ in true }).isEmpty)
-        // Missing folder: nothing connected.
         #expect(Presence.agents(dir: dir.appendingPathComponent("nope")).isEmpty)
     }
 
@@ -83,7 +81,6 @@ import Testing
         #expect(Presence.editorHasOpen(p, dir: dir, alive: { _ in true }))
         #expect(!Presence.editorHasOpen(URL(fileURLWithPath: "/tmp/Other.arclight"), dir: dir, alive: { _ in true }))
         #expect(!Presence.editorHasOpen(p, dir: dir, alive: { _ in false }))
-        // An editor with no projects removes its file.
         Presence.write(EditorPresence(pid: 301, projects: ["/a"]), dir: dir)
         Presence.write(EditorPresence(pid: 301, projects: []), dir: dir)
         #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("301.json").path))
@@ -111,14 +108,12 @@ import Testing
             server.presence.lastTool == "scene_create" && server.presence.lastWrite == true
                 && server.presence.tool == nil)
         #expect(server.presence.uses(url))
-        // Activity entries carry the agent's name.
         #expect(ActivityLog.read(project: url).last?.agent == "Claude Code")
         #expect(ActivityLog.read(project: url).last?.who == "Claude Code")
         send(["jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": ["name": "editor_state", "arguments": [:]]])
         #expect(server.presence.lastWrite == false)
     }
 
-    /// An entry from before agent names were logged, with the legacy activity source value "claude".
     @Test func oldActivityEntriesStillLoad() throws {
         let line =
             #"{"id":"ab","time":"2026-01-01T00:00:00Z","source":"claude","tool":"scene_apply","summary":"x","ok":true,"write":true}"#

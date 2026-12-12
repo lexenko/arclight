@@ -1,8 +1,5 @@
 import Foundation
 
-/// What the AI should know in every chat of a project — the script, the rules of the piece, which models to use:
-/// `<project>/.arclight/context.md`. Written by the user (the chat's Notes button) and sent with each message, so
-/// a new chat doesn't start from nothing and nothing has to be pasted twice.
 public enum ProjectNotes {
     public static let maxLength = 12000
 

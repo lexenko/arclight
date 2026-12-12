@@ -1,8 +1,6 @@
-import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Settings ▸ AI: in-app chat connection (Anthropic API, Hermes CLI, or Claude CLI) and AI image/3D models.
 struct AISettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -21,7 +19,6 @@ struct AISettings: View {
     }
 }
 
-/// Settings ▸ MCP: external coding agents connected to Arclight over stdio MCP.
 struct MCPSettings: View {
     let doc: EditorDocument?
     @ObservedObject private var monitor = AgentMonitor.shared
@@ -47,7 +44,8 @@ struct MCPSettings: View {
             Hairline()
             SettingRow(
                 label: "Connect an agent",
-                note: "Let standalone coding agents (Claude Code, Cursor, Codex, VS Code…) read and edit Arclight projects via MCP."
+                note:
+                    "Let standalone coding agents (Claude Code, Cursor, Codex, VS Code…) read and edit Arclight projects via MCP."
             ) {
                 VStack(alignment: .leading, spacing: 10) {
                     SmallCapsLabel("Claude Code")
@@ -72,7 +70,6 @@ struct MCPSettings: View {
     }
 }
 
-/// Image generation provider settings (Alibaba Token Plan + optional fal.ai) using custom Arclight controls.
 struct ImageGenerationSettings: View {
     @State private var enabled = ImageSettings.enabled
     @State private var models = ImageSettings.models
@@ -83,10 +80,13 @@ struct ImageGenerationSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                ThemedSwitch(isOn: Binding(
-                    get: { enabled },
-                    set: { v in enabled = v; ImageSettings.enabled = v }
-                ))
+                ThemedSwitch(
+                    isOn: Binding(
+                        get: { enabled },
+                        set: { v in
+                            enabled = v; ImageSettings.enabled = v
+                        }
+                    ))
                 Text("Enable AI image generation").font(UI.small).foregroundStyle(UI.text)
             }
             HStack(spacing: 6) {
@@ -144,12 +144,16 @@ struct ImageGenerationSettings: View {
                 VStack(alignment: .leading, spacing: 4) {
                     SmallCapsLabel("Alibaba Token Plan").padding(.horizontal, 6)
                     ForEach(ModelCatalog.alibabaImages) { e in
-                        OptionRow(title: e.label, detail: "\(e.priceNote) · \(e.bestFor)", on: models.generate == e.id) {
+                        OptionRow(title: e.label, detail: "\(e.priceNote) · \(e.bestFor)", on: models.generate == e.id)
+                        {
                             models.generate = e.id; ImageSettings.models = models; imagePopover.dismiss()
                         }
                     }
                     SmallCapsLabel("fal.ai").padding(.horizontal, 6).padding(.top, 6)
-                    OptionRow(title: "Auto (recommended)", detail: "Best model for each picture", on: models.generate == ModelCatalog.auto) {
+                    OptionRow(
+                        title: "Auto (recommended)", detail: "Best model for each picture",
+                        on: models.generate == ModelCatalog.auto
+                    ) {
                         models.generate = ModelCatalog.auto; ImageSettings.models = models; imagePopover.dismiss()
                     }
                     ScrollView {
@@ -226,22 +230,17 @@ struct ImageGenerationSettings: View {
     }
 }
 
-/// An API key kept in the Keychain: the field with Save / Remove, whether a key is saved, and where to get one.
 struct APIKeyField: View {
     let name: String
     let read: () -> String?
     let write: (String?) throws -> Void
-    /// The status with a key saved; `on` false greys its dot (the feature is turned off).
     let ready: String
     var on = true
-    /// The status without a key, and where to get one.
     let missing: String
     let link: (title: String, url: URL)
-    /// After a key was saved or removed.
     var changed: () -> Void = {}
     @State private var key = ""
     @State private var message: String?
-    /// Keychain reads are cached, and saving sets `message`, so the view redraws with the new answer.
     private var saved: Bool { read() != nil }
 
     var body: some View {

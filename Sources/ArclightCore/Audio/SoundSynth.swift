@@ -1,8 +1,5 @@
 import Foundation
 
-/// Motion-graphics sound effects made on the device from noise, filters and oscillators: free, instant, no key
-/// and no licence to credit. Good for the everyday UI/motion sounds (whoosh, pop, click, riser, impact, chime…);
-/// for anything realistic (a door, rain, a crowd) search the sound library or generate one.
 public enum SoundSynth {
     public enum Preset: String, CaseIterable, Sendable {
         case whoosh, swipe, riser, reverse, impact, boom, hit, pop, click, tick, blip, beep, ding, chime, success,
@@ -30,7 +27,9 @@ public enum SoundSynth {
             case .typing: return "keyboard clatter for typing text on (as long as the text types)"
             case .sparkle: return "high twinkles, magic / shine (0.8–1.5 s)"
             case .drop: return "falling pitch sweep, e.g. something leaving (0.4–0.8 s)"
-            case .bloop: return "round low water-drop 'bloop', a pure tone falling from ~420 to ~150 Hz, the pleasant bubble of product ads (0.12–0.25 s)"
+            case .bloop:
+                return
+                    "round low water-drop 'bloop', a pure tone falling from ~420 to ~150 Hz, the pleasant bubble of product ads (0.12–0.25 s)"
             case .sub: return "soft sub thump felt more than heard, ~55 Hz, no click (0.5–1 s)"
             case .pad: return "warm dark sustained chord that swells in and out, a bed under a moment (2–8 s)"
             case .bell: return "soft low felt-mallet bell, warm, slow ring (1.5–3 s)"
@@ -69,15 +68,12 @@ public enum SoundSynth {
 
     public static let sampleRate = 48000.0
 
-    /// Samples (mono, peak about −1 dBFS). `pitch` in semitones shifts every tone and filter.
-    /// `soft` 0…1 rounds the sound off: a slower attack and the highs rolled away (1 = very muffled and gentle).
     public static func render(
         _ p: Preset, duration: Double? = nil, pitch: Double = 0, seed: UInt64 = 1, soft: Double = 0
     ) -> [Float] {
         let raw = renderRaw(p, duration: duration, pitch: pitch, seed: seed)
         let s = min(1, max(0, soft))
         guard s > 0.001 else { return raw }
-        // One-pole low-pass twice (12 dB/oct) from 12 kHz down to 500 Hz, plus an attack of up to 40 ms.
         let cutoff = 12000 * pow(500.0 / 12000, s)
         let a = Float(1 - exp(-2 * .pi * cutoff / sampleRate))
         var out = raw
@@ -98,11 +94,10 @@ public enum SoundSynth {
         var rng = SplitMix(seed: seed)
         var out = [Float](repeating: 0, count: n)
         func t(_ i: Int) -> Double { Double(i) / sr }
-        func u(_ i: Int) -> Double { Double(i) / Double(max(1, n - 1)) }  // 0…1 through the sound
+        func u(_ i: Int) -> Double { Double(i) / Double(max(1, n - 1)) }
 
         switch p {
         case .whoosh, .swipe:
-            // Band-passed noise; the band sweeps up and back as the "object" passes, loudest just after the middle.
             var f = SVF()
             let lo = (p == .swipe ? 900 : 350) * k, hi = (p == .swipe ? 5000 : 2600) * k
             for i in 0..<n {
@@ -140,7 +135,10 @@ public enum SoundSynth {
             let decay = p == .boom ? 2.2 : p == .impact ? 3.5 : 18
             for i in 0..<n {
                 let tt = t(i)
-                let freq = (p == .boom ? 28 + 70 * exp(-tt * 6) : p == .impact ? 40 + 120 * exp(-tt * 14) : 70 + 180 * exp(-tt * 30)) * k
+                let freq =
+                    (p == .boom
+                        ? 28 + 70 * exp(-tt * 6) : p == .impact ? 40 + 120 * exp(-tt * 14) : 70 + 180 * exp(-tt * 30))
+                    * k
                 ph += freq / sr
                 let body = sin(2 * .pi * ph) * exp(-tt * decay)
                 f.cutoff((big ? 2500 : 4000) * k, sr: sr, q: 0.8)
@@ -177,7 +175,6 @@ public enum SoundSynth {
                 out[i] = Float(shape * env)
             }
         case .ding, .chime, .sparkle:
-            // Bell partials (inharmonic), each decaying at its own rate.
             let partials: [(Double, Double, Double)] =
                 p == .chime
                 ? [(1, 1, 1.6), (2.76, 0.5, 2.4), (5.4, 0.25, 3.5), (8.93, 0.12, 5)]
@@ -259,7 +256,6 @@ public enum SoundSynth {
                 out[i] = Float(sin(2 * .pi * ph) * (1 - x) * min(1, t(i) / 0.01))
             }
         case .bloop:
-            // A pure tone that falls fast then settles, with a rounded attack: the "water drop" of motion ads.
             var ph = 0.0
             for i in 0..<n {
                 let x = u(i)
@@ -275,7 +271,6 @@ public enum SoundSynth {
                 out[i] = Float(tanh(sin(2 * .pi * ph) * 1.4) * min(1, t(i) / 0.012) * pow(1 - x, 2))
             }
         case .pad:
-            // A minor-ninth chord of slightly detuned sines, low-passed, swelling in and out.
             let notes = [110.0, 164.81, 220, 261.63, 329.63].map { $0 * k }
             var phases = [Double](repeating: 0, count: notes.count * 2)
             var f = SVF()
@@ -305,21 +300,20 @@ public enum SoundSynth {
         return normalized(declick(out))
     }
 
-    /// Renders a preset into assets/ as a WAV. Returns the file name.
     public static func write(
-        _ p: Preset, duration: Double?, pitch: Double, seed: UInt64, soft: Double = 0, name: String?, store: ProjectStore
+        _ p: Preset, duration: Double?, pitch: Double, seed: UInt64, soft: Double = 0, name: String?,
+        store: ProjectStore
     ) throws -> String {
         let url = try AudioFiles.freeName(AudioFiles.slug(name ?? p.rawValue), store: store)
-        try AudioFiles.writeWAV(render(p, duration: duration, pitch: pitch, seed: seed, soft: soft), sampleRate: sampleRate, to: url)
-        ImageAI.log(store, op: "synth", model: "arclight", prompt: p.rawValue, source: nil, asset: url.lastPathComponent)
+        try AudioFiles.writeWAV(
+            render(p, duration: duration, pitch: pitch, seed: seed, soft: soft), sampleRate: sampleRate, to: url)
+        ImageAI.log(
+            store, op: "synth", model: "arclight", prompt: p.rawValue, source: nil, asset: url.lastPathComponent)
         return url.lastPathComponent
     }
 
-    // MARK: DSP
-
     static func saw(_ ph: Double) -> Double { 2 * (ph - floor(ph)) - 1 }
 
-    /// 2 ms fades at both ends so the clip never starts or stops with a click.
     static func declick(_ s: [Float]) -> [Float] {
         var s = s
         let m = min(s.count / 2, Int(0.002 * sampleRate))
@@ -337,7 +331,6 @@ public enum SoundSynth {
         return s.map { $0 * g }
     }
 
-    /// State-variable filter (Chamberlin): low, band and high outputs from one state.
     struct SVF {
         var low = 0.0, bandState = 0.0
         var f = 0.1, q = 1.0
@@ -366,9 +359,7 @@ public enum SoundSynth {
             z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
             return z ^ (z >> 31)
         }
-        /// 0…1
         mutating func unit() -> Double { Double(next() >> 11) / Double(1 << 53) }
-        /// −1…1
         mutating func noise() -> Double { unit() * 2 - 1 }
     }
 }

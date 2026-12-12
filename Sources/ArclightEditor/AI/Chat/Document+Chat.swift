@@ -2,8 +2,6 @@ import ArclightCore
 import Foundation
 
 extension EditorDocument {
-    /// The short note on what the editor shows, sent at the start of each chat message so "this" and "the selected
-    /// layer" mean what the user sees.
     func chatNote() -> String {
         let open: String?
         switch target {
@@ -16,15 +14,12 @@ extension EditorDocument {
             time: workspace == .motion ? time : nil)
     }
 
-    /// Every scene's revision right now: what a chat turn starts from.
     func chatCheckpoint() -> [String: Int] {
         saveNow()
         _ = try? store.reload()
         return store.scenes.mapValues(\.rev)
     }
 
-    /// Puts back every scene that changed since `checkpoint` (each as a new revision, so History still has what the
-    /// AI made). Returns the scenes put back. Scenes made since then stay.
     @discardableResult func revertChat(to checkpoint: [String: Int]) -> [String] {
         saveNow()
         _ = try? store.reload()
@@ -46,7 +41,6 @@ extension EditorDocument {
         return done
     }
 
-    /// The frame under the playhead as a PNG in the temporary folder, named after the scene and time.
     func chatFrame() -> URL? {
         guard let img = preview(scene, time: viewTime, width: 1280) else { return nil }
         let name = workspace == .motion ? String(format: "%@ at %.2fs.png", scene.id, viewTime) : "\(scene.id).png"

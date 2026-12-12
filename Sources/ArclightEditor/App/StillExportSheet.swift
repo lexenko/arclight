@@ -2,7 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Export for the Thumbnail workspace: the open artboard (or every artboard of the page) as images.
 struct StillExportSheet: View {
     let doc: EditorDocument
     @Binding var isPresented: Bool
@@ -22,7 +21,6 @@ struct StillExportSheet: View {
         (.png, "PNG", "Lossless, optionally with a transparent background."),
     ]
 
-    /// What `kind` writes for `a`: YouTube at 1280×720 turned to the artboard's orientation, JPG and PNG at its size.
     static func options(_ kind: Kind, for a: Artboard, transparent: Bool = false) -> StillExporter.Options {
         var o: StillExporter.Options
         switch kind {
@@ -33,7 +31,6 @@ struct StillExportSheet: View {
         return o
     }
 
-    /// A card's line, led by the pixel size(s) it writes for `boards`: "720×1280 · JPG under…".
     static func detail(_ kind: Kind, boards: [Artboard]) -> String {
         let line = kinds.first { $0.kind == kind }?.detail ?? ""
         var sizes: [String] = []
@@ -106,7 +103,6 @@ struct StillExportSheet: View {
         return "“\(a?.name ?? a?.id ?? "")” · \(a?.width ?? 0)×\(a?.height ?? 0)"
     }
 
-    /// The artboards Export writes: the open one, or all of the page's.
     private func exported(_ page: ArclightCore.Thumbnail) -> [Artboard] {
         allArtboards ? page.artboards : page.artboards.filter { $0.id == doc.target.artboardId }
     }

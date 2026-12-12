@@ -1,10 +1,7 @@
 import AppKit
 import ArclightCore
 import SwiftUI
-import UniformTypeIdentifiers
 
-/// The message box: Return sends, ⇧Return or ⌥Return adds a line, Esc stops a running reply. It grows with the text
-/// up to about ten lines, then scrolls. Files come in from the paperclip, by pasting or by dropping them on the chat.
 struct ChatInput: View {
     @Bindable var chat: ChatController
     @State private var height: CGFloat = ChatTextView.minHeight
@@ -65,7 +62,6 @@ struct ChatInput: View {
                         }
                         .disabled(!chat.hasCredentials)
                         if chat.running {
-                            // Something typed: Return queues it for when the AI is done. Stop stays beside it.
                             if chat.canSend {
                                 IconButton(
                                     symbol: "text.line.last.and.arrowtriangle.forward",
@@ -139,14 +135,12 @@ struct ChatInput: View {
 private struct ChatVisibleKey: EnvironmentKey { static let defaultValue = true }
 
 extension EnvironmentValues {
-    /// Whether the chat is the visible tab of its panel (the field only takes the keyboard then).
     var chatVisible: Bool {
         get { self[ChatVisibleKey.self] }
         set { self[ChatVisibleKey.self] = newValue }
     }
 }
 
-/// A file waiting to be sent: its thumbnail or icon, name, and a remove button.
 struct AttachmentChip: View {
     let attachment: ChatAttachment
     var remove: (() -> Void)?
@@ -177,7 +171,6 @@ struct AttachmentChip: View {
     }
 }
 
-/// An attachment's picture: the image itself, or the file's icon.
 struct AttachmentThumb: View {
     let attachment: ChatAttachment
     let side: CGFloat
@@ -212,17 +205,13 @@ struct AttachmentThumb: View {
     }
 }
 
-/// A plain-text editor that grows with its text and scrolls past `maxHeight`.
 struct ChatTextView: NSViewRepresentable {
     @Binding var text: String
     @Binding var height: CGFloat
     @Binding var focused: Bool
     var enabled: Bool
-    /// The field takes the keyboard when it is shown (and gives it back when hidden), never while hidden: a hidden
-    /// field holding focus swallowed Space and every one-key shortcut.
     var visible = true
     var submit: () -> Void
-    /// True when it handled the key.
     var escape: () -> Bool
     var files: ([URL]) -> Void
     var image: (Data) -> Void
@@ -263,8 +252,6 @@ struct ChatTextView: NSViewRepresentable {
         Self.applyTheme(tv)
         context.coordinator.observeTheme(tv)
         scroll.documentView = tv
-        // The box's width settles after layout (and changes when the panel is resized): measure again then.
-        // Measuring before it has a width wrapped every letter onto its own line and the box jumped to full height.
         tv.postsFrameChangedNotifications = true
         context.coordinator.observeWidth(tv)
         context.coordinator.wasVisible = visible
@@ -336,13 +323,10 @@ struct ChatTextView: NSViewRepresentable {
             measure(tv)
         }
 
-        /// The focus ring follows the keyboard focus itself (editing only begins with the first key).
         func focusChanged(_ on: Bool) { DispatchQueue.main.async { self.parent.focused = on } }
 
-        /// Sizes the box to the text: one line at least, ten at most (then it scrolls).
         func measure(_ tv: NSTextView) {
             guard let lm = tv.layoutManager, let tc = tv.textContainer else { return }
-            // No real width yet: keep one line (empty) or the current height rather than a wrapped-per-letter one.
             guard tv.frame.width > 40, tc.size.width > 20 else {
                 if tv.string.isEmpty, abs(parent.height - ChatTextView.minHeight) > 0.5 {
                     parent.height = ChatTextView.minHeight
@@ -377,7 +361,6 @@ struct ChatTextView: NSViewRepresentable {
             }
         }
 
-        /// Files or an image on a pasteboard (paste or drop): attached. False when there's nothing to attach.
         func take(_ pb: NSPasteboard) -> Bool {
             let urls =
                 (pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
@@ -400,7 +383,6 @@ struct ChatTextView: NSViewRepresentable {
     }
 }
 
-/// Pasting or dropping files or images attaches them instead of inserting their paths.
 final class ChatNSTextView: NSTextView {
     weak var owner: ChatTextView.Coordinator?
 
@@ -444,7 +426,6 @@ final class ChatNSTextView: NSTextView {
     }
 }
 
-/// Messages written while the AI was working, above the field: they go out together when the turn ends.
 private struct ChatQueue: View {
     @Bindable var chat: ChatController
 
@@ -478,8 +459,6 @@ private struct ChatQueue: View {
     }
 }
 
-/// The composer's custom model & effort controls: stationary Arclight popovers using `HeaderChip`, `OptionRow`,
-/// provider filter chips, and `EffortSlider`.
 struct ChatBrainMenu: View {
     @State private var backend = ChatSettings.backend
     @State private var model = ChatSettings.model
@@ -632,8 +611,10 @@ struct ChatBrainMenu: View {
                     .frame(height: 220)
                     HStack {
                         Spacer()
-                        Button("AI settings…") { modelPopover.dismiss(); ChatSettingsLink.open() }
-                            .buttonStyle(HoverButtonStyle(name: "open ai settings", height: 22))
+                        Button("AI settings…") {
+                            modelPopover.dismiss(); ChatSettingsLink.open()
+                        }
+                        .buttonStyle(HoverButtonStyle(name: "open ai settings", height: 22))
                     }
                 } else {
                     SmallCapsLabel("Model")
@@ -660,7 +641,6 @@ struct ChatBrainMenu: View {
         p.replacingOccurrences(of: " (Token Plan)", with: "")
     }
 
-    /// Compact, never-truncating effort trigger opening a stationary popover anchored to `.topLeading`.
     private var effortButton: some View {
         HeaderChip(active: effortPopover.isPresented, action: { effortPopover.toggle() }) {
             HStack(spacing: 3) {

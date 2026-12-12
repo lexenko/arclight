@@ -5,8 +5,6 @@ enum FastPopoverEdge { case top, bottom, leading, trailing }
 enum FastPopoverAlign { case leading, center, trailing }
 
 extension View {
-    /// Custom snappy borderless popover (`NSPanel`) anchored cleanly to this view: ~90 ms open, ~60 ms close,
-    /// zero AppKit `NSPopover` sluggishness, automatic edge flipping, and dynamic content-size tracking.
     func fastPopover<Content: View>(
         isPresented: Binding<Bool>,
         edge: FastPopoverEdge = .bottom,
@@ -220,13 +218,15 @@ private struct FastPopoverAnchor: NSViewRepresentable {
             if Motion.reduce || pw == nil || !(pw?.isVisible ?? false) {
                 finish()
             } else {
-                NSAnimationContext.runAnimationGroup({ ctx in
-                    ctx.duration = 0.06
-                    ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
-                    panel.animator().alphaValue = 0
-                }, completionHandler: {
-                    DispatchQueue.main.async { finish() }
-                })
+                NSAnimationContext.runAnimationGroup(
+                    { ctx in
+                        ctx.duration = 0.06
+                        ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
+                        panel.animator().alphaValue = 0
+                    },
+                    completionHandler: {
+                        DispatchQueue.main.async { finish() }
+                    })
             }
         }
 
@@ -323,12 +323,14 @@ private struct FastPopoverAnchor: NSViewRepresentable {
         }
 
         private func computeFrame(
-            size: NSSize, anchor: NSRect, edge: FastPopoverEdge, align: FastPopoverAlign, gap: CGFloat, screen: NSScreen?
+            size: NSSize, anchor: NSRect, edge: FastPopoverEdge, align: FastPopoverAlign, gap: CGFloat,
+            screen: NSScreen?
         ) -> (NSRect, FastPopoverEdge) {
-            let bounds = (screen?.visibleFrame ?? NSScreen.screens.first?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900))
+            let bounds =
+                (screen?.visibleFrame ?? NSScreen.screens.first?.visibleFrame
+                ?? NSRect(x: 0, y: 0, width: 1440, height: 900))
                 .insetBy(dx: 8, dy: 8)
             var chosen = edge
-            // Auto-flip vertically or horizontally when there is more room on the opposite side.
             switch edge {
             case .top:
                 if anchor.maxY + gap + size.height > bounds.maxY && anchor.minY - gap - size.height >= bounds.minY {
@@ -395,8 +397,6 @@ private struct FastPopoverAnchor: NSViewRepresentable {
         }
     }
 }
-
-// MARK: - Reusable custom menu & checkbox primitives
 
 struct PopoverMenuSection: View {
     let title: String
@@ -511,7 +511,6 @@ struct PopoverMenuToggle: View {
     }
 }
 
-/// Custom warm-accent checkbox replacing raw system-blue `.toggleStyle(.checkbox)`.
 struct ThemedCheckbox<Label: View>: View {
     @Binding var isOn: Bool
     @ViewBuilder let label: Label

@@ -4,7 +4,6 @@ import Testing
 @testable import ArclightCore
 @testable import ArclightEditor
 
-/// Editor-side design system: inserting templates, the save-as-template picker, asset import, new projects.
 @Suite(.serialized) struct LibraryUITests {
     func tempDir() throws -> URL {
         let d = FileManager.default.temporaryDirectory.appendingPathComponent("arclight-lib-\(UUID().uuidString)")
@@ -12,29 +11,23 @@ import Testing
         return d
     }
 
-    // MARK: Insert template into scene
-
     @Test func insertPrefixesIdsAndRemapsParentsAndExpressions() throws {
         let t = try #require(Templates.get("stat-crowd", project: nil))
         let src = try Templates.instantiate(t, params: [:], sceneId: "x", canvas: (1920, 1080))
         var target = ArclightCore.Scene(id: "s", duration: 2)
-        target.nodes = [Node(id: "stat-crowd-crowd", type: "shape")]  // clash: must be made unique
+        target.nodes = [Node(id: "stat-crowd-crowd", type: "shape")]
         let r = LibraryModel.insert(src, into: target, prefix: "stat-crowd")
         #expect(r.scene.nodes.count == 1 + src.nodes.count)
         #expect(Set(r.scene.nodes.map(\.id)).count == r.scene.nodes.count)
         #expect(r.ids.allSatisfy { $0.hasPrefix("stat-crowd-") })
         #expect(r.ids.contains("stat-crowd-crowd-2"))
-        // Expression references follow the renamed crowd.
         let counter = try #require(r.scene.node("stat-crowd-counter"))
         guard case .expr(let e)? = counter.props["value"] else {
             Issue.record("counter value should be an expression"); return
         }
         #expect(e.contains("'stat-crowd-crowd-2'") && !e.contains("'crowd'"))
-        // Nested instance expressions too.
         let crowd = try #require(r.scene.node("stat-crowd-crowd-2"))
-        // instance uses pick(), no id
         #expect(crowd.props["instance"]?.json.compactString.contains("stat-crowd-crowd-2") == false)
-        // Camera/fog/post merged into a scene that had none; duration grows.
         #expect(r.scene.camera != nil && r.scene.post != nil && r.scene.fog != nil)
         #expect(r.scene.duration == src.duration)
     }
@@ -54,8 +47,6 @@ import Testing
         #expect(r.scene.node("lt-name")?.parent == "lt-lt")
         #expect(r.scene.node("lt-lt")?.parent == nil)
     }
-
-    // MARK: Param picker → Template.make
 
     @Test func pickerCandidatesAndTemplateMapping() throws {
         var s = ArclightCore.Scene(id: "brand", duration: 4)
@@ -85,7 +76,6 @@ import Testing
         #expect(Set(t.params.map(\.name)) == ["title_text", "num_value", "crowd_symbol", "background"])
         #expect(t.params.first { $0.name == "num_value" }?.default == .number(72))
         #expect(t.params.first { $0.name == "crowd_symbol" }?.kind == "symbol")
-        // Round trip: defaults reproduce the scene, new values land in the right places.
         let same = try Templates.instantiate(t, params: [:], sceneId: "brand", canvas: (1920, 1080))
         #expect(same.nodes == s.nodes)
         #expect(same.background == s.background)
@@ -97,8 +87,6 @@ import Testing
         #expect(other.node("crowd")?.props["items"] == .value([["symbol": "chess/pawn", "height": 100]]))
         #expect(other.background == .value("#FF0000"))
     }
-
-    // MARK: Assets
 
     @Test func assetClassificationByExtension() {
         func k(_ n: String, _ c: String? = nil) -> LibraryModel.AssetKind? {
@@ -132,8 +120,6 @@ import Testing
         }
     }
 
-    // MARK: New project
-
     @Test func newProjectFromTemplate() throws {
         let dir = try tempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -152,7 +138,6 @@ import Testing
         )
         for (k, v) in t.theme ?? [:] { #expect(store.project.theme[k] == v) }
         #expect(store.project.theme["fg"] != nil)
-        // Exists already → error, blank project gets one empty scene.
         #expect(throws: (any Error).self) {
             try LibraryModel.createProject(
                 in: dir.appendingPathComponent("nested"), name: "Launch", size: (1920, 1080), fps: 30, template: nil)
@@ -162,27 +147,22 @@ import Testing
         #expect(blank.orderedScenes.map(\.id) == ["scene-1"] && blank.orderedScenes[0].nodes.isEmpty)
     }
 
-    // MARK: Document actions
-
     @MainActor @Test(.requiresMetal) func documentLibraryActions() throws {
         let dir = try tempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         let url = try LibraryModel.createProject(in: dir, name: "Doc", size: (1920, 1080), fps: 30, template: nil)
         let doc = try EditorDocument(url: url)
         defer { Recents.remove(url) }
-        // New scene from a template with a param → opened.
         let counter = try #require(Templates.get("counter", project: nil))
         doc.newScene(from: counter, params: ["value": 12])
         #expect(doc.scene.id == "counter" && doc.scenes.count == 2)
         #expect(doc.scene.node("number")?.props["value"]?.json.compactString.contains("12") == true)
-        // Insert into the current scene: prefixed, undoable.
         let before = doc.scene.nodes.count
         doc.insertTemplate(counter, params: [:])
         #expect(doc.scene.nodes.count == before * 2)
         #expect(doc.scene.node("counter-number") != nil && doc.selection == "counter-label")
         doc.undo()
         #expect(doc.scene.nodes.count == before)
-        // Repeater from a symbol, then add a symbol to the selected repeater.
         doc.addRepeater(symbol: "chess/knight")
         let rep = try #require(doc.selectedRepeater)
         doc.useSymbolInSelectedRepeater("basic/star")
@@ -190,10 +170,8 @@ import Testing
             doc.scene.node(rep)?.props["items"]
                 == .value([["symbol": "chess/knight", "height": 100], ["symbol": "basic/star", "height": 100]]))
         #expect(doc.scene.camera != nil)
-        // Scene audio.
         doc.useAsSceneAudio("voice.wav")
         #expect(doc.scene.audio?.src == "voice.wav")
-        // Save as template (project scope) and find it again.
         let picks = LibraryModel.candidates(doc.scene).filter { $0.prop == "text" }
         #expect(
             doc.saveTemplate(

@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// A full-width field-coloured row that opens something; the fill lightens on hover.
 struct NavRowButton<Label: View>: View {
     let action: () -> Void
     @ViewBuilder let label: Label

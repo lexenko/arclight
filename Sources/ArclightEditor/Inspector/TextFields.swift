@@ -1,30 +1,20 @@
 import SwiftUI
 
-/// What a commit-on-Return field shows. It follows the model value (scrubbing, sliders, canvas drags, undo, AI edits)
-/// until the user actually types; only typed text is ever committed, and a field that merely has keyboard focus
-/// (clicked, then the label was dragged) keeps tracking the value instead of freezing on what it showed at the click.
 struct FieldDraft: Equatable {
-    /// Text in the field.
     private(set) var text: String
-    /// Model value the field last showed.
     private(set) var base: String
 
     init(_ value: String) { text = value; base = value }
 
-    /// The user typed something different from the model value.
     var isDirty: Bool { text != base }
 
-    /// Keystrokes.
     mutating func edit(_ s: String) { text = s }
 
-    /// The model value changed. Typed text survives only while the field is focused (being typed in).
     mutating func sync(_ value: String, focused: Bool) {
         if !focused || !isDirty { text = value }
         base = value
     }
 
-    /// Return / leaving the field: the text to commit (typed and different from `value`), or nil. Afterwards the
-    /// field shows `value` again until the commit comes back as a new model value (rejected input is reverted).
     mutating func finish(_ value: String) -> String? {
         let out = isDirty && text != value ? text : nil
         text = value; base = value
@@ -32,7 +22,6 @@ struct FieldDraft: Equatable {
     }
 }
 
-/// Text field that commits on Return or when it loses focus, and follows external changes unless the user is typing.
 struct TextCommitField: View {
     let text: String
     var mono = false
@@ -58,7 +47,7 @@ struct TextCommitField: View {
             .focused($focused)
             .onSubmit {
                 if let s = draft.finish(text) { commit(s) }
-                DispatchQueue.main.async { endEditing() }  // Return leaves the field, so Space/⌘Z work again
+                DispatchQueue.main.async { endEditing() }
             }
             .padding(.vertical, multiline ? 4 : 0)
         }
@@ -70,7 +59,6 @@ struct TextCommitField: View {
     }
 }
 
-/// Number entry for layer in/out points.
 struct MetaField: View {
     let label: String
     let value: Double?
@@ -89,7 +77,6 @@ struct MetaField: View {
     }
 }
 
-/// Integer field with − / + buttons.
 struct StepperField: View {
     let value: Int
     let min: Int?

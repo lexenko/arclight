@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Dark checkerboard behind thumbnails.
 struct Checker: View {
     var body: some View {
         Canvas { ctx, size in

@@ -171,7 +171,7 @@ import simd
     @Test func layouts() {
         let grid = InstanceLayout.positions(node(["cols": 4, "rows": 3, "spacing": 10]))
         #expect(grid.count == 12)
-        #expect(abs(grid.map(\.x).reduce(0, +)) < 1e-3 && abs(grid.map(\.z).reduce(0, +)) < 1e-3)  // centred
+        #expect(abs(grid.map(\.x).reduce(0, +)) < 1e-3 && abs(grid.map(\.z).reduce(0, +)) < 1e-3)
         #expect(InstanceLayout.positions(node(["layout": "scatter", "count": 50])).count == 50)
         #expect(
             InstanceLayout.positions(node(["layout": "points", "points": [[1, 2], [3, 4, 5]]])) == [
@@ -188,7 +188,7 @@ import simd
         #expect(inst.filter { $0.lit == 1 }.count == 50)
         #expect(inst.allSatisfy { $0.scale == 2 })
         let knights = inst.filter { $0.variant == 1 }.count
-        #expect(knights > 55 && knights < 95)  // weight 3:1
+        #expect(knights > 55 && knights < 95)
     }
 
     @Test func vectorPieces() {
@@ -203,13 +203,11 @@ import simd
     }
 
     @Test func svgPaths() throws {
-        // Relative commands, implicit lineto, H/V, cubic, quad, arc, close.
         let p = try SVGPath.parse("M0 0 h10 v10 H0 z m20 0 l5 5 5-5 C25 -5 30 -5 30 0 Q35 5 40 0 A5 5 0 0 1 50 0Z")
         let b = p.boundingBoxOfPath
         #expect(abs(b.minX) < 1e-6 && abs(b.maxX - 50) < 1e-3)
         #expect(b.minY < -3 && b.maxY >= 10)
         let s = try SVGPath.sprite(["path": "M-10 0 L10 0 L0 -40 Z", "rim": "M-5 -20 L5 -20"])
-        // normalised, base at 0
         #expect(abs(s.bounds.height - 1) < 1e-6 && abs(s.bounds.minY) < 1e-6 && abs(s.bounds.midX) < 1e-6)
         #expect(s.rim != nil)
         #expect(throws: (any Error).self) { try SVGPath.parse("L 1 2") }
@@ -252,9 +250,9 @@ import simd
         let e = ExprEngine()
         let ranks = e.evalBatch("pick(i, n, 0.45, 7)", t: 0, T: 0, d: 1, n: 1150)!
         let chosen = ranks.filter { $0 >= 0 }
-        #expect(chosen.count == 518)  // round(1150 * 0.45)
-        #expect(Set(chosen).count == 518 && chosen.max() == 517)  // ranks 0...517, each once
-        #expect(Array(ranks.prefix(10)) != Array(ranks.prefix(10)).sorted())  // not in index order
+        #expect(chosen.count == 518)
+        #expect(Set(chosen).count == 518 && chosen.max() == 517)
+        #expect(Array(ranks.prefix(10)) != Array(ranks.prefix(10)).sorted())
     }
 
     @Test func lampFlickersThenHolds() {
@@ -311,20 +309,16 @@ import simd
         let p = Project(name: "t", size: [400, 100])
         let r = try Renderer()
         let img = try r.image(scene: s, project: p, assets: nil, time: 1)
-        // Linear-light blend: 2.5% along is already ~sRGB 45, the midpoint ~188.
         #expect(
             pixel(img, 10, 50) < 60 && pixel(img, 390, 50) > 220 && pixel(img, 200, 50) > 150
                 && pixel(img, 200, 50) < 220)
         s.post = .value(["fade": ["in": 0.5], "motionBlur": 3])
-        #expect(pixel(try r.image(scene: s, project: p, assets: nil, time: 0), 390, 50) < 5)  // faded in from black
-        #expect(pixel(try r.image(scene: s, project: p, assets: nil, time: 1), 390, 50) > 220)  // fully visible
+        #expect(pixel(try r.image(scene: s, project: p, assets: nil, time: 0), 390, 50) < 5)
+        #expect(pixel(try r.image(scene: s, project: p, assets: nil, time: 1), 390, 50) > 220)
     }
 }
 
 @Suite struct RenderTests {
-    /// The shader source is split across files; the base, world and post parts must stay exactly the library that
-    /// was recorded (renders are compared against goldens made with it). Layer effects and the 3D card depth step
-    /// are appended after them and add functions only.
     @Test func shaderSourceIsUnchanged() {
         let suffix = "\n\n" + ShaderSource.effects + "\n\n" + ShaderSource.space
         #expect(ShaderSource.main.hasSuffix(suffix))
@@ -336,7 +330,7 @@ import simd
     func pixel(_ img: CGImage, _ x: Int, _ y: Int) -> (UInt8, UInt8, UInt8, UInt8) {
         let data = CFDataGetBytePtr(img.dataProvider!.data!)!
         let o = y * img.bytesPerRow + x * 4
-        return (data[o + 2], data[o + 1], data[o], data[o + 3])  // BGRA → RGBA
+        return (data[o + 2], data[o + 1], data[o], data[o + 3])
     }
 
     @Test(.requiresMetal) func rendersShapeAndText() throws {
@@ -363,13 +357,11 @@ import simd
         let c = pixel(img, 50, 50)
         #expect(c.0 == 255 && c.1 == 0 && c.2 == 0)
         #expect(pixel(img, 5, 5).0 == 0)
-        // Some text pixels should be lit.
         var lit = 0
         for x in 100..<300 { for y in 20..<60 where pixel(img, x, y).0 > 128 { lit += 1 } }
         #expect(lit > 200)
     }
 
-    /// Regression: sub-pixel lines vanished because AA used fwidth(d).
     @Test(.requiresMetal) func thinLineSurvivesDownscale() throws {
         var s = Scene(id: "s", duration: 1)
         s.nodes = [

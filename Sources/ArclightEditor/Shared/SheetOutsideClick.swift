@@ -2,8 +2,6 @@ import AppKit
 import SwiftUI
 
 extension View {
-    /// For the content of a `.sheet`: a click on the window the sheet is attached to closes the sheet (AppKit sheets
-    /// otherwise just beep). The click is swallowed, so it never also selects or drags anything in the editor.
     func dismissOnOutsideClick(_ isPresented: Binding<Bool>) -> some View {
         background(SheetOutsideClick { isPresented.wrappedValue = false }.frame(width: 0, height: 0))
     }

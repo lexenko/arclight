@@ -2,8 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// "New project": name, location, canvas, frame rate and a starting point (blank or any template, with previews
-/// rendered at the chosen canvas). The template becomes the first scene with its default parameters.
 struct NewProjectView: View {
     let create: (URL) -> Void
     let cancel: () -> Void
@@ -36,7 +34,7 @@ struct NewProjectView: View {
             }
             .frame(maxWidth: .infinity)
         }
-        .background(WindowDragArea())  // empty space moves the window (its content never does)
+        .background(WindowDragArea())
         .background(UI.bg)
         .frame(minWidth: 860, minHeight: 560)
     }
@@ -125,7 +123,6 @@ struct NewProjectView: View {
     }
 }
 
-/// Thumbnail of a project's first scene (welcome window), rendered lazily and cached on disk.
 struct ProjectThumb: View {
     let url: URL
     @State private var image: CGImage?

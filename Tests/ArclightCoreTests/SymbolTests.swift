@@ -23,7 +23,7 @@ import Testing
         var s = Scene(id: "s"); s.nodes = [n]
         #expect(Validator.validate(s).isEmpty)
         s.nodes[0].props["items"] = .value([["symbol": "basic/nope"]])
-        #expect(Validator.validate(s).first?.message.contains("basic/person") == true)  // lists what exists
+        #expect(Validator.validate(s).first?.message.contains("basic/person") == true)
     }
 
     @Test func projectSymbolPacks() throws {
@@ -60,6 +60,6 @@ import Testing
         let d = CFDataGetBytePtr(img.dataProvider!.data!)!
         var bright = 0
         for i in stride(from: 0, to: img.bytesPerRow * img.height, by: 4) where d[i + 1] > 150 { bright += 1 }
-        #expect(bright > 100)  // default items are $fg dots, visible on black (no hidden black-on-black chess)
+        #expect(bright > 100)
     }
 }

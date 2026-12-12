@@ -1,7 +1,6 @@
 import ArclightCore
 import SwiftUI
 
-/// Left sidebar "Assets" tab: the project's images, audio, fonts, all symbols and saved templates.
 struct AssetsPanel: View {
     let doc: EditorDocument
     @Preference(Pref.assetsCollapsed) private var collapsedRaw = ""

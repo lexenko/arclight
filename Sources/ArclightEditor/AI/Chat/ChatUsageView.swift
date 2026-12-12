@@ -1,9 +1,6 @@
 import ArclightCore
 import SwiftUI
 
-/// The chat header's usage button: a ring for the limit that matters now (the plan's 5-hour or weekly window, or how
-/// full the context is when no limit has been reported), opening into every limit with when it resets, the context,
-/// and what this chat has used.
 struct ChatUsageButton: View {
     let chat: ChatController
     let chats: ChatStore
@@ -35,7 +32,10 @@ struct ChatUsageButton: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }.fixedSize()
-            .help(headline.map { "\($0.label): \(Int(((Self.used($0) ?? 0) * 100).rounded()))% used" } ?? "Usage & context (\(pct)%)")
+            .help(
+                headline.map { "\($0.label): \(Int(((Self.used($0) ?? 0) * 100).rounded()))% used" }
+                    ?? "Usage & context (\(pct)%)"
+            )
             .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .trailing) {
                 ChatUsagePopover(chat: chat, limits: limits).frame(width: 290)
             }
@@ -55,7 +55,6 @@ struct ChatUsageButton: View {
     }
 }
 
-/// A thin progress ring.
 struct UsageRing: View {
     let fraction: Double
     let tint: Color
@@ -77,7 +76,8 @@ private struct ChatUsagePopover: View {
         VStack(alignment: .leading, spacing: 14) {
             if let l = limits, !l.windows.isEmpty {
                 section(l.source == .api ? "Rate limits" : "Plan limits") {
-                    ForEach(l.windows) { w in bar(w.label, ChatUsageButton.used(w), detail: resets(w), status: w.status) }
+                    ForEach(l.windows) { w in bar(w.label, ChatUsageButton.used(w), detail: resets(w), status: w.status)
+                    }
                     if l.usingOverage == true {
                         Label("Using extra usage", systemImage: "creditcard").font(UI.small).foregroundStyle(UI.warning)
                     }
@@ -86,7 +86,8 @@ private struct ChatUsagePopover: View {
             if let c = chat.transcript.context {
                 section("Context") {
                     bar(
-                        "\(ChatTurnFooter.tokens(c.used))" + (c.window.map { " of \(ChatTurnFooter.tokens($0))" } ?? ""),
+                        "\(ChatTurnFooter.tokens(c.used))"
+                            + (c.window.map { " of \(ChatTurnFooter.tokens($0))" } ?? ""),
                         c.fraction, detail: c.model, status: nil)
                 }
             }

@@ -1,15 +1,12 @@
 import Foundation
 import simd
 
-/// A node resolved at one instant: world transform, inherited opacity, and plain prop values.
 public struct EvalNode {
     public let node: Node
     public var world: simd_float4x4
     public var opacity: Double
-    /// Node-local time.
     public var t: Double
     public var props: [String: JSONValue]
-    /// Rendered through the scene camera (own or inherited `"3d": true`, or a repeater or light).
     public var is3D: Bool = false
 
     public func num(_ k: String, _ def: Double) -> Double { props[k]?.double ?? def }
@@ -18,7 +15,6 @@ public struct EvalNode {
     public func color(_ k: String) -> RGBA? { RGBA.parse(props[k]) }
 }
 
-/// Pure function of (scene, time) → resolved nodes. Deterministic, so preview and export match.
 public final class Evaluator {
     public let expr: ExprEngine
     public var theme: [String: JSONValue]
@@ -27,10 +23,6 @@ public final class Evaluator {
         self.theme = theme; self.expr = expr
     }
 
-    // MARK: Props
-
-    /// Replaces `"$token"` strings with theme values (recursively, a few hops deep). `"$token@NN"` is the token's
-    /// colour at NN % alpha (0–100), returned as `"#RRGGBBAA"`; a theme key that itself contains "@" wins.
     public func resolve(_ v: JSONValue) -> JSONValue {
         switch v {
         case .string(let s) where s.hasPrefix("$"): return token(s, depth: 0)
@@ -57,7 +49,6 @@ public final class Evaluator {
         return cur
     }
 
-    /// `"$accent@25"` → (`"$accent"`, 0.25). Nil unless the text ends in "@" and a whole number 0–100.
     public static func alphaSuffix(_ s: String) -> (base: String, alpha: Double)? {
         guard let at = s.lastIndex(of: "@") else { return nil }
         let digits = s[s.index(after: at)...]
@@ -82,9 +73,6 @@ public final class Evaluator {
         }
     }
 
-    /// A number setting directly inside a layer's object setting may hold its own keyframes, e.g.
-    /// `"pool": {"radius": 200, "intensity": {"k": [[0, 0], [1, 1.2]]}}`: they are interpolated at layer time t.
-    /// Only number fields of the schema qualify (`Schema.nestedKeys`), so `{"k": …}` anywhere else is left as it is.
     func nestedKeyframes(
         _ v: JSONValue, type: String, prop: String, t: Double, T: Double, duration: Double
     ) -> JSONValue {
@@ -116,7 +104,6 @@ public final class Evaluator {
         }
     }
 
-    /// Evaluates a scene-level prop (camera, fog, post) at scene time T.
     public func sceneValue(_ p: Prop?, _ scene: Scene, T: Double) -> JSONValue? {
         p.map { value($0, t: T, T: T, duration: scene.duration) }
     }
@@ -125,8 +112,6 @@ public final class Evaluator {
         RGBA.parse(scene.background.map { value($0, t: T, T: T, duration: scene.duration) } ?? resolve("$bg"))
             ?? RGBA(0, 0, 0)
     }
-
-    // MARK: Scene
 
     public func evaluate(_ scene: Scene, T: Double) -> [EvalNode] {
         let byId = Dictionary(scene.nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -162,7 +147,6 @@ public final class Evaluator {
         }
         let markers = Dictionary((scene.markers ?? []).map { ($0.name, $0.t) }, uniquingKeysWith: { a, _ in a })
         expr.markerProvider = { markers[$0] }
-        // Live crowd stats for expressions (e.g. a counter showing litFraction("crowd")).
         var stats: [String: (lit: Int, total: Int)] = [:]
         expr.litProvider = { [unowned self] id in
             if let s = stats[id] { return s }
@@ -176,7 +160,6 @@ public final class Evaluator {
         return scene.nodes.compactMap { eval($0, depth: 0) }
     }
 
-    /// T(x,y,z) · Rz · Ry · Rx · S · T(-anchor). Pixel units, origin top-left, y down, degrees.
     static func localMatrix(_ p: [String: JSONValue]) -> simd_float4x4 {
         func f(_ k: String, _ d: Double = 0) -> Float { Float(p[k]?.double ?? d) }
         var sx: Float = 1, sy: Float = 1

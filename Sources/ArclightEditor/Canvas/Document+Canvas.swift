@@ -5,19 +5,14 @@ import Foundation
 import simd
 
 extension EvalNode {
-    /// The layer's anchor point in layer pixels ((0, 0) when unset).
     var anchor: CGPoint {
         let a = props["anchor"]?.doubles ?? [0, 0]
         return CGPoint(x: a.first ?? 0, y: a.count > 1 ? a[1] : 0)
     }
 }
 
-/// Canvas-tool commands on the document: geometry of evaluated layers, multi-layer edits, nudge, align,
-/// 3D move / camera orbit and dropped files.
 extension EditorDocument {
-    // MARK: Geometry of evaluated layers
 
-    /// Canvas-pixel corners (TL, TR, BR, BL) of a 2D layer's bounds.
     func canvasQuad(_ n: EvalNode) -> [CGPoint]? {
         guard !n.is3D, let b = renderer.localBounds(n) else { return nil }
         return b.corners.map { p in
@@ -28,31 +23,26 @@ extension EditorDocument {
 
     func canvasRect(_ n: EvalNode) -> CGRect? { canvasQuad(n).map(TransformMath.bounds) }
 
-    /// Layers covering (almost) the whole frame — backgrounds — are only picked with ⌥ and never snapped to.
     func isFullFrame(_ n: EvalNode) -> Bool {
         guard let b = renderer.localBounds(n) else { return false }
         let s = CGFloat(M.maxScale(n.world))
         return b.width * b.height * s * s >= canvasSize.width * canvasSize.height * 0.9
     }
 
-    /// Canvas pivot (anchor point) of a layer.
     func pivot(_ n: EvalNode) -> CGPoint {
         let a = n.anchor
         let w = n.world * SIMD4<Float>(Float(a.x), Float(a.y), 0, 1)
         return CGPoint(x: CGFloat(w.x), y: CGFloat(w.y))
     }
 
-    /// Inverse world matrix of a node's parent (identity at the root).
     private func parentInverse(_ n: EvalNode, in nodes: [EvalNode]) -> simd_float4x4 {
         n.node.parent.flatMap { pid in nodes.first { $0.node.id == pid }?.world.inverse } ?? matrix_identity_float4x4
     }
 
-    /// Selected layers that aren't inside another selected layer.
     private var topLevelSelectedIds: Set<String> {
         Set(LayerTree.topLevel(scene, selectedIds.filter { scene.node($0) != nil }))
     }
 
-    /// Selected 2D layers that can be transformed on the canvas (unlocked, not inside another selected layer).
     func movable2D(_ nodes: [EvalNode]) -> [EvalNode] {
         let ids = topLevelSelectedIds
         return nodes.filter {
@@ -60,7 +50,6 @@ extension EditorDocument {
         }
     }
 
-    /// The selected 3D layer that can be dragged on its floor (a single repeater, light, box or model).
     var selected3D: String? {
         guard selectedIds.count == 1, let id = selection, let n = scene.node(id),
             Schema.always3D.contains(n.type), !isLocked(id)
@@ -68,7 +57,6 @@ extension EditorDocument {
         return id
     }
 
-    /// ⌥-drag orbit / ⌥-scroll dolly is available with nothing or a 3D layer selected.
     var canOrbitCamera: Bool {
         guard let id = selection else { return true }
         if id == "@camera" { return true }
@@ -78,9 +66,6 @@ extension EditorDocument {
 
     private var canvasFocused: Bool { CanvasFocus.doc == ObjectIdentifier(self) }
 
-    // MARK: Multi-layer edits
-
-    /// Sets several props in one edit (auto-keying animated ones at the playhead).
     func setProps(_ changes: [(id: String, prop: String, value: JSONValue)]) {
         guard !changes.isEmpty else { return }
         edit { s in
@@ -91,14 +76,12 @@ extension EditorDocument {
         }
     }
 
-    /// Moves layers by canvas-space offsets (converted into each parent's space). One edit.
     func offsetLayers(_ moves: [(node: EvalNode, by: CGSize)], in nodes: [EvalNode]) {
         var ch: [(id: String, prop: String, value: JSONValue)] = []
         for (n, d) in moves where d != .zero { ch += positionChanges(n, by: d, in: nodes) }
         setProps(ch)
     }
 
-    /// The x/y edits that move `n` by a canvas-space offset (converted into its parent's space).
     func positionChanges(
         _ n: EvalNode, by d: CGSize, in nodes: [EvalNode]
     ) -> [(id: String, prop: String, value: JSONValue)] {
@@ -109,14 +92,12 @@ extension EditorDocument {
         ]
     }
 
-    /// ⇧-click on the canvas.
     func toggleCanvasSelection(_ id: String) {
         let r = CanvasSelection.toggle(id, primary: selection, extras: multiSelection)
         multiSelection = r.extras
         selection = r.primary
     }
 
-    /// ⌘-arrow nudge (⌘⇧ = 10 px) of the selected layers, when the canvas has focus.
     @discardableResult
     func nudge(dx: Double, dy: Double) -> Bool {
         guard canvasFocused else { return false }
@@ -128,7 +109,6 @@ extension EditorDocument {
         return true
     }
 
-    /// Align / distribute the selected 2D layers (a single layer aligns to the canvas). One undo step.
     func align(_ mode: AlignMode) {
         let nodes = evaluate()
         let items = movable2D(nodes).compactMap { n in canvasRect(n).map { (n, $0) } }
@@ -137,8 +117,6 @@ extension EditorDocument {
         let offs = Align.offsets(items.map(\.1), mode, to: bounds)
         offsetLayers(zip(items, offs).map { ($0.0, $1) }, in: nodes)
     }
-
-    // MARK: 3D
 
     private func cameraState(at T: Double? = nil) -> CameraState {
         let t = T ?? time
@@ -149,14 +127,12 @@ extension EditorDocument {
             width: Float(cs.width), height: Float(cs.height), time: t)
     }
 
-    /// Resolved camera value at the playhead (eye/target with defaults).
     func cameraEyeTarget() -> (eye: SIMD3<Float>, target: SIMD3<Float>) {
         renderer.evaluator.theme = scene.theme(over: project.theme)
         let v = renderer.evaluator.sceneValue(scene.camera, scene, T: time)
         return Space3D.eyeTarget(v, width: Float(canvasSize.width), height: Float(canvasSize.height))
     }
 
-    /// Writes the camera eye (and target when the camera has none yet), as a key at the playhead if keyframed.
     func setCamera(eye: SIMD3<Float>, target: SIMD3<Float>) {
         let t = time
         edit { s in
@@ -174,7 +150,6 @@ extension EditorDocument {
         setCamera(eye: Space3D.dolly(eye: eye, target: target, factor: factor), target: target)
     }
 
-    /// Canvas point of a world position (nil when behind the camera).
     func project(_ p: SIMD3<Float>) -> CGPoint? {
         let c = cameraState().viewProj * SIMD4<Float>(p, 1)
         guard c.w > 1e-4 else { return nil }
@@ -182,17 +157,12 @@ extension EditorDocument {
         return CGPoint(x: CGFloat((c.x / c.w + 1) / 2) * cs.width, y: CGFloat((1 - c.y / c.w) / 2) * cs.height)
     }
 
-    /// World point on the horizontal plane y = `planeY` under a canvas pixel.
     func floorPoint(_ c: CGPoint, planeY: Float) -> SIMD3<Float>? {
         let r = cameraState().ray(
             at: SIMD2(Float(c.x), Float(c.y)), width: Float(canvasSize.width), height: Float(canvasSize.height))
         return Space3D.hitPlane(origin: r.origin, dir: r.dir, planeY: planeY)
     }
 
-    // MARK: Dropped files
-
-    /// Imports files dropped from Finder at canvas point `c`: images become image layers, audio becomes the
-    /// scene's audio, fonts are copied into fonts/ and registered.
     func dropFiles(_ urls: [URL], at c: CGPoint) {
         var notes: [String] = []
         var k = 0
@@ -247,7 +217,6 @@ extension EditorDocument {
         if !notes.isEmpty { flash("Dropped · " + notes.joined(separator: ", ")) }
     }
 
-    /// Copies into assets/ unless the file already lives there (copying onto itself would delete it).
     private func importIfNeeded(_ u: URL) throws -> String {
         if u.deletingLastPathComponent().standardizedFileURL == assets.standardizedFileURL {
             return u.lastPathComponent
@@ -255,7 +224,6 @@ extension EditorDocument {
         return try store.importAsset(from: u)
     }
 
-    /// Width that fits a large image into 80% of the canvas (nil when it already fits).
     private func fittedWidth(_ u: URL) -> Double? {
         guard let rep = NSImageRep(contentsOf: u), rep.pixelsWide > 0, rep.pixelsHigh > 0 else { return nil }
         let w = Double(rep.pixelsWide), h = Double(rep.pixelsHigh)

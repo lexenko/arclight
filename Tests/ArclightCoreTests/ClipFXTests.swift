@@ -5,7 +5,6 @@ import Testing
 @testable import ArclightCore
 
 @Suite(.serialized) struct ClipFXTests {
-    /// Zero crossings per second / 2 over the middle of the file (skips the edges).
     private func frequency(_ url: URL) throws -> (Double, Int) {
         let f = try AVAudioFile(forReading: url)
         let buf = try #require(try AudioFiles.readAll(f))
@@ -16,7 +15,6 @@ import Testing
         return (Double(crossings) / 2 / (Double(b - a) / f.processingFormat.sampleRate), n)
     }
 
-    /// Time (s) of the first sample louder than `level`.
     private func onset(_ url: URL, level: Float) throws -> Double {
         let f = try AVAudioFile(forReading: url)
         let buf = try #require(try AudioFiles.readAll(f))
@@ -35,14 +33,13 @@ import Testing
         ref.pitch = -12
         let low = SceneAudio.url(ref, assets: dir)
         #expect(low.lastPathComponent != "tone.wav")
-        #expect(SceneAudio.url(ref, assets: dir) == low)  // cached
+        #expect(SceneAudio.url(ref, assets: dir) == low)
 
         let (f0, n0) = try frequency(dir.appendingPathComponent("tone.wav"))
         let (f1, n1) = try frequency(low)
         #expect(abs(f0 - 440) < 5)
         #expect(abs(f1 - 220) < 10)
         #expect(n1 == n0)
-        // Latency is trimmed: the tone still starts at 0.5 s.
         #expect(abs(try onset(low, level: 0.05) - 0.5) < 0.03)
     }
 

@@ -2,8 +2,6 @@ import Foundation
 import ModelIO
 import simd
 
-/// A static triangle mesh in Arclight's space (x right, y down, z into the screen), ready to upload: one vertex
-/// list, one index list, and parts that each draw a range of indices with one material.
 public struct Mesh: Sendable {
     public struct Vertex: Sendable, Equatable {
         public var position: SIMD3<Float>
@@ -12,23 +10,18 @@ public struct Mesh: Sendable {
     }
 
     public struct Part: Sendable {
-        /// First index and number of indices (a multiple of 3).
         public var start: Int, count: Int
-        /// Base colour (linear, straight alpha), multiplied with the texture when there is one.
         public var color: SIMD4<Float>
-        /// Encoded PNG/JPEG of the base colour texture.
         public var texture: Data?
     }
 
     public var vertices: [Vertex] = []
     public var indices: [UInt32] = []
     public var parts: [Part] = []
-    /// Bones, shape keys and animation clips (glTF only; nil for a still model).
     public var rig: Rig?
 
     public var triangleCount: Int { indices.count / 3 }
 
-    /// Axis-aligned bounds of all vertices (zero box when empty).
     public var bounds: (min: SIMD3<Float>, max: SIMD3<Float>) {
         guard let first = vertices.first?.position else { return (.zero, .zero) }
         var lo = first, hi = first
@@ -36,7 +29,6 @@ public struct Mesh: Sendable {
         return (lo, hi)
     }
 
-    /// Loads a .glb/.gltf (own parser) or anything ModelIO reads (.obj, .usdz, .usd, .ply, .stl, .abc).
     public static func load(_ url: URL) throws -> Mesh {
         switch url.pathExtension.lowercased() {
         case "glb": return try GLB.parse(try Data(contentsOf: url))
@@ -45,12 +37,10 @@ public struct Mesh: Sendable {
         }
     }
 
-    /// File extensions `load` understands.
     public static let extensions: Set<String> = [
         "glb", "gltf", "obj", "usdz", "usd", "usda", "usdc", "ply", "stl", "abc",
     ]
 
-    /// Fills in smooth normals for vertices that have none (zero length), from the triangles around them.
     mutating func fillMissingNormals() {
         guard vertices.contains(where: { simd_length_squared($0.normal) < 1e-12 }) else { return }
         var acc = [SIMD3<Float>](repeating: .zero, count: vertices.count)
@@ -82,11 +72,8 @@ public enum MeshError: Error, CustomStringConvertible, Equatable {
     }
 }
 
-/// glTF uses y up and z towards the viewer; Arclight y down and z into the screen. Turning half a turn about x
-/// maps one onto the other (and keeps faces and handedness).
 let gltfToArclight = simd_float4x4(diagonal: SIMD4(1, -1, -1, 1))
 
-/// Reads meshes ModelIO understands (OBJ, USD/USDZ, PLY, STL, Alembic) into a `Mesh`.
 enum ModelIOLoader {
     static func load(_ url: URL) throws -> Mesh {
         let vd = MDLVertexDescriptor()

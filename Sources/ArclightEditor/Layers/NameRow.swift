@@ -11,12 +11,10 @@ struct NameRow: View {
     let order: [String]
     let thumbTime: Double
     let detailed: Bool
-    /// Drop target for a drag at a y in the list (`NamesColumn.space`).
     var dropAt: (CGFloat) -> LayerTree.Drop? = { _ in nil }
 
     @State private var hover = false
     @State private var press = PressTracker()
-    /// A plain press on an already selected row selects on release (so a multi-selection can be dragged).
     @State private var deferred = false
     @State private var renaming = false
     @State private var draft = ""
@@ -28,8 +26,6 @@ struct NameRow: View {
     var body: some View {
         if let p = row.prop { propRow(p) } else { layerRow }
     }
-
-    // MARK: Keyframe sub-row
 
     private func propRow(_ p: String) -> some View {
         HStack(spacing: 6) {
@@ -53,8 +49,6 @@ struct NameRow: View {
         .onHover { hover = $0 }
         .help("Animated property — the diamonds on the right are its keyframes")
     }
-
-    // MARK: Layer row
 
     private var layerRow: some View {
         let n = row.node
@@ -85,8 +79,6 @@ struct NameRow: View {
             .padding(.leading, 7)
             Spacer(minLength: 4)
             if !pinned {
-                // Only the toggles that are on take layout space; hover shows all three in an overlay instead, so
-                // the name never moves or re-truncates as the pointer comes and goes.
                 toggles(all: false, soloed: soloed, locked: locked, lockedByParent: lockedByParent, hidden: hidden)
                     .opacity(hover ? 0 : 1).allowsHitTesting(!hover)
             }
@@ -97,7 +89,7 @@ struct NameRow: View {
             if hover && !pinned {
                 toggles(all: true, soloed: soloed, locked: locked, lockedByParent: lockedByParent, hidden: hidden)
                     .padding(.leading, 4).padding(.trailing, 6).frame(maxHeight: .infinity)
-                    .background(  // opaque: covers the end of a long name
+                    .background(
                         rowBackground(selected: selected, primary: primary, flashing: flashing).background(UI.panel))
             }
         }
@@ -126,8 +118,6 @@ struct NameRow: View {
         .contextMenu { if !pinned { menu(n, hidden: hidden, locked: locked, soloed: soloed, isGroup: isGroup) } }
     }
 
-    /// Press: select (or wait for release on an already selected row). Drag: reorder / re-parent. Release
-    /// without a drag: click (double-click renames). Robust to tap-to-click jitter (`ClickSlop`).
     private var rowGesture: some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .named(NamesColumn.space))
             .onChanged { g in
@@ -186,7 +176,6 @@ struct NameRow: View {
         }
     }
 
-    /// Type icon (compact) or thumbnail with a small type badge (detailed).
     @ViewBuilder private func leading(_ n: Node) -> some View {
         let icon = Image(systemName: Self.icon(n)).font(.system(size: 10.5)).foregroundStyle(
             doc.selectedIds.contains(id) ? UI.text : UI.dim)
@@ -269,7 +258,6 @@ struct NameRow: View {
         .buttonStyle(.plain).help(help).cursor(.pointingHand)
     }
 
-    /// Solo, lock and eye: every one with `all` (hover), else only those that are on.
     private func toggles(all: Bool, soloed: Bool, locked: Bool, lockedByParent: Bool, hidden: Bool) -> some View {
         HStack(spacing: 0) {
             if all || soloed {
@@ -303,7 +291,7 @@ struct NameRow: View {
         if primary { return UI.selected }
         if selected { return UI.selected.opacity(0.65) }
         if hover { return UI.hover }
-        return pinned ? UI.raised : .clear  // scene rows sit on a slightly raised band
+        return pinned ? UI.raised : .clear
     }
 
     @ViewBuilder private var dropIndicator: some View {
@@ -325,7 +313,6 @@ struct NameRow: View {
         }
     }
 
-    /// Shape-specific icon, else the schema's.
     private static func icon(_ n: Node) -> String {
         switch n.type {
         case "camera": return "video"
@@ -343,7 +330,6 @@ struct NameRow: View {
     }
 }
 
-/// Insertion line for a layer drag: accent bar with a dot at its start.
 private struct DropLine: View {
     var body: some View {
         HStack(spacing: 0) {

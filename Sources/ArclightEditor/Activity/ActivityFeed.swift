@@ -1,9 +1,7 @@
 import ArclightCore
 import Foundation
 
-/// One row of the activity feed: a single entry, or a run of consecutive editor saves shown as "You · 7 edits".
 struct ActivityItem: Identifiable, Equatable {
-    /// Newest first.
     var entries: [ActivityEntry]
 
     var id: String { entries.first?.id ?? "" }
@@ -13,11 +11,9 @@ struct ActivityItem: Identifiable, Equatable {
     var date: Date? { lead.date }
     var scene: String? { lead.scene }
     var write: Bool { entries.contains { $0.write } }
-    /// Rev the scene had before the first change in this item.
     var revBefore: Int? { oldest.revBefore }
     var revAfter: Int? { lead.revAfter }
 
-    /// Changed layer ids across all entries, most frequently changed first (ties: most recent first).
     var changed: [String] {
         var count: [String: Int] = [:], order: [String] = []
         for e in entries {
@@ -29,7 +25,6 @@ struct ActivityItem: Identifiable, Equatable {
         }.map(\.element)
     }
 
-    /// "7 edits · title, stat" for groups; the entry summary otherwise.
     var summary: String {
         guard isGroup else { return lead.summary }
         let ch = changed
@@ -39,17 +34,14 @@ struct ActivityItem: Identifiable, Equatable {
 }
 
 enum ActivityFeed {
-    /// Raw values are stored in settings; "claude" means any AI agent.
     enum Who: String, CaseIterable { case all, ai = "claude", you }
 
     struct Filter: Equatable {
         var who: Who = .all
-        /// Only entries for this scene (nil = every scene).
         var scene: String?
         var reads = true
     }
 
-    /// Entries passing the filter, newest first. Failed calls always show (unless filtered by who/scene).
     static func filter(_ entries: [ActivityEntry], _ f: Filter) -> [ActivityEntry] {
         entries.reversed().filter { e in
             switch f.who {
@@ -62,8 +54,6 @@ enum ActivityFeed {
         }
     }
 
-    /// Collapses runs of consecutive editor saves to the same scene, each within `window` seconds of the next,
-    /// into one item. Input and output are newest first.
     static func group(
         _ newestFirst: [ActivityEntry], window: TimeInterval = 60, calendar: Calendar = .current
     ) -> [ActivityItem] {
@@ -90,7 +80,6 @@ enum ActivityFeed {
         var id: String { (items.first?.id ?? "") + label }
     }
 
-    /// Splits items (newest first) into day sections: "Today", "Yesterday", "Mon, Nov 3".
     static func days(_ items: [ActivityItem], now: Date = Date(), calendar: Calendar = .current) -> [Day] {
         var out: [Day] = []
         for it in items {
@@ -120,7 +109,6 @@ enum ActivityFeed {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); return f
     }()
 
-    /// "now", "42s", "5m", "3h", "2d".
     static func relative(_ d: Date?, now: Date = Date()) -> String {
         guard let d else { return "" }
         let s = Int(now.timeIntervalSince(d))
@@ -131,16 +119,15 @@ enum ActivityFeed {
         return "\(s / 86400)d"
     }
 
-    /// Pretty-printed request JSON. scene_apply shows just its ops; truncated/unparseable detail comes back as is.
     static func pretty(_ detail: String) -> String {
         guard let v = try? JSONDecoder().decode(JSONValue.self, from: Data(detail.utf8)) else { return detail }
         var shown = v
         if let o = v.object, let ops = o["ops"], o.keys.allSatisfy({ ["ops", "scene", "rev"].contains($0) }) {
             shown = ops
         }
-        let enc = JSONEncoder()
-        enc.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        guard let data = try? enc.encode(shown), let s = String(data: data, encoding: .utf8) else { return detail }
+        guard let data = try? JSONFormat.pretty().encode(shown), let s = String(data: data, encoding: .utf8) else {
+            return detail
+        }
         return s
     }
 }

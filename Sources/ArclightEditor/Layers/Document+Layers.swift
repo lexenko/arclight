@@ -2,7 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Colour labels (`_label` on a node): a stripe in the layer row and a tint on its timeline bar.
 enum LayerLabel {
     static let names = ["red", "orange", "yellow", "green", "blue", "purple", "gray"]
     static func color(_ name: String) -> Color? {
@@ -23,7 +22,6 @@ enum LayerLabel {
     static func color(_ n: Node) -> Color? { name(n).flatMap(color) }
 }
 
-/// Row density, persisted. `TL.rowH` reads it so names and tracks stay aligned.
 enum LayerDensity: String {
     case compact, detailed
     static var current: LayerDensity {
@@ -32,8 +30,6 @@ enum LayerDensity: String {
     var rowHeight: CGFloat { self == .compact ? 26 : 44 }
 }
 
-/// Per-document layer-list state that isn't scene data: collapsed groups (persisted per project + scene),
-/// filter text, ⇧-click anchor and the current drop indicator.
 @Observable final class LayerUIState {
     @ObservationIgnored weak var doc: EditorDocument?
     init(doc: EditorDocument) { self.doc = doc }
@@ -41,10 +37,8 @@ enum LayerDensity: String {
     var filter = ""
     @ObservationIgnored var anchor: String?
     @ObservationIgnored var dragging: [String] = []
-    /// Time used for thumbnails (frozen while playing).
     @ObservationIgnored var thumbTime: Double = 0
     var drop: LayerTree.Drop?
-    /// Collapsed groups live in the preferences; this tells the views reading them that they changed.
     private var collapsedVersion = 0
 
     private func key(_ scene: String) -> String { Pref.layersCollapsed(projectPath: doc?.url.path ?? "", scene: scene) }
@@ -72,15 +66,10 @@ extension EditorDocument {
         return s
     }
 
-    /// Rows shown in the layer list and the timeline (pinned scene rows, hierarchy, collapse, filter).
     func layerRows() -> [TLRow] {
         LayerTree.rows(scene, selection: selection, collapsed: layerUI.collapsed(scene.id), filter: layerUI.filter)
     }
 
-    // MARK: Lock / solo / visibility / label
-
-    /// Locked (`_locked`, on the layer or an ancestor) layers can't be picked or dragged on the canvas or
-    /// retimed in the timeline. Pinned scene rows (camera / look) are never retimable either.
     func isLocked(_ id: String) -> Bool {
         if LayerTree.isPinned(id) { return true }
         return ([id] + LayerTree.ancestors(scene, id)).contains { isLockedDirect($0) }
@@ -88,7 +77,6 @@ extension EditorDocument {
 
     func isLockedDirect(_ id: String) -> Bool { scene.node(id)?.props["_locked"] == .value(true) }
 
-    /// Ids a row action applies to: the whole selection when the row is part of it, else just the row.
     func targets(_ id: String) -> [String] {
         let sel = selectedIds.filter { scene.node($0) != nil }
         return sel.contains(id) ? LayerTree.topLevel(scene, sel) : [id]
@@ -122,7 +110,6 @@ extension EditorDocument {
         if ids.allSatisfy(soloIds.contains) { soloIds.subtract(ids) } else { soloIds.formUnion(ids) }
     }
 
-    /// True when the layer draws under the current solo (it or an ancestor is solo'd).
     func isSoloVisible(_ id: String) -> Bool {
         soloIds.isEmpty || ([id] + LayerTree.ancestors(scene, id)).contains(where: soloIds.contains)
     }
@@ -142,9 +129,6 @@ extension EditorDocument {
         soloIds = soloIds.filter { scene.node($0) != nil }
     }
 
-    // MARK: Selection
-
-    /// Click (replace), ⌘-click (toggle), ⇧-click (range in visual order).
     func clickLayer(_ id: String, modifiers: NSEvent.ModifierFlags, order: [String]) {
         let ui = layerUI
         if LayerTree.isPinned(id) || modifiers.isDisjoint(with: [.command, .shift]) {
@@ -168,8 +152,6 @@ extension EditorDocument {
         }
     }
 
-    // MARK: Structure
-
     func moveLayers(_ ids: [String], _ drop: LayerTree.Drop) {
         let ops = LayerTree.moveOps(scene, ids: ids, drop: drop)
         if !ops.isEmpty { apply(ops) }
@@ -180,7 +162,6 @@ extension EditorDocument {
         if !ops.isEmpty { apply(ops) }
     }
 
-    /// ⌘G
     func groupSelection(_ ids: [String]? = nil) {
         let set = Set(ids ?? Array(selectedIds)).filter { scene.node($0) != nil }
         guard !set.isEmpty else { flash("Select layers to group"); return }
@@ -191,7 +172,6 @@ extension EditorDocument {
         selection = gid
     }
 
-    /// ⇧⌘G
     func ungroupSelection(_ ids: [String]? = nil) {
         let groups = LayerTree.topLevel(scene, Set(ids ?? Array(selectedIds))).filter {
             scene.node($0)?.type == "group"
@@ -205,7 +185,6 @@ extension EditorDocument {
     }
 }
 
-/// Menu actions for ⌘G / ⇧⌘G (items added in `MainMenu.build`).
 extension EditorWindowController {
     @objc func groupLayers(_ sender: Any?) { doc.groupSelection() }
     @objc func ungroupLayers(_ sender: Any?) { doc.ungroupSelection() }

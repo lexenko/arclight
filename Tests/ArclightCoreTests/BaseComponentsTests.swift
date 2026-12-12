@@ -4,10 +4,7 @@ import Testing
 
 @testable import ArclightEditor
 
-/// The shared components draw exactly like the hand-built views they replace.
 @MainActor @Suite struct BaseComponentsTests {
-    /// Draws through Core Graphics. `ImageRenderer.cgImage` sometimes antialiased a few edge pixels one step
-    /// differently under load (2-11 px, 1/255), so equal views compared unequal.
     func png<V: View>(_ v: V) -> Data? {
         let r = ImageRenderer(content: v.frame(width: 240).environment(\.colorScheme, .dark))
         var cg: CGImage?
@@ -48,7 +45,6 @@ import Testing
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(UI.fieldBorder, lineWidth: 1))
                 .hitArea()
             }.buttonStyle(.plain))
-        // ThemeFontField: tighter spacing, warning border for a missing font.
         for border in [UI.fieldBorder, UI.warning.opacity(0.6)] {
             same(
                 FieldButton(spacing: 6, border: border, action: {}) {
@@ -102,7 +98,6 @@ import Testing
     }
 
     @Test func rendererSeesTheDifference() {
-        // Guards the comparisons above against blank renders.
         #expect(
             png(DisclosureButton(open: true, toggle: {}) { Text("Items") })
                 != png(DisclosureButton(open: false, toggle: {}) { Text("Items") }))
@@ -126,7 +121,6 @@ import Testing
             }.buttonStyle(.plain))
     }
 
-    /// `on` (Performance on, an armed Revert, a primary Copy): accent fill, no border.
     @Test func hoverButtonStyleOn() {
         same(
             Button {
@@ -144,7 +138,6 @@ import Testing
             }.buttonStyle(.plain))
     }
 
-    /// The canvas menu's label (a menu, so the look without the style).
     @Test func outlinedChipAtRest() {
         same(
             Text("1920×1080").font(UI.monoSmall).outlinedChip(hover: false, height: 26, cornerRadius: 6),
@@ -156,7 +149,6 @@ import Testing
                 .barHit())
     }
 
-    /// The tab label as the sidebar, Settings and activity filters built it by hand.
     private struct HandBuiltTab: View {
         let selected: Bool
         let hitHeight: CGFloat?

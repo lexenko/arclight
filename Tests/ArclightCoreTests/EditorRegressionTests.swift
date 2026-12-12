@@ -5,8 +5,6 @@ import Testing
 @testable import ArclightCore
 @testable import ArclightEditor
 
-// Regression tests for the editor bugs found in the 0.1.0 release work (B5, B6, B12, B15).
-
 private func shape(_ id: String, x: Double, y: Double, w: Double = 100, h: Double = 50) -> Node {
     Node(
         id: id, type: "shape",
@@ -16,7 +14,6 @@ private func shape(_ id: String, x: Double, y: Double, w: Double = 100, h: Doubl
         ])
 }
 
-/// Two scenes, "a" and "b", in a fresh project; the document opens on "a".
 private func twoSceneDoc() throws -> (doc: EditorDocument, project: TempProject) {
     var a = ArclightCore.Scene(id: "a", duration: 4)
     a.nodes = [shape("r", x: 400, y: 300)]
@@ -29,16 +26,14 @@ private func twoSceneDoc() throws -> (doc: EditorDocument, project: TempProject)
 }
 
 @Suite(.serialized) struct EditorRegressionTests {
-    // MARK: B5
 
-    /// B5: deleting the open scene must drop its undo history, so ⌘Z cannot bring the deleted scene back.
     @Test(.requiresMetal) func b5_deleteOpenSceneDropsItsUndoStack() throws {
         let (doc, p) = try twoSceneDoc()
         defer { p.remove() }
         doc.edit { $0.name = "renamed" }
-        #expect(!doc.undoStack.isEmpty)  // setup: there is history to leak
+        #expect(!doc.undoStack.isEmpty)
         doc.deleteScene("a")
-        #expect(doc.scene.id == "b")  // setup: the other scene was opened
+        #expect(doc.scene.id == "b")
         let undoDepth = doc.undoStack.count
         doc.undo()
         doc.saveNow()
@@ -48,12 +43,11 @@ private func twoSceneDoc() throws -> (doc: EditorDocument, project: TempProject)
         #expect(undoDepth == 0)
     }
 
-    /// B5: deleting the open scene resets the playhead and per-scene state the way opening a scene does.
     @Test(.requiresMetal) func b5_deleteOpenSceneResetsSceneState() throws {
         let (doc, p) = try twoSceneDoc()
         defer { p.remove() }
         doc.edit { $0.name = "renamed" }
-        doc.undo()  // leaves a redo step
+        doc.undo()
         doc.time = 2
         doc.playing = true
         doc.selection = "r"
@@ -72,8 +66,6 @@ private func twoSceneDoc() throws -> (doc: EditorDocument, project: TempProject)
         #expect(doc.workArea == nil)
     }
 
-    /// B5: the open scene deleted on disk (an AI's `scene_delete`): live reload switches scenes without the old
-    /// history, so ⌘Z + save cannot re-create it.
     @Test(.requiresMetal) func b5_openSceneDeletedOnDiskDropsItsHistory() throws {
         let (doc, p) = try twoSceneDoc()
         defer { p.remove() }
@@ -88,7 +80,6 @@ private func twoSceneDoc() throws -> (doc: EditorDocument, project: TempProject)
         #expect(try ProjectStore(url: p.url).scenes["a"] == nil)
     }
 
-    /// B5: opening another scene clears the multi-selection, solo, work area and flash highlights of the old one.
     @Test(.requiresMetal) func b5_openSceneResetsPerSceneState() throws {
         let (doc, p) = try twoSceneDoc()
         defer { p.remove() }
@@ -97,19 +88,13 @@ private func twoSceneDoc() throws -> (doc: EditorDocument, project: TempProject)
         doc.workArea = 1...2
         doc.flashIds = ["r"]
         doc.open(scene: "b")
-        #expect(doc.scene.id == "b")  // setup
+        #expect(doc.scene.id == "b")
         #expect(doc.multiSelection.isEmpty)
         #expect(doc.soloIds.isEmpty)
         #expect(doc.workArea == nil)
         #expect(doc.flashIds.isEmpty)
     }
 
-    // MARK: B6
-
-    /// B6: the theme undo history and library version used to live in ObjectIdentifier-keyed side tables that were
-    /// never pruned, so a new document allocated at a freed document's address inherited them. They are stored on
-    /// the document now. This checks the visible effect (address reuse is up to the allocator; when the loop finds
-    /// no reused address the run proves nothing either way, but the expectation still holds).
     @Test(.requiresMetal) func b6_sideTablesGoWithTheirDocument() throws {
         var a = ArclightCore.Scene(id: "a", duration: 4)
         a.nodes = [shape("r", x: 400, y: 300)]
@@ -121,51 +106,43 @@ private func twoSceneDoc() throws -> (doc: EditorDocument, project: TempProject)
             firstId = ObjectIdentifier(doc)
             doc.libraryVersion = 7
             doc.setThemeToken("b6", .string("#ff0000"))
-            #expect(doc.libraryVersion == 7)  // setup
-            #expect(doc.canUndoTheme)  // setup
+            #expect(doc.libraryVersion == 7)
+            #expect(doc.canUndoTheme)
         }
         var inherited = false
         for _ in 0..<40 {
             let fresh = try EditorDocument(url: p.url)
             #expect(!fresh.canUndoTheme)
             if ObjectIdentifier(fresh) == firstId { inherited = fresh.libraryVersion != 0 || fresh.canUndoTheme }
-            // keep it alive no longer than the iteration: the next one may reuse the address
         }
         #expect(!inherited)
     }
 
-    // MARK: B12
-
-    /// B12: zooming in from a Fit scale above the maximum must not shrink the view.
     @Test func b12_zoomInFromAFitAboveTheMaximumDoesNotShrink() {
         let vp = ViewportState()
         vp.viewSize = CGSize(width: 1000, height: 800); vp.canvas = CGSize(width: 50, height: 50); vp.pad = 24
         let fit = vp.fitScale
-        #expect(fit > ViewZoom.maxScale)  // setup: Fit is above 8x
+        #expect(fit > ViewZoom.maxScale)
         vp.zoom(by: 1.25, at: nil)
         #expect(vp.scale >= fit)
-        vp.zoom(by: 0.8, at: nil)  // zooming out from there still works
+        vp.zoom(by: 0.8, at: nil)
         #expect(vp.scale < fit)
-        #expect(ViewZoom.clamp(100) == ViewZoom.maxScale)  // ordinary limits are unchanged
+        #expect(ViewZoom.clamp(100) == ViewZoom.maxScale)
         #expect(ViewZoom.clamp(0.001, fit: 0.5) == ViewZoom.minScale)
     }
 
-    /// B12: zooming out from a Fit scale below the minimum must not enlarge the view.
     @Test func b12_zoomOutFromAFitBelowTheMinimumDoesNotGrow() {
         let vp = ViewportState()
         vp.viewSize = CGSize(width: 1000, height: 800); vp.canvas = CGSize(width: 100_000, height: 100_000)
         vp.pad = 24
         let fit = vp.fitScale
-        #expect(fit < ViewZoom.minScale)  // setup: Fit is below 5 %
+        #expect(fit < ViewZoom.minScale)
         vp.zoom(by: 0.8, at: nil)
         #expect(vp.scale <= fit)
-        vp.zoom(by: 2, at: nil)  // zooming in from there still works
+        vp.zoom(by: 2, at: nil)
         #expect(vp.scale > fit)
     }
 
-    // MARK: B15f
-
-    /// B15f: `fmt` prints tiny values as "0", not "0.".
     @Test func b15f_fmtTinyValuesHaveNoTrailingDot() {
         #expect(fmt(0.5) == "0.5")
         #expect(fmt(2) == "2")
@@ -178,11 +155,8 @@ private func twoSceneDoc() throws -> (doc: EditorDocument, project: TempProject)
         #expect(fmt(10.25) == "10.25")
     }
 
-    // MARK: B15h
-
-    /// B15h: the canvas drag snaps only while Settings > snapping (`ui.snapping`) is on.
     @Test(.requiresMetal) @MainActor func b15h_canvasSnapFollowsUiSnapping() throws {
-        _ = NSApplication.shared  // `begin` calls endEditing(), which needs NSApp (no window is created)
+        _ = NSApplication.shared
         let d = Pref.store
         let saved = d.object(forKey: Pref.snapping)
         defer { if let saved { d.set(saved, forKey: Pref.snapping) } else { d.removeObject(forKey: Pref.snapping) } }
@@ -191,9 +165,8 @@ private func twoSceneDoc() throws -> (doc: EditorDocument, project: TempProject)
         var s = ArclightCore.Scene(id: "a", duration: 4)
         s.nodes = [shape("r", x: 900, y: 300)]
 
-        /// Drags the layer 62 px right (its centre lands 2 px from the canvas centre line) and returns the snap lines.
         func dragLines(snapping: Bool) throws -> [SnapLine] {
-            let p = try TempProject("ki-b15h", scenes: [s])  // a drag saves, so each run gets a fresh project
+            let p = try TempProject("ki-b15h", scenes: [s])
             defer { p.remove() }
             d.set(snapping, forKey: Pref.snapping)
             let doc = try EditorDocument(url: p.url)
@@ -206,7 +179,7 @@ private func twoSceneDoc() throws -> (doc: EditorDocument, project: TempProject)
             let layout = GizmoLayout.make(doc, nodes: nodes, scale: 1)
             let node = try #require(nodes.first { $0.node.id == "r" })
             let r = try #require(doc.canvasRect(node))
-            let start = CGPoint(x: r.midX + 20, y: r.midY + 10)  // inside the layer, away from the pivot
+            let start = CGPoint(x: r.midX + 20, y: r.midY + 10)
             let session = GizmoSession()
             GizmoSession.heldKeys = []
             defer { GizmoSession.heldKeys = nil }
@@ -218,7 +191,7 @@ private func twoSceneDoc() throws -> (doc: EditorDocument, project: TempProject)
             session.end(doc: doc)
             return lines
         }
-        #expect(!(try dragLines(snapping: true)).isEmpty)  // setup: snapping on does snap
+        #expect(!(try dragLines(snapping: true)).isEmpty)
         let off = try dragLines(snapping: false)
         #expect(off.isEmpty)
     }

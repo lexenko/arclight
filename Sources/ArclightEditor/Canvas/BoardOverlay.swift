@@ -2,13 +2,9 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Thumbnail workspace: the page's other artboards drawn around the open one (live, editable) at their board
-/// positions, Figma-style, with a name label above every artboard. Click an artboard to open it; drag a label to
-/// move that artboard on the board.
 struct BoardOverlay: View {
     let doc: EditorDocument
     let vp: ViewportState
-    /// Top-left of the open canvas in viewport points, and the scale.
     let origin: CGPoint
     let scale: CGFloat
     @State private var dragging: String?
@@ -45,12 +41,11 @@ struct BoardOverlay: View {
 
     private func openArtboard(_ id: String) {
         guard let p = doc.target.thumbnailId else { return }
-        // Keep the clicked artboard where it is on screen: the new open canvas centre is its centre.
         if let r = doc.boardRects().first(where: { $0.artboard.id == id })?.rect {
             let s = vp.scale, cs = doc.canvasSize
             let p2 = CGSize(
                 width: vp.pan.width + (r.midX - cs.width / 2) * s, height: vp.pan.height + (r.midY - cs.height / 2) * s)
-            DispatchQueue.main.async { vp.setPan(p2) }  // after the canvas size (and board) update
+            DispatchQueue.main.async { vp.setPan(p2) }
         }
         doc.open(thumbnail: p, artboard: id)
     }
@@ -62,7 +57,6 @@ struct BoardOverlay: View {
             .lineLimit(1).fixedSize()
             .padding(.vertical, 2)
             .contentShape(Rectangle())
-            // `position` centres the label: shift it so its leading edge sits on the artboard's left edge.
             .modifier(LeadingAnchor())
             .gesture(
                 DragGesture(minimumDistance: 3)
@@ -74,7 +68,6 @@ struct BoardOverlay: View {
                         let wasOpen = open
                         dragging = nil; drag = .zero
                         doc.moveArtboard(a.id, by: d)
-                        // Board coordinates are relative to the open artboard: moving it moves the view with it.
                         if wasOpen {
                             vp.setPan(
                                 CGSize(
@@ -89,7 +82,6 @@ struct BoardOverlay: View {
     }
 }
 
-/// Shifts a `position`ed view right by half its width, so `position(x:)` names its leading edge.
 private struct LeadingAnchor: ViewModifier {
     @State private var w: CGFloat = 0
     func body(content: Content) -> some View {
@@ -103,7 +95,6 @@ private struct LeadingAnchor: ViewModifier {
     }
 }
 
-/// A rendered (not live) artboard: cached by page revision and a width bucket, so zooming re-renders sharper.
 struct BoardTile: View {
     let doc: EditorDocument
     let artboard: Artboard
@@ -122,15 +113,12 @@ struct BoardTile: View {
         }
     }
 
-    /// 256, 512, 1024 or 2048 px wide (never wider than the artboard itself).
     static func bucket(_ w: CGFloat, max m: Int) -> Int {
         for b in [256, 512, 1024, 2048] where CGFloat(b) >= w { return min(b, m) }
         return min(2048, m)
     }
 }
 
-/// A floating mini view of the open artboard at YouTube feed size, with the timestamp badge, in the corner of the
-/// viewer: what most viewers see first.
 struct FeedThumbnail: View {
     let doc: EditorDocument
     @State private var image: CGImage?
@@ -158,7 +146,7 @@ struct FeedThumbnail: View {
         .background(RoundedRectangle(cornerRadius: 9).fill(UI.panel.opacity(0.96)))
         .overlay(RoundedRectangle(cornerRadius: 9).stroke(UI.border))
         .task(id: FeedKey(scene: scene, theme: doc.project.theme)) {
-            try? await Task.sleep(nanoseconds: 250_000_000)  // debounce while dragging
+            try? await Task.sleep(nanoseconds: 250_000_000)
             guard !Task.isCancelled else { return }
             image = doc.preview(scene, time: 0, width: 492).map { FeedMock.badge($0) }
         }

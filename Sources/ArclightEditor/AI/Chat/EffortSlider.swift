@@ -1,8 +1,6 @@
 import ArclightCore
 import SwiftUI
 
-/// The thinking-effort slider (inspired by Thauma's EffortPicker): level labels over a dark track of twinkling
-/// violet-to-lilac dots that glow denser toward a draggable white knob with a spring animation.
 struct EffortSlider: View {
     let levels: [ChatEffort]
     let selected: ChatEffort
@@ -85,7 +83,6 @@ struct EffortSlider: View {
 
     private func index(of level: ChatEffort) -> Int { levels.firstIndex(of: level) ?? 0 }
 
-    /// Knob centers spread evenly; the ends sit flush with the track.
     private func knobX(_ i: Int, width: CGFloat) -> CGFloat {
         guard levels.count > 1 else { return width - knobWidth / 2 - 2 }
         let usable = max(0, width - knobWidth - 4)
@@ -105,8 +102,6 @@ struct EffortSlider: View {
     }
 }
 
-/// A grid of small dots: sparse and dim at the left, denser and brighter toward the knob, each
-/// twinkling on its own phase. Right of the knob only a faint grid remains.
 private struct EffortDotField: View {
     let knobCenter: CGFloat
     let time: TimeInterval
@@ -128,7 +123,6 @@ private struct EffortDotField: View {
                         guard seed < density * 0.95 + 0.04 else { continue }
                         let twinkle = 0.55 + 0.45 * sin(time * (1.4 + seed * 2.2) + seed * 40)
                         let alpha = (0.18 + 0.82 * density) * twinkle
-                        // Violet at the far end, warming to lilac-white close to the knob.
                         let color = Color(red: 0.62 + 0.38 * t, green: 0.45 + 0.5 * t * t, blue: 1.0)
                         context.fill(Path(rect), with: .color(color.opacity(alpha)))
                     } else {

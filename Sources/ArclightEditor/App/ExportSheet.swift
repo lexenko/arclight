@@ -2,10 +2,7 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// The export that is running (or last ran) for a project. Kept by the document, so hiding the sheet doesn't lose
-/// it: the top bar's "Exporting…" brings the sheet back.
 @Observable final class ExportJob {
-    /// The sheet's choices, kept for the project while it is open: reopening the sheet shows them again.
     var format = ExportFormat.mp4
     var scale = 1.0
     var which = ExportSheet.Which.current
@@ -14,7 +11,6 @@ import SwiftUI
     var progress: Double?
     var results: [URL] = []
     var error: String?
-    /// Set by Cancel; the exporter asks between frames.
     private let stopFlag = StopFlag()
     var running: Bool { progress.map { $0 < 1 } ?? false }
 
@@ -39,7 +35,6 @@ struct ExportSheet: View {
         nonmutating set { job.format = newValue }
     }
     private var scale: Double { job.scale }
-    /// Which scenes: the open one, all of them back to back in one file, or each in its own file.
     enum Which: Hashable { case current, joined, separate }
     private var which: Which { job.which }
     private var allScenes: Bool { which != .current }
@@ -66,7 +61,8 @@ struct ExportSheet: View {
             }
             if format == .prores || format == .png {
                 ExportParts.row("Alpha") {
-                    ThemedCheckbox("Transparent background (for overlaying in your video editor)", isOn: $job.transparent)
+                    ThemedCheckbox(
+                        "Transparent background (for overlaying in your video editor)", isOn: $job.transparent)
                 }
             }
             ExportParts.row("Size") {
@@ -138,12 +134,10 @@ struct ExportSheet: View {
             }
         }
         .padding(20).frame(width: 540).background(UI.panel)
-        .themedRoot()  // a sheet is its own window: follow theme changes while it's open
+        .themedRoot()
         .onChange(of: job.format) { _, f in job.transparent = f == .prores }
     }
 
-    /// A scene's file when each scene gets its own: numbered in the Scenes list's order when there are several,
-    /// so Finder and video editors list them in that order ("03 scene-2b").
     static func fileName(_ s: Scene, at i: Int, of n: Int) -> String {
         guard n > 1 else { return s.id }
         let digits = String(n).count
@@ -210,7 +204,9 @@ struct ExportSheet: View {
                     ) { f, n in
                         if f % 5 == 0 || f == n {
                             let p = Double(f) / Double(n)
-                            DispatchQueue.main.async { job.progress = p; d.busy = "Exporting \(Int(p * 100))%" }
+                            DispatchQueue.main.async {
+                                job.progress = p; d.busy = "Exporting \(Int(p * 100))%"
+                            }
                         }
                     }
                     out.append(r.url)
@@ -247,7 +243,6 @@ struct ExportSheet: View {
     }
 }
 
-/// One export format: title and a one-line "when to use it". The whole card is clickable.
 struct FormatCard: View {
     let title: String
     let detail: String
@@ -275,9 +270,7 @@ struct FormatCard: View {
     }
 }
 
-/// The pieces both export sheets share.
 enum ExportParts {
-    /// "Export" and what will be exported.
     static func header(_ summary: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text("Export").font(.system(size: 15, weight: .semibold)).foregroundStyle(UI.text)
@@ -285,7 +278,6 @@ enum ExportParts {
         }
     }
 
-    /// A labelled row: the label in a column `width` wide, then the controls.
     static func row<C: View>(_ label: String, width: CGFloat = 60, @ViewBuilder _ c: () -> C) -> some View {
         HStack(alignment: .center) {
             Text(label).font(UI.small).foregroundStyle(UI.label2).frame(width: width, alignment: .leading)
@@ -293,7 +285,6 @@ enum ExportParts {
         }
     }
 
-    /// Where the files go, and Change… to pick another folder.
     static func folder(_ dir: URL, width: CGFloat = 60, dest: Binding<URL?>) -> some View {
         row("Folder", width: width) {
             HStack {
@@ -305,8 +296,6 @@ enum ExportParts {
         }
     }
 
-    /// The files an export wrote. Exporting every scene lists dozens: they scroll instead of growing the sheet
-    /// past the window.
     static func results<C: View>(count: Int, @ViewBuilder _ c: () -> C) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 2) { c() }.frame(maxWidth: .infinity, alignment: .leading)

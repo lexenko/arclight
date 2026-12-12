@@ -1,10 +1,6 @@
 import Foundation
 import simd
 
-/// A small glTF 2.0 reader: binary .glb (and .gltf with embedded or neighbouring buffers). It reads the default
-/// scene's node tree, triangle primitives with POSITION, NORMAL and TEXCOORD_0, and each material's base colour
-/// factor and texture. Skins (bones), morph targets (shape keys) and animation clips go into `Mesh.rig`, which
-/// poses the vertices at any time; Draco- or meshopt-compressed files are refused with a clear message.
 enum GLB {
     static func parse(_ data: Data) throws -> Mesh {
         guard data.count >= 20, data.u32(0) == 0x4654_6C67 else { throw MeshError.invalid("not a .glb file") }
@@ -34,7 +30,6 @@ enum GLB {
         try build(json: data, buffers: { _, uri in try external(uri, base: base) })
     }
 
-    /// A buffer or image given by URI: a `data:` URI, or a file next to the .gltf.
     static func external(_ uri: String?, base: URL?) throws -> Data {
         guard let uri else { throw MeshError.invalid("buffer without data") }
         if uri.hasPrefix("data:"), let comma = uri.firstIndex(of: ",") {
@@ -79,7 +74,6 @@ enum GLB {
             return (buffers[b], off, len, v["byteStride"]?.double.map(Int.init))
         }
 
-        /// An accessor's values as floats, `n` components per element (integers normalised when flagged).
         func floats(_ i: Int) throws -> (values: [Float], comps: Int) {
             guard i >= 0, i < accessors.count else { throw MeshError.invalid("accessor \(i)") }
             let a = accessors[i]
@@ -89,7 +83,7 @@ enum GLB {
             let size = [5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4][ct] ?? 0
             guard comps > 0, size > 0, count >= 0 else { throw MeshError.invalid("accessor \(i) type") }
             guard let vi = a["bufferView"]?.double else {
-                return ([Float](repeating: 0, count: count * comps), comps)  // sparse-only / zero accessor
+                return ([Float](repeating: 0, count: count * comps), comps)
             }
             let v = try view(Int(vi))
             let stride = v.stride ?? comps * size
@@ -160,7 +154,6 @@ enum GLB {
         }
 
         var out = Mesh()
-        // Skins, morph targets and clips: kept only when the file has any.
         let animations = g["animations"]?.array ?? []
         let skinList = g["skins"]?.array ?? []
         var pieces: [Rig.Piece] = []
@@ -183,7 +176,6 @@ enum GLB {
                 SIMD3(m.columns.0.x, m.columns.0.y, m.columns.0.z), SIMD3(m.columns.1.x, m.columns.1.y, m.columns.1.z),
                 SIMD3(m.columns.2.x, m.columns.2.y, m.columns.2.z)
             ).inverse.transpose
-            // A mirroring transform turns faces inside out; swap the winding back.
             let flip = simd_determinant(world) < 0
             for p in meshes[mi]["primitives"]?.array ?? [] {
                 guard Int(p["mode"]?.double ?? 4) == 4, let pi = p["attributes"]?["POSITION"]?.double else { continue }
@@ -276,7 +268,6 @@ enum GLB {
         if si >= 0, si < scenes.count, let roots = scenes[si]["nodes"]?.array {
             for r in roots { if let ri = r.double { try walk(Int(ri), parent: matrix_identity_float4x4, depth: 0) } }
         } else if !nodes.isEmpty {
-            // No scene: every node that isn't someone's child is a root.
             let children = Set(nodes.flatMap { ($0["children"]?.array ?? []).compactMap { $0.double.map(Int.init) } })
             for i in nodes.indices where !children.contains(i) {
                 try walk(i, parent: matrix_identity_float4x4, depth: 0)
@@ -288,7 +279,6 @@ enum GLB {
         if !pieces.isEmpty {
             out.rig = try rig(
                 g: g, pieces: pieces, skins: skinList, animations: animations, floats: floats, matrix: local)
-            // Show the first frame of the first clip (or the rest pose) when nothing plays.
             if let r = out.rig {
                 let posed = r.pose(clip: r.animated ? 0 : nil, time: 0)
                 for k in out.vertices.indices where k < posed.positions.count {
@@ -303,7 +293,6 @@ enum GLB {
 }
 
 extension GLB {
-    /// The node tree at rest, the skins and the clips, for the pieces `build` placed.
     static func rig(
         g: JSONValue, pieces: [Rig.Piece], skins: [JSONValue], animations: [JSONValue],
         floats: (Int) throws -> (values: [Float], comps: Int), matrix: (JSONValue) -> simd_float4x4
@@ -328,7 +317,6 @@ extension GLB {
                 if let ci = c.double.map(Int.init), ci >= 0, ci < rig.nodes.count, ci != i { rig.nodes[ci].parent = i }
             }
         }
-        // Morph weights default to zero for every target the node's pieces have.
         for p in pieces where p.node < rig.nodes.count && rig.nodes[p.node].weights.count < p.targets.count {
             rig.nodes[p.node].weights += [Float](repeating: 0, count: p.targets.count - rig.nodes[p.node].weights.count)
         }
@@ -367,14 +355,13 @@ extension GLB {
                 case "rotation": path = .rotation
                 case "scale": path = .scale
                 case "weights": path = .weights
-                default: continue  // "pointer" and other extensions
+                default: continue
                 }
                 let interp: Rig.Interpolation =
                     ["STEP": .step, "CUBICSPLINE": .cubic][samplers[si]["interpolation"]?.string ?? ""] ?? .linear
                 let times = try floats(Int(inA)).values
                 let out = try floats(Int(outA))
                 guard !times.isEmpty else { continue }
-                // Weights: one value per target per key, packed as a scalar list.
                 let perKey = out.values.count / max(times.count * (interp == .cubic ? 3 : 1), 1)
                 let comps = path == .weights ? perKey : out.comps
                 guard comps > 0 else { continue }

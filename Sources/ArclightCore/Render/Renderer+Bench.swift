@@ -2,18 +2,13 @@ import Foundation
 import Metal
 import QuartzCore
 
-/// Frame timings of a scene played the way the editor plays it (`arclight bench`).
 public struct BenchResult: Sendable {
     public var frames: Int
-    /// Time spent building the frame on the calling thread (evaluate + encode), ms per frame.
     public var cpuMean: Double, cpuP95: Double
-    /// Time from the start of the frame until the GPU finished it, ms per frame.
     public var totalMean: Double, totalP95: Double
 }
 
 extension Renderer {
-    /// Plays `scene` from 0 at `fps` for `frames` frames into an offscreen target of the scene's size × `scale`,
-    /// as a draft (no motion blur), waiting for each frame. The first frame (loading) is reported apart.
     public func bench(
         scene: Scene, project: Project, assets: URL?, frames: Int, fps: Double, scale: Double = 1
     ) throws -> (first: Double, result: BenchResult) {

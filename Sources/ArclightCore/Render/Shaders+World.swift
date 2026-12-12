@@ -1,6 +1,3 @@
-// Metal source for the instanced 3D passes: sprites, shadows, beams, light pools and cones. Part of
-// `ShaderSource.main`.
-
 extension ShaderSource {
     static let world = """
         // ---- Instanced 3D: sprites, shadows, beams, light pools -----------------

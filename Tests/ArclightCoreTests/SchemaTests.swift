@@ -65,7 +65,7 @@ import Testing
             #expect(all.contains("# \(n.type) — "), "guide covers \(n.type)")
             #expect(Schema.markdown().contains("## `\(n.type)`"))
         }
-        #expect(Guide.topic("3d")?.contains("# repeater") == true)  // old topic names still work
+        #expect(Guide.topic("3d")?.contains("# repeater") == true)
         #expect(Guide.topic("symbols")?.contains("basic: person") == true)
     }
 

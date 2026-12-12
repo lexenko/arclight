@@ -1,9 +1,6 @@
 import ArclightCore
 import SwiftUI
 
-/// A list of objects (repeater items, camera shakes, sound clips): add / remove / reorder rows, each row a
-/// sub-section. A long list starts folded: a scene's sound clips can number in the hundreds, and building their rows
-/// made every scene take a fifth of a second to show.
 struct ListSection: View {
     let doc: EditorDocument
     let slot: Slot
@@ -109,7 +106,6 @@ private struct ListRow: View {
         }
     }
 
-    /// "3  whoosh-1  at 2.4 s": the number, the row's name (sounds, markers) and its time.
     private var summary: String {
         if let s = row["symbol"]?.string {
             return "\(index + 1)  " + (s.split(separator: "/").last.map(String.init) ?? s) + weight

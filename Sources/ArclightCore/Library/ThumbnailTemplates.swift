@@ -1,8 +1,5 @@
 import Foundation
 
-/// Built-in thumbnail layouts (`kind: thumbnail`, 1280×720). They follow the feed rules: one focal point, 3–5 heavy
-/// words, strong contrast, nothing important in the bottom-right timestamp corner. Theme tokens keep them on
-/// brand; `image` parameters start as a placeholder silhouette until a photo is chosen.
 enum ThumbnailTemplates {
     static let sources: [String] = [faceWords, beforeAfter, numberList, reaction, product, minimal]
 

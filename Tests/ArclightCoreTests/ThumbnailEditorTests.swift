@@ -4,7 +4,6 @@ import Testing
 @testable import ArclightCore
 @testable import ArclightEditor
 
-/// The editor's Thumbnail workspace: artboards edited through the same working-copy path as scenes.
 @Suite(.serialized, .requiresMetal) struct ThumbnailEditorTests {
     private static func page(_ id: String = "thumb") -> ArclightCore.Thumbnail {
         var a = Artboard(id: "a", name: "A")
@@ -12,7 +11,6 @@ import Testing
         return ArclightCore.Thumbnail(id: id, name: "Thumb", artboards: [a])
     }
 
-    /// A project with one motion scene and one thumbnail page.
     private func both() throws -> TempProject {
         let tp = try TempProject("pv-doc", scenes: [ArclightCore.Scene(id: "s", duration: 2)])
         try tp.store.save(thumbnail: Self.page())
@@ -27,11 +25,10 @@ import Testing
         #expect(doc.workspace == .thumbnail)
         #expect(doc.target == .artboard(thumbnail: "thumb", artboard: "a"))
         #expect(doc.scene.node("title") != nil)
-        #expect(doc.store.scenes.isEmpty)  // no "scene-1" was forced on it
-        // Motion is empty until the user asks for a scene.
+        #expect(doc.store.scenes.isEmpty)
         doc.setWorkspace(.motion)
         #expect(doc.isEmptyWorkspace)
-        doc.saveNow()  // the placeholder is never written
+        doc.saveNow()
         #expect(try ProjectStore(url: tp.url).scenes.isEmpty)
         doc.newScene()
         #expect(doc.target == .scene("scene-1") && doc.workspace == .motion)
@@ -53,17 +50,16 @@ import Testing
         let doc = try EditorDocument(url: tp.url)
         #expect(doc.workspace == .motion)
         doc.setWorkspace(.thumbnail)
-        #expect(try ProjectStore(url: tp.url).project.workspace == "thumbnail")  // remembered
+        #expect(try ProjectStore(url: tp.url).project.workspace == "thumbnail")
         doc.set("title", "text", "NEW WORDS")
         doc.saveNow()
         let disk = try ProjectStore(url: tp.url)
         #expect(disk.thumbnails["thumb"]?.artboards[0].nodes[0].props["text"] == .value("NEW WORDS"))
         #expect(disk.thumbnails["thumb"]?.rev == 2)
-        #expect(disk.scenes["s"]?.nodes.isEmpty == true)  // the motion scene is untouched
+        #expect(disk.scenes["s"]?.nodes.isEmpty == true)
         doc.undo(); doc.saveNow()
         #expect(
             try ProjectStore(url: tp.url).thumbnails["thumb"]?.artboards[0].nodes[0].props["text"] == .value("HELLO"))
-        // History lists the page's revisions and restores this artboard from one.
         #expect(doc.history().map(\.rev).contains(2))
         doc.restore(rev: 2)
         #expect(doc.scene.node("title")?.props["text"] == .value("NEW WORDS"))
@@ -77,7 +73,7 @@ import Testing
         let other = try ProjectStore(url: tp.url)
         var p = try other.thumbnail("thumb")
         p.artboards[0].nodes[0].props["text"] = .value("FROM THE AI")
-        Thread.sleep(forTimeInterval: 1.1)  // file mtime resolution
+        Thread.sleep(forTimeInterval: 1.1)
         try other.save(thumbnail: p, summary: "mcp")
         doc.poll()
         #expect(doc.scene.node("title")?.props["text"] == .value("FROM THE AI"))
@@ -114,9 +110,9 @@ import Testing
         doc.detachTheme()
         #expect(doc.themeIsDetached)
         doc.setThemeToken("fg", "#FF0044")
-        #expect(doc.project.theme["fg"] == "#FF0044")  // the open thumbnail renders with it
+        #expect(doc.project.theme["fg"] == "#FF0044")
         let disk = try ProjectStore(url: tp.url)
-        #expect(disk.project.theme["fg"] == projectFG)  // the project theme is untouched
+        #expect(disk.project.theme["fg"] == projectFG)
         #expect(disk.project.theme(for: try disk.thumbnail("thumb"))["fg"] == "#FF0044")
         doc.setWorkspace(.motion)
         #expect(doc.project.theme["fg"] == projectFG)
@@ -135,8 +131,6 @@ import Testing
         #expect(doc.workspace == .motion && doc.target == .scene("s"))
     }
 
-    /// The Export sheet's options write each artboard with its own aspect and orientation, and each card says the
-    /// pixel size that will be written: YouTube is 1280×720 turned upright for a Shorts cover (720×1280).
     @Test func stillExportOptionsKeepTheArtboardsShapeAndSayTheSize() throws {
         let tp = try TempProject("pv-export")
         defer { tp.remove() }
@@ -158,7 +152,6 @@ import Testing
                 #expect(StillExportSheet.detail(kind, boards: [a]).hasPrefix("\(r.width)×\(r.height) · "))
             }
         }
-        // All artboards: every distinct size, in page order.
         #expect(StillExportSheet.detail(.youtube, boards: page.artboards).hasPrefix("1280×720, 720×1280, 720×720… · "))
         #expect(StillExportSheet.detail(.png, boards: []) == "Lossless, optionally with a transparent background.")
     }

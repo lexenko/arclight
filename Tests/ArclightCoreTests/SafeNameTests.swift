@@ -4,7 +4,6 @@ import Testing
 @testable import ArclightCore
 @testable import ArclightMCP
 
-/// Names that become file names are rejected, never rewritten, when they could leave their folder (B7).
 @Suite struct SafeNameTests {
     static let escapes = ["..", ".", "../x", "../../x", "a/b", "/tmp/x", "/", "a/../b", ".hidden", "a\nb", "a\0b", ""]
 
@@ -35,7 +34,7 @@ import Testing
         for s in ["Screen Shot 2026-11-11 at 10.00.00\u{202F}AM.png", "Фото 1.png", "a..b", "x:y"] {
             #expect(try SafeName.component(s) == s)
         }
-        #expect(throws: ModelError.self) { try SafeName.component(String(repeating: "é", count: 121)) }  // 242 bytes
+        #expect(throws: ModelError.self) { try SafeName.component(String(repeating: "é", count: 121)) }
     }
 
     @Test func messagesNameTheArgument() {
@@ -46,7 +45,6 @@ import Testing
     }
 }
 
-/// The store and the template library refuse names that leave their folder, so the editor is covered too.
 @Suite struct SafeNameStoreTests {
     struct Box {
         let parent: URL
@@ -57,7 +55,6 @@ import Testing
             store = try ProjectStore.create(at: parent.appendingPathComponent("p.arclight"), name: "p")
         }
         func remove() { try? FileManager.default.removeItem(at: parent) }
-        /// Files and folders under `parent` other than the project.
         func outside() -> [String] {
             (FileManager.default.enumerator(atPath: parent.path)?.allObjects as? [String] ?? [])
                 .filter { $0 != "p.arclight" && !$0.hasPrefix("p.arclight/") }
@@ -93,8 +90,6 @@ import Testing
         #expect(box.store.scenes["intro"] != nil)
     }
 
-    /// Every MCP tool argument that becomes a file name is checked, not only the three the audit found.
-    /// `why` is a fragment of the expected message, so the call fails for the name and not for another reason.
     static let svg = "<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'><rect width='4' height='4'/></svg>"
     @Test(
         arguments: [

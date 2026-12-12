@@ -1,7 +1,6 @@
 import ArclightCore
 import SwiftUI
 
-/// Plain words for the tools the AI calls, for the progress line and tool rows.
 enum ChatToolNames {
     static let names: [String: (doing: String, done: String)] = [
         "web_search": ("Searching the web", "Searched the web"),
@@ -94,7 +93,6 @@ enum ChatToolNames {
         return names[t]?.done ?? t.replacingOccurrences(of: "_", with: " ").capitalizedFirst
     }
 
-    /// Extracts a concise human-readable target from compact tool JSON arguments (`scene`, `thumbnail`, `query`, etc.).
     static func detail(tool: String, input: String?) -> String? {
         guard let input = input?.trimmingCharacters(in: .whitespacesAndNewlines),
             !input.isEmpty, input != "{}", let data = input.data(using: .utf8),
@@ -111,7 +109,6 @@ enum ChatToolNames {
         return nil
     }
 
-    /// Command-line agents name a server's tools `mcp__<server>__<tool>`.
     static func plain(_ tool: String) -> String {
         guard tool.hasPrefix("mcp__"), let r = tool.range(of: "__", options: .backwards) else { return tool }
         return String(tool[r.upperBound...])
@@ -122,8 +119,6 @@ extension String {
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
 
-/// Pinned under the chat header: the AI's plan as a progress bar (goal, step n of m, what's happening now), opening
-/// into the full step list. Without a plan, a running turn still shows what it is doing.
 struct ChatProgress: View {
     let chat: ChatController
     @Preference("chat.planOpen") private var open = false
@@ -165,7 +160,8 @@ struct ChatProgress: View {
                             .foregroundStyle(UI.label2).lineLimit(1)
                         Spacer(minLength: 4)
                         Text("Done").font(UI.small).foregroundStyle(UI.faint)
-                        Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(UI.faint)
+                        Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(
+                            UI.faint)
                     }
                     .contentShape(Rectangle())
                 } else {
@@ -179,8 +175,10 @@ struct ChatProgress: View {
                                     .foregroundStyle(UI.faint)
                             }
                             Text(counter(plan)).font(UI.small).foregroundStyle(UI.dim).monospacedDigit()
-                            Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(UI.dim)
-                                .rotationEffect(.degrees(open ? 180 : 0))
+                            Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(
+                                UI.dim
+                            )
+                            .rotationEffect(.degrees(open ? 180 : 0))
                         }
                         bar(plan)
                         HStack(spacing: 6) {

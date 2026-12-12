@@ -1,8 +1,6 @@
 import CoreText
 import Foundation
 
-/// Compact, token-cheap text view of a scene: one line per node, children indented.
-/// Constant props are shown inline; animated props are listed after `~` (k3 = 3 keyframes, expr = expression).
 public enum Outline {
     public static func scene(_ s: Scene, project: Project) -> String {
         let (w, h) = project.size(for: s)
@@ -13,7 +11,6 @@ public enum Outline {
         if let ms = s.markers, !ms.isEmpty {
             out += "markers: " + ms.map { "\($0.name)@\(Format.number($0.t))" }.joined(separator: ", ") + "\n"
         }
-        // Every field that changes what is heard, so an agent sees trims, fades and effects without the full JSON.
         func extras(_ a: AudioRef) -> String {
             var e: [String] = []
             func add(_ k: String, _ v: Double?) { if let v { e.append("\(k) \(Format.number(v))") } }
@@ -30,7 +27,10 @@ public enum Outline {
         }
         if let l = s.loudness { out += "loudness: export at \(Format.number(l)) LUFS\n" }
         if let ss = s.sounds, !ss.isEmpty {
-            out += "sounds:\n" + ss.map { a in "  \(a.id ?? "?")=\(a.src)@\(Format.number(a.offset ?? 0))\(extras(a))" }.joined(separator: "\n") + "\n"
+            out +=
+                "sounds:\n"
+                + ss.map { a in "  \(a.id ?? "?")=\(a.src)@\(Format.number(a.offset ?? 0))\(extras(a))" }.joined(
+                    separator: "\n") + "\n"
         }
         for (k, p) in [("camera", s.camera), ("fog", s.fog), ("post", s.post)] {
             guard let p else { continue }
@@ -86,7 +86,6 @@ public enum Outline {
 public enum Fonts {
     public static func exists(_ name: String) -> Bool { TextLayout.fontExists(name) }
 
-    /// PostScript names of installed fonts matching `query`, optionally only those with Cyrillic.
     public static func list(query: String?, cyrillic: Bool) -> [String] {
         let names = (CTFontManagerCopyAvailablePostScriptNames() as? [String]) ?? []
         let q = query?.lowercased()
@@ -96,7 +95,7 @@ public enum Fonts {
             if cyrillic {
                 let f = CTFontCreateWithName(name as CFString, 12, nil)
                 let set = CTFontCopyCharacterSet(f) as CharacterSet
-                return set.contains(Unicode.Scalar(0x0416)!)  // Ж
+                return set.contains(Unicode.Scalar(0x0416)!)
             }
             return true
         }.sorted()

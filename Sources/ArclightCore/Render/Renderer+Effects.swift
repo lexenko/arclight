@@ -2,14 +2,10 @@ import Foundation
 import Metal
 import simd
 
-/// Pipelines and scratch targets for per-layer effects. A layer that has any (`needsEffects`) is drawn on its own
-/// into `layer`, processed (adjust → blur → shadow / glow / outline under it → clip / mask), and composited onto the
-/// 2D overlay with its blend mode. Layers without effects take the plain path and cost nothing extra.
 final class FxKit {
     static let jfaFormat: MTLPixelFormat = .rgba32Float
 
     let adjust, blur, tint, mask, blend, over, add, jfaInit, jfaStep, outline, resample: MTLRenderPipelineState
-    /// Reduced-resolution pairs for wide blurs, by "w×h".
     private var small: [String: (MTLTexture, MTLTexture)] = [:]
 
     init(
@@ -29,7 +25,6 @@ final class FxKit {
         jfaStep = try jfa("fx_jfa_step_fs")
     }
 
-    /// Two scratch textures of `w`×`h` for blurring at a fraction of the output resolution.
     func smallPair(device: MTLDevice, width w: Int, height h: Int) -> (MTLTexture, MTLTexture)? {
         let key = "\(w)x\(h)"
         if let p = small[key] { return p }
@@ -45,8 +40,6 @@ final class FxKit {
         return (a, b)
     }
 
-    /// Scratch textures for one output size. The five every effect needs are made up front; the clip base, mask and
-    /// jump-flood (outline) textures only when a layer first uses them.
     final class Targets {
         let width, height: Int
         let layer, a, b, comp, tmp: MTLTexture
@@ -74,8 +67,6 @@ final class FxKit {
         var jfaB: MTLTexture { lazy(&_jfaB, FxKit.jfaFormat) }
     }
 
-    /// Recently used sizes (the viewer, thumbnails, exports) keep their targets, so alternating renders don't
-    /// reallocate.
     private var bySize: [String: Targets] = [:]
     private var order: [String] = []
 
@@ -94,7 +85,6 @@ final class FxKit {
     }
 }
 
-/// Blend modes by name → `fx_blend_fs` mode number (0 = normal).
 enum FxBlend {
     static let modes: [String: Float] = [
         "normal": 0, "multiply": 1, "screen": 2, "overlay": 3, "softLight": 4, "add": 5, "color": 6,
@@ -102,7 +92,6 @@ enum FxBlend {
 }
 
 extension Renderer {
-    /// Whether a 2D layer needs the effects path.
     static func needsEffects(_ n: EvalNode) -> Bool {
         guard Schema.effectTypes.contains(n.node.type) else { return false }
         if let b = n.props["blend"]?.string, b != "normal" { return true }
@@ -116,8 +105,6 @@ extension Renderer {
         return false
     }
 
-    /// Ids of layers used as another layer's mask (not drawn themselves), and of layers that a following
-    /// `clip` layer clips to (their alpha is kept), in overlay draw order.
     static func maskAndClipBases(_ overlay: [EvalNode]) -> (masks: Set<String>, bases: Set<String>) {
         var masks = Set<String>(), bases = Set<String>()
         for n in overlay { if let m = n.props["mask"]?["node"]?.string { masks.insert(m) } }
@@ -132,7 +119,6 @@ extension Renderer {
         return (masks, bases)
     }
 
-    /// Draws one 2D layer (no effects) into `target`, clearing it first.
     func drawIsolated(
         _ n: EvalNode, proj: simd_float4x4, scale: Double, assets: URL?, cb: MTLCommandBuffer, t: RenderTargets,
         target: MTLTexture
@@ -158,8 +144,6 @@ extension Renderer {
         e.endEncoding()
     }
 
-    /// Draws a layer with its effects onto `target` (the 2D overlay). `clipBase`: the alpha it clips to.
-    /// `maskNode`: its mask layer. Leaves the composited layer (before blending) in `fx.targets.comp`.
     func drawWithEffects(
         _ n: EvalNode, proj: simd_float4x4, scale: Double, assets: URL?, cb: MTLCommandBuffer, t: RenderTargets,
         target: MTLTexture, world: MTLTexture, clipBase: MTLTexture?, maskNode: EvalNode?
@@ -168,16 +152,12 @@ extension Renderer {
         let s = Float(scale)
         let texel = SIMD2<Float>(1 / Float(t.width), 1 / Float(t.height))
         drawIsolated(n, proj: proj, scale: scale, assets: assets, cb: cb, t: t, target: x.layer)
-        // Every pass below only touches the layer's area plus the reach of its effects; the rest of each (cleared)
-        // scratch texture stays transparent, so the result is the same as full-frame passes at a fraction of the cost.
         let region = effectRegion(n, scale: scale, width: t.width, height: t.height)
 
-        // Ping-pong between a and b; `cur` holds the layer after each step.
         var cur = x.layer
         func other() -> MTLTexture { cur === x.a ? x.b : x.a }
         func blurred(_ src: MTLTexture, radius px: Float, into out: MTLTexture, via tmp: MTLTexture) {
             let sigma = max(px / 2, 0.5)
-            // Wide blurs lose nothing at reduced resolution: ½ from σ 8 px, ¼ from σ 24 px.
             let f = sigma >= 24 ? 4 : sigma >= 8 ? 2 : 1
             let sw: Int = (t.width + f - 1) / f, sh: Int = (t.height + f - 1) / f
             if f > 1, let (sa, sb) = fx.smallPair(device: device, width: sw, height: sh) {
@@ -198,7 +178,7 @@ extension Renderer {
                     cb, target: out, pso: fx.resample, textures: [sa], params: &up, loadAction: .clear, scissor: region)
                 return
             }
-            let stride = max(1, sigma * 3 / 48)  // at most ~97 taps per pass
+            let stride = max(1, sigma * 3 / 48)
             var h = SIMD4<Float>(texel.x, 0, sigma, stride)
             fullscreen(cb, target: tmp, pso: fx.blur, textures: [src], params: &h, loadAction: .clear, scissor: region)
             var v = SIMD4<Float>(0, texel.y, sigma, stride)
@@ -224,11 +204,10 @@ extension Renderer {
             cur = out
         }
 
-        // Composite: drop shadow, glow, outline, then the layer, into comp.
         let comp = x.comp
         clear(cb, comp)
         struct FxTint { var c: SIMD4<Float>; var p: SIMD4<Float> }
-        let free = cur === x.a ? x.b : (cur === x.b ? x.a : x.a)  // a scratch texture not holding the layer
+        let free = cur === x.a ? x.b : (cur === x.b ? x.a : x.a)
         if let d = e["dropShadow"]?.object {
             let color = RGBA.parse(d["color"]) ?? RGBA(0, 0, 0)
             var u = FxTint(
@@ -275,7 +254,6 @@ extension Renderer {
         var one = SIMD4<Float>(1, 0, 0, 0)
         fullscreen(cb, target: comp, pso: fx.over, textures: [cur], params: &one, loadAction: .load, scissor: region)
 
-        // Clip to the layer below, then the mask.
         var result = comp
         if let base = clipBase {
             var p = SIMD4<Float>(0, 0, 0, 0)
@@ -296,7 +274,6 @@ extension Renderer {
         }
         if result !== comp { blit(cb, from: result, to: comp, region: region) }
 
-        // Onto the overlay with the blend mode.
         let mode = FxBlend.modes[n.props["blend"]?.string ?? "normal"] ?? 0
         if mode == 0 {
             fullscreen(
@@ -310,7 +287,6 @@ extension Renderer {
         }
     }
 
-    /// Clears a texture to transparent (an empty pass: drawing a scratch texture × 0 would keep its NaNs).
     func clear(_ cb: MTLCommandBuffer, _ tex: MTLTexture) {
         let rp = MTLRenderPassDescriptor()
         rp.colorAttachments[0].texture = tex
@@ -333,9 +309,6 @@ extension Renderer {
         e.endEncoding()
     }
 
-    /// Output pixels a layer's effects can touch: its bounds (through its world transform) grown by the reach of
-    /// outline, drop shadow (offset + blur), glow and blur, clamped to the target. The whole target when the layer
-    /// has no measurable bounds.
     func effectRegion(_ n: EvalNode, scale: Double, width w: Int, height h: Int) -> MTLScissorRect {
         let full = MTLScissorRect(x: 0, y: 0, width: w, height: h)
         guard let b = localBounds(n), b.width.isFinite, b.height.isFinite else { return full }

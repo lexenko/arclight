@@ -3,7 +3,6 @@ import Testing
 
 @testable import ArclightCore
 
-/// Plays back one canned assistant message per request, with the usage a real stream would carry.
 private final class UsageStream: MessageStreaming, @unchecked Sendable {
     var replies: [StreamedMessage]
     init(_ replies: [StreamedMessage]) { self.replies = replies }
@@ -32,8 +31,6 @@ private func feed(_ p: inout CLIStreamParser, _ lines: [String], now: Date = Dat
 }
 
 @Suite struct ChatUsageCLITests {
-    // Shaped like Claude Code 2.1.322's stream-json output (`claude -p --output-format stream-json --verbose
-    // --include-partial-messages`).
     static let initLine =
         #"{"type":"system","subtype":"init","cwd":"/p.arclight","session_id":"s-1","model":"claude-opus-5-5","claude_code_version":"2.1.322","tools":[],"mcp_servers":[],"apiKeySource":"none"}"#
     static let start =
@@ -58,7 +55,6 @@ private func feed(_ p: inout CLIStreamParser, _ lines: [String], now: Date = Dat
                         scope: .request, model: "claude-opus-5-5",
                         tokens: ChatTokens(input: 12, output: 250, cacheRead: 40000, cacheWrite: 3000)))
             ])
-        // Reported once.
         #expect(feed(&p, [Self.stop]).isEmpty)
     }
 
@@ -70,12 +66,13 @@ private func feed(_ p: inout CLIStreamParser, _ lines: [String], now: Date = Dat
         guard case .usage(let first)? = next.first else { Issue.record("no usage"); return }
         #expect(first.tokens.output == 250)
         let end = feed(&p, [Self.result])
-        #expect(end.count == 2)  // the unfinished request, then the turn's account
+        #expect(end.count == 2)
     }
 
     @Test func subagentRequestsAreLeftToTheResult() {
         var p = CLIStreamParser()
-        let sub = Self.start.replacingOccurrences(of: #""parent_tool_use_id":null"#, with: #""parent_tool_use_id":"t1""#)
+        let sub = Self.start.replacingOccurrences(
+            of: #""parent_tool_use_id":null"#, with: #""parent_tool_use_id":"t1""#)
         let subStop = Self.stop.replacingOccurrences(
             of: #""parent_tool_use_id":null"#, with: #""parent_tool_use_id":"t1""#)
         #expect(feed(&p, [sub, subStop]).isEmpty)
@@ -88,19 +85,16 @@ private func feed(_ p: inout CLIStreamParser, _ lines: [String], now: Date = Dat
         guard case .usage(let u)? = out.last else { Issue.record("no usage"); return }
         #expect(u.scope == .turn)
         #expect(u.model == "claude-opus-5-5")
-        // model_usage_since_last_result, both models: this turn alone (not modelUsage's session totals).
         #expect(u.tokens == ChatTokens(input: 320, output: 420, cacheRead: 82000, cacheWrite: 3500))
         #expect(u.webSearches == 1)
         #expect(abs((u.cost ?? 0) - 0.311) < 1e-9)
         #expect(u.sessionCost == 1.23)
         #expect(u.requests == 2)
         #expect(u.modelTime == 9.8)
-        // The main model's window as the agent sees it (here clamped to 200k), not the price list's 1M.
         #expect(u.contextWindow == 200_000)
     }
 
     @Test func olderAgentsResultFallsBackToUsageAndTheRunningTotal() {
-        // An agent without model_usage_since_last_result: tokens from `usage`, cost from total_cost_usd's growth.
         let old1 =
             #"{"type":"result","subtype":"success","is_error":false,"duration_ms":4000,"duration_api_ms":3000,"num_turns":1,"result":"a","session_id":"s","total_cost_usd":0.5,"usage":{"input_tokens":10,"cache_creation_input_tokens":0,"cache_read_input_tokens":1000,"output_tokens":50}}"#
         let old2 = old1.replacingOccurrences(of: #""total_cost_usd":0.5"#, with: #""total_cost_usd":0.8"#)
@@ -159,14 +153,12 @@ private func feed(_ p: inout CLIStreamParser, _ lines: [String], now: Date = Dat
         #expect(l.windows.first?.used == nil)
         #expect(l.windows.first?.resets == Date(timeIntervalSince1970: 1_763_740_800))
 
-        // A later report of another window keeps this one.
         let later = try #require(
             ChatLimits(
                 cli: ["status": "allowed", "rateLimitType": "five_hour", "utilization": 0.1, "resetsAt": 1763700000]))
         let merged = later.merged(onto: l)
         #expect(Set(merged.windows.map(\.id)) == ["seven_day_opus", "five_hour"])
         #expect(merged.status == .allowed)
-        // The other backend's report replaces it all.
         let api = ChatLimits(source: .api, windows: [.init(id: "requests", used: 0.5)])
         #expect(api.merged(onto: merged).windows.map(\.id) == ["requests"])
     }
@@ -197,10 +189,8 @@ private func feed(_ p: inout CLIStreamParser, _ lines: [String], now: Date = Dat
 
     @Test func pricesFromTheList() {
         let t = ChatTokens(input: 1000, output: 2000, cacheRead: 100_000, cacheWrite: 4000)
-        // (1000×4 + 2000×20 + 100000×0.20 + 4000×5) / 1M
         #expect(abs((ChatPricing.cost("claude-opus-5-5", tokens: t) ?? 0) - 0.084) < 1e-9)
         #expect(abs((ChatPricing.cost("claude-opus-5-5[1m]", tokens: t, webSearches: 3) ?? 0) - 0.114) < 1e-9)
-        // Haiku costs more once the prompt passes 100K.
         #expect(ChatPricing.price("claude-haiku-5-5", prompt: 50_000)?.input == 0.10)
         #expect(ChatPricing.price("claude-haiku-5-5", prompt: 150_000)?.input == 0.50)
         #expect(ChatPricing.cost("claude-opus-4-8", tokens: t) == nil)
@@ -217,7 +207,6 @@ private func feed(_ p: inout CLIStreamParser, _ lines: [String], now: Date = Dat
         second.content = [["type": "text", "text": "Done"]]
         second.stopReason = "end_turn"
         second.usage = ChatTokens(input: 20, output: 30, cacheRead: 5100, cacheWrite: 0)
-        // A fallback model with no listed price: priced as the one asked for.
         second.model = "claude-opus-4-8"
         let b = APIChatBackend(
             client: UsageStream([first, second]), runner: NoTools(), model: .opus, effort: .medium,
@@ -228,13 +217,12 @@ private func feed(_ p: inout CLIStreamParser, _ lines: [String], now: Date = Dat
         #expect(u.count == 2)
         #expect(u.allSatisfy { $0.scope == .request })
         #expect(u[0].model == "claude-opus-5-5" && u[0].contextWindow == 1_000_000)
-        let firstCost = 0.02704  // (10×4 + 100×20 + 5000×5) / 1M
-        let secondCost = 0.0017  // (20×4 + 30×20 + 5100×0.20) / 1M, at Opus 5.5's prices
+        let firstCost = 0.02704
+        let secondCost = 0.0017
         #expect(abs((u[0].cost ?? 0) - firstCost) < 1e-12)
         #expect(u[1].model == "claude-opus-4-8")
         #expect(abs((u[1].cost ?? 0) - secondCost) < 1e-12)
         #expect(u.allSatisfy { ($0.modelTime ?? -1) >= 0 })
-        // Usage comes after the request's own events, before the tool it asked for runs.
         let order = ev.all.map { e -> String in
             switch e {
             case .usage: return "usage"
@@ -280,14 +268,16 @@ private func feed(_ p: inout CLIStreamParser, _ lines: [String], now: Date = Dat
         t.apply(
             .usage(
                 ChatUsage(
-                    scope: .request, model: "claude-opus-5-5", tokens: ChatTokens(input: 10, output: 100, cacheWrite: 5000),
+                    scope: .request, model: "claude-opus-5-5",
+                    tokens: ChatTokens(input: 10, output: 100, cacheWrite: 5000),
                     cost: 0.03, modelTime: 2, contextWindow: 1_000_000)), now: t0.addingTimeInterval(2))
         t.apply(.toolStart(id: "c1", name: "scene_get", input: "{}"), now: t0.addingTimeInterval(3))
         t.apply(.toolEnd(id: "c1", ok: true, summary: "ok", image: nil), now: t0.addingTimeInterval(4.5))
         t.apply(
             .usage(
                 ChatUsage(
-                    scope: .request, model: "claude-opus-5-5", tokens: ChatTokens(input: 20, output: 30, cacheRead: 5100),
+                    scope: .request, model: "claude-opus-5-5",
+                    tokens: ChatTokens(input: 20, output: 30, cacheRead: 5100),
                     cost: 0.002, modelTime: 1.5)), now: t0.addingTimeInterval(6))
         t.apply(.text("Done"), now: t0.addingTimeInterval(6))
         #expect(t.currentTurn?.running == true)
@@ -302,9 +292,8 @@ private func feed(_ p: inout CLIStreamParser, _ lines: [String], now: Date = Dat
         #expect(turn.tokens == ChatTokens(input: 30, output: 130, cacheRead: 5100, cacheWrite: 5000))
         #expect(abs((turn.cost ?? 0) - 0.032) < 1e-12)
         #expect(turn.modelTime == 3.5)
-        #expect(turn.context == 5120)  // the last request's prompt
+        #expect(turn.context == 5120)
 
-        // Rows carry when they appeared; a tool row how long it ran.
         #expect(t.items.map(\.created) == [0, 1, 3, 6].map { Optional(t0.addingTimeInterval($0)) })
         #expect(t.items[2].duration == 1.5)
 
@@ -312,7 +301,6 @@ private func feed(_ p: inout CLIStreamParser, _ lines: [String], now: Date = Dat
         #expect(ctx.used == 5120 && ctx.window == 1_000_000)
         #expect(abs((ctx.fraction ?? 0) - 0.00512) < 1e-12)
 
-        // A second turn (answering a choice card) adds to the totals.
         t.beginTurn(item: "card", backend: .api, model: "claude-opus-5-5", now: t0.addingTimeInterval(10))
         t.apply(
             .usage(ChatUsage(scope: .request, tokens: ChatTokens(input: 1, output: 2, cacheRead: 10000), cost: 0.01)),
@@ -323,7 +311,6 @@ private func feed(_ p: inout CLIStreamParser, _ lines: [String], now: Date = Dat
         #expect(t.totalTokens == ChatTokens(input: 31, output: 132, cacheRead: 15100, cacheWrite: 5000))
         #expect(abs((t.totalCost ?? 0) - 0.042) < 1e-12)
         #expect(t.context?.used == 10001)
-        // The window carries over from an earlier report for the same model.
         #expect(t.context?.window == 1_000_000)
     }
 
@@ -336,15 +323,15 @@ private func feed(_ p: inout CLIStreamParser, _ lines: [String], now: Date = Dat
         t.apply(
             .usage(
                 ChatUsage(
-                    scope: .turn, model: "claude-opus-5-5", tokens: ChatTokens(input: 11, output: 110, cacheRead: 81000),
+                    scope: .turn, model: "claude-opus-5-5",
+                    tokens: ChatTokens(input: 11, output: 110, cacheRead: 81000),
                     cost: 0.2, requests: 2, modelTime: 4, contextWindow: 200_000, sessionCost: 0.9)))
         let turn = t.turns[0]
         #expect(turn.tokens == ChatTokens(input: 11, output: 110, cacheRead: 81000))
         #expect(turn.cost == 0.2 && turn.sessionCost == 0.9)
-        #expect(turn.context == 41006)  // from the last request; the turn's sum isn't a context size
+        #expect(turn.context == 41006)
         #expect(t.context?.window == 200_000)
 
-        // A zeroed account (a run that failed to start) doesn't wipe what the requests added up to.
         t.apply(.usage(ChatUsage(scope: .turn, tokens: ChatTokens(), requests: 0)))
         #expect(t.turns[0].tokens.output == 110 && t.turns[0].requests == 2)
     }
@@ -354,7 +341,6 @@ private func feed(_ p: inout CLIStreamParser, _ lines: [String], now: Date = Dat
         t.items.append(ChatItem(id: "m", kind: .user, text: "hi"))
         t.apply(.usage(ChatUsage(scope: .request, tokens: ChatTokens(input: 1, output: 1))))
         #expect(t.turns.count == 1 && t.turns[0].item == "m" && t.turns[0].running)
-        // Limits aren't the transcript's.
         t.apply(.limits(ChatLimits(source: .cli, windows: [])))
         #expect(t.turns.count == 1 && t.items.count == 1)
     }
@@ -369,7 +355,6 @@ private func feed(_ p: inout CLIStreamParser, _ lines: [String], now: Date = Dat
     }
 
     @Test func oldTranscriptsStillLoad() throws {
-        // Saved before rows had times and turns were recorded.
         let json = #"""
             {"items":[{"id":"a","kind":"user","text":"hi","checkpoint":{"s":2},"historyCount":0},
             {"id":"b","kind":"thinking","text":"hm","started":700000000,"duration":2},
@@ -383,7 +368,6 @@ private func feed(_ p: inout CLIStreamParser, _ lines: [String], now: Date = Dat
         #expect(t.turns.isEmpty)
         #expect(t.totalTokens.isEmpty && t.totalCost == nil && t.context == nil)
 
-        // Turns that don't read (from some later version) don't stop the chat from opening.
         let odd = json.replacingOccurrences(of: #""id":"x""#, with: #""id":"x","turns":"nope""#)
         #expect(try JSONDecoder().decode(ChatTranscript.self, from: Data(odd.utf8)).items.count == 3)
     }
@@ -401,7 +385,6 @@ private func feed(_ p: inout CLIStreamParser, _ lines: [String], now: Date = Dat
         let back = try JSONDecoder().decode(ChatTranscript.self, from: JSONEncoder().encode(t))
         #expect(back == t)
         #expect(back.items[0].created != nil)
-        // A turn written with fewer fields reads with defaults.
         let thin = try JSONDecoder().decode(ChatTurn.self, from: Data(#"{"started":10}"#.utf8))
         #expect(thin.tokens.isEmpty && thin.requests == 0 && thin.finished == nil)
     }

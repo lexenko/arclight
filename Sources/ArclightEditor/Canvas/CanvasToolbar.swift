@@ -1,8 +1,5 @@
 import SwiftUI
 
-/// The viewer's top bar: zoom, guides and align on the left, viewer-only / cinema on the right.
-/// Both groups sit `inset` from the viewport edges. When the viewport is narrow the layout steps down
-/// (align buttons fold into a menu, then the right group folds into "…") instead of overflowing or overlapping.
 struct ViewerChrome: View {
     @Bindable var doc: EditorDocument
     let vp: ViewportState
@@ -26,7 +23,6 @@ struct ViewerChrome: View {
     }
 }
 
-/// Floating pill behind a toolbar group.
 private struct ToolbarPill: ViewModifier {
     func body(content: Content) -> some View {
         content
@@ -37,7 +33,6 @@ private struct ToolbarPill: ViewModifier {
     }
 }
 
-/// Viewer toolbar, top-left: zoom, guides and (with a selection) align & distribute.
 private struct CanvasToolbar: View {
     enum AlignStyle { case inline, menu }
     @Bindable var doc: EditorDocument
@@ -59,7 +54,6 @@ private struct CanvasToolbar: View {
     }
 }
 
-/// "62%" label (double-click = Fit) and a custom zoom preset popover.
 private struct ZoomControl: View {
     let vp: ViewportState
     @State private var popover = PopoverToggle()
@@ -78,7 +72,11 @@ private struct ZoomControl: View {
             .barHit()
         }
         .buttonStyle(.plain).fixedSize().onHover { hover = $0 }
-        .simultaneousGesture(TapGesture(count: 2).onEnded { popover.dismiss(); withMotion(UI.snappy) { vp.fit() } })
+        .simultaneousGesture(
+            TapGesture(count: 2).onEnded {
+                popover.dismiss(); withMotion(UI.snappy) { vp.fit() }
+            }
+        )
         .help("Viewer zoom — pinch or ⌘-scroll at the pointer, scroll or Space-drag to pan, double-click for Fit")
         .cursor(.pointingHand)
         .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .leading) {
@@ -95,8 +93,12 @@ private struct ZoomControl: View {
                     }
                 }
                 PopoverMenuDivider()
-                PopoverMenuRow(title: "Zoom in") { popover.dismiss(); vp.zoom(by: 1.25, at: nil) }
-                PopoverMenuRow(title: "Zoom out") { popover.dismiss(); vp.zoom(by: 0.8, at: nil) }
+                PopoverMenuRow(title: "Zoom in") {
+                    popover.dismiss(); vp.zoom(by: 1.25, at: nil)
+                }
+                PopoverMenuRow(title: "Zoom out") {
+                    popover.dismiss(); vp.zoom(by: 0.8, at: nil)
+                }
             }
             .padding(6)
             .frame(width: 170)
@@ -105,7 +107,6 @@ private struct ZoomControl: View {
 }
 
 private struct GuidesMenu: View {
-    /// Snapping is the document's one setting (`doc.snapping`, Settings ▸ Snapping, N), shared with the timeline.
     @Bindable var doc: EditorDocument
     @Preference(Pref.rulers) private var rulers = false
     @Preference(Pref.centerLines) private var center = false
@@ -121,7 +122,9 @@ private struct GuidesMenu: View {
             popover.toggle()
         } label: {
             Image(systemName: "grid").font(.system(size: 11, weight: .medium))
-                .foregroundStyle(rulers || center || safe || thirds ? UI.accent : (hover || popover.isPresented ? UI.text : UI.dim))
+                .foregroundStyle(
+                    rulers || center || safe || thirds ? UI.accent : (hover || popover.isPresented ? UI.text : UI.dim)
+                )
                 .frame(width: 24, height: 22)
                 .background(RoundedRectangle(cornerRadius: 4).fill(hover || popover.isPresented ? UI.hover : .clear))
                 .barHit()
@@ -166,7 +169,6 @@ private struct AlignButtons: View {
     }
 }
 
-/// Align & distribute folded into one custom menu (narrow viewers).
 private struct AlignMenu: View {
     @Bindable var doc: EditorDocument
     let count: Int
@@ -201,7 +203,6 @@ private struct AlignMenu: View {
     }
 }
 
-/// Viewer toolbar, top-right: viewer only, cinema. Folds into "…" when narrow.
 private struct ViewerToolbar: View {
     enum Style { case full, menu }
     @Bindable var doc: EditorDocument
@@ -231,7 +232,9 @@ private struct ViewerToolbar: View {
                     Image(systemName: "ellipsis").font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(doc.viewerOnly ? UI.accent : (hover || popover.isPresented ? UI.text : UI.dim))
                         .frame(width: 24, height: 22)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(hover || popover.isPresented ? UI.hover : .clear))
+                        .background(
+                            RoundedRectangle(cornerRadius: 4).fill(hover || popover.isPresented ? UI.hover : .clear)
+                        )
                         .barHit()
                 }
                 .buttonStyle(.plain).fixedSize().onHover { hover = $0 }
@@ -240,7 +243,9 @@ private struct ViewerToolbar: View {
                 .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .trailing) {
                     VStack(alignment: .leading, spacing: 2) {
                         PopoverMenuToggle(title: "Viewer Only", isOn: $doc.viewerOnly, trailing: "⌘F")
-                        PopoverMenuRow(title: "Cinema Viewer", symbol: "arrow.up.left.and.arrow.down.right", trailing: "P") {
+                        PopoverMenuRow(
+                            title: "Cinema Viewer", symbol: "arrow.up.left.and.arrow.down.right", trailing: "P"
+                        ) {
                             popover.dismiss()
                             doc.onCinemaChange?(true)
                         }

@@ -1,8 +1,6 @@
 import CoreGraphics
 import Foundation
 
-/// Parses SVG path data (`d`): M L H V C S Q T A Z, absolute and relative, implicit repeats.
-/// Output is in SVG coordinates (y down); callers flip as needed.
 enum SVGPath {
     enum ParseError: Error, CustomStringConvertible {
         case bad(String)
@@ -62,41 +60,41 @@ enum SVGPath {
             if cmd == 0 || (lastCmd == 0 && cmd | 0x20 != 109) { throw ParseError.bad("must start with M") }
             let rel = cmd >= 97
             let base = rel ? cur : .zero
-            switch cmd | 0x20 {  // lowercase
-            case 109:  // m
+            switch cmd | 0x20 {
+            case 109:
                 let p = CGPoint(x: try num() + base.x, y: try num() + base.y)
                 path.move(to: p); cur = p; start = p
-                cmd = rel ? 108 : 76  // following pairs are lineto
-            case 108:  // l
+                cmd = rel ? 108 : 76
+            case 108:
                 let p = CGPoint(x: try num() + base.x, y: try num() + base.y); path.addLine(to: p); cur = p
-            case 104:  // h
+            case 104:
                 let x = try num() + (rel ? cur.x : 0); cur = CGPoint(x: x, y: cur.y); path.addLine(to: cur)
-            case 118:  // v
+            case 118:
                 let y = try num() + (rel ? cur.y : 0); cur = CGPoint(x: cur.x, y: y); path.addLine(to: cur)
-            case 99:  // c
+            case 99:
                 let c1 = CGPoint(x: try num() + base.x, y: try num() + base.y)
                 let c2 = CGPoint(x: try num() + base.x, y: try num() + base.y)
                 let p = CGPoint(x: try num() + base.x, y: try num() + base.y)
                 path.addCurve(to: p, control1: c1, control2: c2); lastCtrl = c2; cur = p
-            case 115:  // s
+            case 115:
                 let c1 = (lastCmd | 0x20 == 99 || lastCmd | 0x20 == 115) ? reflect(lastCtrl ?? cur, cur) : cur
                 let c2 = CGPoint(x: try num() + base.x, y: try num() + base.y)
                 let p = CGPoint(x: try num() + base.x, y: try num() + base.y)
                 path.addCurve(to: p, control1: c1, control2: c2); lastCtrl = c2; cur = p
-            case 113:  // q
+            case 113:
                 let c = CGPoint(x: try num() + base.x, y: try num() + base.y)
                 let p = CGPoint(x: try num() + base.x, y: try num() + base.y)
                 path.addQuadCurve(to: p, control: c); lastCtrl = c; cur = p
-            case 116:  // t
+            case 116:
                 let c = (lastCmd | 0x20 == 113 || lastCmd | 0x20 == 116) ? reflect(lastCtrl ?? cur, cur) : cur
                 let p = CGPoint(x: try num() + base.x, y: try num() + base.y)
                 path.addQuadCurve(to: p, control: c); lastCtrl = c; cur = p
-            case 97:  // a
+            case 97:
                 let rx = try num(), ry = try num(), rot = try num()
                 let large = try flag(), sweep = try flag()
                 let p = CGPoint(x: try num() + base.x, y: try num() + base.y)
                 arc(path, from: cur, to: p, rx: rx, ry: ry, rotation: rot, large: large, sweep: sweep); cur = p
-            case 122:  // z
+            case 122:
                 path.closeSubpath(); cur = start
             default:
                 throw ParseError.bad("unknown command")
@@ -116,7 +114,6 @@ enum SVGPath {
         CGPoint(x: 2 * about.x - c.x, y: 2 * about.y - c.y)
     }
 
-    /// SVG endpoint arc → cubic Béziers (SVG spec F.6.5).
     static func arc(
         _ path: CGMutablePath, from p0: CGPoint, to p1: CGPoint, rx rxIn: CGFloat, ry ryIn: CGFloat,
         rotation: CGFloat, large: Bool, sweep: Bool
@@ -159,16 +156,12 @@ enum SVGPath {
         }
     }
 
-    /// Builds a sprite from SVG item fields: `path` (fill), optional `rim` (stroked highlight),
-    /// `rimWidth` (fraction of height), `fillRule` "nonzero"|"evenodd". The bottom of the path's
-    /// bounds stands on the floor; it is centred horizontally on its bounds.
     static func sprite(_ item: [String: JSONValue]) throws -> VectorSprite {
         guard let d = item["path"]?.string else { throw ParseError.bad("missing path") }
         let raw = try parse(d)
         let rimRaw = try item["rim"]?.string.map(parse)
         let b = raw.boundingBoxOfPath
         guard b.height > 0, b.width > 0 else { throw ParseError.bad("path is empty") }
-        // Normalise: height 1, base centre at origin, flip y (SVG y down → CG y up).
         var t = CGAffineTransform(scaleX: 1 / b.height, y: -1 / b.height).translatedBy(x: -b.midX, y: -b.maxY)
         let fill = raw.copy(using: &t)!
         let rim = rimRaw.flatMap { $0.copy(using: &t) }

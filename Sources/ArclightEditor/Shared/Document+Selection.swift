@@ -2,7 +2,6 @@ import AppKit
 import ArclightCore
 
 extension EditorDocument {
-    /// Real layers in the selection (pinned rows like "@camera" excluded), in draw order.
     var selectedLayerIds: [String] { scene.nodes.map(\.id).filter { selectedIds.contains($0) } }
 
     func deleteSelection() {
@@ -29,7 +28,6 @@ extension EditorDocument {
     func duplicateSelection() {
         let ids = selectedLayerIds
         guard !ids.isEmpty else { return }
-        // Skip layers whose parent is also selected (duplicating the parent already copies them).
         let roots = ids.filter { id in !(scene.node(id)?.parent.map { ids.contains($0) } ?? false) }
         var ops: [JSONValue] = [], made: [String] = []
         var probe = scene
@@ -56,8 +54,6 @@ extension EditorDocument {
         selection = id
     }
 
-    // MARK: Layer commands
-
     func setInOut(isIn: Bool) {
         guard let id = selection else { flash("Select a layer first"); return }
         let t = (time * fps).rounded() / fps
@@ -83,7 +79,6 @@ extension EditorDocument {
 
     private static let pasteType = NSPasteboard.PasteboardType("com.xndrpr.arclight.nodes")
 
-    /// Copies the selected layer and its children as JSON (also readable as text, e.g. to paste to the AI).
     func copySelection() {
         let roots = selectedLayerIds
         guard let id = roots.last else { return }
@@ -92,8 +87,9 @@ extension EditorDocument {
             for n in scene.nodes where n.parent == c { ids.append(n.id); frontier.append(n.id) }
         }
         let nodes = scene.nodes.filter { ids.contains($0.id) }
-        let enc = JSONEncoder(); enc.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        guard let data = try? enc.encode(nodes), let str = String(data: data, encoding: .utf8) else { return }
+        guard let data = try? JSONFormat.compact().encode(nodes), let str = String(data: data, encoding: .utf8) else {
+            return
+        }
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.setString(str, forType: Self.pasteType)

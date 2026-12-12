@@ -2,8 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// A project's chats in a window of their own: the list on the left, the chat in front on the right. It shows the
-/// same chats as the AI panel (one `ChatStore`), so it can sit on another screen while the editor plays.
 final class ChatWindowController: NSWindowController, NSWindowDelegate {
     init(doc: EditorDocument) {
         let w = NSWindow(
@@ -24,7 +22,6 @@ final class ChatWindowController: NSWindowController, NSWindowDelegate {
 }
 
 extension EditorDocument {
-    /// Shows the project's chats in their own window (made the first time).
     func openChatWindow() {
         if chatWindow == nil { chatWindow = ChatWindowController(doc: self) }
         chatWindow?.showWindow(nil)
@@ -38,7 +35,6 @@ struct ChatWindowView: View {
 
     var body: some View {
         GeometryReader { g in
-            // A narrow window is all chat; the list comes back when there is room for both.
             let sidebar = g.size.width >= 680
             HStack(spacing: 0) {
                 if sidebar {
@@ -71,7 +67,6 @@ struct ChatWindowView: View {
     }
 }
 
-/// The chat list: newest first, a dot for a chat that is working, waiting for an answer, or failed.
 struct ChatSidebar: View {
     let chats: ChatStore
     @State private var renaming: String?
@@ -129,7 +124,6 @@ struct ChatSidebar: View {
             Button("Delete", role: .destructive) { chats.delete(c.id) }
         }
         .background {
-            // ⌘1…⌘9 bring a chat to the front.
             if let shortcut {
                 Button("") { chats.select(c.id) }
                     .keyboardShortcut(KeyEquivalent(Character("\(shortcut)")), modifiers: .command)

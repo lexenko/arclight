@@ -1,4 +1,3 @@
-import AppKit
 import ArclightCore
 import SwiftUI
 import simd
@@ -8,7 +7,7 @@ extension GizmoSession {
         let dragging = press.update(translation)
         switch mode {
         case .none, .pan, .orbitPending, .orbit: break
-        default: guard dragging else { return }  // still a click
+        default: guard dragging else { return }
         }
         let s = vp.scale
         let c = ViewZoom.canvasPoint(v, scale: s)
@@ -97,7 +96,6 @@ extension GizmoSession {
             : "×\(fmt((sx * 100).rounded() / 100)) × \(fmt((sy * 100).rounded() / 100))"
     }
 
-    /// Several layers: the union box scales from its opposite handle; positions and scales follow.
     private func scaleMany(_ h: Handle, _ c: CGPoint, doc: EditorDocument) {
         let o = h.opposite.point(on: box0.corners)
         let f = TransformMath.scaleFactors(
@@ -122,7 +120,6 @@ extension GizmoSession {
             + (abs(f.x - f.y) < 1e-6 ? "" : " × \(fmt((Double(f.y) * 100).rounded() / 100))")
     }
 
-    /// ⌥-drag of the crosshair: new anchor under the pointer, x/y compensated so the layer stays put.
     private func moveAnchor(_ it: Item, to p: CGPoint, doc: EditorDocument) {
         let n = it.node
         let l = worldInv * SIMD4<Float>(Float(p.x), Float(p.y), 0, 1)

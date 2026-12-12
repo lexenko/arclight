@@ -3,7 +3,6 @@ import Testing
 
 @testable import ArclightCore
 
-/// Pins the expression helpers (prelude) and the engine's result conversion.
 @Suite struct ExprEngineTests {
     let e = ExprEngine()
 
@@ -23,11 +22,9 @@ import Testing
     @Test func randomHelpersAreDeterministic() {
         let r = num("rand(3)")!
         #expect(r >= 0 && r < 1 && r == ExprEngine().eval("rand(3)", t: 0, T: 0).double)
-        // noise passes through rand at integers and interpolates smoothly between them.
         #expect(num("noise(4)") == num("rand(4)"))
         let mid = num("noise(4.5)")!, a = num("rand(4)")!, b = num("rand(5)")!
         #expect(abs(mid - (a + b) / 2) < 1e-12)
-        // wiggle(f, a) stays within ±a and depends on t.
         for t in stride(from: 0.0, to: 3, by: 0.37) {
             #expect(abs(num("wiggle(2, 10)", t: t)!) <= 10)
         }
@@ -40,7 +37,6 @@ import Testing
         #expect(num("lamp(2, 1)") == 1)
         let flicker = num("lamp(1.05, 1)")!
         #expect(flicker > 0 && flicker < 1)
-        // pick chooses exactly round(n * frac) instances, ranks 0..<k.
         let ranks = (0..<20).map { num("pick(i, n, 0.3, 7)", i: $0, n: 20)! }
         #expect(ranks.filter { $0 >= 0 }.sorted() == (0..<6).map(Double.init))
     }
@@ -49,7 +45,7 @@ import Testing
         #expect(num("t + T * 10 + i * 100 + d * 1000 + n * 10000", t: 1, T: 2, i: 3, d: 4, n: 5) == 54321)
         e.markerProvider = { $0 == "hit" ? 2.5 : nil }
         #expect(num("marker('hit')") == 2.5)
-        #expect(e.eval("marker('none')", t: 0, T: 0) == .null)  // NaN is not a JSON value
+        #expect(e.eval("marker('none')", t: 0, T: 0) == .null)
         e.litProvider = { _ in (lit: 3, total: 12) }
         #expect(
             num("litFraction('crowd')") == 0.25 && num("litCount('crowd')") == 3 && num("instanceCount('crowd')") == 12)
@@ -67,21 +63,17 @@ import Testing
 
     @Test func returnBodiesAndTheReturnHeuristic() {
         #expect(num("var x = t * 2; return x + 1", t: 3) == 7)
-        // The form is found by parsing, so the word "return" in a string or a property name is still an expression.
         #expect(num("'return'.length") == 6)
         #expect(num("({returnValue: 3}).returnValue") == 3)
         #expect(e.form("'return'.length") == .expression)
         #expect(e.form("x.returnValue") == .expression)
         #expect(e.form("return 1") == .body)
         #expect(e.form("if (t < 1) return 0; return t") == .body)
-        // Sources that parse nowhere are bodies; a statement list without a return stays an (invalid) expression.
         #expect(e.form("var x = ; return x") == .body)
         #expect(e.form("1; 2") == .expression)
         #expect(e.compileError("1; 2") != nil)
     }
 
-    /// Every expression in the examples, the UI fixture and the built-in templates is classified exactly as the
-    /// old rule (`src.contains("return")` means a statement body) classified it, so it runs exactly as before.
     @Test func shippedExpressionsKeepTheirForm() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -127,14 +119,13 @@ import Testing
                 if old == .body { bodies += 1 }
             }
         }
-        // Guards against the walk silently finding nothing.
         #expect(total >= 30 && bodies >= 5, "found \(total) expressions, \(bodies) bodies")
     }
 
     @Test func compileErrors() {
         #expect(e.compileError("t * 2") == nil)
         #expect(e.compileError("t +* 2") != nil)
-        #expect(e.compileError("nope(t)") != nil)  // throws at t = 0
+        #expect(e.compileError("nope(t)") != nil)
     }
 
     @Test func batchEvaluation() {
@@ -142,7 +133,6 @@ import Testing
         #expect(e.evalBatch("var k = i; return k * 10", t: 0, T: 0, d: 0, n: 3) == [0, 10, 20])
         #expect(e.evalBatch("'x'", t: 0, T: 0, d: 0, n: 2).map { $0.allSatisfy(\.isNaN) } == true)
         #expect(e.evalBatch("i +* 1", t: 0, T: 0, d: 0, n: 2) == nil)
-        // Batch and single evaluation agree.
         let batch = e.evalBatch("wiggle(3, 5, i)", t: 0.7, T: 0, d: 0, n: 3)!
         for i in 0..<3 { #expect(batch[i] == num("wiggle(3, 5, i)", t: 0.7, i: i)) }
     }

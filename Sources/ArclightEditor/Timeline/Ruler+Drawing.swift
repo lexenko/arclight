@@ -1,18 +1,13 @@
-import AppKit
 import ArclightCore
 import SwiftUI
 
 extension Ruler {
-    // MARK: Drawing
 
     func drawRuler(_ ctx: GraphicsContext, _ size: CGSize, _ map: TimeMap) {
-        // Past the scene end: hatched (not rendered); the ruler keeps counting.
         TimelineInk.drawPastEnd(ctx, size, endX: map.x(doc.scene.duration))
         ctx.fill(Path(CGRect(x: 0, y: TL.markerBandH, width: size.width, height: 1)), with: .color(UI.border))
-        // Pick a label step that leaves ≥ 70 px between labels; frames when zoomed in far.
         let steps = [1 / doc.fps, 2 / doc.fps, 5 / doc.fps, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600]
         let major = steps.first { CGFloat($0) * map.pps >= 70 } ?? 600
-        // Minor ticks only when they stay ≥ 6 px apart (never a solid bar).
         let minor = CGFloat(major / 5) * map.pps >= 6 ? major / 5 : major
         var t = (doc.tlOffset / minor).rounded(.down) * minor
         let end = doc.tlOffset + doc.tlVisible
@@ -23,7 +18,6 @@ extension Ruler {
             let isMajor = abs((t / major).rounded() * major - t) < 1e-6
             if isMajor {
                 ctx.fill(Path(TimelineInk.lineRect(x, y: size.height - 9, width: 1, height: 9)), with: .color(UI.faint))
-                // Leave room for the END tab (labels under it would collide).
                 let ex = map.x(doc.scene.duration)
                 if x + 3 < ex + 32 && x + 30 > ex - 2 { t += minor; continue }
                 let label =
@@ -54,7 +48,6 @@ extension Ruler {
     }
 
     func drawEnd(_ ctx: GraphicsContext, _ size: CGSize, _ map: TimeMap, _ d: Double) {
-        // Scene end marker — drag it to change the duration.
         let ex = map.x(d)
         let active = drag == .end || hoverEnd
         let endColor = active ? UI.accent : TimelineInk.endLine
@@ -72,7 +65,6 @@ extension Ruler {
             at: CGPoint(x: ex - 1 + w / 2, y: TL.markerBandH + 8.5))
     }
 
-    /// Flags with names in the top band, truncated to the room before the next marker.
     func drawMarkers(_ ctx: GraphicsContext, _ size: CGSize, _ map: TimeMap) {
         let ms = doc.scene.markers ?? []
         for (i, m) in ms.enumerated() {

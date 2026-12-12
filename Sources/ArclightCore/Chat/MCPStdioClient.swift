@@ -1,9 +1,6 @@
 import Foundation
 
-/// A line-based connection to an MCP server (newline-delimited JSON-RPC). The real one is a child process;
-/// tests use an in-memory one.
 public protocol MCPTransport: AnyObject, Sendable {
-    /// Called with every line the server writes (no trailing newline), on a background queue.
     func start(onLine: @escaping @Sendable (Data) -> Void, onClose: @escaping @Sendable () -> Void) throws
     func send(_ line: Data)
     func close()
@@ -26,10 +23,8 @@ public enum MCPClientError: Error, CustomStringConvertible {
     }
 }
 
-/// Talks to an MCP server: `initialize`, `tools/list`, `tools/call`. Thread-safe; requests may overlap.
 public final class MCPStdioClient: @unchecked Sendable {
     public private(set) var tools: [MCPToolInfo] = []
-    /// The server's `instructions` from `initialize`.
     public private(set) var instructions = ""
 
     private let transport: MCPTransport
@@ -42,7 +37,6 @@ public final class MCPStdioClient: @unchecked Sendable {
 
     deinit { transport.close() }
 
-    /// Starts the server and does the MCP handshake. `clientName` is how the editor's AI panel names this session.
     public func connect(clientName: String, version: String) async throws {
         try transport.start(
             onLine: { [weak self] in self?.received($0) },
@@ -64,8 +58,6 @@ public final class MCPStdioClient: @unchecked Sendable {
         }
     }
 
-    /// Runs a tool. A tool that fails returns `isError: true` with its message, never throws; this throws only when
-    /// the server itself is gone or answered with a protocol error.
     public func call(
         _ name: String, _ arguments: [String: JSONValue]
     ) async throws -> (
@@ -80,10 +72,6 @@ public final class MCPStdioClient: @unchecked Sendable {
         failAll()
     }
 
-    // MARK: JSON-RPC
-
-    /// A cancelled task stops waiting at once (`CancellationError`) and the server is told to drop the request
-    /// (`notifications/cancelled`); an answer that still comes is ignored. What the tool already did stays done.
     private func request(_ method: String, _ params: [String: JSONValue]) async throws -> JSONValue {
         let id = lock.withLock { () -> Int in
             nextId += 1
@@ -126,9 +114,7 @@ public final class MCPStdioClient: @unchecked Sendable {
     }
 
     private func write(_ v: JSONValue) {
-        let enc = JSONEncoder()
-        enc.outputFormatting = [.withoutEscapingSlashes]
-        guard let d = try? enc.encode(v) else { return }
+        guard let d = try? JSONFormat.wire().encode(v) else { return }
         transport.send(d)
     }
 
@@ -157,7 +143,6 @@ public final class MCPStdioClient: @unchecked Sendable {
     }
 }
 
-/// Runs an MCP server as a child process and speaks to it over its stdin/stdout. Its stderr is discarded.
 public final class ProcessTransport: MCPTransport, @unchecked Sendable {
     private let process = Process()
     private let input = Pipe(), output = Pipe()
@@ -185,12 +170,10 @@ public final class ProcessTransport: MCPTransport, @unchecked Sendable {
             for line in self.lines(appending: chunk) { onLine(line) }
         }
         process.terminationHandler = { _ in onClose() }
-        // A write to a server that just exited must fail, not kill the editor.
         signal(SIGPIPE, SIG_IGN)
         try process.run()
     }
 
-    /// Splits off every complete line; keeps the rest for the next chunk.
     private func lines(appending chunk: Data) -> [Data] {
         lock.lock()
         defer { lock.unlock() }

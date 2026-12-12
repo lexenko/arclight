@@ -3,7 +3,6 @@ import CoreText
 import Foundation
 import ImageIO
 
-/// Several frames of a scene tiled into one small labelled image — cheap visual feedback for agents.
 public enum ContactSheet {
     public static func render(
         renderer: Renderer, scene: Scene, project: Project, assets: URL?,
@@ -15,8 +14,6 @@ public enum ContactSheet {
         return try tile(frames, labels: times.map { String(format: "t=%.2fs", $0) })
     }
 
-    /// Images tiled in a grid (1, 2 or 3 columns), each with a label in its bottom-left corner. Cells take the size
-    /// of the largest image; smaller ones (other artboard ratios) are centred in theirs.
     public static func tile(_ frames: [CGImage], labels: [String]) throws -> CGImage {
         guard !frames.isEmpty else { throw RenderError.readback }
         let cols = frames.count <= 1 ? 1 : frames.count <= 4 ? 2 : 3
@@ -34,7 +31,7 @@ public enum ContactSheet {
         let font = CTFontCreateWithName("Menlo-Bold" as CFString, max(10, CGFloat(fh) / 18), nil)
         for (i, img) in frames.enumerated() {
             let c = i % cols, r = i / cols
-            let cx = c * (fw + gap), cy = H - (r + 1) * fh - r * gap  // CG origin bottom-left
+            let cx = c * (fw + gap), cy = H - (r + 1) * fh - r * gap
             let x = cx + (fw - img.width) / 2, y = cy + (fh - img.height) / 2
             ctx.draw(img, in: CGRect(x: x, y: y, width: img.width, height: img.height))
             let label = i < labels.count ? labels[i] : ""

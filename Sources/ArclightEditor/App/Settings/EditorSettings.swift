@@ -46,7 +46,6 @@ struct EditorSettings: View {
     }
 }
 
-/// Swatch grid of app themes: each tile previews panel, text and accent colours.
 private struct AppThemeGrid: View {
     @Binding var selection: String
     var body: some View {

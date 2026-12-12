@@ -2,8 +2,6 @@ import AppKit
 import SwiftUI
 
 extension View {
-    /// Shows `cursor` while the pointer is over this view. Uses SwiftUI's pointerStyle on macOS 15+
-    /// (stays correct while the mouse moves); falls back to push/pop on macOS 14.
     @ViewBuilder func cursor(_ cursor: NSCursor) -> some View {
         if #available(macOS 15.0, *) {
             self.pointerStyle(PointerStyle.from(cursor))

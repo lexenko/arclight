@@ -1,14 +1,8 @@
 import Foundation
 
-/// A still image on a thumbnail page (a YouTube thumbnail, a Shorts cover, a variant of either). Layers are the same
-/// `Node` JSON as motion scenes and render through the same renderer (see `asScene`); keyframes are allowed but the
-/// artboard is always rendered at t = 0.
-///
-/// JSON: `{"id":"a","name":"A","x":0,"y":0,"size":[1280,720],"background":"$bg","nodes":[…]}`
 public struct Artboard: Codable, Equatable, Sendable {
     public var id: String
     public var name: String?
-    /// Position on the page's board (px, top-left), so artboards sit side by side like Figma frames.
     public var x: Double
     public var y: Double
     public var size: [Int]
@@ -42,12 +36,8 @@ public struct Artboard: Codable, Equatable, Sendable {
     public var width: Int { size.count > 0 ? size[0] : Artboard.youtubeSize[0] }
     public var height: Int { size.count > 1 ? size[1] : Artboard.youtubeSize[1] }
 
-    /// Id of the scene an artboard is edited and rendered as: `<thumbnail>~<artboard>`. `~` never occurs in scene ids
-    /// (`SafeName.id`), so it can't collide with a real scene.
     public static func sceneId(thumbnail: String, artboard: String) -> String { "\(thumbnail)~\(artboard)" }
 
-    /// The artboard as a one-second scene of its own size, rendered at t = 0. Everything that works on scenes
-    /// (renderer, bounds, validation, `SceneOps`, the editor's canvas and inspector) works on artboards through this.
     public func asScene(thumbnail: String, rev: Int = 0) -> Scene {
         var s = Scene(id: Artboard.sceneId(thumbnail: thumbnail, artboard: id), duration: 1, nodes: nodes)
         s.name = name
@@ -58,7 +48,6 @@ public struct Artboard: Codable, Equatable, Sendable {
         return s
     }
 
-    /// Takes back the editable parts of a scene made by `asScene` (layers, name, size, background, grade).
     public mutating func update(from s: Scene) {
         nodes = s.nodes
         name = s.name
@@ -68,8 +57,6 @@ public struct Artboard: Codable, Equatable, Sendable {
     }
 }
 
-/// How a thumbnail gets its design tokens: shared with the project (default), or a detached copy that no longer
-/// follows project theme changes.
 public enum ThemeLink: Codable, Equatable, Sendable {
     case project
     case detached([String: JSONValue])
@@ -93,15 +80,12 @@ public enum ThemeLink: Codable, Equatable, Sendable {
     public var isDetached: Bool { if case .detached = self { return true }; return false }
 }
 
-/// A thumbnail page: one or more artboards (variants, formats) laid out on a board, stored as `thumbnails/<id>.json`.
 public struct Thumbnail: Codable, Equatable, Sendable {
     public var id: String
     public var name: String?
     public var artboards: [Artboard]
     public var theme: ThemeLink
-    /// Reference pictures (asset names) kept with the page for inspiration; never exported.
     public var references: [String]?
-    /// Incremented on every saved change, like `Scene.rev`.
     public var rev: Int
 
     public init(id: String, name: String? = nil, artboards: [Artboard] = [], theme: ThemeLink = .project) {
@@ -132,10 +116,8 @@ public struct Thumbnail: Codable, Equatable, Sendable {
         return i
     }
 
-    /// An artboard id not used in this thumbnail: `base`, `base-2`, …
     public func uniqueArtboardId(_ base: String) -> String { Naming.unique(base, in: Set(artboards.map(\.id))) }
 
-    /// Where a new artboard goes: to the right of the rightmost one, with a gap.
     public func nextArtboardOrigin(gap: Double = 120) -> (Double, Double) {
         guard let last = artboards.max(by: { $0.x + Double($0.width) < $1.x + Double($1.width) }) else { return (0, 0) }
         return (last.x + Double(last.width) + gap, last.y)
@@ -143,8 +125,6 @@ public struct Thumbnail: Codable, Equatable, Sendable {
 }
 
 extension Project {
-    /// The tokens a thumbnail renders with: the project theme, or its detached copy laid over it (tokens the copy
-    /// lacks still come from the project, so a detached thumbnail never loses a token it references).
     public func theme(for thumbnail: Thumbnail) -> [String: JSONValue] {
         switch thumbnail.theme {
         case .project: return theme
@@ -152,7 +132,6 @@ extension Project {
         }
     }
 
-    /// This project as seen by a thumbnail's renderer: same everything, with the thumbnail's theme.
     public func rendering(_ thumbnail: Thumbnail) -> Project {
         var p = self
         p.theme = theme(for: thumbnail)

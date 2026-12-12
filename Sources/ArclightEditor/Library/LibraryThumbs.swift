@@ -2,8 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Renders scene and layer pictures off the main thread with its own `Renderer` (the editor's renderer stays on the
-/// main thread for the viewport). Requests run one at a time inside the actor.
 actor ThumbWorker {
     static let shared = ThumbWorker()
     private var renderer: Renderer?
@@ -20,13 +18,11 @@ actor ThumbWorker {
             scene: scene, project: project, assets: assets, time: time, scale: Double(width) / Double(max(cw, 1)))
     }
 
-    /// Just one layer, in place on the canvas (the layer list's thumbnails).
     func layer(_ id: String, of scene: Scene, project: Project, assets: URL?, time: Double, width: Int) -> CGImage? {
         try? ready()?.thumbnail(scene: scene, project: project, assets: assets, layer: id, time: time, width: width)
     }
 }
 
-/// Memory cache (plus a small disk cache for the project list) of scene / template / project thumbnails.
 @MainActor final class LibraryThumbs {
     static let shared = LibraryThumbs()
     private let cache = NSCache<NSString, CGImage>()
@@ -35,7 +31,6 @@ actor ThumbWorker {
 
     fileprivate func cached(_ key: String) -> CGImage? { cache.object(forKey: key as NSString) }
 
-    /// Renders (deduplicated by key) and caches.
     func image(_ key: String, disk: Bool = false, make: @escaping @Sendable () async -> CGImage?) async -> CGImage? {
         if let c = cached(key) { return c }
         if disk, let img = Self.readDisk(key) { cache.setObject(img, forKey: key as NSString); return img }
@@ -51,14 +46,10 @@ actor ThumbWorker {
         return img
     }
 
-    // MARK: Kinds
-
-    /// A scene at mid-duration, cached by project + scene id + rev.
     func scene(_ s: Scene, project: Project, projectURL: URL, width: Int = 192) async -> CGImage? {
         let key = Self.sceneKey(s, projectURL, width)
         let assets = projectURL.appendingPathComponent("assets")
         return await image(key) {
-            // Artboards (`<thumbnail>~<artboard>`) are stills shown at t = 0; scenes at their middle.
             await ThumbWorker.shared.render(
                 s, project: project, assets: assets, time: s.id.contains("~") ? 0 : s.duration / 2, width: width)
         }
@@ -68,7 +59,6 @@ actor ThumbWorker {
         "scene|\(projectURL.path)|\(s.id)|\(s.rev)|\(width)"
     }
 
-    /// A template instantiated with `params` at `canvas`, in `project`'s theme (plus the tokens the template brings).
     func template(
         _ t: Template, params: [String: JSONValue], canvas: (Int, Int), project: Project?, projectURL: URL?,
         width: Int = 480
@@ -97,7 +87,6 @@ actor ThumbWorker {
         return "tpl|\(projectURL?.path ?? "")|\(t.id)|\(body)|\(canvas.0)x\(canvas.1)|\(width)|\(ps)"
     }
 
-    /// First scene of a project on disk (for the welcome window), cached on disk by scene file date.
     func project(_ url: URL, width: Int = 160) async -> CGImage? {
         guard let first = Self.firstSceneFile(url) else { return nil }
         let stamp =
@@ -106,11 +95,9 @@ actor ThumbWorker {
         let key = "proj|\(url.path)|\(first.lastPathComponent)|\(stamp)|\(width)"
         if let c = cached(key) { return c }
         if let img = Self.readDisk(key) { cache.setObject(img, forKey: key as NSString); return img }
-        // Load on the main actor (ProjectStore registers project fonts, which isn't thread-safe), render in the worker.
         guard let store = try? ProjectStore(url: url), let s = store.orderedScenes.first else { return nil }
         let project = store.project, assets = store.assetsURL
         return await image(key, disk: true) {
-            // Artboards (`<thumbnail>~<artboard>`) are stills shown at t = 0; scenes at their middle.
             await ThumbWorker.shared.render(
                 s, project: project, assets: assets, time: s.id.contains("~") ? 0 : s.duration / 2, width: width)
         }
@@ -129,8 +116,6 @@ actor ThumbWorker {
         }
         .sorted { $0.path < $1.path }.first
     }
-
-    // MARK: Disk cache (~/Library/Caches/Arclight/thumbs)
 
     nonisolated private static func hash(_ d: Data) -> UInt64 {
         var h: UInt64 = 0xcbf29ce484222325
@@ -158,7 +143,6 @@ actor ThumbWorker {
     }
 }
 
-/// A thumbnail frame: checker while loading, then the picture.
 struct ThumbImage: View {
     let image: CGImage?
     var radius: CGFloat = 4
@@ -173,9 +157,7 @@ struct ThumbImage: View {
     }
 }
 
-/// Lazily rendered picture of a scene (scenes list).
 struct SceneThumb: View {
-    /// Not observed: the picture depends only on the scene (its rev) and the project.
     let doc: EditorDocument
     let scene: Scene
     @State private var image: CGImage?
@@ -191,7 +173,6 @@ struct SceneThumb: View {
     }
 }
 
-/// Lazily rendered picture of a template (galleries); debounced so typing in the form doesn't queue many renders.
 struct TemplateThumb: View {
     let template: Template
     var params: [String: JSONValue] = [:]

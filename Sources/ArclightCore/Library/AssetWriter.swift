@@ -4,21 +4,17 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// Writing assets and symbols from data (MCP `asset_write`, `symbol_save`): AI agents that can't create files on this
-/// Mac (or don't want to) send the content itself.
 public enum AssetWriter {
     public enum Failure: Error, CustomStringConvertible {
         case bad(String)
         public var description: String { if case .bad(let s) = self { return s }; return "invalid asset" }
     }
 
-    /// Formats image layers can load (Metal's texture loader / ImageIO).
     static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "heic", "tif", "tiff", "gif", "bmp"]
     static let maxBytes = 25 * 1024 * 1024
 
     public struct Written: Sendable { public let src: String; public let width: Int; public let height: Int }
 
-    /// A safe file name inside assets/: no folders, no leading dot, known extension.
     static func cleanName(_ raw: String, defaultExt: String) throws -> String {
         var n = (raw as NSString).lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
         n = n.replacingOccurrences(of: "[^A-Za-z0-9._ -]", with: "-", options: .regularExpression)
@@ -28,7 +24,6 @@ public enum AssetWriter {
         return n
     }
 
-    /// Writes encoded image bytes (PNG, JPEG, HEIC…) into the project's assets/.
     public static func writeImage(_ data: Data, name: String, to store: ProjectStore) throws -> Written {
         guard data.count <= maxBytes else { throw Failure.bad("image is larger than \(maxBytes / 1024 / 1024) MB") }
         guard let src = CGImageSourceCreateWithData(data as CFData, nil),
@@ -48,8 +43,6 @@ public enum AssetWriter {
         return Written(src: n, width: img.width, height: img.height)
     }
 
-    /// Renders SVG markup to a PNG in assets/ (image layers can't load SVG directly). `width` in pixels; height keeps
-    /// the SVG's aspect ratio.
     public static func writeSVG(_ svg: String, name: String, width: Int, to store: ProjectStore) throws -> Written {
         guard svg.contains("<svg") else { throw Failure.bad("svg must contain an <svg> element") }
         guard let img = NSImage(data: Data(svg.utf8)), img.size.width > 0, img.size.height > 0 else {
@@ -80,12 +73,8 @@ public enum AssetWriter {
         try data.write(to: store.assetsURL.appendingPathComponent(name), options: .atomic)
     }
 
-    // MARK: Symbols
-
     public enum SymbolScope: String, Sendable { case project, library }
 
-    /// Adds or replaces symbol `pack/id` in a pack file (`symbols/<pack>.json` in the project, or the user library).
-    /// The path is validated (it must parse and be non-empty). Returns the symbol id.
     @discardableResult
     public static func saveSymbol(
         pack: String, id: String, name: String?, path: String, rim: String?, evenOdd: Bool,
@@ -119,7 +108,6 @@ public enum AssetWriter {
         symbols.append(.object(item))
         let pack: JSONValue = .object(["pack": .string(p), "symbols": .array(symbols)])
         try JSONFile.write(pack, to: file)
-        // Touch the folder so the pack cache (keyed by folder date) reloads even within the same second.
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: dir.path)
         return "\(p)/\(i)"
     }

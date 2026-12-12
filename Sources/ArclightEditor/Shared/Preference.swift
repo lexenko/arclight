@@ -2,9 +2,6 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// Settings as views read them, tracked one key at a time: writing a setting redraws only the views that read that
-/// key. (`@AppStorage` redrew every view holding one on any write to the defaults, AppKit's own window-frame saves
-/// included, which redrew the whole editor for a tab switch or a new activity entry.)
 @Observable final class PrefChanges {
     static let shared = PrefChanges()
 
@@ -13,8 +10,6 @@ import SwiftUI
     @ObservationIgnored private var token: NSObjectProtocol?
 
     private init() {
-        // Writes that don't go through `Preference` (AppKit, the Settings window, `Pref.store.set`): bump the keys
-        // that views read whose value really changed.
         token = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.recheck() }
@@ -45,7 +40,6 @@ import SwiftUI
     }
 }
 
-/// The values a `Preference` can hold.
 protocol PreferenceValue {
     init?(stored: Any)
     var stored: Any { get }
@@ -71,7 +65,6 @@ extension String: PreferenceValue {
     var stored: Any { self }
 }
 
-/// `@AppStorage` for the editor's views, through `PrefChanges`: same key, same store (`Pref.store`), same values.
 @propertyWrapper struct Preference<Value: PreferenceValue>: DynamicProperty {
     let key: String
     let defaultValue: Value

@@ -2,8 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Presents library sheets (template gallery, save as template) on a document's window from anywhere:
-/// the scenes list, the + Layer menu, the File menu.
 @MainActor enum LibrarySheets {
     static func window(for doc: EditorDocument) -> NSWindow? {
         NSApp.windows.first { ($0.windowController as? EditorWindowController)?.doc === doc }
@@ -34,7 +32,6 @@ import SwiftUI
     }
 }
 
-/// Bottom row of a library sheet: `info` on the left, Cancel (Esc) and the primary action (Return) on the right.
 struct SheetFooter<Info: View>: View {
     let cancel: () -> Void
     let confirmTitle: String
@@ -55,7 +52,6 @@ struct SheetFooter<Info: View>: View {
     }
 }
 
-/// File menu actions (wired in MainMenu.build).
 extension EditorWindowController {
     @objc func newSceneFromTemplate(_ sender: Any?) { LibrarySheets.templates(doc, mode: .newScene) }
     @objc func saveSceneAsTemplate(_ sender: Any?) { LibrarySheets.saveTemplate(doc) }

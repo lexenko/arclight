@@ -2,7 +2,6 @@ import ArclightCore
 import Foundation
 
 extension EditorDocument {
-    // MARK: Saving & live reload
 
     func scheduleSave() {
         savePending?.cancel()
@@ -34,7 +33,6 @@ extension EditorDocument {
             if s != scene { scene = s }
             stamps = fileStamps()
         } catch {
-            // Someone else (the AI) saved first: theirs wins, ours stays in undo.
             try? store.reload()
             if let disk = store.scenes[scene.id] {
                 undoStack.append(scene)
@@ -44,8 +42,6 @@ extension EditorDocument {
         }
     }
 
-    /// The working artboard written back into its thumbnail page (rev-checked like scenes: if the AI saved the page
-    /// first, theirs wins and our edit stays in undo).
     private func saveArtboard(_ pid: String, _ aid: String) {
         guard let disk = store.thumbnails[pid], let ab = disk.artboard(aid) else { return }
         let stored = ab.asScene(thumbnail: pid, rev: disk.rev)
@@ -74,7 +70,6 @@ extension EditorDocument {
         }
     }
 
-    /// Modification dates of the project's files, read in one pass per folder (the poll runs every 0.5 s).
     func fileStamps() -> [String: Date] {
         var out = ["project.json": Self.modified(url.appendingPathComponent("project.json"))].compactMapValues { $0 }
         for (dir, prefix) in [("scenes", ""), ("thumbnails", "thumbnails/")] {
@@ -89,17 +84,13 @@ extension EditorDocument {
         try? f.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
     }
 
-    /// The editor wrote project.json itself: its new date isn't a change from outside to reload.
     func notedProjectWrite() { stamps["project.json"] = Self.modified(url.appendingPathComponent("project.json")) }
 
-    /// Re-reads the activity feed when the log file changed (MCP calls append to it).
     func refreshActivity(force: Bool = false) {
         let f = ActivityLog.url(url)
         let stamp = (try? FileManager.default.attributesOfItem(atPath: f.path)[.modificationDate]) as? Date
         guard force || stamp != activityStamp else { return }
         activityStamp = stamp
-        // Usually a few lines were appended: read just those. A forced refresh, the first read, or a trimmed
-        // file reads the tail of the whole log.
         if !force, activityOffset > 0, let more = ActivityLog.read(project: url, after: activityOffset) {
             activityOffset = more.offset
             guard !more.entries.isEmpty else { return }
@@ -124,7 +115,6 @@ extension EditorDocument {
         project = effectiveProject()
         switch target {
         case .none:
-            // Something was created outside the editor (an agent's first scene or thumbnail): open it.
             let (s, t, rev) = EditorDocument.initialTarget(workspace, store: store)
             if t != .none { open(s, target: t, rev: rev) }
             return
@@ -138,7 +128,6 @@ extension EditorDocument {
                 let diff = SceneDiff.diff(scene, disk)
                 undoStack.append(scene)
                 scene = disk; baseRev = disk.rev
-                // keep @camera / @look
                 if let sel = selection, !sel.hasPrefix("@"), disk.node(sel) == nil { selection = nil }
                 multiSelection = multiSelection.filter { disk.node($0) != nil }
                 flashLayers(Set(diff.added + diff.modified))
@@ -146,24 +135,23 @@ extension EditorDocument {
                 flash("Updated by \(by) · \(diff.summary)")
             }
         } else if let first = store.orderedScenes.first {
-            switchTo(first)  // the open scene was deleted on disk: its history must not bring it back
+            switchTo(first)
         } else {
             open(EditorDocument.placeholderScene(), target: .none, rev: 0)
         }
     }
 
-    /// Live reload of the open artboard when its page changed on disk (an agent's thumbnail_apply).
     private func pollArtboard(_ pid: String, _ aid: String) {
         guard let p = store.thumbnails[pid] else {
-            let (s, t, rev) = EditorDocument.initialTarget(.thumbnail, store: store)  // page deleted on disk
+            let (s, t, rev) = EditorDocument.initialTarget(.thumbnail, store: store)
             open(s, target: t, rev: rev)
             return
         }
         guard p.rev != baseRev else { return }
-        guard let a = p.artboard(aid) else { open(thumbnail: pid); return }  // artboard removed: show the page's first
+        guard let a = p.artboard(aid) else { open(thumbnail: pid); return }
         let disk = a.asScene(thumbnail: pid, rev: p.rev)
         let diff = SceneDiff.diff(scene, disk)
-        if diff.isEmpty { baseRev = p.rev; scene = disk; return }  // another artboard of this page changed
+        if diff.isEmpty { baseRev = p.rev; scene = disk; return }
         undoStack.append(scene)
         scene = disk; baseRev = p.rev
         if let sel = selection, !sel.hasPrefix("@"), disk.node(sel) == nil { selection = nil }
@@ -173,7 +161,6 @@ extension EditorDocument {
         flash("Updated by \(by) · \(diff.summary)")
     }
 
-    /// Highlights layers that changed outside the editor (layer list + viewport), fading after a moment.
     func flashLayers(_ ids: Set<String>) {
         guard !ids.isEmpty else { return }
         flashIds = ids
@@ -181,8 +168,6 @@ extension EditorDocument {
             if self?.flashIds == ids { self?.flashIds = [] }
         }
     }
-
-    // MARK: History (per scene)
 
     func history() -> [ProjectStore.HistoryEntry] {
         switch target {
@@ -192,7 +177,6 @@ extension EditorDocument {
         }
     }
 
-    /// A saved revision of what's open, as a scene: for an artboard, that artboard in that revision of its page.
     func snapshotScene(_ rev: Int) -> Scene? {
         switch target {
         case .scene(let id): return store.snapshot(id, rev: rev)
@@ -202,7 +186,6 @@ extension EditorDocument {
         }
     }
 
-    /// Restores a saved revision as a new revision (nothing is lost; undoable).
     func restore(rev: Int) {
         guard let old = snapshotScene(rev) else { flash("Revision \(rev) is no longer kept"); return }
         edit { s in
@@ -211,8 +194,6 @@ extension EditorDocument {
         saveNow()
         flash("Restored revision \(rev)")
     }
-
-    // MARK: Editor state for MCP (`editor_state`)
 
     func stateChanged() {
         stateWork?.cancel()

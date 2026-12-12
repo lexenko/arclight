@@ -1,58 +1,39 @@
 import ArclightCore
 import Foundation
 
-/// One chat of an open project (`ChatStore` holds them all): the transcript, the running turn, and the backend and
-/// tool server behind it. Both backends reach Arclight's tools through a child `arclight mcp` process on this project, so every
-/// change shows in the activity feed with revert, like any agent's. Touched on the main thread only (the turn itself
-/// runs in a task; its events come back through the main queue, in order).
 @Observable final class ChatController: @unchecked Sendable {
     private(set) var transcript: ChatTranscript
     private(set) var running = false
     var draft = ""
-    /// Files waiting to go with the next message.
     private(set) var pending: [ChatAttachment] = []
-    /// Bumped whenever the transcript grows or a row changes (the view follows the bottom on it).
     private(set) var revision = 0
-    /// How close the account is to its usage limits, as the backend last reported them (not saved: the provider
-    /// reports it again on the next turn). Per-turn tokens, cost and the context size are in `transcript.turns`.
     private(set) var limits: ChatLimits?
-    /// Approximate live output throughput (tokens/s) while text/thinking is actively streaming.
     private(set) var liveTokensPerSecond: Double?
     @ObservationIgnored private var streamChars = 0
     @ObservationIgnored private var streamActiveTime: Double = 0
     @ObservationIgnored private var streamLastTick: Date?
 
     let project: URL
-    /// What the editor shows right now, put at the start of each message (`EditorDocument.chatNote`).
     @ObservationIgnored var note: () -> String? = { nil }
-    /// Scene revisions now, and putting scenes back to an earlier set (set by `ChatStore`).
     @ObservationIgnored var checkpoint: () -> [String: Int] = { [:] }
     @ObservationIgnored var revert: ([String: Int]) -> [String] = { _ in [] }
-    /// The frame the viewer shows now, as a PNG file (set by `ChatStore`): the composer's "attach this frame".
     @ObservationIgnored var frame: () -> URL? = { nil }
 
-    /// Attaches what the viewer shows right now.
     func attachFrame() {
         guard let u = frame() else { say("Couldn't render the current frame."); return }
         attach(files: [u])
         try? FileManager.default.removeItem(at: u)
     }
 
-    /// Something the AI must be told with the next message (the user went back on its work).
     @ObservationIgnored private var aside: String?
 
     @ObservationIgnored private var tools: MCPStdioClient?
     @ObservationIgnored private var backend: ChatBackend?
-    /// The settings `backend` was made with; a change makes a new one on the next send.
     @ObservationIgnored private var backendConfig = ""
     @ObservationIgnored private var lastKind: ChatBackendKind?
     @ObservationIgnored private var task: Task<Void, Never>?
-    /// Events from the running turn, applied to the transcript a frame at a time rather than one by one (a fast
-    /// stream sends hundreds a second).
     private let inbox = EventInbox()
 
-    /// Called (main thread) when what the chat list shows of this chat may have changed: it started or finished
-    /// a turn, or was saved.
     @ObservationIgnored var onChange: () -> Void = {}
 
     var id: String { transcript.id }
@@ -60,10 +41,10 @@ import Foundation
     init(project: URL, transcript t: ChatTranscript = ChatTranscript()) {
         self.project = project
         transcript = t
-        // A tool or approval row left open by a turn that never finished (the app quit mid-call) is shown as stopped.
         for i in transcript.items.indices
         where (transcript.items[i].kind == .tool || transcript.items[i].kind == .approval)
-            && transcript.items[i].ok == nil {
+            && transcript.items[i].ok == nil
+        {
             transcript.items[i].ok = false
         }
         transcript.closeAbandonedTurn()
@@ -76,8 +57,6 @@ import Foundation
         tools?.close()
     }
 
-    /// The backend and whether it can run, read when the chat opens and again when Settings change them (the
-    /// composer asks several times per redraw; each answer costs settings and Keychain reads).
     private(set) var kind = ChatSettings.backend
     private(set) var hasCredentials = false
 
@@ -85,7 +64,6 @@ import Foundation
         kind = ChatSettings.backend
         hasCredentials = kind != .api || KeychainStore.chatKey() != nil
     }
-
 
     var statusLine: String {
         switch kind {
@@ -100,13 +78,10 @@ import Foundation
         }
     }
 
-    // MARK: Intents
-
     var canSend: Bool {
         hasCredentials && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !pending.isEmpty)
     }
 
-    /// A message written while the AI was working: sent by itself when the turn ends.
     struct Queued: Identifiable, Equatable {
         let id = UUID()
         var text: String
@@ -114,12 +89,9 @@ import Foundation
     }
 
     private(set) var queue: [Queued] = []
-    /// True between Stop and the turn actually ending.
     private(set) var stopping = false
-    /// Set by "send now": the turn is being stopped so the queue goes out right after.
     @ObservationIgnored private var flushAfterStop = false
 
-    /// Sends the message in the field — or, while the AI is working, puts it in the queue.
     func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canSend else { return }
@@ -133,14 +105,12 @@ import Foundation
         post(text, files: files)
     }
 
-    /// Takes a queued message back into the field to change it.
     func edit(queued q: Queued) {
         guard let i = queue.firstIndex(of: q) else { return }
         queue.remove(at: i)
         insert(q.text, files: q.files)
     }
 
-    /// Puts text (and files) into the field, after anything already typed there rather than over it.
     func insert(_ text: String, files: [ChatAttachment] = []) {
         draft = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? text : draft + "\n\n" + text
         pending = Array((pending + files).prefix(Self.maxAttachments))
@@ -148,17 +118,14 @@ import Foundation
 
     func remove(queued q: Queued) { queue.removeAll { $0.id == q.id } }
 
-    /// Stops the running turn and sends the queue right away.
     func sendQueuedNow() {
         guard running, !queue.isEmpty else { return }
         flushAfterStop = true
         stop()
     }
 
-    /// Sends the next queued message, if the chat is free to take it.
     private func sendNextQueued() {
         guard !running, !queue.isEmpty else { return }
-        // Everything waiting goes as one message: the AI reads it together anyway.
         let all = queue
         queue = []
         post(all.map(\.text).filter { !$0.isEmpty }.joined(separator: "\n\n"), files: all.flatMap(\.files))
@@ -166,16 +133,13 @@ import Foundation
 
     private func post(_ text: String, files: [ChatAttachment]) {
         noteBackendSwitch()
-        // Typed while a question waits: that's the answer, in the user's own words.
         let waiting = transcript.pendingChoice
         transcript.plan?.waiting = false
-        // A finished plan is history: the next request starts without it (it showed "Done" while the AI worked).
         if transcript.plan?.isComplete == true { transcript.plan = nil }
         var mine = ChatItem(kind: .user, text: text, attachments: files.isEmpty ? nil : files)
         mine.checkpoint = checkpoint()
         mine.historyCount = transcript.history.count
         transcript.items.append(mine)
-        // Saved right away: a turn that never finishes (quit, crash, lost network) still keeps the message.
         persist()
         if let c = waiting {
             let a = ChatChoice.Answer(comment: text, typed: true)
@@ -186,17 +150,12 @@ import Foundation
         }
     }
 
-    // MARK: Attachments
-
-    /// Most files one message takes.
     static let maxAttachments = 10
 
-    /// Adds files (picked, dropped or pasted). Ones that can't be attached say why in the chat.
     func attach(files urls: [URL]) {
         for u in urls { add { try ChatAttachment.store(file: u, project: project) } }
     }
 
-    /// Adds a pasted image (PNG bytes).
     func attach(image png: Data, name: String = "Pasted image.png") {
         add { try ChatAttachment.store(data: png, name: name, project: project) }
     }
@@ -214,7 +173,6 @@ import Foundation
         do { pending.append(try make()) } catch { say("\(error)") }
     }
 
-    /// A problem with what the user is attaching: shown by the field for a few seconds, not kept in the chat.
     private(set) var composerNote: String?
 
     private func say(_ s: String) {
@@ -224,7 +182,6 @@ import Foundation
         }
     }
 
-    /// The user allowed or denied a permission the agent asked for mid-turn.
     func resolve(_ approval: ChatApproval, option: ChatApproval.Option?) {
         guard running, transcript.pendingApproval?.id == approval.id else { return }
         transcript.resolveApproval(approval.id, option: option)
@@ -233,7 +190,6 @@ import Foundation
         persist()
     }
 
-    /// The user answered a choice card.
     func answer(_ choice: ChatChoice, picked: [String], comment: String) {
         guard !running, transcript.pendingChoice?.id == choice.id else { return }
         noteBackendSwitch()
@@ -246,7 +202,6 @@ import Foundation
 
     private func noteBackendSwitch() {
         if let lastKind, lastKind != kind {
-            // Claude Code and Hermes keep incompatible session IDs; don't pass one harness's session to the other.
             if (lastKind == .cli && kind == .hermes) || (lastKind == .hermes && kind == .cli) {
                 transcript.cliSession = nil
             }
@@ -258,7 +213,6 @@ import Foundation
         lastKind = kind
     }
 
-    /// Runs one turn. `answering` is the row it answers (the user's message or the choice card).
     private func run(_ text: String, attachments: [ChatAttachment] = [], answering item: String?) {
         running = true
         liveTokensPerSecond = nil
@@ -310,19 +264,16 @@ import Foundation
         guard running else { return }
         stopping = true
         task?.cancel()
-        backend?.close()  // the CLI backend's process; the API one stops with the task
+        backend?.close()
     }
 
-    // MARK: Going back
-
-    /// True when the message has a checkpoint to go back to (messages sent before checkpoints existed don't).
     func canGoBack(_ item: ChatItem) -> Bool { !running && item.kind == .user && item.checkpoint != nil }
 
-    /// Puts the scenes back to where they were when `item` was sent. The conversation stays; the AI is told.
     func revertTurn(_ item: ChatItem) {
         guard canGoBack(item), let c = item.checkpoint else { return }
         let scenes = revert(c)
-        let what = scenes.isEmpty ? "Nothing had changed since this message." : "Put back: \(scenes.joined(separator: ", "))."
+        let what =
+            scenes.isEmpty ? "Nothing had changed since this message." : "Put back: \(scenes.joined(separator: ", "))."
         transcript.items.append(ChatItem(kind: .notice, text: "Reverted this turn. \(what)"))
         if !scenes.isEmpty {
             aside =
@@ -333,8 +284,6 @@ import Foundation
         persist()
     }
 
-    /// Shared rewind helper: puts scenes back to `item.checkpoint`, drops messages from `item` onward,
-    /// trims model history, and returns the original message's attachments so the caller can edit or resend.
     private func rewindTo(_ item: ChatItem) -> [ChatAttachment]? {
         guard canGoBack(item), let c = item.checkpoint, let i = transcript.items.firstIndex(where: { $0.id == item.id })
         else { return nil }
@@ -344,24 +293,20 @@ import Foundation
         transcript.plan = nil
         queue = []
         if let n = item.historyCount, n <= transcript.history.count {
-            // API: the model's own history is cut at the same point, so it never saw what followed.
             transcript.history = Array(transcript.history.prefix(n))
         }
         if transcript.cliSession != nil {
-            // The command-line agent keeps its own session and can't forget: tell it what happened.
             aside =
                 "[The user went back to an earlier message and rewrote it. Everything you did after that point was "
                 + "undone (scenes put back: \(scenes.isEmpty ? "none" : scenes.joined(separator: ", "))). "
                 + "Disregard your work after it and read scenes again before editing.]"
         }
         backend?.close()
-        backend = nil  // made again from the cut history on the next send
+        backend = nil
         backendConfig = ""
         return files
     }
 
-    /// Goes back to `item`: the scenes return to where they were when it was sent, the messages from it on are
-    /// taken out, and its text is back in the field to change and send again.
     func editFrom(_ item: ChatItem) {
         guard let files = rewindTo(item) else { return }
         insert(item.text, files: files)
@@ -369,7 +314,6 @@ import Foundation
         persist()
     }
 
-    /// Applies an inline message edit in place: rewinds scenes & later messages, then sends the updated prompt.
     func commitInlineEdit(_ item: ChatItem, newText: String) {
         let trimmed = newText.trimmingCharacters(in: .whitespacesAndNewlines)
         let existingFiles = item.attachments ?? []
@@ -379,14 +323,12 @@ import Foundation
         post(trimmed, files: files)
     }
 
-    /// Gives the chat a name of the user's own (empty: back to the first message).
     func rename(_ name: String) {
         let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
         transcript.name = n.isEmpty ? nil : n
         persist()
     }
 
-    /// What the chat list shows of this chat.
     enum Status { case idle, running, waiting, failed }
 
     var status: Status {
@@ -395,7 +337,6 @@ import Foundation
         return transcript.items.last?.kind == .error ? .failed : .idle
     }
 
-    /// What the AI is doing right now, in words (the progress bar's live line).
     var activity: String? {
         guard running else { return nil }
         if transcript.pendingApproval != nil { return "Waiting for your approval" }
@@ -409,7 +350,6 @@ import Foundation
         }
     }
 
-    /// Applies the events that arrived since the last frame, in one change.
     private func drain() {
         let events = inbox.take()
         guard !events.isEmpty else { return }
@@ -441,7 +381,6 @@ import Foundation
         transcript = t
         if l != limits { limits = l }
         revision += 1
-        // Long turns are saved as they go (at most every few seconds).
         if Date().timeIntervalSince(lastSave) > 4 {
             lastSave = Date()
             persist()
@@ -450,15 +389,12 @@ import Foundation
 
     @ObservationIgnored private var lastSave = Date.distantPast
 
-    /// Development (`uibench`): applies `events` as one frame of a running turn.
     func replay(_ events: [ChatEvent]) {
         if !running { running = true }
         for e in events { _ = inbox.post(e) }
         drain()
     }
 
-    /// Saves off the main thread (a long chat's history is megabytes of JSON), in order, so a later save never
-    /// loses to an earlier one.
     private func persist() {
         transcript.updated = Date()
         let t = transcript, p = project
@@ -467,8 +403,6 @@ import Foundation
     }
 
     static let saver = DispatchQueue(label: "arclight.chat.save", qos: .utility)
-
-    // MARK: Turn
 
     private func finish(_ error: Error?) {
         DispatchQueue.main.async { [self] in
@@ -485,17 +419,16 @@ import Foundation
             case let e as URLError where e.code == .cancelled:
                 transcript.items.append(ChatItem(kind: .notice, text: "Stopped."))
             case let e as MCPClientError:
-                // The tool server went away: start a fresh one next time.
                 tools = nil
                 backend = nil
                 transcript.items.append(ChatItem(kind: .error, text: "\(e). Send again to restart it."))
             case let e?:
                 transcript.items.append(ChatItem(kind: .error, text: "\(e)"))
             }
-            // A tool or approval row left open (stopped mid-call) is shown as stopped.
             for i in transcript.items.indices
             where (transcript.items[i].kind == .tool || transcript.items[i].kind == .approval)
-                && transcript.items[i].ok == nil {
+                && transcript.items[i].ok == nil
+            {
                 transcript.items[i].ok = false
             }
             running = false
@@ -505,8 +438,6 @@ import Foundation
             task = nil
             revision += 1
             persist()
-            // The queue goes out after a turn that ended by itself, or one stopped for it ("send now"). After a
-            // plain Stop or an error it waits: the user decides.
             let flush = flushAfterStop
             flushAfterStop = false
             if error == nil || flush { sendNextQueued() }
@@ -522,7 +453,6 @@ import Foundation
         }
     }
 
-    /// What a backend is made from, read on the main thread when the user sends.
     private struct Setup {
         var kind: ChatBackendKind
         var model: ChatModel
@@ -539,8 +469,6 @@ import Foundation
         }
     }
 
-    /// A backend for `setup`, starting the tool server if there is none. Runs in the turn's task; what it makes is
-    /// kept on the main thread.
     private func make(_ setup: Setup, server: MCPStdioClient?) async throws -> ChatBackend {
         let path = project.path
         let made: ChatBackend
@@ -589,12 +517,10 @@ import Foundation
     }
 }
 
-/// Events posted from the turn's task, taken on the main thread.
 private final class EventInbox: @unchecked Sendable {
     private var events: [ChatEvent] = []
     private let lock = NSLock()
 
-    /// Adds one; true when it is the first since the last `take` (the caller schedules the drain).
     func post(_ e: ChatEvent) -> Bool {
         lock.withLock {
             events.append(e)

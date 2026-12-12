@@ -3,11 +3,6 @@ import ArclightCore
 import QuartzCore
 import SwiftUI
 
-/// `arclight uibench <project>`: how long the editor's main thread is busy after common actions, measured off screen
-/// with the whole editor laid out and drawn. `first draw` is the time until the change is laid out and drawn;
-/// `busy` adds the main-thread work of the next `settle` seconds (deferred updates, async results) beyond what an
-/// idle window of the same length just before the action had. Development only. `UIBENCH_LOOP=<action>` repeats
-/// one action for profiling.
 public enum UIBench {
     public static func run(project: String) -> Int32 {
         Offscreen.startApp()
@@ -76,12 +71,17 @@ public enum UIBench {
         let ids = doc.scene.nodes.prefix(8).map(\.id)
         let scenes = doc.store.orderedScenes.prefix(6).map(\.id)
         let chats = doc.chats.list.sorted { $0.messages > $1.messages }.prefix(2).map(\.id)
-        // A reply as the model writes it: inline Markdown, a new paragraph every few sentences.
-        let words = Array(repeating: "The quick brown fox jumps over the lazy dog, then **reads** a `scene` and writes.", count: 4)
+        let words =
+            Array(
+                repeating: "The quick brown fox jumps over the lazy dog, then **reads** a `scene` and writes.", count: 4
+            )
             .joined(separator: " ").split(separator: " ").map(String.init) + ["\n\n"]
         var k = 0
         func streamFrame(_ c: ChatController) {
-            c.replay((0..<6).map { _ in k += 1; return .text(words[k % words.count] + (words[k % words.count] == "\n\n" ? "" : " ")) })
+            c.replay(
+                (0..<6).map { _ in
+                    k += 1; return .text(words[k % words.count] + (words[k % words.count] == "\n\n" ? "" : " "))
+                })
         }
         if let loop = ProcessInfo.processInfo.environment["UIBENCH_LOOP"] {
             if loop == "stream" || loop == "type", let first = chats.first {
@@ -106,25 +106,25 @@ public enum UIBench {
         }
         measure("select a layer") { i in doc.selection = ids.isEmpty ? nil : ids[i % ids.count] }
         measure("move playhead (paused)") { i in doc.time = Double(i % 5) * 0.5 }
-        // A drag across the ruler: 60 steps a second for half a second; the main-thread work per step.
         if only == nil || "scrub drag (per step)".contains(only!) {
             var perStep: [Double] = []
             for run in 0..<4 {
                 _ = idle()
                 meter.reset()
-                let direct = ProcessInfo.processInfo.environment["UIBENCH_SCRUB_DIRECT"] != nil  // how it was
+                let direct = ProcessInfo.processInfo.environment["UIBENCH_SCRUB_DIRECT"] != nil
                 for k in 0..<30 {
                     let t = Double(run) * 0.3 + Double(k) * 0.05
                     if direct { doc.playing = false; doc.time = t } else { doc.scrub(to: t, tolerance: 0) }
                     draw()
                     Offscreen.pump(1 / 60, step: 1 / 240)
                 }
-                Offscreen.pump(0.3, step: 0.01)  // the catch-up after the pointer rests
+                Offscreen.pump(0.3, step: 0.01)
                 perStep.append(meter.busy * 1000 / 30)
             }
             let s = perStep.sorted()
-            print("scrub drag (per step)".padding(toLength: 30, withPad: " ", startingAt: 0)
-                + String(format: " %6.1f / %6.1f ms", s[s.count / 2], s.last!))
+            print(
+                "scrub drag (per step)".padding(toLength: 30, withPad: " ", startingAt: 0)
+                    + String(format: " %6.1f / %6.1f ms", s[s.count / 2], s.last!))
         }
         measure("open another scene") { i in doc.open(scene: scenes[(i + 1) % scenes.count]) }
         measure("AI tab Chat ⇄ Activity") { i in
@@ -153,7 +153,6 @@ public enum UIBench {
     }
 }
 
-/// Main-thread busy time: the run loop's work between waking (or entering) and going back to sleep (or leaving).
 private final class BusyMeter {
     private(set) var busy = 0.0
     private var began: Double?

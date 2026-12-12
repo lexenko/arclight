@@ -7,7 +7,6 @@ import Testing
 @testable import ArclightMCP
 
 @Suite(.serialized) struct ThemePresetTests {
-    /// Points the user preset library at a fresh temp folder for the test.
     func withTempLibrary(_ body: () throws -> Void) rethrows {
         let saved = ThemePresets.userDir
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("arclight-themes-\(UUID().uuidString)")
@@ -29,7 +28,6 @@ import Testing
                 #expect(NSFont(name: f, size: 12) != nil, "\(p.id) font \(f) is not installed")
             }
         }
-        // Every token the built-in templates use (except template-provided ones) exists in each preset.
         for k in ["bg", "fg", "muted", "accent", "display", "body", "pool", "ink"] {
             #expect(ThemePresets.builtIn.allSatisfy { $0.tokens[k] != nil })
         }
@@ -77,7 +75,6 @@ import Testing
             let loaded = ThemePresets.user()
             #expect(loaded == [p])
             #expect(ThemePresets.get("Brand dark") == p)
-            // A name clashing with a built-in never overwrites it.
             let clash = try ThemePresets.save(name: "Neon", tokens: tokens)
             #expect(clash.id == "my-neon")
             #expect(ThemePresets.get("neon")?.isBuiltIn == true)
@@ -126,7 +123,7 @@ import Testing
         doc.applyThemePreset(ThemePresets.get("neon")!)
         #expect(doc.currentThemePreset?.id == "neon")
         doc.setThemeToken("fg", "#123456")
-        doc.setThemeToken("fg", "#654321")  // coalesces with the previous edit of $fg
+        doc.setThemeToken("fg", "#654321")
         #expect(doc.project.theme["fg"] == "#654321")
         #expect(doc.undoTheme())
         #expect(doc.currentThemePreset?.id == "neon")

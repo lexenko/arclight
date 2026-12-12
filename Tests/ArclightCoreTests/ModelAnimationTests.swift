@@ -6,7 +6,6 @@ import simd
 @testable import ArclightCore
 @testable import ArclightMCP
 
-/// Builds a .glb from float accessors: `add` returns the accessor index.
 struct GLTFBuilder {
     var bin = Data()
     var views: [JSONValue] = []
@@ -48,7 +47,6 @@ struct GLTFBuilder {
         return out
     }
 
-    /// A unit cube on node 0 that slides 2 units along x over 1 s (a "slide" clip).
     static func slidingCube() -> Data {
         var g = GLTFBuilder()
         let c: [Float] = [-1, -1, -1, 1, -1, -1, 1, 1, -1, -1, 1, -1, -1, -1, 1, 1, -1, 1, 1, 1, 1, -1, 1, 1]
@@ -73,12 +71,10 @@ struct GLTFBuilder {
 }
 
 @Suite struct ModelAnimationTests {
-    /// glTF → Arclight space (y and z flip).
     func arc(_ x: Float, _ y: Float, _ z: Float) -> SIMD3<Float> { SIMD3(x, -y, -z) }
     func near(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Bool { simd_distance(a, b) < 1e-4 }
 
     @Test func bonesBendTheMesh() throws {
-        // Two bones: the root at the origin, a child 1 up that turns 90° about z over a second.
         var g = GLTFBuilder()
         let pos = g.add([0, 0, 0, 0, 2, 0, 0.1, 0, 0], "VEC3")
         let joints = g.add([0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0], "VEC4")
@@ -104,13 +100,12 @@ struct GLTFBuilder {
         let m = try GLB.parse(g.glb())
         let rig = try #require(m.rig)
         #expect(rig.animated && rig.clips.map(\.name) == ["Bend"] && rig.clips[0].duration == 1)
-        #expect(near(m.vertices[1].position, arc(0, 2, 0)))  // first frame
+        #expect(near(m.vertices[1].position, arc(0, 2, 0)))
         let end = rig.pose(clip: 0, time: 1).positions
         #expect(near(end[1], arc(-1, 1, 0)) && near(end[0], arc(0, 0, 0)))
         let mid = rig.pose(clip: 0, time: 0.5).positions
-        #expect(near(mid[1], arc(-sin(.pi / 4), 1 + cos(.pi / 4), 0)))  // slerp halfway: 45°
-        #expect(near(rig.pose(clip: nil, time: 1).positions[1], arc(0, 2, 0)))  // rest
-        // The GPU path (rest vertices × blended palette matrices) lands on the same points as `pose`.
+        #expect(near(mid[1], arc(-sin(.pi / 4), 1 + cos(.pi / 4), 0)))
+        #expect(near(rig.pose(clip: nil, time: 1).positions[1], arc(0, 2, 0)))
         #expect(!rig.hasMorphs)
         let sv = rig.skinVertices()
         for t in [Float(0), 0.5, 1] {
@@ -149,7 +144,6 @@ struct GLTFBuilder {
         let rig = try #require(try GLB.parse(GLTFBuilder.slidingCube()).rig)
         #expect(rig.clipIndex("") == 0 && rig.clipIndex("SLIDE") == 0 && rig.clipIndex("0") == 0)
         #expect(rig.clipIndex("none") == nil && rig.clipIndex("walk") == nil)
-        // A still model has no rig at all.
         #expect(try GLB.parse(TestGLB.cube()).rig == nil)
     }
 
@@ -157,7 +151,6 @@ struct GLTFBuilder {
         let step = Rig.Channel(
             node: 0, path: .translation, times: [0, 1], values: [0, 0, 0, 4, 0, 0], comps: 3, interpolation: .step)
         #expect(Rig.sample(step, at: 0.9) == [0, 0, 0] && Rig.sample(step, at: 1) == [4, 0, 0])
-        // Cubic with flat tangents: eases, passing the middle at half time.
         let cubic = Rig.Channel(
             node: 0, path: .scale, times: [0, 1], values: [0, 1, 0, 0, 3, 0], comps: 1, interpolation: .cubic)
         #expect(abs(Rig.sample(cubic, at: 0.5)[0] - 2) < 1e-5 && Rig.sample(cubic, at: 0.25)[0] < 1.5)
@@ -179,13 +172,12 @@ struct GLTFBuilder {
             let data = CFDataGetBytePtr(img.dataProvider!.data!)!
             return data[100 * img.bytesPerRow + x * 4 + 2] > 150
         }
-        // The cube is fitted on its first frame (2 units → 80 px), then slides 2 units → ~80 px right over 1 s.
         #expect(try red(at: 0, 100))
         #expect(try red(at: 0.5, 140) && !(try red(at: 0.5, 70)))
-        #expect(try red(at: 1.5, 140))  // loops
+        #expect(try red(at: 1.5, 140))
         #expect(try red(at: 0.5, 100, extra: ["clip": "none"]) && !(try red(at: 0.5, 150, extra: ["clip": "none"])))
-        #expect(try red(at: 0, 140, extra: ["clipOffset": 0.5]))  // its own phase
-        #expect(try red(at: 3, 140, extra: ["clipTime": 0.5]))  // driven directly
+        #expect(try red(at: 0, 140, extra: ["clipOffset": 0.5]))
+        #expect(try red(at: 3, 140, extra: ["clipTime": 0.5]))
     }
 
     @Test func assetImportListsClips() throws {
@@ -200,7 +192,7 @@ struct GLTFBuilder {
         }
         let txt = try run(src.path)
         #expect(txt.contains("src: crawl.glb") && txt.contains("0: slide (1 s)"))
-        #expect(try run("crawl.glb").contains("slide"))  // again, by its name in assets/
+        #expect(try run("crawl.glb").contains("slide"))
         try TestGLB.cube().write(to: src)
         #expect(try run(src.path).contains("no animation"))
     }

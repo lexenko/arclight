@@ -4,8 +4,6 @@ import Testing
 @testable import ArclightCore
 @testable import ArclightMCP
 
-/// Numbers from outside are checked before they become `Int`s (B8). These run in-process; the crash-in-a-child
-/// versions stay opt-in in MCPRegressionTests.swift.
 @Suite struct SafeNumberTests {
     static let wild: [Double] = [.nan, .infinity, -.infinity, 1e300, -1e300, Double(Int.max), -Double(Int.max)]
 
@@ -47,8 +45,6 @@ import Testing
         #expect(MCPServer.describe("history", ["scene": "a", "revert_to": 1e300]) == "revert a to rev 1e+300")
     }
 
-    /// A project file edited by hand can hold any fps, duration or size; the Exporter refuses them with the
-    /// CLI's and MCP's limits before it counts frames or opens a file, instead of trapping.
     @Test(.requiresMetal) func exporterRefusesWildNumbersFromAHandEditedProject() throws {
         func project(_ json: String) throws -> Project { try JSONDecoder().decode(Project.self, from: Data(json.utf8)) }
         func scene(_ json: String) throws -> Scene { try JSONDecoder().decode(Scene.self, from: Data(json.utf8)) }
@@ -75,7 +71,6 @@ import Testing
             } catch { #expect("\(error)".hasPrefix(message), "\(error)") }
             #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("\(i)_png").path))
         }
-        // A valid project exports as before.
         let res = try ex.export(
             scene: short, project: ok, assets: nil, to: dir.appendingPathComponent("ok.png"), options: o)
         #expect(res.frames == 3 && res.width == 64)
@@ -94,7 +89,6 @@ import Testing
         ] {
             #expect(throws: ModelError.self) { try SceneOps.apply([op], to: s) }
         }
-        // Unchanged: null clears a scene override, and a duration <= 0 is left to the validator.
         #expect(try SceneOps.apply([["op": "scene", "fps": .null, "size": .null]], to: s).scene.fps == nil)
         #expect(try SceneOps.apply([["op": "scene", "duration": 0]], to: s).scene.duration == 0)
     }

@@ -1,9 +1,6 @@
 import ArclightCore
 import SwiftUI
 
-/// Fields of one object (e.g. `reveal`, `pool`, the scene camera). Collapsible; `canDisable` objects get an on/off
-/// switch; a keyframed top-level object gets ‹ ◆ › controls in the header. `asSection` draws it as a full
-/// inspector section (uppercase header, no indent) instead of a nested sub-section.
 struct ObjectSection: View {
     let doc: EditorDocument
     let slot: Slot
@@ -40,7 +37,6 @@ struct ObjectSection: View {
         withAnimation(reduceMotion ? nil : UI.snappy) { open = !expanded }
     }
 
-    /// When the object itself matches the search, show all of its fields.
     private var fieldQuery: String {
         let q = query
         if q.isEmpty { return q }
@@ -49,7 +45,6 @@ struct ObjectSection: View {
             ? "" : q
     }
 
-    /// Sections: TITLE ˅ (like every inspector section). Nested objects: › Label.
     private var header: some View {
         HStack(spacing: 6) {
             Button(action: toggle) {
@@ -121,7 +116,6 @@ struct ObjectSection: View {
     }
 }
 
-/// "…" for an object: edit as JSON, reset, easing for the key at the playhead.
 private struct ObjectMenu: View {
     let doc: EditorDocument
     let slot: Slot
@@ -163,7 +157,8 @@ private struct ObjectMenu: View {
                     PopoverMenuRow(title: "Reset all fields", symbol: "arrow.uturn.backward") {
                         popover.dismiss(); doc.write(slot, .object([:]))
                     }
-                    PopoverMenuRow(title: "Remove \(slot.field.label.lowercased())", symbol: "trash", destructive: true) {
+                    PopoverMenuRow(title: "Remove \(slot.field.label.lowercased())", symbol: "trash", destructive: true)
+                    {
                         popover.dismiss(); doc.write(slot, nil)
                     }
                 }
@@ -174,7 +169,6 @@ private struct ObjectMenu: View {
     }
 }
 
-/// Monospace JSON editor body used by popovers.
 struct JSONPopover: View {
     let title: String
     let text: String
@@ -204,7 +198,6 @@ struct JSONPopover: View {
     }
 }
 
-/// The rows of an object's fields, with advanced ones behind "More".
 private struct ObjectFields: View {
     let doc: EditorDocument
     let slot: Slot
@@ -218,7 +211,6 @@ private struct ObjectFields: View {
     }
 }
 
-/// A list of field rows; advanced fields are hidden behind a "More" toggle (unless set or searching).
 struct FieldList: View {
     let doc: EditorDocument
     let fields: [Field]

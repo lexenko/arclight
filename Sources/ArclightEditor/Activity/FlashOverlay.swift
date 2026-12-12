@@ -2,13 +2,10 @@ import ArclightCore
 import SwiftUI
 import simd
 
-/// Briefly outlines layers changed outside the editor (e.g. by an AI agent) in the viewport. 2D layers only;
-/// never takes clicks. `doc.flashIds` clears itself after a moment, which fades the outlines out.
 struct FlashOverlay: View {
     let doc: EditorDocument
     let scale: CGFloat
     @State private var pulse = false
-    /// Last outlines, kept while fading out after `flashIds` clears.
     @State private var fading: [Quad] = []
     @State private var visible = false
 

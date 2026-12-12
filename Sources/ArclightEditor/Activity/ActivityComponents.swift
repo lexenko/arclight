@@ -1,7 +1,6 @@
 import ArclightCore
 import SwiftUI
 
-/// A layer id that selects the layer when clicked (switching scene first if needed).
 struct LayerChip: View {
     let doc: EditorDocument
     let id: String
@@ -36,7 +35,6 @@ struct LayerChip: View {
     }
 }
 
-/// "5m" that keeps itself up to date.
 struct RelativeTime: View {
     let date: Date?
     var body: some View {
@@ -47,7 +45,6 @@ struct RelativeTime: View {
     }
 }
 
-/// Small outlined button that asks for a second click instead of a modal ("Revert" → "Confirm revert").
 struct ConfirmButton: View {
     let title: String
     let confirmTitle: String
@@ -84,7 +81,6 @@ struct ConfirmButton: View {
             }
         }
         .animation(Motion.animation(UI.fade), value: armed)
-        // Disarms 4 s after this arming; confirming or cancelling cancels the timer, so re-arming starts a new one.
         .task(id: armed) {
             guard armed else { return }
             try? await Task.sleep(nanoseconds: 4_000_000_000)
@@ -93,7 +89,6 @@ struct ConfirmButton: View {
     }
 }
 
-/// Small outlined text button (Compare, Copy…).
 struct SmallButton: View {
     let title: String
     var symbol: String?
@@ -111,8 +106,6 @@ struct SmallButton: View {
     }
 }
 
-/// Sparkle for an AI agent, terminal for the command line, person for the user.
-/// `source` is a `ChangeSource` raw value.
 struct SourceIcon: View {
     let source: String?
     var agent: String? = nil

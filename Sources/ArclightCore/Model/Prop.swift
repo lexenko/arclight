@@ -1,12 +1,5 @@
 import Foundation
 
-/// An animatable property: a constant, keyframes, or a JavaScript expression.
-///
-/// JSON forms:
-/// - constant: `42`, `"#fff"`, `[1, 2]`
-/// - keyframes: `{"k": [[0, 0], [0.6, 45, "outExpo"]]}` — `[t, value, ease?]`, t in node-local seconds.
-///   The ease on a keyframe shapes the segment *arriving* at it.
-/// - expression: `{"expr": "Math.sin(t * 2) * 20"}`
 public enum Prop: Codable, Equatable, Sendable {
     case value(JSONValue)
     case keys([Keyframe])

@@ -1,14 +1,11 @@
 import AppKit
 import SwiftUI
 
-/// How to connect an AI agent to Arclight's MCP server (stdio): the Claude Code command and a generic config.
 enum MCPSetup {
     static var executable: String { Bundle.main.executablePath ?? "/path/to/arclight" }
 
-    /// Claude Code, one line in a terminal.
     static var claudeCodeCommand: String { "claude mcp add -s user arclight -- \"\(executable)\" mcp" }
 
-    /// The usual `mcpServers` entry for other clients (Cursor, Claude Desktop…). Codex uses TOML instead (README).
     static var configJSON: String {
         let exe = executable.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
         return """
@@ -23,13 +20,9 @@ enum MCPSetup {
             """
     }
 
-    static func copy(_ s: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(s, forType: .string)
-    }
+    static func copy(_ s: String) { NSPasteboard.general.copyText(s) }
 }
 
-/// Small outlined button that copies text and confirms with "Copied" for a moment.
 struct CopyButton: View {
     let title: String
     let value: () -> String
@@ -67,7 +60,6 @@ struct CopyButton: View {
     }
 }
 
-/// Monospaced, selectable code box.
 struct CodeBox: View {
     let text: String
     var body: some View {
@@ -81,7 +73,6 @@ struct CodeBox: View {
     }
 }
 
-/// Shown in the AI panel while no agent is connected: what this is and the two steps to get going.
 struct ConnectGuide: View {
     let projectPath: String?
 

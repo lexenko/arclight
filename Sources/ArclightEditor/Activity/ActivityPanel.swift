@@ -2,8 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Live feed of what happened to the project: every AI agent (MCP) call and every editor save, newest first,
-/// grouped by day. Lives in the AI panel under the notes.
 struct ActivityPanel: View {
     let doc: EditorDocument
     @Preference(Pref.activityWho) private var who = ActivityFeed.Who.all.rawValue
@@ -11,7 +9,6 @@ struct ActivityPanel: View {
     @Preference(Pref.activityReads) private var showReads = true
     @State private var expanded: String?
     @Namespace private var tabNS
-    /// Direction of the last All / AI / You change, for the list's page slide.
     @State private var forward = true
 
     var body: some View {
@@ -24,7 +21,6 @@ struct ActivityPanel: View {
             ZStack {
                 list(days)
                     .animation(doc.playing ? nil : Motion.animation(UI.fade), value: days.isEmpty)
-                    // A new filter brings in its own list: slides from the side of the tab that was clicked.
                     .id("\(who)|\(thisScene)|\(showReads)")
                     .transition(Motion.page(forward: forward))
             }
@@ -56,7 +52,6 @@ struct ActivityPanel: View {
                         }
                     }
                 }
-                // New entries drop in, but not while playing (the feed must never compete with playback).
                 .animation(doc.playing ? nil : Motion.animation(UI.snappy), value: days.first?.items.first?.id)
             }
             .transition(.opacity)
@@ -67,7 +62,6 @@ struct ActivityPanel: View {
         guard w.rawValue != who else { return }
         let order = ActivityFeed.Who.allCases
         forward = (order.firstIndex(of: w) ?? 0) > (order.firstIndex { $0.rawValue == who } ?? 0)
-        // Let the outgoing list pick up the new direction before it animates out.
         DispatchQueue.main.async { withAnimation(Motion.snappy) { who = w.rawValue } }
     }
 

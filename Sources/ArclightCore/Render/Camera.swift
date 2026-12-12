@@ -1,27 +1,20 @@
 import Foundation
 import simd
 
-/// Perspective camera in canvas pixel space (x right, y down, z into the screen).
-/// With no camera prop, the default camera views the z = 0 plane exactly 1:1 with the 2D canvas
-/// (like After Effects), so 3D layers line up with 2D ones until you move it.
 public struct CameraState {
     public var viewProj: simd_float4x4
     public var position: SIMD3<Float>
     public var right: SIMD3<Float>
     public var up: SIMD3<Float>
     public var forward: SIMD3<Float>
-    /// Pixels on the canvas per world unit at distance 1 (multiply by 1/depth).
     public var focalPx: Float
     public var near: Float
     public var far: Float = 100_000
     public var aspect: Float = 16 / 9
-    // Depth of field
     var focus: Float
     var blur: Float
     var range: Float
 
-    /// `shake`: one or a list of decaying jolts, e.g. `{"at":3.4,"y":9,"roll":0.35}` —
-    /// y = vertical offset (world units), roll = degrees, decay (default 9/s), freq (default 9 Hz), duration (0.6 s).
     public static func make(_ json: JSONValue?, width w: Float, height h: Float, time T: Double = 0) -> CameraState {
         let o = json?.object ?? [:]
         func v3(_ k: String, _ d: SIMD3<Float>) -> SIMD3<Float> {
@@ -57,7 +50,6 @@ public struct CameraState {
             r = r2
         }
         let near = Float(o["near"]?.double ?? 1), far = Float(o["far"]?.double ?? 100_000)
-        // Rows: camera-space x, y, z dotted with (p - eye).
         let view = simd_float4x4(rows: [
             SIMD4(r.x, r.y, r.z, -simd_dot(r, eye)),
             SIMD4(u.x, u.y, u.z, -simd_dot(u, eye)),
@@ -81,8 +73,6 @@ public struct CameraState {
 
     public func depth(_ p: SIMD3<Float>) -> Float { simd_dot(p - position, forward) }
 
-    /// World-space ray through a canvas pixel (x right, y down, canvas `width` × `height`): origin at the eye,
-    /// unit direction. Inverse of `viewProj` + the viewport mapping (ndc.x = 2x/W − 1, ndc.y = 1 − 2y/H).
     public func ray(at p: SIMD2<Float>, width w: Float, height h: Float) -> (origin: SIMD3<Float>, dir: SIMD3<Float>) {
         let d = forward + right * ((p.x - w / 2) / focalPx) + up * ((h / 2 - p.y) / focalPx)
         return (position, simd_normalize(d))

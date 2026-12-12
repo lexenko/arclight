@@ -5,7 +5,6 @@ import ImageIO
 import Metal
 import simd
 
-/// One copy of a repeater item, in the repeater's local space (ground = local xz plane, y = 0, "up" = -y).
 struct Instance {
     var pos: SIMD3<Float>
     var scale: Float = 1
@@ -17,7 +16,6 @@ struct Instance {
 }
 
 enum InstanceLayout {
-    /// Same hash as the JS `rand(seed)`, so expressions and layouts agree.
     static func rand(_ s: Double) -> Double { let x = sin(s * 12.9898 + 78.233) * 43758.5453; return x - floor(x) }
 
     static func positions(_ n: EvalNode) -> [SIMD3<Float>] {
@@ -51,7 +49,7 @@ enum InstanceLayout {
                     pts.append(SIMD3(Float(d[0]), 0, Float(d[1])))
                 }
             }
-        default:  // grid
+        default:
             let cols = max(1, Int(n.num("cols", 10))), rows = max(1, Int(n.num("rows", 10)))
             let (sx, sz) = pair("spacing", 100)
             for r in 0..<rows {
@@ -73,8 +71,6 @@ enum InstanceLayout {
         return pts
     }
 
-    /// Builds instances: layout positions, weighted variant pick, then per-instance props
-    /// (`instance` object: constants, keyframes or expressions using `i`).
     static func build(
         _ n: EvalNode, items: [[String: JSONValue]], evaluator: Evaluator, T: Double, duration: Double
     ) -> [Instance] {
@@ -132,29 +128,23 @@ enum InstanceLayout {
     }
 }
 
-/// Repeater items rasterized side by side into one mipmapped texture, so a whole crowd
-/// is one depth-sorted instanced draw.
 final class SpriteAtlas {
-    /// `rimOffset`: v offset from the silhouette to its rim-highlight copy (0 = no rim layer).
     struct Cell { var uv: SIMD4<Float>; var aspect: Float; var height: Float; var rimOffset: Float = 0 }
     let texture: MTLTexture
     let cells: [Cell]
 
     init(texture: MTLTexture, cells: [Cell]) { self.texture = texture; self.cells = cells }
 
-    /// The cell an instance draws (its variant, clamped to the items there are).
     func cell(for inst: Instance) -> Cell { cells[min(inst.variant, cells.count - 1)] }
 
     static let defaultGlyphFont = "AppleSymbols"
 
-    /// Layout: one row of cells (silhouettes). When any item has a rim, a second row below holds
-    /// the rim strokes at the same x, exactly half the texture height away.
     static func build(
         items: [[String: JSONValue]], rasterHeight R: Int, device: MTLDevice, queue: MTLCommandQueue, assets: URL?
     ) -> SpriteAtlas? {
         let pad = 10
         enum Kind { case glyph(CTLine, CGRect), image(CGImage), shape(String), vector(VectorSprite) }
-        var kinds: [(Kind, Int, Float)] = []  // kind, pixel width, world height
+        var kinds: [(Kind, Int, Float)] = []
         for item in items {
             let worldH = Float(item["height"]?.double ?? 100)
             var vec: VectorSprite?
@@ -162,15 +152,13 @@ final class SpriteAtlas {
                 vec = Symbols.sprite(sym, project: assets?.deletingLastPathComponent())
             } else if let name = item["piece"]?.string {
                 vec = Symbols.sprite("chess/\(name)", project: nil)
-            }  // legacy alias
-            else if item["path"] != nil {
+            } else if item["path"] != nil {
                 vec = try? SVGPath.sprite(item)
             }
             if var v = vec {
                 if item["rim"]?.bool == false { v.rim = nil }
                 if let rw = item["rimWidth"]?.double { v.rimWidth = CGFloat(rw) }
                 let margin = v.rim == nil ? 0 : v.rimWidth
-                // Paths are in units of the item height; keep relative proportions (a pawn is 0.91 of a king).
                 let bh = v.bounds.height
                 kinds.append(
                     (.vector(v), max(1, Int(ceil((v.bounds.width + margin) / bh * CGFloat(R)))), worldH * Float(bh)))
@@ -228,7 +216,6 @@ final class SpriteAtlas {
         let white = CGColor(red: 1, green: 1, blue: 1, alpha: 1)
         ctx.setFillColor(white)
         ctx.setStrokeColor(white)
-        // CG is y-up: the silhouette row is the top row of the texture.
         let y0 = H - rowH + pad, rimY0 = pad
         var x = pad, cells: [Cell] = []
         for (idx, (kind, w, worldH)) in kinds.enumerated() {
@@ -244,7 +231,7 @@ final class SpriteAtlas {
             case .vector(let v):
                 let b = v.bounds
                 let margin = v.rim == nil ? 0 : v.rimWidth / 2
-                let k = CGFloat(R) / b.height  // raster px per path unit
+                let k = CGFloat(R) / b.height
                 func place(_ baseY: Int) {
                     ctx.translateBy(x: CGFloat(x) + (margin - b.minX) * k, y: CGFloat(baseY) - b.minY * k)
                     ctx.scaleBy(x: k, y: k)
@@ -260,7 +247,7 @@ final class SpriteAtlas {
                     rimOffset = Float(rowH) / Float(H)
                 }
             }
-            let top = H - y0 - R  // texture rows are top-down
+            let top = H - y0 - R
             cells.append(
                 Cell(
                     uv: SIMD4(

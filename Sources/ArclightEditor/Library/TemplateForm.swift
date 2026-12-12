@@ -1,7 +1,6 @@
 import ArclightCore
 import SwiftUI
 
-/// Form generated from `Template.params`: text, number, color, symbol and JSON fields.
 struct TemplateForm: View {
     let template: Template
     @Binding var values: [String: String]
@@ -26,7 +25,6 @@ struct TemplateForm: View {
         Dictionary(uniqueKeysWithValues: t.params.map { ($0.name, LibraryModel.text($0.default, kind: $0.kind)) })
     }
 
-    /// Values that differ from the defaults, plus the names of fields that don't parse.
     static func parse(_ t: Template, _ values: [String: String]) -> (values: [String: JSONValue], invalid: Set<String>)
     {
         var out: [String: JSONValue] = [:], bad = Set<String>()
@@ -98,7 +96,6 @@ private struct ParamField: View {
         }
     }
 
-    /// Swatch colour (theme tokens resolved); picking writes a hex value.
     private var colorBinding: Binding<Color> {
         Binding(
             get: {

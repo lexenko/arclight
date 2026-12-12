@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// Label that scrubs a number when dragged horizontally (⇧ = ×10, ⌥ = ×0.1).
 struct ScrubLabel: View {
     enum Phase { case began, changed, ended }
     let text: String
@@ -9,12 +8,10 @@ struct ScrubLabel: View {
     let fine: Bool
     let enabled: Bool
     var animated = false
-    /// Change per dragged pixel (overrides `fine`); results are rounded to it.
     var step: Double? = nil
     var width: CGFloat = UI.labelWidth
     var dimmed = false
     var doc = ""
-    /// Axis letter of a vector field (x / y / z): small and faint.
     var axis = false
     let onScrub: (Double, Phase) -> Void
     @State private var start: Double?
@@ -37,7 +34,6 @@ struct ScrubLabel: View {
         .gesture(
             DragGesture(minimumDistance: 2).onChanged { g in
                 guard enabled, let v = value else { return }
-                // Leaving a focused field first, so it shows the live value (its typed text, if any, commits now).
                 if start == nil { endEditing(); start = v; onScrub(v, .began) }
                 var step = self.step ?? (fine ? 0.005 : 1)
                 let m = NSEvent.modifierFlags
@@ -45,7 +41,7 @@ struct ScrubLabel: View {
                 if m.contains(.option) { step *= 0.1 }
                 var nv = start! + Double(g.translation.width) * step
                 if self.step != nil {
-                    let q = min(1, step)  // keep precision of the step
+                    let q = min(1, step)
                     nv = (nv / q).rounded() * q
                     nv = rounded(nv, places: 4)
                 } else {
@@ -58,7 +54,6 @@ struct ScrubLabel: View {
     }
 }
 
-/// Thin slider in the house style (white fill on a hairline track).
 struct ThinSlider: View {
     let value: Double
     let range: ClosedRange<Double>
@@ -96,13 +91,11 @@ struct ThinSlider: View {
     }
 }
 
-/// Row of small labelled number fields (x / y / z).
 struct VectorFields: View {
     let labels: [String]
     let values: [Double]
     var emphasized = false
     var dimmed = false
-    /// Drag the axis letters to scrub one component (change per pixel); nil = plain labels.
     var scrubStep: Double? = nil
     var scrub: ((Int, Double, ScrubLabel.Phase) -> Void)? = nil
     let commit: (Int, Double) -> Void

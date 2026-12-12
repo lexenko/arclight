@@ -5,7 +5,6 @@ import Testing
 @testable import ArclightCore
 @testable import ArclightEditor
 
-/// Phase 2: the board (artboards around the open one), drawing tools, arrange, and board zoom / pan maths.
 @Suite(.serialized, .requiresMetal) struct ThumbnailBoardTests {
     private func doc() throws -> (EditorDocument, TempProject) {
         let tp = try TempProject("pv-board")
@@ -32,7 +31,7 @@ import Testing
         #expect(d.boardRects().first?.rect.minX == -1400)
         d.moveArtboard("a", by: CGSize(width: -100, height: 50))
         #expect(d.openThumbnail?.artboard("a")?.x == -100 && d.openThumbnail?.artboard("a")?.y == 50)
-        #expect(d.target == .artboard(thumbnail: "p", artboard: "b"))  // still editing B
+        #expect(d.target == .artboard(thumbnail: "p", artboard: "b"))
     }
 
     @Test func drawingToolsCreateLayersFromDrags() throws {
@@ -41,9 +40,9 @@ import Testing
         d.tool = .rect
         d.createLayer(with: .rect, from: CGPoint(x: 100, y: 100), to: CGPoint(x: 300, y: 200))
         let r = try #require(d.scene.node(d.selection ?? ""))
-        #expect(r.props["x"] == .value(200) && r.props["y"] == .value(150))  // rects are centred on x,y
+        #expect(r.props["x"] == .value(200) && r.props["y"] == .value(150))
         #expect(r.props["width"] == .value(200) && r.props["height"] == .value(100))
-        #expect(d.tool == .move)  // back to Move after drawing (Figma)
+        #expect(d.tool == .move)
         d.createLayer(with: .ellipse, from: CGPoint(x: 0, y: 0), to: CGPoint(x: 100, y: 40), square: true)
         let e = try #require(d.scene.node(d.selection ?? ""))
         #expect(e.props["width"] == e.props["height"])
@@ -69,16 +68,13 @@ import Testing
     @Test func boardPanClampKeepsTheBoardReachable() {
         let view = CGSize(width: 1000, height: 600), canvas = CGSize(width: 1280, height: 720)
         let board = CGRect(x: 0, y: 0, width: 2480, height: 1920)
-        // Far to the left (looking at the second artboard) is allowed on a board…
         let p = ViewZoom.clampPan(CGSize(width: -900, height: 0), board: board, canvas: canvas, scale: 0.5, view: view)
         #expect(p.width == -900)
-        // …but not so far that the whole board leaves the view.
         let q = ViewZoom.clampPan(CGSize(width: -5000, height: 0), board: board, canvas: canvas, scale: 0.5, view: view)
         #expect(q.width > -5000)
         let vp = ViewportState()
         vp.viewSize = view; vp.canvas = canvas; vp.pad = 24; vp.board = board
         vp.fitBoard()
-        // The board's centre lands in the middle of the view.
         let s = vp.scale
         #expect(abs(vp.pan.width - (canvas.width / 2 - board.midX) * s) < 0.01)
         #expect(s < vp.fitScale)

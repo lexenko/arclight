@@ -1,7 +1,6 @@
 import ArclightCore
 import SwiftUI
 
-/// Back to the scene page.
 private struct BackButton: View {
     let doc: EditorDocument
     var body: some View {

@@ -4,7 +4,6 @@ import Testing
 @testable import ArclightCore
 
 @Suite struct HermesChatTests {
-    /// In-memory ACP transport that lets tests script Hermes ACP responses, notifications, and server requests.
     final class FakeACPTransport: MCPTransport, @unchecked Sendable {
         private var onLine: (@Sendable (Data) -> Void)?
         private var onClose: (@Sendable () -> Void)?
@@ -87,7 +86,6 @@ import Testing
             ])
         #expect(p.contextWindow == 128000)
 
-        // ask_choice (with Hermes gateway's per-session editor prefix) becomes a choice card when completed.
         let choiceStart: JSONValue = [
             "sessionUpdate": "tool_call",
             "toolCallId": "tc-2",
@@ -132,7 +130,6 @@ import Testing
                 t.push(["jsonrpc": "2.0", "id": id, "result": [:]])
             case "session/prompt":
                 turn += 1
-                // Arclight's own tools are confined to the project: their permission prompts auto-approve.
                 if turn == 1 {
                     t.push([
                         "jsonrpc": "2.0", "id": 99, "method": "session/request_permission",
@@ -190,7 +187,6 @@ import Testing
                         tokens: ChatTokens(input: 100, output: 40))),
             ])
 
-        // Verify session/new attached Arclight's MCP server and permission request got approved.
         let newSessionReq = transport.sent.first { $0["method"]?.string == "session/new" }
         let mcp = newSessionReq?["params"]?["mcpServers"]?.array?.first
         #expect(mcp?["name"]?.string == "arclight")
@@ -200,7 +196,6 @@ import Testing
         let permResp = transport.sent.first { $0["id"] == 99 }
         #expect(permResp?["result"]?["outcome"]?["optionId"]?.string == "allow_once")
 
-        // Second turn should report only the delta (150 in, 50 out) and NOT re-send system instructions.
         collector.clear()
         try await backend.send("Follow up", attachments: [], context: nil) { collector.add($0) }
         #expect(
@@ -236,14 +231,17 @@ import Testing
         let inside: JSONValue = ["kind": "edit", "locations": [["path": "assets/a.png"]]]
         #expect(HermesChatBackend.permissionDecision(title: "write_file", call: inside, projectPath: root) == .ask)
         let outside: JSONValue = ["kind": "edit", "rawInput": ["path": "/etc/hosts"]]
-        guard case .deny(let why) = HermesChatBackend.permissionDecision(title: "write_file", call: outside, projectPath: root)
+        guard
+            case .deny(let why) = HermesChatBackend.permissionDecision(
+                title: "write_file", call: outside, projectPath: root)
         else {
             Issue.record("outside write not denied")
             return
         }
         #expect(why.contains("/etc/hosts"))
         let escape: JSONValue = ["kind": "edit", "rawInput": ["path": "../evil.txt"]]
-        guard case .deny = HermesChatBackend.permissionDecision(title: "write_file", call: escape, projectPath: root) else {
+        guard case .deny = HermesChatBackend.permissionDecision(title: "write_file", call: escape, projectPath: root)
+        else {
             Issue.record("traversal not denied")
             return
         }
@@ -297,10 +295,13 @@ import Testing
         let backend = HermesChatBackend(
             transport: transport, projectPath: "/tmp/Demo.arclight", serverCommand: "/Apps/arclight", session: nil)
         let collector = EventCollector()
-        let sendTask = Task { try await backend.send("Write notes", attachments: [], context: nil) { collector.add($0) } }
+        let sendTask = Task {
+            try await backend.send("Write notes", attachments: [], context: nil) { collector.add($0) }
+        }
         var approval: ChatApproval?
         for _ in 0..<300 where approval == nil {
-            approval = collector.events.compactMap { if case .approval(let a) = $0 { return a } else { return nil } }.first
+            approval =
+                collector.events.compactMap { if case .approval(let a) = $0 { return a } else { return nil } }.first
             if approval == nil { try await Task.sleep(nanoseconds: 10_000_000) }
         }
         guard let a = approval else {
@@ -362,7 +363,9 @@ import Testing
         let denied = transport.sentMessages.first { $0["id"]?.double == 101 }
         #expect(denied?["result"]?["outcome"]?["optionId"]?.string == "deny")
         #expect(
-            collector.events.contains { if case .notice(let s) = $0 { return s.contains("/etc/hosts") } else { return false } })
+            collector.events.contains {
+                if case .notice(let s) = $0 { return s.contains("/etc/hosts") } else { return false }
+            })
         collector.clear()
         try await backend.send("two", attachments: [], context: nil) { collector.add($0) }
         let allowed = transport.sentMessages.first { $0["id"]?.double == 102 }
@@ -383,7 +386,6 @@ import Testing
             #expect(ChatSettings.hermesModel == "alibaba-token-plan:qwen4-max")
             ChatSettings.hermesModel = ""
             #expect(ChatSettings.hermesModel == "")
-            // Claude CLI is official without experimental flags.
             ChatSettings.backend = .cli
             #expect(ChatSettings.backend == .cli)
         }
@@ -430,7 +432,8 @@ import Testing
         )
         #expect(AlibabaImageProvider.sizeParameter(model: "wan2.7-image", width: 1024, height: 1024) == "1K")
         #expect(AlibabaImageProvider.sizeParameter(model: "wan2.7-image-pro", width: 1920, height: 1080) == "2K")
-        #expect(AlibabaImageProvider.sizeParameter(model: "qwen-image-3.0-pro", width: 1024, height: 1024) == "1024*1024")
+        #expect(
+            AlibabaImageProvider.sizeParameter(model: "qwen-image-3.0-pro", width: 1024, height: 1024) == "1024*1024")
 
         let response: JSONValue = [
             "output": [
@@ -451,7 +454,6 @@ import Testing
         let counting = CountingKeychain()
         KeychainStore.backend = counting
         #expect(KeychainStore.alibabaKey(environment: [:], hermesEnvPath: envFile) == "sk-sp-test-123")
-        // .env lookup wins before Keychain, so zero Keychain queries happen.
         #expect(counting.reads.isEmpty)
         if KeychainStore.alibabaKey() != nil {
             _ = KeychainStore.hasAnyImageKey
@@ -465,19 +467,17 @@ import Testing
         #expect(turn.tokensPerSecond == nil)
         turn.tokens = ChatTokens(input: 100, output: 200)
         turn.finished = t0.addingTimeInterval(10)
-        // Without modelTime, falls back to duration: 200 / 10 = 20 tok/s.
         #expect(abs((turn.tokensPerSecond ?? 0) - 20.0) < 1e-6)
-        // With modelTime excluding tool stalls, uses modelTime: 200 / 4 = 50 tok/s.
         turn.modelTime = 4.0
         #expect(abs((turn.tokensPerSecond ?? 0) - 50.0) < 1e-6)
-        // Zero output tokens reports nil speed.
         turn.tokens.output = 0
         #expect(turn.tokensPerSecond == nil)
 
         var p = HermesUpdateParser(model: "qwen4-max")
         p.beginTurn(now: t0)
-        _ = p.feed(["sessionUpdate": "agent_thought_chunk", "content": ["type": "text", "text": "thinking"]], now: t0.addingTimeInterval(2))
-        // Start tool at t+2, end tool at t+7 (5s spent in tool should not count toward model generation time).
+        _ = p.feed(
+            ["sessionUpdate": "agent_thought_chunk", "content": ["type": "text", "text": "thinking"]],
+            now: t0.addingTimeInterval(2))
         _ = p.feed(
             [
                 "sessionUpdate": "tool_call", "toolCallId": "tc-tool", "title": "render_frames",
@@ -496,7 +496,6 @@ import Testing
         let mt = p.finalizeModelTime(now: t0.addingTimeInterval(10))
         #expect(abs(mt - 5.0) < 1e-6)
 
-        // ACP plan notification translates into ChatPlan steps with unique titles.
         let planEv = p.feed([
             "sessionUpdate": "plan",
             "entries": [

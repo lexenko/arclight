@@ -1,7 +1,5 @@
 import AppKit
 
-/// The menu bar. Actions go up the responder chain: the key `EditorWindowController` first, then `AppDelegate`.
-/// Single-key shortcuts (handled by `KeyCommands`) are shown in the titles, not as key equivalents.
 enum MainMenu {
     static func build() -> NSMenu {
         let main = NSMenu()
@@ -104,7 +102,6 @@ enum MainMenu {
         return i
     }
 
-    /// View ▸ App Theme, one item per theme.
     private static func appThemeMenu() -> NSMenuItem {
         let m = NSMenuItem(title: "App Theme", action: nil, keyEquivalent: "")
         let sub = NSMenu(title: "App Theme")

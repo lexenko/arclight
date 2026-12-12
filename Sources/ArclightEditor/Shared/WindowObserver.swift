@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// Reports the hosting window when attached, and again when it enters/leaves full screen or resizes.
 struct WindowObserver: NSViewRepresentable {
     let changed: (NSWindow?) -> Void
 
@@ -34,7 +33,6 @@ struct WindowObserver: NSViewRepresentable {
                 tokens.append(
                     NotificationCenter.default.addObserver(forName: name, object: w, queue: .main) { [weak self] _ in
                         self?.changed?(self?.window)
-                        // Full-screen transitions update the style mask and button windows after the notification.
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
                             self?.changed?(self?.window)
                         }

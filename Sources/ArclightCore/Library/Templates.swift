@@ -1,17 +1,10 @@
 import CoreGraphics
 import Foundation
 
-/// A reusable scene with parameters: `{{name}}` placeholders anywhere in the scene JSON
-/// (a whole string `"{{value}}"` becomes the typed value; inside a longer string it is interpolated).
-/// Canvas placeholders are always available: `{{W}}`, `{{H}}`, `{{CX}}`, `{{CY}}`.
-///
-/// Sources (later wins on id clashes): built-in, `~/Library/Application Support/Arclight/library/templates/*.json`,
-/// and the project's `templates/*.json`.
 public struct Template: Codable, Equatable, Sendable {
     public struct Param: Codable, Equatable, Sendable {
         public var name: String
         public var label: String?
-        /// "text", "number", "color", "symbol", "json" (UI hint).
         public var kind: String?
         public var `default`: JSONValue?
         public var doc: String?
@@ -27,11 +20,8 @@ public struct Template: Codable, Equatable, Sendable {
     public var description: String?
     public var category: String?
     public var params: [Param]
-    /// Scene JSON (its id is replaced on instantiation).
     public var scene: JSONValue
-    /// Theme tokens the template expects; added to the project when missing (never overwritten).
     public var theme: [String: JSONValue]?
-    /// "scene" (default: a motion scene) or "thumbnail" (a thumbnail artboard; `scene.size` is its size).
     public var kind: String?
 
     public var isThumbnail: Bool { kind == "thumbnail" }
@@ -68,8 +58,6 @@ public enum Templates {
 
     public static func get(_ id: String, project: URL?) -> Template? { all(project: project).last { $0.id == id } }
 
-    /// Builds an artboard from a template (thumbnail templates bring their own size; scene templates fit `size`).
-    /// Image parameters left empty point at a placeholder silhouette written into the project's assets.
     public static func instantiateArtboard(
         _ t: Template, params: [String: JSONValue], artboardId: String, size: [Int]? = nil, store: ProjectStore?
     ) throws -> Artboard {
@@ -92,7 +80,6 @@ public enum Templates {
 
     public static let placeholderPhoto = "placeholder-photo.png"
 
-    /// A grey person silhouette (transparent background) to stand in for the user's photo.
     static func writePlaceholder(store: ProjectStore) throws {
         let url = store.assetsURL.appendingPathComponent(placeholderPhoto)
         guard !FileManager.default.fileExists(atPath: url.path) else { return }
@@ -110,7 +97,6 @@ public enum Templates {
         try data.write(to: url, options: .atomic)
     }
 
-    /// Builds a scene: parameters (missing ones fall back to defaults) and canvas size substituted.
     public static func instantiate(
         _ t: Template, params: [String: JSONValue], sceneId: String, canvas: (Int, Int)
     ) throws -> Scene {
@@ -163,8 +149,6 @@ public enum Templates {
         }
     }
 
-    /// Turns an existing scene into a template. Each param names a target `"<layer>.<prop>"` (or `"scene.<field>"`);
-    /// the current value there becomes the default and is replaced by `{{name}}`.
     public static func make(
         from scene: Scene, id: String, name: String, description: String?,
         params: [(param: Template.Param, target: String)]

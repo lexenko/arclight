@@ -4,7 +4,6 @@ import Testing
 @testable import ArclightCore
 @testable import ArclightEditor
 
-/// Edge cases of `LayerTree` not covered by LayersTests: dangling parents, cycles, ordering, ungroup limits.
 @Suite struct LayerTreeCharacterizationTests {
     func scene(_ nodes: [Node]) -> ArclightCore.Scene {
         var s = ArclightCore.Scene(id: "s", duration: 4)
@@ -29,7 +28,6 @@ import Testing
         ])
         #expect(LayerTree.ancestors(s, "c") == ["a", "b"])
         #expect(LayerTree.subtree(s, "a") == ["a", "b", "c"])
-        // Neither group is a root, so nothing is listed.
         #expect(LayerTree.rows(s, selection: nil, pinned: false).isEmpty)
     }
 
@@ -56,7 +54,7 @@ import Testing
         s.camera = .keys([Keyframe(t: 0, v: ["fov": 30]), Keyframe(t: 1, v: ["fov": 40])])
         s.fog = .value(["near": 1])
         let rows = LayerTree.rows(s, selection: LayerTree.lookId)
-        #expect(rows.map(\.id) == ["@camera", "@look"])  // static fog: no sub-row; the camera row shows its own keys
+        #expect(rows.map(\.id) == ["@camera", "@look"])
         #expect(LayerTree.rows(s, selection: LayerTree.cameraId).map(\.id) == ["@camera", "@look"])
         #expect(LayerTree.lookSummary(s) == "fog")
         #expect(LayerTree.cameraSummary(s) == "fov 30 · moving")
@@ -73,9 +71,7 @@ import Testing
             Node(id: "a", type: "shape", parent: "g", props: ["x": .value(1)]),
         ])
         let ops = LayerTree.ungroupOps(s, groups: ["g"])
-        // Rotated group: children keep their own x; they move to the group's parent.
         #expect(ops == [["op": "set", "id": "a", "parent": "outer"], ["op": "remove", "id": "g"]])
-        // An expression on the child is left alone, a missing prop gets the offset.
         let t = scene([
             Node(id: "g", type: "group", props: ["x": .value(10), "y": .value(0)]),
             Node(id: "a", type: "shape", parent: "g", props: ["x": .expr("t")]),

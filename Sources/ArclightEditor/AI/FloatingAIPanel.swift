@@ -2,30 +2,17 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// The AI panel as a card floating over the viewport column: takes no layout space, drags by its header
-/// (snapping into corners), resizes from its bottom corners, collapses to its header, and remembers all of it
-/// (`AIPanelLayout`). In a very small window it covers the viewport like a sheet.
-///
-/// An in-window overlay rather than a separate `NSPanel`: it follows the window everywhere (full screen,
-/// Spaces, minimise, tabs) with no window management, keeps the editor window key so transport keys and
-/// menus keep working while you watch the AI, themes with the window, and shows in off-screen snapshots.
-/// Apply it as an overlay of the column it floats over.
 struct FloatingAIPanel: View {
     let doc: EditorDocument
-    /// The top-bar AI pill's frame (global), so the panel opens out of it and closes back into it.
     var pill: CGRect = .zero
     @Preference(Pref.aiPanel) private var open = false
     @Preference(Pref.aiFloat) private var raw = ""
-    /// Full size: the panel covers the whole editor area (a focus mode for long chats).
     @Preference("aiPanel.expanded") private var expanded = false
     @Preference(Pref.aiFloating) private var floating = true
-    /// Header drag in progress (translation).
     @State private var drag: CGSize?
-    /// Corner resize in progress: frame at the start, and the live layout.
     @State private var resizeStart: CGRect?
     @State private var live: AIPanelLayout?
     @State private var window: NSWindow?
-    /// Panel frame in window space while open (registered with `FloatingRegions` once the window is known).
     @State private var region: CGRect?
 
     private var saved: AIPanelLayout { raw.isEmpty ? AIPanelLayout() : AIPanelLayout.decode(raw) ?? AIPanelLayout() }
@@ -78,7 +65,6 @@ struct FloatingAIPanel: View {
         return AIPanelLayout.clamped(f.offsetBy(dx: d.width, dy: d.height), in: c)
     }
 
-    /// Scale + fade out of the pill (fade only with reduced motion).
     private func transition(_ global: CGRect) -> AnyTransition {
         guard !Motion.reduce else { return .opacity }
         var anchor = UnitPoint.topTrailing
@@ -149,7 +135,6 @@ struct FloatingAIPanel: View {
     }
 }
 
-/// Bottom-corner resize grip: two short diagonal strokes.
 private struct ResizeGrip: View {
     let leading: Bool
     @State private var hover = false
@@ -187,62 +172,6 @@ private extension View {
     }
 }
 
-/// Header: what the AI is doing, and the panel's own controls. Doubles as the drag handle.
-struct AIPanelHeader: View {
-    let doc: EditorDocument
-    let collapsed: Bool
-    var draggable = true
-    var expanded = false
-    let toggleCollapsed: () -> Void
-    var toggleExpanded: () -> Void = {}
-    let close: () -> Void
-    @ObservedObject private var monitor = AgentMonitor.shared
-
-    var body: some View {
-        SwiftUI.TimelineView(SecondsWhile(on: !monitor.agents.isEmpty)) { ctx in
-            let s = AIStatus.compute(for: doc, agents: monitor.agents, now: ctx.date)
-            let busy = s.isBusy
-            HStack(spacing: 7) {
-                Image(systemName: "sparkles").font(.system(size: 11, weight: .semibold)).foregroundStyle(UI.ai)
-                Text("AI").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(UI.text)
-                StatusDot(color: s.dotColor, pulsing: busy)
-                Text(s.text).font(UI.small).foregroundStyle(s.kind == .none ? UI.dim : UI.label2).lineLimit(1)
-                    .truncationMode(.tail)
-                    .contentTransition(.opacity)
-                    .animation(UI.fade, value: s.text)
-                Spacer(minLength: 4)
-                IconButton(
-                    symbol: "folder", help: "Copy project path — paste it to your AI agent so it opens this project"
-                ) {
-                    MCPSetup.copy(doc.url.path)
-                    doc.flash("Project path copied — paste it to your AI agent")
-                }
-                IconButton(symbol: "macwindow.on.rectangle", help: "Open the chats in their own window (⇧⌘A)") {
-                    doc.openChatWindow()
-                }
-                IconButton(
-                    symbol: expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                    help: expanded
-                        ? "Back to a floating panel (double-click the bar)" : "Full size (double-click the bar)",
-                    action: toggleExpanded)
-                IconButton(
-                    symbol: collapsed ? "chevron.down" : "chevron.up",
-                    help: collapsed ? "Expand the AI panel" : "Collapse to this bar",
-                    action: toggleCollapsed)
-                IconButton(symbol: "xmark", help: "Close the AI panel (⌥⌘A)", action: close)
-            }
-            .padding(.leading, 12).padding(.trailing, 6)
-            .frame(height: AIPanelLayout.headerHeight)
-            .background(UI.panel)
-            .hitArea()
-            .onTapGesture(count: 2) { toggleExpanded() }
-            .cursor(draggable ? .openHand : .arrow)
-            .help(draggable ? "Drag to move · snaps to the corners" : "")
-        }
-    }
-}
-
-/// Lets the top-bar pill report where it is (global frame), for the panel's open/close animation.
 struct AIPillFrameKey: PreferenceKey {
     static let defaultValue: CGRect = .zero
     static func reduce(value: inout CGRect, nextValue: () -> CGRect) {

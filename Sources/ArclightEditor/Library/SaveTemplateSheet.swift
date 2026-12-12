@@ -1,7 +1,6 @@
 import ArclightCore
 import SwiftUI
 
-/// "Save scene as template…": name, id, description, category, scope, and which values become parameters.
 struct SaveTemplateSheet: View {
     let doc: EditorDocument
     let scene: Scene
@@ -55,7 +54,6 @@ struct SaveTemplateSheet: View {
         .onAppear {
             name = scene.name ?? scene.id
             id = LibraryModel.slug(name).isEmpty ? scene.id : LibraryModel.slug(name)
-            // Texts and counter values are the usual parameters.
             picked = Set(cands.filter { $0.prop == "text" || $0.prop == "value" || $0.kind == "symbol" }.map(\.id))
         }
     }
@@ -117,7 +115,6 @@ struct LabeledField<Content: View>: View {
     }
 }
 
-/// Checkbox list of a scene's simple values (texts, numbers, colours, symbols), grouped by layer.
 private struct ParamPicker: View {
     let candidates: [LibraryModel.ParamCandidate]
     @Binding var picked: Set<String>
@@ -183,7 +180,9 @@ private struct CategoryField: View {
                 Image(systemName: "chevron.down").font(.system(size: 10))
                     .foregroundStyle(cats.isEmpty ? UI.faint : (hover || popover.isPresented ? UI.text : UI.dim))
                     .frame(width: 24, height: 24)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(hover || popover.isPresented ? UI.hover : .clear))
+                    .background(
+                        RoundedRectangle(cornerRadius: 5).fill(hover || popover.isPresented ? UI.hover : .clear)
+                    )
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain).fixedSize().onHover { hover = $0 }.cursor(.pointingHand).disabled(cats.isEmpty)

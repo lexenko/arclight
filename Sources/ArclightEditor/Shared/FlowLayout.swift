@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Lays children left to right at their ideal sizes, wrapping onto new lines; each line starts at the leading edge,
-/// or ends at the trailing one.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 4
     var alignment: HorizontalAlignment = .leading

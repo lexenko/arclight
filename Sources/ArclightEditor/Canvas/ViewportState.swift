@@ -1,23 +1,16 @@
 import AppKit
 import SwiftUI
 
-/// Zoom and pan of the viewer (view state, not saved in the document). `zoom == nil` means Fit (letterboxed).
 @Observable final class ViewportState {
     var zoom: CGFloat?
-    /// Offset of the canvas centre from the viewport centre, in points.
     var pan: CGSize = .zero
 
-    /// Last laid-out viewport size, canvas size (px) and Fit padding; set by the viewport.
     @ObservationIgnored var viewSize: CGSize = .zero
     @ObservationIgnored var canvas: CGSize = CGSize(width: 1920, height: 1080)
     @ObservationIgnored var pad: CGFloat = 24
-    /// Plain NSView behind the viewport, used to hit-test AppKit events (scroll, pinch, clicks).
     @ObservationIgnored weak var anchorView: NSView?
     let events = CanvasEvents()
-    /// Thumbnail workspace: every artboard of the page, in the open artboard's pixel coordinates (it sits at 0,0).
-    /// Panning may then reach any artboard, and "fit all" frames the whole page. nil for motion scenes.
     @ObservationIgnored var board: CGRect?
-    /// Sets `board` from inside a view body (a plain var: no view update).
     func setBoard(_ r: CGRect?) { board = r }
 
     var fitScale: CGFloat { ViewZoom.fit(canvas: canvas, view: viewSize, pad: pad) }
@@ -26,7 +19,6 @@ import SwiftUI
 
     func fit() { zoom = nil; pan = .zero }
 
-    /// Sets an absolute scale, keeping the canvas point under `pointer` (viewport coords) fixed.
     func setScale(_ s: CGFloat, at pointer: CGPoint? = nil) {
         let s0 = scale, s1 = ViewZoom.clamp(s, fit: fitScale)
         let p = pointer.map { CGPoint(x: $0.x - viewSize.width / 2, y: $0.y - viewSize.height / 2) } ?? .zero
@@ -58,40 +50,32 @@ import SwiftUI
         return ViewZoom.clampPan(p, board: b, canvas: canvas, scale: s, view: viewSize)
     }
 
-    /// Frames every artboard of the page (⇧1).
     func fitBoard() {
         guard let b = board else { fit(); return }
         let s = ViewZoom.fit(canvas: b.size, view: viewSize, pad: pad)
         zoom = ViewZoom.clamp(s, fit: s)
-        // Pan is the open canvas centre's offset from the view centre: put the board's centre in the middle.
         pan = CGSize(width: (canvas.width / 2 - b.midX) * s, height: (canvas.height / 2 - b.midY) * s)
     }
 
-    /// Centres a board rect (an artboard or a selection) at the current zoom, or zooms to it with `zoomIn`.
     func show(_ r: CGRect, zoomIn: Bool = false) {
         let s = zoomIn ? ViewZoom.clamp(ViewZoom.fit(canvas: r.size, view: viewSize, pad: pad * 3)) : scale
         zoom = s
         pan = CGSize(width: (canvas.width / 2 - r.midX) * s, height: (canvas.height / 2 - r.midY) * s)
     }
 
-    /// Canvas pixel under a viewport point.
     func canvasPoint(_ p: CGPoint) -> CGPoint {
         ViewZoom.canvasPoint(p, view: viewSize, canvas: canvas, scale: scale, pan: pan)
     }
 
-    /// Top-left of the canvas in viewport coordinates.
     var canvasOrigin: CGPoint {
         ViewZoom.canvasOrigin(view: viewSize, canvas: canvas, scale: scale, pan: pan)
     }
 }
 
-/// Which document's canvas was clicked last (keyboard nudge only acts while the canvas has focus).
 enum CanvasFocus {
     static var doc: ObjectIdentifier?
 }
 
-/// AppKit event monitor for the viewer: pinch / ⌘-scroll zoom at the pointer, two-finger scroll and
-/// middle-drag pan, ⌥-scroll dolly, and canvas focus tracking. Only events over the viewport are consumed.
 final class CanvasEvents {
     private var monitor: LocalEventMonitor?
     private var dollyEnd: DispatchWorkItem?
@@ -113,12 +97,10 @@ final class CanvasEvents {
         monitor = nil
     }
 
-    /// Viewport-local point (top-left origin) of an event, or nil when it isn't over the viewport.
     private func local(_ e: NSEvent, _ vp: ViewportState) -> CGPoint? {
         guard let v = vp.anchorView, let w = v.window, e.window === w else { return nil }
         let p = v.convert(e.locationInWindow, from: nil)
         guard v.bounds.contains(p) else { return nil }
-        // The floating AI panel sits over the viewport: its scrolls and clicks are its own.
         if FloatingRegions.contains(windowPoint: e.locationInWindow, in: w) { return nil }
         return CGPoint(x: p.x, y: v.isFlipped ? p.y : v.bounds.height - p.y)
     }
@@ -160,7 +142,6 @@ final class CanvasEvents {
         }
     }
 
-    /// ⌥-scroll dolly; a burst of scroll events is one undo step.
     private func dolly(_ doc: EditorDocument, factor: Float) {
         if !dollying { doc.beginGesture(); dollying = true }
         doc.dollyCamera(factor: factor)
@@ -173,7 +154,6 @@ final class CanvasEvents {
     }
 }
 
-/// Zero-cost NSView behind the viewport that gives `CanvasEvents` a frame to hit-test against.
 struct ViewportAnchor: NSViewRepresentable {
     let vp: ViewportState
 

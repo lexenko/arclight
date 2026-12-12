@@ -2,7 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Thumbnail workspace, left sidebar: thumbnail pages, each with its artboards (thumbnail, variants, covers).
 struct ThumbnailsSidebar: View {
     let doc: EditorDocument
     @State private var hover: String?
@@ -67,7 +66,6 @@ struct ThumbnailsSidebar: View {
     @ViewBuilder private func row(_ p: ArclightCore.Thumbnail, _ a: Artboard) -> some View {
         let key = p.id + "/" + a.id
         let selected = doc.target == .artboard(thumbnail: p.id, artboard: a.id)
-        // The open artboard's thumbnail follows the working copy as you edit.
         let shown = selected ? doc.scene : a.asScene(thumbnail: p.id, rev: p.rev)
         HStack(spacing: 8) {
             SceneThumb(doc: doc, scene: shown)
@@ -131,7 +129,6 @@ struct ThumbnailsSidebar: View {
     }
 }
 
-/// "+" on a page: a new artboard from a size preset.
 private struct AddArtboardMenu: View {
     let doc: EditorDocument
     let thumbnail: String
@@ -192,9 +189,15 @@ private struct AddArtboardMenu: View {
                     if doc.target.thumbnailId == thumbnail {
                         PopoverMenuDivider()
                         PopoverMenuSection("A/B variants of the open artboard")
-                        PopoverMenuRow(title: "2 colour variants") { popover.dismiss(); doc.makeVariants(.color) }
-                        PopoverMenuRow(title: "2 zoom variants") { popover.dismiss(); doc.makeVariants(.zoom) }
-                        PopoverMenuRow(title: "2 background variants") { popover.dismiss(); doc.makeVariants(.background) }
+                        PopoverMenuRow(title: "2 colour variants") {
+                            popover.dismiss(); doc.makeVariants(.color)
+                        }
+                        PopoverMenuRow(title: "2 zoom variants") {
+                            popover.dismiss(); doc.makeVariants(.zoom)
+                        }
+                        PopoverMenuRow(title: "2 background variants") {
+                            popover.dismiss(); doc.makeVariants(.background)
+                        }
                         PopoverMenuDivider()
                         PopoverMenuSection("Background picture")
                         PopoverMenuRow(title: "Best Frame from a Video…", symbol: "film") {
@@ -214,7 +217,6 @@ private struct AddArtboardMenu: View {
     }
 }
 
-/// "+" in the Thumbnails header.
 private struct NewThumbnailMenu: View {
     let doc: EditorDocument
     @State private var popover = PopoverToggle()
@@ -249,7 +251,6 @@ private struct NewThumbnailMenu: View {
     }
 }
 
-/// Whether the open page follows the project theme, with the switch to detach or re-link it.
 private struct ThemeLinkRow: View {
     let doc: EditorDocument
     let thumbnail: ArclightCore.Thumbnail
@@ -272,7 +273,6 @@ private struct ThemeLinkRow: View {
     }
 }
 
-/// Reference thumbnails kept with the page (never exported): add a picture or a YouTube link, analyse, remove.
 private struct ReferencesSection: View {
     let doc: EditorDocument
     let thumbnail: ArclightCore.Thumbnail
@@ -332,7 +332,6 @@ private struct ReferenceThumb: View {
                 UI.raised
             }
         }
-        // Off the main thread, once per file (not on every redraw).
         .task(id: url) {
             let u = url
             image = await Task.detached(priority: .utility) { try? ImageData.load(u) }.value
@@ -342,7 +341,6 @@ private struct ReferenceThumb: View {
     }
 }
 
-/// What the on-device analysis found in a reference, with a button to take its colours.
 private struct ReferenceReportView: View {
     let doc: EditorDocument
     let asset: String

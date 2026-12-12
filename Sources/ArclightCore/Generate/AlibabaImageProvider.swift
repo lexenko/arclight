@@ -1,8 +1,6 @@
 import CoreGraphics
 import Foundation
 
-/// Generates images using Alibaba Cloud Model Studio Token Plan (`qwen-image-3.0-pro`, `wan2.7-image`,
-/// `wan2.7-image-pro`) via DashScope's synchronous multimodal-generation endpoint.
 public struct AlibabaImageProvider: ImageProvider {
     public let name = "Alibaba Token Plan"
     let key: String
@@ -27,32 +25,28 @@ public struct AlibabaImageProvider: ImageProvider {
         AlibabaImageProvider(key: key, model: model, baseURL: endpoint.absoluteString, session: session)
     }
 
-    /// Maps catalog IDs (`"alibaba/qwen-image-3.0-pro"`) or bare IDs (`"qwen-image-3.0-pro"`) to the API model name.
     public static func apiModelName(_ id: String) -> String {
         if id.hasPrefix("alibaba/") { return String(id.dropFirst("alibaba/".count)) }
         return id
     }
 
-    /// Resolves any base URL (bare host, `/compatible-mode/v1`, or full generation path) to the multimodal endpoint.
     public static func resolveEndpoint(baseURL: String?) -> URL {
         let raw = (baseURL ?? defaultBase).trimmingCharacters(in: .whitespacesAndNewlines)
         if raw.contains("/services/aigc/"), let u = URL(string: raw) { return u }
-        let stripped = raw
+        let stripped =
+            raw
             .replacingOccurrences(of: "/compatible-mode/v1", with: "")
             .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let base = stripped.isEmpty ? defaultBase : stripped
         return URL(string: base + generationPath) ?? URL(string: defaultBase + generationPath)!
     }
 
-    /// Formats requested dimensions for the model: `wan2.7-image*` uses `"1K"` / `"2K"`, while `qwen-image*` uses
-    /// `"W*H"` rounded to valid aspect dimensions.
     public static func sizeParameter(model: String, width: Int, height: Int) -> String {
         let m = apiModelName(model).lowercased()
         if m.hasPrefix("wan") {
             let maxEdge = max(width, height)
             return maxEdge >= 1600 ? "2K" : "1K"
         }
-        // Qwen Image 3.0 accepts "W*H" pixel dimensions (clamped to multiples of 16 within 512..2048).
         let aspect = Double(max(1, width)) / Double(max(1, height))
         let targetArea = Double(min(max(width * height, 512 * 512), 1664 * 1024))
         let w = max(512, min(2048, Int((sqrt(targetArea * aspect) / 16.0).rounded()) * 16))
@@ -67,7 +61,8 @@ public struct AlibabaImageProvider: ImageProvider {
     public func generate(
         prompt: String, width: Int, height: Int, seed: Int?, options: GenerateOptions
     ) async throws -> GeneratedImage {
-        let chosen = model.isEmpty || model == ModelCatalog.auto ? Self.apiModelName(ModelCatalog.defaultAlibabaImage) : model
+        let chosen =
+            model.isEmpty || model == ModelCatalog.auto ? Self.apiModelName(ModelCatalog.defaultAlibabaImage) : model
         let size = Self.sizeParameter(model: chosen, width: width, height: height)
         var params: [String: JSONValue] = [
             "size": .string(size),
@@ -123,7 +118,8 @@ public struct AlibabaImageProvider: ImageProvider {
     }
 
     public func fill(image: CGImage, mask: CGImage, prompt: String, seed: Int?) async throws -> CGImage {
-        throw ImageAIError.unsupported("Alibaba Token Plan doesn't support mask inpainting; add a fal.ai key for Fill/Expand")
+        throw ImageAIError.unsupported(
+            "Alibaba Token Plan doesn't support mask inpainting; add a fal.ai key for Fill/Expand")
     }
 
     public func removeBackground(image: CGImage) async throws -> CGImage {
@@ -134,7 +130,6 @@ public struct AlibabaImageProvider: ImageProvider {
         throw ImageAIError.unsupported("Alibaba Token Plan doesn't support upscaling; add a fal.ai key for Upscale")
     }
 
-    /// Extracts the generated image URL from DashScope's `output.choices[0].message.content[*].image` (or OpenAI `data[0].url`).
     static func imageURL(in json: JSONValue) -> String? {
         if let choices = json["output"]?["choices"]?.array {
             for c in choices {

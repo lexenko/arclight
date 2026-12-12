@@ -1,6 +1,5 @@
 import Foundation
 
-/// One model exposed by Hermes Agent's ACP `session/new` response.
 public struct HermesModelOption: Codable, Equatable, Hashable, Identifiable, Sendable {
     public var id: String
     public var name: String
@@ -10,13 +9,11 @@ public struct HermesModelOption: Codable, Equatable, Hashable, Identifiable, Sen
         self.id = id; self.name = name; self.provider = provider
     }
 
-    /// Short human-friendly label (e.g. `"qwen4-max"` from `"Alibaba Cloud (Token Plan) · qwen4-max"`).
     public var shortName: String {
         if let r = name.range(of: " · ") { return String(name[r.upperBound...]) }
         return Self.shortId(id)
     }
 
-    /// Strips a leading provider prefix (`"alibaba-token-plan:qwen4-max"` -> `"qwen4-max"`).
     public static func shortId(_ id: String) -> String {
         if let colon = id.lastIndex(of: ":") {
             let tail = String(id[id.index(after: colon)...])
@@ -30,7 +27,6 @@ public struct HermesModelOption: Codable, Equatable, Hashable, Identifiable, Sen
     }
 }
 
-/// Lists and caches the models configured in the user's Hermes Agent installation (via `hermes acp`).
 public enum HermesModelCatalog {
     public struct Snapshot: Equatable, Sendable {
         public var current: String?
@@ -47,7 +43,6 @@ public enum HermesModelCatalog {
         lock.withLock { cache[executable.path] }
     }
 
-    /// Queries `hermes acp` (`initialize` + `session/new`) for its configured model catalog.
     public static func fetch(executable: URL, force: Bool = false) async -> Snapshot {
         if !force, let hit = cached(for: executable) { return hit }
         var env = ProcessInfo.processInfo.environment
@@ -85,17 +80,12 @@ public enum HermesModelCatalog {
     }
 }
 
-/// Runs chat turns through the user's installed Hermes Agent (`hermes acp`) over JSON-RPC 2.0 stdio (ACP),
-/// attaching Arclight's MCP server (`arclight mcp --project <path> --chat`) per session. Uses Hermes's own
-/// configured provider, model, and credentials (for example Alibaba Token Plan, OpenRouter, etc.).
 public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
     public var history: [JSONValue] { [] }
     public private(set) var cliSession: String?
-    /// The active model reported by Hermes (`models.currentModelId` on `session/new` / `session/resume`).
     public private(set) var activeModel: String?
 
     private let transport: MCPTransport
-    /// Requested Hermes model id (empty: use Hermes's own configured default).
     let model: String
     let effort: ChatEffort
     let projectPath: String
@@ -109,12 +99,9 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
     private var pending: [Int: CheckedContinuation<JSONValue, Error>] = [:]
     private var approvalRequests: [String: JSONValue] = [:]
 
-    /// True once we have sent Arclight's system instructions on this session (or resumed an existing one).
     private var sentSystemPrompt = false
-    /// Active turn's event handler and update parser; nil between turns (and during `session/resume` history replay).
     private var turnHandler: (@Sendable (ChatEvent) -> Void)?
     private var turnParser: HermesUpdateParser?
-    /// Running cumulative session tokens from `PromptResponse.usage`, so each turn reports its own delta.
     private var lastSessionTokens = ChatTokens()
 
     public convenience init(
@@ -178,8 +165,6 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
         }
     }
 
-    // MARK: ACP session lifecycle
-
     private func ensureSession() async throws -> String {
         if let sid = cliSession, initialized { return sid }
         if !started {
@@ -228,20 +213,18 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
         if let m = response["models"]?["currentModelId"]?.string, !m.isEmpty {
             activeModel = m
         }
-        // Switch to the user-selected Hermes model when it differs from the session's default.
         if !model.isEmpty, model != activeModel {
-            if (try? await request("session/set_model", ["sessionId": .string(sid), "modelId": .string(model)])) != nil {
+            if (try? await request("session/set_model", ["sessionId": .string(sid), "modelId": .string(model)])) != nil
+            {
                 activeModel = model
             }
         }
-        // Best-effort reasoning effort: ignore if the configured model/provider doesn't expose it.
         _ = try? await request(
             "session/set_config_option",
             ["sessionId": .string(sid), "configId": "reasoning_effort", "value": .string(effort.rawValue)])
         return sid
     }
 
-    /// Lightweight one-shot handshake + `session/new` (no MCP servers) to inspect available Hermes models.
     func probeModels() async -> HermesModelCatalog.Snapshot {
         do {
             try transport.start(
@@ -271,7 +254,6 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
         }
     }
 
-    /// Builds the ACP `prompt` content block array from Arclight's system prompt, editor context, attachments, and text.
     static func promptBlocks(
         _ text: String, attachments: [ChatAttachment], context: String?, systemPrompt: String?
     ) -> [JSONValue] {
@@ -312,7 +294,8 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
         return blocks
     }
 
-    private func extractTurnUsage(_ usage: JSONValue?, parser: HermesUpdateParser?, modelTime: Double = 0) -> ChatUsage? {
+    private func extractTurnUsage(_ usage: JSONValue?, parser: HermesUpdateParser?, modelTime: Double = 0) -> ChatUsage?
+    {
         let model = parser?.model ?? activeModel
         let contextWindow = parser?.contextWindow
         let trackedTime: Double? = modelTime >= 0.05 ? modelTime : nil
@@ -326,7 +309,6 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
             output: int("outputTokens"),
             cacheRead: int("cachedReadTokens"),
             cacheWrite: int("cachedWriteTokens"))
-        // Hermes reports cumulative session totals in PromptResponse.usage; turn delta is the growth since last turn.
         let delta: ChatTokens
         if total.input >= lastSessionTokens.input && total.output >= lastSessionTokens.output {
             delta = ChatTokens(
@@ -342,8 +324,6 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
         return ChatUsage(
             scope: .turn, model: model, tokens: delta, modelTime: trackedTime, contextWindow: contextWindow)
     }
-
-    // MARK: JSON-RPC 2.0
 
     private func request(_ method: String, _ params: [String: JSONValue]) async throws -> JSONValue {
         let id = lock.withLock { () -> Int in
@@ -383,9 +363,7 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
     }
 
     private func write(_ v: JSONValue) {
-        let enc = JSONEncoder()
-        enc.outputFormatting = [.withoutEscapingSlashes]
-        guard let d = try? enc.encode(v) else { return }
+        guard let d = try? JSONFormat.wire().encode(v) else { return }
         transport.send(d)
     }
 
@@ -394,13 +372,11 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
         let method = msg["method"]?.string
         let id = msg["id"]
 
-        // Server-to-client request (has both `id` and `method`).
         if let method, let id, id != .null {
             handleServerRequest(id: id, method: method, params: msg["params"])
             return
         }
 
-        // Notification (has `method`, no `id`).
         if let method {
             if method == "session/update", let update = msg["params"]?["update"] {
                 let (events, handler): ([ChatEvent], (@Sendable (ChatEvent) -> Void)?) = lock.withLock {
@@ -416,7 +392,6 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
             return
         }
 
-        // Response to one of our requests.
         guard let numId = id?.double else { return }
         let c = lock.withLock { pending.removeValue(forKey: Int(numId)) }
         guard let c else { return }
@@ -439,8 +414,6 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
             "error": ["code": -32601, "message": .string("Method not supported: \(method)")],
         ])
     }
-
-    // MARK: Permissions
 
     public func resolveApproval(_ id: String, option: String?) {
         let rpcId: JSONValue? = lock.withLock { approvalRequests.removeValue(forKey: id) }
@@ -501,8 +474,6 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
 
     enum PermissionDecision: Equatable { case allow, deny(String), ask }
 
-    /// Arclight's own tools are confined to the project and revertible, reads are harmless; the agent's own
-    /// writes and commands ask the user, and anything aimed outside the project is refused outright.
     static func permissionDecision(title: String, call: JSONValue?, projectPath: String) -> PermissionDecision {
         if isArclightTool(title) { return .allow }
         let kind = call?["kind"]?.string ?? ""
@@ -545,191 +516,5 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
             return values
         }
         for c in all { c.resume(throwing: error) }
-    }
-}
-
-/// Translates Hermes ACP `session/update` payloads into Arclight `ChatEvent`s.
-struct HermesUpdateParser {
-    var model: String?
-    private(set) var contextWindow: Int?
-    private var choices: [String: [String: JSONValue]] = [:]
-    private var plans: Set<String> = []
-    private var openTools: Set<String> = []
-    private var modelPhaseStart: Date?
-    private(set) var activeModelTime: Double = 0
-
-    init(model: String? = nil) { self.model = model }
-
-    mutating func beginTurn(now: Date = Date()) {
-        modelPhaseStart = now
-        activeModelTime = 0
-    }
-
-    private mutating func pauseModelTime(now: Date) {
-        if let start = modelPhaseStart {
-            activeModelTime += max(0, now.timeIntervalSince(start))
-            modelPhaseStart = nil
-        }
-    }
-
-    private mutating func resumeModelTime(now: Date) {
-        if modelPhaseStart == nil { modelPhaseStart = now }
-    }
-
-    mutating func finalizeModelTime(now: Date = Date()) -> Double {
-        pauseModelTime(now: now)
-        return activeModelTime
-    }
-
-    mutating func feed(_ update: JSONValue, now: Date = Date()) -> [ChatEvent] {
-        guard let kind = update["sessionUpdate"]?.string else { return [] }
-        switch kind {
-        case "agent_message_chunk":
-            guard let text = update["content"]?["text"]?.string, !text.isEmpty else { return [] }
-            if openTools.isEmpty { resumeModelTime(now: now) }
-            return [.text(text)]
-        case "agent_thought_chunk":
-            guard let text = update["content"]?["text"]?.string, !text.isEmpty else { return [] }
-            if openTools.isEmpty { resumeModelTime(now: now) }
-            return [.thinking(text)]
-        case "tool_call":
-            guard let id = update["toolCallId"]?.string else { return [] }
-            let name = Self.toolName(from: update["title"]?.string ?? "tool")
-            let rawInput =
-                update["rawInput"]?.object
-                ?? Self.firstText(update["content"]?.array).flatMap {
-                    try? JSONDecoder().decode(JSONValue.self, from: Data($0.utf8))
-                }?.object
-            if name == ChatPlan.toolName {
-                plans.insert(id)
-                if let rawInput, let p = try? ChatPlan.parse(rawInput) { return [.plan(p)] }
-                return []
-            }
-            if name == ChatChoice.toolName {
-                choices[id] = rawInput ?? [:]
-                return []
-            }
-            let wasEmpty = openTools.isEmpty
-            openTools.insert(id)
-            if wasEmpty { pauseModelTime(now: now) }
-            let inputStr: String
-            if let rawInput {
-                inputStr = ChatPrompt.compact(.object(rawInput))
-            } else if let text = Self.firstText(update["content"]?.array) {
-                inputStr = text
-            } else {
-                inputStr = "{}"
-            }
-            return [.toolStart(id: id, name: name, input: inputStr)]
-        case "tool_call_update":
-            guard let id = update["toolCallId"]?.string else { return [] }
-            let status = update["status"]?.string
-            guard status == "completed" || status == "failed" else { return [] }
-            let ok = status == "completed"
-            if plans.remove(id) != nil { return [] }
-            let content = Self.extractContent(update)
-            if let input = choices.removeValue(forKey: id) {
-                if ok, let c = try? ChatChoice.parse(id: id, input: input) { return [.choice(c)] }
-                return [
-                    .toolStart(id: id, name: ChatChoice.toolName, input: ChatPrompt.compact(.object(input))),
-                    .toolEnd(id: id, ok: false, summary: ChatPrompt.summary(content), image: nil),
-                ]
-            }
-            guard openTools.remove(id) != nil else { return [] }
-            if openTools.isEmpty { resumeModelTime(now: now) }
-            return [
-                .toolEnd(
-                    id: id, ok: ok, summary: ChatPrompt.summary(content), image: ChatPrompt.firstImage(content))
-            ]
-        case "plan":
-            let entries = update["entries"]?.array ?? []
-            var steps: [ChatPlan.Step] = []
-            for (i, e) in entries.enumerated() {
-                guard let rawTitle = e["content"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
-                    !rawTitle.isEmpty
-                else { continue }
-                let cancelled = rawTitle.hasPrefix("[cancelled] ")
-                let cleanTitle = cancelled ? String(rawTitle.dropFirst("[cancelled] ".count)) : rawTitle
-                let title = steps.contains { $0.title == cleanTitle } ? "\(cleanTitle) (\(i + 1))" : cleanTitle
-                let st: ChatPlan.Status
-                if cancelled {
-                    st = .skipped
-                } else {
-                    switch e["status"]?.string {
-                    case "completed": st = .done
-                    case "in_progress": st = .active
-                    default: st = .pending
-                    }
-                }
-                steps.append(ChatPlan.Step(title: title, status: st))
-            }
-            guard !steps.isEmpty else { return [] }
-            return [.plan(ChatPlan(goal: "Plan", steps: Array(steps.prefix(15))))]
-        case "usage_update":
-            if let size = update["size"]?.double.map(Int.init), size > 0 {
-                contextWindow = size
-            }
-            if let used = update["used"]?.double.map(Int.init), used > 0 {
-                return [
-                    .usage(
-                        ChatUsage(
-                            scope: .request, model: model, tokens: ChatTokens(input: used),
-                            contextWindow: contextWindow))
-                ]
-            }
-            return []
-        default:
-            return []
-        }
-    }
-
-    /// Extracts the clean tool name from Hermes's `"<tool_name>: <preview>"` title, stripping any `mcp__<server>__`
-    /// prefix (including Hermes gateway's per-session `mcp__editor_arclight_<hash>__` prefix).
-    static func toolName(from title: String) -> String {
-        let base = title.range(of: ": ").map { String(title[..<$0.lowerBound]) } ?? title
-        if base.hasPrefix("mcp__") {
-            let afterMcp = base.dropFirst("mcp__".count)
-            if let sep = afterMcp.range(of: "__") {
-                return String(afterMcp[sep.upperBound...])
-            }
-        }
-        if base.hasPrefix("mcp_arclight_") {
-            return String(base.dropFirst("mcp_arclight_".count))
-        }
-        return base
-    }
-
-    private static func firstText(_ blocks: [JSONValue]?) -> String? {
-        guard let blocks else { return nil }
-        for b in blocks {
-            if let t = b["content"]?["text"]?.string, !t.isEmpty { return t }
-            if let t = b["text"]?.string, !t.isEmpty { return t }
-        }
-        return nil
-    }
-
-    /// Converts ACP `tool_call_update` content/rawOutput into MCP-style content blocks for `ChatPrompt.summary`/`firstImage`.
-    private static func extractContent(_ update: JSONValue) -> [JSONValue] {
-        var out: [JSONValue] = []
-        for item in update["content"]?.array ?? [] {
-            let block = item["content"] ?? item
-            switch block["type"]?.string {
-            case "text":
-                if let t = block["text"]?.string { out.append(["type": "text", "text": .string(t)]) }
-            case "image":
-                if let data = block["data"]?.string {
-                    out.append([
-                        "type": "image", "data": .string(data),
-                        "mimeType": .string(block["mimeType"]?.string ?? "image/png"),
-                    ])
-                }
-            default:
-                break
-            }
-        }
-        if out.isEmpty, let raw = update["rawOutput"]?.string, !raw.isEmpty {
-            out.append(["type": "text", "text": .string(raw)])
-        }
-        return out
     }
 }

@@ -1,7 +1,5 @@
 import ArclightCore
 
-/// The MCP guide. Property references are generated from `Schema` so they always match what the engine
-/// accepts; only workflow, animation, ops, export and recipes are written by hand.
 enum Guide {
     static let instructions = """
         Arclight renders motion graphics from JSON scenes stored in a project folder (*.arclight).
@@ -23,14 +21,12 @@ enum Guide {
         run it after every sound edit and fix what it flags before answering. Read guide("sound") before the first sound edit.
         """
 
-    /// Topics in reading order. Layer-type topics and "scene"/"common"/"symbols" are generated.
     static var topicNames: [String] {
         ["overview", "animation", "common"] + Schema.nodes.map(\.type) + [
             "scene", "symbols", "ops", "export", "sound", "direction", "space", "thumbnails", "recipes",
         ]
     }
 
-    /// Other names agents try for a topic. They are listed in the guide tool's schema, so they are MCP surface.
     static let aliases: [String: [String]] = [
         "nodes": ["common", "text", "shape", "symbol", "image", "group"],
         "3d": ["space", "box", "model", "repeater", "light", "scene"],

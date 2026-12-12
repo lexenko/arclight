@@ -1,8 +1,6 @@
 import ArclightCore
 import SwiftUI
 
-/// Thumbnail workspace: the open artboard's layers (Figma's layer list), top-most first. The same rows as the
-/// timeline's name column — select, rename, reorder, group, lock, hide — without tracks or camera/look rows.
 struct ThumbnailLayersPanel: View {
     let doc: EditorDocument
 
@@ -11,7 +9,7 @@ struct ThumbnailLayersPanel: View {
         let rows = LayerTree.rows(
             doc.scene, selection: doc.selection, collapsed: ui.collapsed(doc.scene.id), filter: ui.filter,
             pinned: false
-        ).filter { $0.prop == nil }  // no keyframe sub-rows: artboards are stills
+        ).filter { $0.prop == nil }
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 SmallCapsLabel("Layers")

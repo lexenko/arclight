@@ -6,10 +6,7 @@ import Testing
 @testable import ArclightCore
 @testable import ArclightEditor
 
-/// Window chrome (title-bar double-click, no background window drags), app theme switching, inspector field drafts
-/// and scrubbing (live text, Duration = END, one undo step).
 @Suite(.serialized) struct ChromeTests {
-    // MARK: Window chrome
 
     @Test func titlebarDoubleClickFollowsSystemSetting() {
         #expect(TitlebarDoubleClick.action(actionOnDoubleClick: nil, miniaturizeOnDoubleClick: nil) == .zoom)
@@ -17,7 +14,6 @@ import Testing
         #expect(TitlebarDoubleClick.action(actionOnDoubleClick: "Fill", miniaturizeOnDoubleClick: nil) == .zoom)
         #expect(TitlebarDoubleClick.action(actionOnDoubleClick: "Minimize", miniaturizeOnDoubleClick: nil) == .minimize)
         #expect(TitlebarDoubleClick.action(actionOnDoubleClick: "None", miniaturizeOnDoubleClick: true) == .none)
-        // older macOS
         #expect(TitlebarDoubleClick.action(actionOnDoubleClick: nil, miniaturizeOnDoubleClick: true) == .minimize)
     }
 
@@ -29,12 +25,10 @@ import Testing
         AppWindows.configure(w, background: .panel, content: Text("x"))
         #expect(!w.isMovableByWindowBackground)
         #expect(w.titlebarAppearsTransparent)
-        #expect(w.contentView?.mouseDownCanMoveWindow == false)  // a moving tap-to-click stays a click
+        #expect(w.contentView?.mouseDownCanMoveWindow == false)
         #expect((w.contentView as? ThemedWindowContent)?.windowBackground == .panel)
-        #expect(WindowDragArea.DragView().mouseDownCanMoveWindow == false)  // drags itself via performDrag
+        #expect(WindowDragArea.DragView().mouseDownCanMoveWindow == false)
     }
-
-    // MARK: App theme
 
     @Test @MainActor func applyThemeUpdatesEverything() {
         let d = Pref.store
@@ -57,13 +51,12 @@ import Testing
         }
         defer { NotificationCenter.default.removeObserver(token) }
         AppTheme.apply(.gruvboxLight)
-        #expect(d.string(forKey: Pref.theme) == AppTheme.gruvboxLight.rawValue)  // saved: @AppStorage roots re-render
-        #expect(AppTheme.current == .gruvboxLight && !UI.isDark)  // UI.* read the new palette
-        #expect(posted == 1)  // long-lived AppKit / Metal objects
+        #expect(d.string(forKey: Pref.theme) == AppTheme.gruvboxLight.rawValue)
+        #expect(AppTheme.current == .gruvboxLight && !UI.isDark)
+        #expect(posted == 1)
         AppTheme.apply(.gruvboxLight)
-        #expect(posted == 1)  // no-op when unchanged
+        #expect(posted == 1)
 
-        // A change written straight to the defaults (`defaults write`, another process) is picked up too.
         d.set(AppTheme.nord.rawValue, forKey: Pref.theme)
         AppTheme.syncFromDefaults()
         #expect(AppTheme.current == .nord && UI.isDark && posted == 2)
@@ -74,32 +67,24 @@ import Testing
         #expect(WindowBackground.bg.color(p) == p.bg && WindowBackground.panel.color(p) == p.panel)
     }
 
-    // MARK: Field drafts
-
     @Test func draftFollowsModelUntilTyped() {
         var f = FieldDraft("5")
         f.sync("5.1", focused: false)
         #expect(f.text == "5.1")
-        // Clicked into the field, then scrubbed the label: focused but nothing typed → keeps following.
         f.sync("5.2", focused: true)
         #expect(f.text == "5.2" && !f.isDirty)
-        #expect(f.finish("5.2") == nil)  // leaving without typing commits nothing
-        // Typing: an outside change doesn't clobber it while focused; leaving commits what was typed.
+        #expect(f.finish("5.2") == nil)
         f.edit("7")
         f.sync("5.3", focused: true)
         #expect(f.text == "7")
         #expect(f.finish("5.3") == "7")
-        #expect(f.text == "5.3")  // shows the model until the commit comes back
-        // Unfocused: the model always wins.
+        #expect(f.text == "5.3")
         f.edit("9")
         f.sync("6", focused: false)
         #expect(f.text == "6" && !f.isDirty)
-        // Typing the value it already has commits nothing.
         f.edit("6")
         #expect(f.finish("6") == nil)
     }
-
-    // MARK: Scrubbing
 
     func makeScrubDoc() throws -> (EditorDocument, TempProject) {
         var s = ArclightCore.Scene(id: "s", duration: 4)
@@ -122,14 +107,13 @@ import Testing
         doc.scrub(slot, 4, .began)
         for v in stride(from: 4.0, through: 2.0, by: -0.1) {
             doc.scrub(doc.slot(.scene, "duration", field: f), v, .changed)
-            #expect(abs(doc.scene.duration - (v * doc.fps).rounded() / doc.fps) < 1e-9)  // END follows every step
+            #expect(abs(doc.scene.duration - (v * doc.fps).rounded() / doc.fps) < 1e-9)
         }
         doc.scrub(slot, 2, .ended)
-        // Below the last keyframe (3 s): stays where it was dragged, like dragging END (no snap back).
         #expect(abs(doc.scene.duration - 2) < 1e-9)
-        #expect(doc.slot(.scene, "duration", field: f).shown == .number(doc.scene.duration))  // the field shows it
+        #expect(doc.slot(.scene, "duration", field: f).shown == .number(doc.scene.duration))
         doc.undo()
-        #expect(doc.scene.duration == 4)  // the whole drag is one step
+        #expect(doc.scene.duration == 4)
     }
 
     @Test(.requiresMetal) func vectorComponentScrub() throws {

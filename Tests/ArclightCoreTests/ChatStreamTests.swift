@@ -119,7 +119,6 @@ import Testing
             first[first.firstIndex(of: "--mcp-config")! + 1].contains(
                 #""args":["mcp","--project","/p.arclight","--chat"]"#))
         #expect(b.arguments(resume: "u-1", newSession: "x").suffix(2) == ["--resume", "u-1"])
-        // Thinking summaries on, the chosen effort, and the message as stream-json (so it can carry images).
         #expect(first[first.firstIndex(of: "--thinking-display")! + 1] == "summarized")
         #expect(first[first.firstIndex(of: "--effort")! + 1] == "medium")
         #expect(first[first.firstIndex(of: "--input-format")! + 1] == "stream-json")
@@ -158,7 +157,6 @@ import Testing
     @Test func attachmentsBecomeContentBlocks() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".arclight")
         defer { try? FileManager.default.removeItem(at: dir) }
-        // A 4000×10 PNG: sent shrunk to the model's size.
         let w = 4000, h = 10
         let ctx = CGContext(
             data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
@@ -229,7 +227,7 @@ import Testing
         try KeychainStore.setChatKey(" sk-test ")
         #expect(KeychainStore.chatKey(environment: [:]) == "sk-test")
         #expect(KeychainStore.chatKey(environment: ["ANTHROPIC_API_KEY": "env"]) == "env")
-        #expect(KeychainStore.falKey(environment: [:]) == nil)  // separate accounts
+        #expect(KeychainStore.falKey(environment: [:]) == nil)
         try KeychainStore.setChatKey(nil)
         #expect(mem.values["anthropic"] == nil)
 

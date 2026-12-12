@@ -2,7 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// App (chrome) themes. Independent of the project's theme tokens, which style the video itself.
 enum AppTheme: String, CaseIterable, Identifiable {
     case dark, light, vitesseDark, vitesseLight, gruvboxDark, gruvboxLight, nord, tokyoNight, catppuccin
     var id: String { rawValue }
@@ -22,7 +21,6 @@ enum AppTheme: String, CaseIterable, Identifiable {
     }
 
     private static var cached: AppTheme?
-    /// The theme last pushed to AppKit (NSApp + windows) by `apply`.
     private static var applied: AppTheme?
 
     static var current: AppTheme {
@@ -32,15 +30,10 @@ enum AppTheme: String, CaseIterable, Identifiable {
         return t
     }
 
-    /// The saved setting (Settings ▸ Editor ▸ Theme, View ▸ App Theme).
     static var stored: AppTheme { AppTheme(rawValue: Pref.store.string(forKey: Pref.theme) ?? "") ?? .dark }
 
     var appearance: NSAppearance? { NSAppearance(named: palette.isDark ? .darkAqua : .aqua) }
 
-    /// The one way to change the app theme, from anywhere: saves the setting (every `.themedRoot()` re-renders
-    /// through its `@Preference`), makes `UI.*` read the new palette, sets the light/dark appearance of NSApp and
-    /// of every open window (sheets, popovers, the colour panel…) so system controls follow, repaints themed
-    /// window backgrounds, and posts `.appThemeChanged` for long-lived AppKit / Metal objects.
     static func apply(_ t: AppTheme) {
         let d = Pref.store
         if d.string(forKey: Pref.theme) != t.rawValue { d.set(t.rawValue, forKey: Pref.theme) }
@@ -52,14 +45,11 @@ enum AppTheme: String, CaseIterable, Identifiable {
         NotificationCenter.default.post(name: .appThemeChanged, object: nil)
     }
 
-    /// Picks up a theme saved by someone else (`defaults write`, another process). Cheap; call on any
-    /// defaults change.
     static func syncFromDefaults() {
         let t = stored
         if t != applied || t != cached { apply(t) }
     }
 
-    /// Current appearance and (for Arclight content) background on one window; new windows call it once.
     static func style(_ w: NSWindow) {
         let t = current
         w.appearance = t.appearance
@@ -68,15 +58,12 @@ enum AppTheme: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Called by `.themedRoot()` while rendering: `UI.*` must read `t` during this very pass, so the cache is
-    /// updated at once; the AppKit side follows right after the render (no window mutations inside a view update).
     static func activate(_ t: AppTheme) {
         if cached != t { cached = t }
         guard applied != t else { return }
         DispatchQueue.main.async { if applied != t, stored == t { apply(t) } }
     }
 
-    /// Testing: forget what was pushed to AppKit so the next `apply` runs fully.
     static func resetForTesting() { cached = nil; applied = nil }
 
     var palette: Palette {
@@ -87,7 +74,6 @@ enum AppTheme: String, CaseIterable, Identifiable {
                 hover: k[6], selected: k[7], text: k[8], label2: k[9], dim: k[10], faint: k[11], accent: k[12],
                 onAccent: k[13])
         }
-        //            bg        panel     raised    field     border    fieldBd   hover     selected  text      label2    dim       faint     accent    onAccent
         switch self {
         case .dark:
             return P(
@@ -158,9 +144,6 @@ enum AppTheme: String, CaseIterable, Identifiable {
     }
 }
 
-/// Apply at the root of every window's SwiftUI content: follows the app theme setting live
-/// (re-renders the whole tree when it changes), sets the matching light/dark scheme, and makes `Pref.store` the
-/// `@AppStorage` store of everything inside.
 private struct ThemedRoot: ViewModifier {
     @Preference(Pref.theme) private var raw = AppTheme.dark.rawValue
     func body(content: Content) -> some View {

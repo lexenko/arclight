@@ -2,11 +2,9 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// Click probes against the real editor (`arclight clickprobe <subcommand> <project>`).
 extension ClickProbe {
     private static let editorSize = NSSize(width: 1400, height: 900)
 
-    /// The editor in a borderless off-screen window, settled.
     private static func borderlessEditor(_ project: String) -> (EditorDocument, NSWindow)? {
         Offscreen.startApp()
         guard let doc = try? Offscreen.openDocument(project) else { return nil }
@@ -17,7 +15,6 @@ extension ClickProbe {
         return (doc, w)
     }
 
-    /// Counts changes of the document's view state (each one redraws the views reading it).
     private final class ChangeCounter: @unchecked Sendable {
         var count = 0
         private let doc: EditorDocument
@@ -29,12 +26,13 @@ extension ClickProbe {
                 _ = (doc.toast, doc.busy, doc.tlVisible, doc.tlOffset, doc.workArea, doc.cinema, doc.viewerOnly)
                 _ = (doc.activity, doc.flashIds, doc.leftTab, doc.libraryVersion)
             } onChange: { [weak self] in
-                DispatchQueue.main.async { self?.count += 1; self?.arm() }
+                DispatchQueue.main.async {
+                    self?.count += 1; self?.arm()
+                }
             }
         }
     }
 
-    /// Sweeps the pointer over the whole window and counts document changes. Mouse moves alone should cause none.
     public static func runEditor(project: String) -> Int32 {
         guard let (doc, w) = borderlessEditor(project) else { return 1 }
         let counter = ChangeCounter(doc)
@@ -55,8 +53,6 @@ extension ClickProbe {
         return 0
     }
 
-    /// What receives a click in the title-bar row of an editor-style window: should be our hosting view, not
-    /// AppKit's title bar.
     public static func titlebarHits() -> Int32 {
         Offscreen.startApp()
         let w = Offscreen.titledWindow(
@@ -82,8 +78,6 @@ extension ClickProbe {
         return 0
     }
 
-    /// The editor in a titled window (as the app makes it): which view receives clicks in the top bar and the
-    /// sidebar tab strip. `noSafeArea` lays the content out without a title-bar safe area (`fillsTitlebar`).
     public static func editorHits(project: String, noSafeArea: Bool) -> Int32 {
         Offscreen.startApp()
         guard let doc = try? Offscreen.openDocument(project) else { return 1 }
@@ -120,8 +114,6 @@ extension ClickProbe {
         return 0
     }
 
-    /// Clicks every point of a horizontal band many times with tap-like timing and reports spots where the same
-    /// click sometimes fires an icon button and sometimes doesn't.
     public static func editorRepeat(project: String, yTop: Double, x0: Double, x1: Double) -> Int32 {
         guard let (_, w) = borderlessEditor(project) else { return 1 }
         var fired: [String] = []
@@ -157,8 +149,6 @@ extension ClickProbe {
         return 0
     }
 
-    /// Clickable-area map: one tap per grid point, printing which action fired as a letter ("." = nothing). Shows
-    /// the real hit rectangles of buttons against how they look. Only buttons that call `ClickTrace.fired` show up.
     public static func editorGrid(
         project: String, y0: Double, y1: Double, x0: Double, x1: Double, step: Double
     ) -> Int32 {
@@ -191,8 +181,6 @@ extension ClickProbe {
         return 0
     }
 
-    /// Dumps the AppKit views SwiftUI placed inside the editor (class, frame from the window's top-left), to find
-    /// platform views that sit over controls and take their clicks. PROBE_ACTIVE=1 makes the window key first.
     public static func editorViews(project: String) -> Int32 {
         let app = Offscreen.startApp()
         guard let doc = try? Offscreen.openDocument(project) else { return 1 }
@@ -205,7 +193,6 @@ extension ClickProbe {
             w.orderFrontRegardless()
         }
         Offscreen.pump(1.5)
-        // Hover the sidebar tabs and top bar like a user would, long enough for tooltips.
         let mouse = SyntheticMouse(w)
         for (x, y) in [(40.0, 58.0), (100, 58), (160, 58), (780, 19), (1200, 19)] {
             mouse.send(.mouseMoved, NSPoint(x: x, y: w.frame.height - y), after: 0.01, clickCount: 0, pressure: 0)

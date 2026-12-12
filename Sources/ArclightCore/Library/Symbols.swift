@@ -1,13 +1,9 @@
 import CoreGraphics
 import Foundation
 
-/// A vector silhouette for repeater items: filled shapes plus an optional highlight
-/// ("rim") stroked along the top edges, lit in proportion to the instance's `lit`.
-/// Coordinates are CoreGraphics (y up), base centred at the origin.
 struct VectorSprite {
     var fills: [CGPath]
     var rim: CGPath?
-    /// Rim stroke width in the same units as the paths.
     var rimWidth: CGFloat
     var evenOdd: Bool = false
 
@@ -16,19 +12,9 @@ struct VectorSprite {
     }
 }
 
-/// Symbol library used by repeater items: `{"symbol": "basic/person"}`.
-///
-/// Packs come from three places (later wins on id clashes):
-/// 1. built in (`basic`, `chess`),
-/// 2. the user library `~/Library/Application Support/Arclight/library/symbols/*.json`,
-/// 3. the project's `symbols/*.json`.
-///
-/// Pack file format:
-/// `{"pack":"brand","symbols":[{"id":"logo","name":"Logo","path":"M…","rim":"M…","fillRule":"evenodd"}]}`
-/// Paths are SVG path data (y down); the bottom of a symbol's bounds stands on the floor.
 public enum Symbols {
     public struct Info: Equatable, Hashable, Sendable {
-        public let id: String  // "pack/name"
+        public let id: String
         public let name: String
         public let pack: String
         public let hasRim: Bool
@@ -39,7 +25,6 @@ public enum Symbols {
         let make: () -> VectorSprite?
     }
 
-    /// Item JSON for a single SVG-defined symbol, as accepted by `SVGPath.sprite`.
     static func svg(
         _ pack: String, _ id: String, _ name: String, _ path: String, rim: String? = nil, evenOdd: Bool = false
     ) -> Def {
@@ -112,8 +97,6 @@ public enum Symbols {
         return defs
     }()
 
-    // MARK: Lookup
-
     private static var cache: [String: (stamp: Date?, defs: [Def])] = [:]
     private static let lock = NSLock()
 
@@ -121,7 +104,6 @@ public enum Symbols {
         AppPaths.library("symbols")
     }
 
-    /// Symbols from `*.json` packs in a folder (cached until the folder changes).
     static func packs(in dir: URL) -> [Def] {
         let fm = FileManager.default
         let stamp = (try? fm.attributesOfItem(atPath: dir.path)[.modificationDate]) as? Date
@@ -153,7 +135,6 @@ public enum Symbols {
         return out
     }
 
-    /// All available symbols (built-in, user library, project).
     public static func all(project: URL? = nil) -> [Info] {
         var seen = Set<String>()
         return defs(project: project).reversed().filter { seen.insert($0.info.id).inserted }.reversed().map(\.info)

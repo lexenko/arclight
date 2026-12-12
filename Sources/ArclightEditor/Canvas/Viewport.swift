@@ -1,10 +1,7 @@
 import ArclightCore
-import MetalKit
 import SwiftUI
 import simd
 
-/// Live Metal preview, letterboxed to the canvas aspect at Fit, with zoom/pan, guides, rulers and the
-/// transform overlay. Zoom and pan live in `ViewportState` (view state, not the document).
 struct ViewportView: View {
     let doc: EditorDocument
     @State private var vp = ViewportState()
@@ -22,14 +19,12 @@ struct ViewportView: View {
             let pan = doc.cinema ? .zero : vp.pan
             let size = CGSize(width: cs.width * s, height: cs.height * s)
             let board = doc.isThumbnail && !doc.cinema
-            // The board's extent lets panning reach every artboard (plain var: no view update).
             let _ = vp.setBoard(board ? doc.boardRects().map(\.rect).reduce(nil) { $0?.union($1) ?? $1 } : nil)
             let origin = CGPoint(
                 x: geo.size.width / 2 + pan.width - size.width / 2,
                 y: geo.size.height / 2 + pan.height - size.height / 2)
             ZStack {
                 ViewportAnchor(vp: vp)
-                // Clicking the empty area around the canvas deselects (on press, so tap-to-click always lands).
                 UI.bg.contentShape(Rectangle())
                     .gesture(
                         DragGesture(minimumDistance: 0).onEnded { g in
@@ -38,7 +33,8 @@ struct ViewportView: View {
                         })
                 if board { BoardOverlay(doc: doc, vp: vp, origin: origin, scale: s) }
                 ZStack {
-                    MetalCanvas(doc: doc, pixelSize: MetalCanvas.drawableSize(for: size, playing: doc.playing ? cs : nil))
+                    MetalCanvas(
+                        doc: doc, pixelSize: MetalCanvas.drawableSize(for: size, playing: doc.playing ? cs : nil))
                     if !doc.cinema {
                         GuidesOverlay(canvas: cs, scale: s, thumbnail: doc.isThumbnail)
                         GizmoOverlay(doc: doc, vp: vp, scale: s)
@@ -106,7 +102,6 @@ struct ViewportView: View {
             }
         }
         .onChange(of: doc.cinema) { _, on in if on { hint = true } }
-        // Another artboard of the same page keeps the zoom (BoardOverlay keeps it in place); anything else fits.
         .onChange(of: doc.scene.id) { old, new in
             if doc.isThumbnail, Self.page(old) != nil, Self.page(old) == Self.page(new) { return }
             vp.fit()
@@ -127,7 +122,6 @@ struct ViewportView: View {
         .onDisappear { vp.events.remove() }
     }
 
-    /// The thumbnail page of an artboard scene id (`<thumbnail>~<artboard>`).
     static func page(_ sceneId: String) -> String? {
         sceneId.range(of: "~").map { String(sceneId[..<$0.lowerBound]) }.flatMap { $0.isEmpty ? nil : $0 }
     }
@@ -136,7 +130,6 @@ struct ViewportView: View {
         vp.viewSize = view; vp.canvas = canvas; vp.pad = pad
     }
 
-    /// Files from Finder: resolved on the main queue and imported at the canvas point under the drop.
     private func drop(_ providers: [NSItemProvider], at location: CGPoint) -> Bool {
         let c = vp.canvasPoint(location)
         let group = DispatchGroup()
@@ -157,7 +150,6 @@ struct ViewportView: View {
     }
 }
 
-/// Dashed outline and a hint while files are dragged over the viewer.
 private struct DropTargetHint: View {
     var body: some View {
         ZStack {

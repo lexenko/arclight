@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// The home screen: New Project, Open… and the recent projects.
 struct WelcomeView: View {
     let open: () -> Void
     let new: () -> Void
@@ -60,8 +59,6 @@ struct WelcomeView: View {
             }
             .frame(maxWidth: .infinity)
         }
-        // Only empty space (around the logo, the Recent header) moves the window: a window movable by its
-        // background turned tap-to-click on a moving trackpad into window drags.
         .background(WindowDragArea())
         .background(UI.bg)
         .frame(width: 620, height: 420)

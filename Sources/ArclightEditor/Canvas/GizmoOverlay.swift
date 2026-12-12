@@ -1,8 +1,6 @@
 import ArclightCore
 import SwiftUI
 
-/// Selection and transform overlay: move / 8-handle scale / rotate / anchor for 2D layers, multi-select and
-/// marquee, floor-drag for 3D layers and ⌥-drag camera orbit. Edits auto-key animated props.
 struct GizmoOverlay: View {
     let doc: EditorDocument
     let vp: ViewportState
@@ -10,7 +8,6 @@ struct GizmoOverlay: View {
 
     @State private var session = GizmoSession()
     @State private var hoverCursor = NSCursor.arrow
-    /// True between mouse-down and mouse-up (the first onChanged begins the session, whatever it moved).
     @State private var pressed = false
     @State private var editingText: String?
     @State private var textDraft = ""
@@ -36,8 +33,6 @@ struct GizmoOverlay: View {
                             pressed = false
                             let click = session.end(doc: doc)
                             hoverCursor = .arrow
-                            // Double-click edits text. AppKit's click count instead of a simultaneous TapGesture(count: 2),
-                            // which failed whenever the pointer moved a little between the clicks (trackpad taps).
                             if click, (NSApp.currentEvent?.clickCount ?? 1) >= 2 { beginTextEdit(layout.single) }
                         })
             if let q = layout.box, let id = editingText, id == doc.selection { textEditor(q, id: id) }
@@ -52,7 +47,6 @@ struct GizmoOverlay: View {
         return L.multi ? "\(L.outlines.count) layers" : ""
     }
 
-    /// Crosshair at a selected 3D layer's floor position, with a hint.
     @ViewBuilder private func marker3D(_ n: EvalNode) -> some View {
         let w = n.world.columns.3
         if let p = doc.project(SIMD3(w.x, w.y, w.z)) {
@@ -99,7 +93,6 @@ struct GizmoOverlay: View {
         }
     }
 
-    /// Double-click a text layer to edit its text in place.
     private func beginTextEdit(_ n: EvalNode?) {
         guard let n, n.node.type == "text" else { return }
         textDraft = n.str("text", "")
@@ -115,7 +108,6 @@ struct GizmoOverlay: View {
     }
 }
 
-/// Box, 8 handles, rotate handle, anchor crosshair and the id tag.
 private struct SelectionBoxView: View {
     let layout: GizmoLayout
     let label: String
@@ -133,7 +125,6 @@ private struct SelectionBoxView: View {
                         .frame(width: 9, height: 9).position(r)
                 }
                 ForEach(Handle.allCases, id: \.rawValue) { h in
-                    // Hollow handles in the halo colour, outlined in the accent; bottom-right filled (the "grab" corner).
                     Rectangle().fill(h == .bottomRight ? OverlayInk.line : OverlayInk.halo.opacity(1))
                         .overlay(Rectangle().stroke(OverlayInk.line, lineWidth: 1))
                         .frame(width: h.isCorner ? 8 : 7, height: h.isCorner ? 8 : 7).position(h.point(on: q))
@@ -153,7 +144,6 @@ private struct SelectionBoxView: View {
     }
 }
 
-/// Dashed snap lines, marquee rectangle and the live value chip.
 private struct SnapFeedback: View {
     let session: GizmoSession
     let scale: CGFloat
@@ -171,7 +161,6 @@ private struct SnapFeedback: View {
                         p.addLine(to: CGPoint(x: canvas.width * scale, y: l.value * scale))
                     }
                 }
-                // snap lines: a colour no video uses for chrome
                 .stroke(UI.danger, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
             }
             if let r = session.marquee {
@@ -192,7 +181,6 @@ private struct SnapFeedback: View {
     }
 }
 
-/// Open or closed polyline through view points.
 private struct Polygon: Shape {
     let points: [CGPoint]
     var closed = true

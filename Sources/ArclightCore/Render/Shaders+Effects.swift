@@ -1,7 +1,3 @@
-// Metal source for per-layer effects (Renderer+Effects.swift): adjustments, gaussian blur, jump-flood outline,
-// tint/offset for shadows and glows, masks and blend modes. All colours are linear, premultiplied.
-// Part of `ShaderSource.main`; uses `FS` / `post_vs` from the post source.
-
 extension ShaderSource {
     static let effects = """
         // ---- Layer effects -------------------------------------------------------

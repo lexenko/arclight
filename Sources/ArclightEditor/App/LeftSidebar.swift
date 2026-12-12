@@ -2,11 +2,9 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Left sidebar: Scenes | History | Assets. The AI (activity, notes, connection) has its own panel on the right.
 struct LeftSidebar: View {
     let doc: EditorDocument
     @Namespace private var tabNS
-    /// Direction of the last tab change, for the page slide.
     @State private var forward = true
 
     struct Tab { let id, title, icon, help: String }
@@ -18,7 +16,6 @@ struct LeftSidebar: View {
         Tab(id: "assets", title: "Assets", icon: "photo.on.rectangle", help: "Images, audio and fonts in this project"),
     ]
 
-    /// In the Thumbnail workspace the first tab lists thumbnail pages and their artboards.
     private var tabs: [Tab] {
         guard doc.isThumbnail else { return Self.tabs }
         var t = Self.tabs
@@ -31,12 +28,10 @@ struct LeftSidebar: View {
         return t
     }
 
-    /// Unknown ids show Scenes.
     private var current: String { Self.tabs.contains { $0.id == doc.leftTab } ? doc.leftTab : "scenes" }
 
     var body: some View {
         VStack(spacing: 0) {
-            // Full labels when the sidebar is wide enough; otherwise icons, with the current tab labelled.
             ViewThatFits(in: .horizontal) {
                 tabBar(compact: false)
                 tabBar(compact: true)
@@ -63,7 +58,6 @@ struct LeftSidebar: View {
     }
 
     private func tabBar(compact: Bool) -> some View {
-        // No gaps: every point of the strip belongs to a tab (see `tab`).
         HStack(spacing: 0) {
             ForEach(tabs, id: \.id) { tab($0, compact: compact) }
             Spacer(minLength: 0)
@@ -75,7 +69,6 @@ struct LeftSidebar: View {
         guard id != current else { return }
         let order = Self.tabs.map(\.id)
         forward = (order.firstIndex(of: id) ?? 0) > (order.firstIndex(of: current) ?? 0)
-        // Let the outgoing page pick up the new direction before it animates out.
         DispatchQueue.main.async { withAnimation(Motion.snappy) { doc.leftTab = id } }
     }
 
@@ -98,8 +91,6 @@ struct LeftSidebar: View {
     }
 }
 
-/// The first tab: the scenes in Motion, the thumbnail pages in Thumbnails. Both lists stay built once shown, so
-/// switching workspaces shows the other one instead of building it again (a long scene list took most of a switch).
 private struct WorkspaceList: View {
     let doc: EditorDocument
     @State private var built: Set<Workspace> = []

@@ -3,34 +3,24 @@ import Metal
 import MetalKit
 import simd
 
-/// GPU uniforms for one mesh part (`mesh_vs` / `mesh_fs` in Shaders+Space.swift).
 struct MeshU {
     var mvp: simd_float4x4
     var world: simd_float4x4
-    /// Premultiplied linear tint (opacity included).
     var color: SIMD4<Float>
-    /// Direction towards the light (world), w = 1 when the part has a texture.
     var light: SIMD4<Float>
-    /// Camera position (world), w = material (0 matte, 1 glossy, 2 clay).
     var eye: SIMD4<Float>
-    /// shade, rim, 0, 0
     var params: SIMD4<Float>
 }
 
-/// A loaded model on the GPU.
 final class GPUMesh {
     let vertices: MTLBuffer
     let indices: MTLBuffer
     let parts: [(start: Int, count: Int, color: SIMD4<Float>, texture: MTLTexture?)]
     let center: SIMD3<Float>
-    /// Largest side of the bounds (model units).
     let extent: Float
-    /// Bottom of the bounds (largest y: y points down).
     let bottom: Float
-    /// Bones, shape keys and clips, when the model can move (`uvs` go with the posed vertices).
     let rig: Rig?
     let uvs: [SIMD2<Float>]
-    /// Rest vertices with their bones (SkinV in the shader), when the model's poses can be made on the GPU.
     let skin: MTLBuffer?
 
     init(
@@ -49,7 +39,6 @@ final class GPUMesh {
 }
 
 extension Renderer {
-    /// The model file at `src` on the GPU, cached by path and modification date (nil when it can't be read).
     func gpuMesh(src: String, assets: URL?) -> GPUMesh? {
         let url = AssetPath.url(src, assets: assets)
         let stamp = FileStamp.of(url.path)
@@ -83,8 +72,6 @@ extension Renderer {
         return GPUMesh(vertices: vb, indices: ib, parts: parts, mesh: mesh, skin: skinBuffer(mesh))
     }
 
-    /// float4 position, normal, uv, palette slots, weights (80 bytes, SkinV in the shader). nil for a model that
-    /// stands still or has shape keys (those are posed on the CPU).
     func skinBuffer(_ mesh: Mesh) -> MTLBuffer? {
         guard let rig = mesh.rig, rig.animated, !rig.hasMorphs else { return nil }
         let s = rig.skinVertices()
@@ -99,7 +86,6 @@ extension Renderer {
         return device.makeBuffer(bytes: v, length: v.count * MemoryLayout<SIMD4<Float>>.stride)
     }
 
-    /// float4 position, float4 normal, float4 uv (48 bytes, matches MeshV in the shader).
     func vertexBuffer(positions: [SIMD3<Float>], normals: [SIMD3<Float>], uvs: [SIMD2<Float>]) -> MTLBuffer? {
         var v = [SIMD4<Float>]()
         v.reserveCapacity(positions.count * 3)
@@ -112,7 +98,6 @@ extension Renderer {
         return device.makeBuffer(bytes: v, length: v.count * MemoryLayout<SIMD4<Float>>.stride)
     }
 
-    /// Which clip a model layer plays and where in it (seconds), or nil when it stands still.
     static func clipTime(_ n: EvalNode, rig: Rig) -> (clip: Int, time: Float)? {
         guard let i = rig.clipIndex(n.str("clip", "")), rig.clips[i].duration > 0 else { return nil }
         let d = Double(rig.clips[i].duration)
@@ -126,10 +111,8 @@ extension Renderer {
         return (i, Float(t))
     }
 
-    /// The model's vertices posed for this layer, cached by pose (copies in step share one buffer).
     func posedVertices(_ m: GPUMesh, _ n: EvalNode) -> MTLBuffer {
         guard let rig = m.rig, let ct = Renderer.clipTime(n, rig: rig) else { return m.vertices }
-        // A 1/1000 s grid: frames that land on the same pose reuse it.
         let key = "\(ObjectIdentifier(m).hashValue)|\(ct.clip)|\(Int((ct.time * 1000).rounded()))"
         if let b = posedCache[key] { return b }
         let p = rig.pose(clip: ct.clip, time: ct.time)
@@ -139,8 +122,6 @@ extension Renderer {
         return b
     }
 
-    /// The matrix that takes a model's own units to the layer: centred on its bounds (or standing on them with
-    /// `pivot` "bottom") and scaled so its largest side is `size` px.
     static func modelFit(_ m: GPUMesh, size: Float, pivot: String) -> simd_float4x4 {
         let s = size / m.extent
         var c = m.center
@@ -148,7 +129,6 @@ extension Renderer {
         return M.scale(s, s, s) * M.translate(-c.x, -c.y, -c.z)
     }
 
-    /// A model layer, opaque, lit by the layer's light direction. Writes depth.
     func drawModel(_ n: EvalNode, cam: CameraState, assets: URL?, enc: MTLRenderCommandEncoder) {
         guard let m = gpuMesh(src: n.str("src", ""), assets: assets) else { return }
         let fit = Renderer.modelFit(m, size: Float(max(n.num("size", 400), 0.001)), pivot: n.str("pivot", "center"))
@@ -160,7 +140,6 @@ extension Renderer {
         let tint = n.color("color")
         enc.setDepthStencilState(depthWrite)
         if let skin = m.skin, let rig = m.rig, let ct = Renderer.clipTime(n, rig: rig) {
-            // The pose is a few dozen matrices; the vertex shader moves the vertices.
             let palette = rig.palette(clip: ct.clip, time: ct.time)
             let bytes = palette.count * MemoryLayout<simd_float4x4>.stride
             enc.setRenderPipelineState(meshSkinPSO)
@@ -175,7 +154,6 @@ extension Renderer {
             enc.setVertexBuffer(posedVertices(m, n), offset: 0, index: 1)
         }
         for p in m.parts {
-            // The tint replaces a plain part's colour; a textured part keeps its picture, tinted.
             var base = p.color
             if let tint {
                 let t = tint.linearPremultiplied()

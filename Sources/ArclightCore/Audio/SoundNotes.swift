@@ -1,8 +1,5 @@
 import Foundation
 
-/// What the user wants this project to sound like, kept in `.arclight/sound.md`: the palette, levels they liked,
-/// sounds they rejected and why. Agents add to it after every reaction to a sound and read it before the next
-/// sound edit, so a preference is never asked for (or got wrong) twice — also in a new chat.
 public enum SoundNotes {
     public static let maxLength = 4000
 
@@ -22,7 +19,6 @@ public enum SoundNotes {
         try (t + "\n").write(to: u, atomically: true, encoding: .utf8)
     }
 
-    /// Adds one line, dated by the caller if it matters; the oldest lines fall off when the notes get too long.
     public static func add(_ line: String, project: URL) throws -> String {
         let l = line.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !l.isEmpty else { return read(project) ?? "" }

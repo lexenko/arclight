@@ -2,8 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// A sound clip picked in the timeline's sounds lane, or the scene's own audio: its fields (file, time, volume,
-/// fades, effects), edited like any other value.
 struct SoundInspector: View {
     let doc: EditorDocument
     let id: String
@@ -28,7 +26,8 @@ struct SoundInspector: View {
         return Group {
             InspectorHeader(
                 icon: "waveform", title: id, subtitle: "Sound",
-                doc: "\((r.src as NSString).lastPathComponent) at \(fmt(r.offset ?? 0)) s. Drag it in the timeline to move it."
+                doc:
+                    "\((r.src as NSString).lastPathComponent) at \(fmt(r.offset ?? 0)) s. Drag it in the timeline to move it."
             ) {
                 actions
             }

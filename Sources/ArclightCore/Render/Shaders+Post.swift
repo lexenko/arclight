@@ -1,6 +1,3 @@
-// Metal source for the post passes: copy, motion-blur accumulation, depth of field, bloom and the final grade.
-// Part of `ShaderSource.main`.
-
 extension ShaderSource {
     static let post = """
         // ---- Post ---------------------------------------------------------------

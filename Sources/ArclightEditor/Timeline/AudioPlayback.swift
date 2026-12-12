@@ -2,25 +2,14 @@ import AVFoundation
 import ArclightCore
 import QuartzCore
 
-/// Plays the scene's reference audio and sound clips in sync with the playhead (one player per document, created
-/// lazily; one player node per clip, mixed by the engine).
-///
-/// - Starts when `doc.playing` turns on at rate 1 (J/L shuttle speeds and reverse are silent), stops with it.
-/// - Schedules each clip's file segment for the current playhead (offset / trim / length / scene end / work-area
-///   end) on its AVAudioPlayerNode, starting at a host time so a clip that begins later waits the right amount.
-/// - Gain and fades follow `AudioClip.envelope` via each node's volume (updated ~60×/s).
-/// - Watches for seeks and loop wraps: when the playhead drifts > 60 ms from where the audio is, it reschedules.
-///   Its timer also ticks the playhead, so the clock keeps running when the viewer stops drawing frames.
 final class AudioPlayback {
     private static let players = NSMapTable<EditorDocument, AudioPlayback>.weakToStrongObjects()
 
-    /// Creates the document's player on first use (call from the transport/timeline when it appears).
     static func attach(_ doc: EditorDocument) {
         if players.object(forKey: doc) != nil { return }
         players.setObject(AudioPlayback(doc: doc), forKey: doc)
     }
 
-    /// One clip's player node and the file it reads.
     private final class Voice {
         let player = AVAudioPlayerNode()
         var file: AVAudioFile?
@@ -31,24 +20,19 @@ final class AudioPlayback {
 
     private weak var doc: EditorDocument?
     private let engine = AVAudioEngine()
-    /// Master limiter, like the export's: overlapping clips never leave louder than full scale.
     private let limiter = AVAudioUnitEffect(
         audioComponentDescription: AudioComponentDescription(
             componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter,
             componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
-    /// When the scene audio speaks (for clips that duck), worked out when playback starts.
     private var speech: [ClosedRange<Double>] = []
     private var voices: [Voice] = []
     private var watches: [AnyObject] = []
     private var timer: Timer?
-    /// Scene time and host time playback started from (to detect seeks).
     private var anchorT = 0.0, anchorHost = 0.0
     private var running = false
 
     private init(doc: EditorDocument) {
         self.doc = doc
-        // Only on a plain stereo output: the limiter unit refuses other layouts, and a refused connection
-        // raises an exception that can't be caught.
         let out = engine.outputNode.inputFormat(forBus: 0)
         if out.sampleRate > 0, out.channelCount == 2 {
             engine.attach(limiter)
@@ -84,7 +68,6 @@ final class AudioPlayback {
         }
     }
 
-    /// Opens `ref`'s file on `v` (reusing it when unchanged) and connects the node with the file's format.
     private func load(_ v: Voice, _ ref: AudioRef) -> AVAudioFile? {
         guard let doc else { return nil }
         let url = SceneAudio.url(ref, assets: doc.assets)
@@ -164,12 +147,8 @@ final class AudioPlayback {
         timer = t
     }
 
-    /// Volume envelopes + seek / loop detection.
     private func update() {
         guard running, let doc else { return }
-        // Advance the playhead here too: the viewer only ticks when it draws, and when its frames stall (no
-        // drawable, window idle until the mouse moves) a frozen playTime would read as a seek every 60 ms and
-        // restart the audio on the same few milliseconds over and over.
         if doc.playing { _ = doc.tick() }
         guard doc.playing else { return }
         let expected = anchorT + (CACurrentMediaTime() - anchorHost)

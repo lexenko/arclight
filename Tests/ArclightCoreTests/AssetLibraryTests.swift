@@ -4,7 +4,6 @@ import Testing
 
 @testable import ArclightCore
 
-/// Serves a tiny Poly Haven: two models, a texture, and one glTF with a separate buffer and image.
 final class LibraryMock: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var files: [String: Data] = [:]
     nonisolated(unsafe) static var requests: [String] = []
@@ -27,7 +26,6 @@ final class LibraryMock: URLProtocol, @unchecked Sendable {
 }
 
 @Suite(.serialized) struct AssetLibraryTests {
-    /// The cube from `TestGLB` split into a .gltf, a .bin and a texture, as Poly Haven ships models.
     static func splitCube() throws -> (gltf: Data, bin: Data, png: Data) {
         let glb = TestGLB.cube()
         let jsonLen = Int(glb.u32(12))
@@ -68,7 +66,7 @@ final class LibraryMock: URLProtocol, @unchecked Sendable {
     @Test func searchMatchesWholeWordsBestFirst() async throws {
         let lib = try library()
         let hand = try await lib.search("hand", kind: .model)
-        #expect(hand.map(\.id) == ["hand_plane"])  // not Chandelier
+        #expect(hand.map(\.id) == ["hand_plane"])
         let crates = try await lib.search("wooden crates", kind: .model)
         #expect(crates.first?.id == "cube_01" && crates.first?.sizeCM == [100, 50, 25])
         #expect(try await lib.search("oak floor", kind: .texture).map(\.id) == ["oak_planks"])
@@ -83,7 +81,6 @@ final class LibraryMock: URLProtocol, @unchecked Sendable {
         let glb = try Data(contentsOf: tp.store.assetsURL.appendingPathComponent(name))
         let mesh = try GLB.parse(glb)
         #expect(mesh.triangleCount == 12)
-        // Only the files the glTF uses were downloaded; the image now lives inside the .glb.
         #expect(!LibraryMock.requests.contains("/nor.png") && LibraryMock.requests.contains("/diff.png"))
         let json = try JSONDecoder().decode(JSONValue.self, from: glb.subdata(in: 20..<(20 + Int(glb.u32(12)))))
         #expect(json["images"]?.array?.first?["uri"] == nil && json["images"]?.array?.first?["mimeType"] == "image/png")

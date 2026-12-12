@@ -2,8 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Top-bar badge: project problems (missing fonts/assets/symbols, invalid properties, broken expressions,
-/// undefined tokens). Click to list them; click a problem to jump to its scene and layer.
 struct ProblemsButton: View {
     let doc: EditorDocument
     @State private var problems: [Problem] = []
@@ -34,7 +32,6 @@ struct ProblemsButton: View {
         .task(id: CheckKey(scene: doc.scene.id, rev: doc.scene.rev, theme: doc.project.theme)) { await recheck() }
     }
 
-    /// What a re-check depends on: the whole theme, since changing a token's value can add or clear a problem.
     private struct CheckKey: Equatable {
         let scene: String
         let rev: Int
@@ -82,9 +79,8 @@ struct ProblemsButton: View {
         popover.dismiss()
     }
 
-    /// Runs the doctor on a fresh store off the main thread (it compiles expressions).
     private func recheck() async {
-        try? await Task.sleep(nanoseconds: 600_000_000)  // let autosave land first
+        try? await Task.sleep(nanoseconds: 600_000_000)
         let url = doc.url
         let found: [Problem] = await Task.detached(priority: .utility) {
             guard let store = try? ProjectStore(url: url) else { return [] }

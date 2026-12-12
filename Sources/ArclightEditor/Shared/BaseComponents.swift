@@ -1,10 +1,6 @@
 import SwiftUI
 
-// Shared building blocks for editor controls. Every plain-button label here ends in `.hitArea()`, so the whole frame
-// takes clicks, not only the drawn text.
-
 extension View {
-    /// The inspector's field look: inset content, row height, field fill and border, whole frame clickable.
     func fieldChrome(height: CGFloat = UI.rowHeight, border: Color = UI.fieldBorder) -> some View {
         padding(.horizontal, 8).frame(height: height)
             .background(RoundedRectangle(cornerRadius: 6).fill(UI.field))
@@ -12,13 +8,10 @@ extension View {
             .hitArea()
     }
 
-    /// Padding, optional fixed width and panel background for popover content.
     func popoverChrome(width: CGFloat? = nil) -> some View {
         padding(14).frame(width: width).background(UI.panel)
     }
 
-    /// The small outlined button look: secondary text on `UI.raised`, brighter on `hover`; `on` fills it with the
-    /// accent instead (a toggle that's on, an armed or primary action).
     func outlinedChip(
         hover: Bool, on: Bool = false, padding: CGFloat = 8, height: CGFloat = 22, cornerRadius: CGFloat = 5
     ) -> some View {
@@ -31,9 +24,7 @@ extension View {
     }
 }
 
-/// A field-looking button that opens a picker: `label`, then the up/down chevron.
 struct FieldButton<Label: View>: View {
-    /// Spacing between label and chevron; nil is the system default.
     var spacing: CGFloat? = nil
     var height: CGFloat = UI.rowHeight
     var border: Color = UI.fieldBorder
@@ -53,9 +44,7 @@ struct FieldButton<Label: View>: View {
     }
 }
 
-/// Small outlined button (`outlinedChip`) that tracks its own hover. Logs presses to ClickTrace.
 struct HoverButtonStyle: ButtonStyle {
-    /// Name in the click diagnostics log.
     var name = "button"
     var on = false
     var padding: CGFloat = 8
@@ -84,7 +73,6 @@ private struct HoverButtonBody: View {
     }
 }
 
-/// One choice in a picker popover: a check circle, the title (bold when picked) and a line on what it's good for.
 struct OptionRow: View {
     let title: String
     var detail: String = ""
@@ -115,7 +103,6 @@ struct OptionRow: View {
     }
 }
 
-/// Uppercase, tracked section label ("THEME TOKENS").
 struct SmallCapsLabel: View {
     let text: String
     var color: Color = UI.dim
@@ -125,7 +112,6 @@ struct SmallCapsLabel: View {
     }
 }
 
-/// A row that folds something open: a chevron (pointing right, down when open) before `label`; the whole row clicks.
 struct DisclosureButton<Label: View>: View {
     let open: Bool
     var chevronSize: CGFloat = 8.5

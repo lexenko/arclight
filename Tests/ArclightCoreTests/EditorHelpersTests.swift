@@ -3,7 +3,6 @@ import Testing
 
 @testable import ArclightEditor
 
-/// Small shared editor helpers (Shared/Collections.swift, `rounded(_:places:)`).
 @Suite struct EditorHelpersTests {
     @Test func safeSubscript() {
         let a = [1, 2, 3]
@@ -15,7 +14,6 @@ import Testing
         #expect(["b", "a", "b", "c", "a"].uniqued(by: { $0 }) == ["b", "a", "c"])
         let packs = [("basic", 1), ("brand", 2), ("basic", 3)].uniqued(by: \.0).map(\.1)
         #expect(packs == [1, 2])
-        // Same result as the hand-written `reduce(into:)` dedupe it replaces.
         let xs = ["x", "y", "x", "z", "y"]
         #expect(xs.uniqued(by: { $0 }) == xs.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } })
     }

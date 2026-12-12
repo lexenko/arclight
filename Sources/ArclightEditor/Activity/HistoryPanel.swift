@@ -1,10 +1,8 @@
 import ArclightCore
 import SwiftUI
 
-/// Small frames of saved revisions, by scene/rev/time.
 private final class RevisionThumbs: FrameQueue {
     private var snapshots: [String: Scene] = [:]
-    /// Time of the last requested frame; rows keep showing it while playing instead of re-rendering every tick.
     private(set) var lastTime: Double = 0
 
     init() { super.init(delay: 0.04, cap: 400) }
@@ -13,7 +11,6 @@ private final class RevisionThumbs: FrameQueue {
         "\(scene):\(rev):\(Int((t * 1000).rounded())):\(Int(w))"
     }
 
-    /// A saved revision (cached; history files never change).
     func snapshot(_ doc: EditorDocument, _ sceneId: String, _ rev: Int) -> Scene? {
         let k = "\(sceneId):\(rev)"
         if let s = snapshots[k] { return s }
@@ -31,7 +28,6 @@ private final class RevisionThumbs: FrameQueue {
     }
 }
 
-/// Saved revisions of the current scene, newest first: who saved, what changed, a frame at the playhead, restore/compare.
 struct HistoryPanel: View {
     let doc: EditorDocument
     @StateObject private var thumbs = RevisionThumbs()
@@ -79,7 +75,6 @@ struct HistoryPanel: View {
         .onChange(of: doc.scene.rev) { _, _ in reload() }
     }
 
-    /// A new save drops in at the top (no animation during playback).
     private func reload() {
         let e = doc.history()
         guard e.map(\.rev) != entries.map(\.rev) || e.map(\.time) != entries.map(\.time) else { return }
@@ -143,15 +138,12 @@ private struct HistoryRow: View {
         .padding(.horizontal, 12).padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(hover ? UI.hover : .clear)
-        // Hover actions are an overlay: inserting them made the row taller, the rows below jumped and the hover
-        // toggled back and forth under the pointer (flicker).
         .overlay(alignment: .bottomTrailing) { if !current { actions(h) } }
         .overlay(alignment: .bottom) { Hairline() }
         .contentShape(Rectangle())
         .onHover { h in withMotion(UI.fade) { hover = h } }
     }
 
-    /// Restore / Compare, invisible until hover. Always laid out so the Compare popover keeps its anchor.
     private func actions(_ h: ProjectStore.HistoryEntry) -> some View {
         let shown = hover || comparing
         return HStack(spacing: 4) {
@@ -178,7 +170,6 @@ private struct HistoryRow: View {
     }
 }
 
-/// Side by side: a saved revision and the current working scene at the playhead, plus what differs.
 private struct CompareView: View {
     let doc: EditorDocument
     @ObservedObject var thumbs: RevisionThumbs

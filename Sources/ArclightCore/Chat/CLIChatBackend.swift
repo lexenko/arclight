@@ -1,8 +1,5 @@
 import Foundation
 
-/// EXPERIMENTAL, off unless `ChatSettings.cliAllowed()`. Runs each chat turn through the user's own installed
-/// command-line coding agent in print mode, with Arclight's MCP server attached and every other tool turned off.
-/// It uses that agent's own login; nothing here handles credentials.
 public final class CLIChatBackend: ChatBackend, @unchecked Sendable {
     public var history: [JSONValue] { [] }
     public private(set) var cliSession: String?
@@ -11,12 +8,10 @@ public final class CLIChatBackend: ChatBackend, @unchecked Sendable {
     let model: ChatModel
     let effort: ChatEffort
     let projectPath: String
-    /// How the agent starts Arclight's MCP server: this binary, `mcp --project <path>`.
     let serverCommand: String
     private var process: Process?
     private let lock = NSLock()
 
-    /// Older agents don't know `--thinking-display`; after one says so, turns run without it.
     nonisolated(unsafe) static var noThinkingDisplay = false
 
     public init(
@@ -38,7 +33,6 @@ public final class CLIChatBackend: ChatBackend, @unchecked Sendable {
         if let p, p.isRunning { p.terminate() }
     }
 
-    /// The command-line arguments for one turn (the message goes in on stdin, as one stream-json line).
     func arguments(resume: String?, newSession: String, thinkingDisplay: Bool = true) -> [String] {
         let mcp: JSONValue = [
             "mcpServers": [
@@ -55,13 +49,11 @@ public final class CLIChatBackend: ChatBackend, @unchecked Sendable {
             "--allowedTools", "mcp__arclight__*",
             "--append-system-prompt", ChatPrompt.system(instructions: "", projectPath: projectPath),
         ]
-        // Without it the agent's thinking arrives empty (only its signature).
         if thinkingDisplay { a += ["--thinking-display", "summarized"] }
         if let resume { a += ["--resume", resume] } else { a += ["--session-id", newSession] }
         return a
     }
 
-    /// The user's message as the agent's stream-json input: the editor note, attachments and text as content blocks.
     static func inputLine(_ text: String, attachments: [ChatAttachment], context: String?) -> Data {
         var blocks: [JSONValue] = []
         if let context, !context.isEmpty { blocks.append(["type": "text", "text": .string(context)]) }
@@ -79,13 +71,11 @@ public final class CLIChatBackend: ChatBackend, @unchecked Sendable {
         do {
             try await turn(input, thinkingDisplay: !Self.noThinkingDisplay, onEvent: onEvent)
         } catch is Unsupported {
-            // An older agent: say nothing to the user, just run the turn again without the flag.
             Self.noThinkingDisplay = true
             try await turn(input, thinkingDisplay: false, onEvent: onEvent)
         }
     }
 
-    /// The agent rejected a flag before doing anything.
     private struct Unsupported: Error {}
 
     private func turn(
@@ -137,7 +127,6 @@ public final class CLIChatBackend: ChatBackend, @unchecked Sendable {
     }
 }
 
-/// Text collected from another thread.
 final class LockedText: @unchecked Sendable {
     private var data = Data()
     private let lock = NSLock()
@@ -145,20 +134,14 @@ final class LockedText: @unchecked Sendable {
     var text: String { lock.lock(); defer { lock.unlock() }; return String(decoding: data, as: UTF8.self) }
 }
 
-/// Reads the agent's `stream-json` output: text and thinking deltas, tool calls and their results, usage (each
-/// request's from its stream, the turn's from the final result) and usage-limit reports.
 struct CLIStreamParser {
     private(set) var sessionId: String?
     private(set) var error: String?
-    /// The model the agent runs (`system`/`init`).
     private(set) var model: String?
     private var meter = UsageMeter()
-    /// Anything came back from the model (so a failure isn't a rejected flag).
     private(set) var started = false
     private var toolNames: [String: String] = [:]
-    /// ask_choice calls waiting for the server's check.
     private var choices: [String: [String: JSONValue]] = [:]
-    /// update_plan calls: shown as the progress bar, their results hidden.
     private var plans: Set<String> = []
     static let prefix = "mcp__arclight__"
 
@@ -171,13 +154,11 @@ struct CLIStreamParser {
         switch type {
         case "system":
             if v["subtype"]?.string == "init", let m = v["model"]?.string { model = m }
-            // Thinking without its text (an agent that doesn't send summaries): still show that it's thinking.
             return v["subtype"]?.string == "thinking_tokens" ? [.thinking("")] : []
         case "rate_limit_event":
             return v["rate_limit_info"].flatMap { ChatLimits(cli: $0, now: now) }.map { [.limits($0)] } ?? []
         case "stream_event":
             guard let ev = v["event"] else { return [] }
-            // The agent's own requests, as the API streamed them (a subagent's are counted in the turn's result).
             if v["parent_tool_use_id"]?.string == nil {
                 switch ev["type"]?.string {
                 case "message_start":
@@ -217,7 +198,6 @@ struct CLIStreamParser {
                     return nil
                 }
                 if name == ChatChoice.toolName {
-                    // Shown as a card once the server accepts it (its result); a rejected one shows as a failed call.
                     choices[id] = b["input"]?.object ?? [:]
                     return nil
                 }
@@ -241,7 +221,6 @@ struct CLIStreamParser {
                     content = [["type": "text", "text": .string(s)]]
                 } else {
                     content = (b["content"]?.array ?? []).map { c in
-                        // Images come back in API form here; the chat row wants the MCP form's bytes.
                         guard c["type"]?.string == "image", let src = c["source"] else { return c }
                         return ["type": "image", "data": src["data"] ?? "", "mimeType": src["media_type"] ?? ""]
                     }
@@ -262,15 +241,10 @@ struct CLIStreamParser {
         }
     }
 
-    /// The last request's usage, if it hasn't been reported.
     private mutating func takeUsage() -> [ChatEvent] {
         meter.take(fallbackModel: model).map { [.usage($0)] } ?? []
     }
 
-    /// The agent's account of the turn, from its `result`. Tokens and cost: `model_usage_since_last_result` (newer
-    /// agents; this process runs one turn, so that is exactly the turn), else `usage` (the main loop's, per turn) with
-    /// the cost left to `total_cost_usd`, the session's running total. Also `num_turns` (model requests),
-    /// `duration_api_ms`, and the model's `contextWindow` from its per-model entry.
     static func turnUsage(_ v: JSONValue, model: String?) -> ChatUsage? {
         func int(_ x: JSONValue?) -> Int? { x?.double.map { Int($0) } }
         let since = v["model_usage_since_last_result"]?.object
@@ -297,8 +271,6 @@ struct CLIStreamParser {
         return u
     }
 
-    /// The entry of `model` in a per-model usage table (keys may carry a suffix such as `[1m]`), else the one that
-    /// wrote the most.
     static func mainModel(_ entries: [String: JSONValue], model: String?) -> (id: String, usage: JSONValue)? {
         let hit =
             model.flatMap { m in entries[m].map { (m, $0) } ?? entries.first { $0.key.hasPrefix(m) } }
@@ -307,8 +279,6 @@ struct CLIStreamParser {
     }
 }
 
-/// Finds the user's command-line agent. Apps opened from the Finder don't get the shell's PATH, so the usual install
-/// folders are checked first, then a login shell is asked.
 public enum CLILocator {
     public static let name = "claude"
     public static let hermesName = "hermes"
@@ -319,10 +289,8 @@ public enum CLILocator {
         return (extra + (existing ?? "/usr/bin:/bin").split(separator: ":").map(String.init)).joined(separator: ":")
     }
 
-    /// The agent's path: `custom` when it is executable, else the first one found. Blocks (it may start a shell).
     public static func locate(custom: String) -> URL? { locate(name: name, custom: custom) }
 
-    /// Finds the Hermes Agent executable (`hermes`), or `custom` when set. Blocks.
     public static func locateHermes(custom: String) -> URL? { locate(name: hermesName, custom: custom) }
 
     public static func locate(name: String, custom: String) -> URL? {
@@ -337,10 +305,8 @@ public enum CLILocator {
         return out.flatMap { fm.isExecutableFile(atPath: $0) ? URL(fileURLWithPath: $0) : nil }
     }
 
-    /// `claude --version`, for Settings. Blocks.
     public static func version(_ exe: URL) -> String? { run(exe, ["--version"]) }
 
-    /// `hermes acp --version` (or first line of `hermes --version`), for Settings. Blocks.
     public static func hermesVersion(_ exe: URL) -> String? {
         if let v = run(exe, ["acp", "--version"]) { return "v\(v)" }
         return run(exe, ["--version"], firstLine: true)

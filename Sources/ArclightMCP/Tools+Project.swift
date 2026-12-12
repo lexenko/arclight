@@ -2,7 +2,6 @@ import ArclightCore
 import Foundation
 
 extension MCPServer {
-    /// A project canvas size, checked the same way by project_create and project_update.
     static func canvasSize(_ v: JSONValue) throws -> [Int] {
         let message = "size must be [width, height], each from 16 to \(SafeNumber.maxCanvas)"
         guard let size = v.doubles, size.count == 2 else { throw ToolError(message) }
@@ -11,7 +10,6 @@ extension MCPServer {
         } catch { throw ToolError(message) }
     }
 
-    /// A project frame rate, checked the same way by project_create and project_update.
     static func frameRate(_ v: JSONValue) throws -> Double {
         guard let f = v.double, f > 0 else { throw ToolError("fps must be > 0") }
         return try SafeNumber.positive(f, "fps", max: SafeNumber.maxFPS)
@@ -58,7 +56,6 @@ extension MCPServer {
                 if FileManager.default.fileExists(atPath: url.appendingPathComponent(ProjectLayout.projectFile).path) {
                     throw ToolError("a project already exists there — use project_open")
                 }
-                // Validate before anything is created on disk.
                 let size = try a["size"].map(MCPServer.canvasSize)
                 let fps = try a["fps"].map(MCPServer.frameRate)
                 let start = a["start"]?.string

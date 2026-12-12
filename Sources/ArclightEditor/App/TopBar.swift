@@ -2,16 +2,12 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Projects · project / scene names ………… AI status · problems · theme · canvas · help · settings · Export.
-/// Narrow windows shed labels (AI status, fps) before anything can overlap; names truncate.
 struct TopBar: View {
     let doc: EditorDocument
     let export: () -> Void
     @State private var renamingProject = false
     @State private var width: CGFloat = 1600
-    /// Room for the traffic lights (12 in full screen, where they're hidden).
     @State private var leading: CGFloat = TopBar.defaultLeading
-    /// Matches the window's title-bar row (the bar sits in it, beside the traffic lights).
     @State private var height: CGFloat = TopBar.defaultHeight
     private static let defaultHeight: CGFloat = 42
     private static let defaultLeading: CGFloat = 76
@@ -33,7 +29,6 @@ struct TopBar: View {
                 help: "Project — click to rename"
             ) { n in
                 doc.renameProject(n)
-                // This project's own window, which need not be the key one by the time the rename commits.
                 let own = NSApp.windows.first { ($0.windowController as? EditorWindowController)?.doc === doc }
                 own?.title = doc.project.name
             }
@@ -48,7 +43,6 @@ struct TopBar: View {
         }
         .padding(.leading, leading).padding(.trailing, 12).frame(height: height)
         .environment(\.barHitHeight, height)
-        // Empty bar space moves the window (the content itself never does: `AppHostingView`); in front of the fill.
         .background(WindowDragArea())
         .background(UI.bg)
         .background(
@@ -104,23 +98,16 @@ struct TopBar: View {
         }
     }
 
-    /// Leading inset that puts the first button right after the traffic lights (or 12 pt when they're hidden).
     static func leading(for w: NSWindow?) -> CGFloat {
         guard let w else { return defaultLeading }
-        // Full screen (also mid-transition, and windows sized to fill the screen by full-screen tiling): the traffic
-        // lights live in a separate, auto-hiding title-bar window, so nothing sits next to our bar.
         if w.styleMask.contains(.fullScreen) { return compactLeading }
-        // Borderless (the off-screen snapshot window): assume the standard buttons.
         if !w.styleMask.contains(.titled) { return defaultLeading }
-        // The buttons must actually be visible in *this* window; otherwise there's nothing to make room for.
         guard let zoom = w.standardWindowButton(.zoomButton), !zoom.isHidden, zoom.alphaValue > 0.01,
             zoom.window === w, zoom.superview?.isHidden == false
         else { return compactLeading }
         return ceil(zoom.convert(zoom.bounds, to: nil).maxX) + 10
     }
 
-    /// Height of the window's title-bar row, so the bar's contents line up with the traffic lights.
-    /// Full screen / borderless (no title bar in the content): the default.
     static func height(for w: NSWindow?) -> CGFloat {
         guard let w, w.styleMask.contains(.titled), !w.styleMask.contains(.fullScreen) else { return defaultHeight }
         let titlebar = w.frame.height - w.contentLayoutRect.height
@@ -146,7 +133,6 @@ private struct SceneNameRename: View {
     }
 }
 
-/// "1920×1080 · 30 fps" — click for canvas presets (vertical, square, 4K…), frame rate and Settings.
 private struct CanvasMenu: View {
     let doc: EditorDocument
     var showFPS = true
@@ -209,7 +195,6 @@ private struct CanvasMenu: View {
     }
 }
 
-/// Compact panel visibility toggles (Left sidebar, Timeline, Properties Inspector) in the top bar.
 private struct PanelToggles: View {
     let doc: EditorDocument
     @Preference(Pref.leftVisible) private var leftVisible = true
@@ -265,15 +250,12 @@ private struct PanelToggleButton: View {
     }
 }
 
-/// The logo, first in the bar right after the window buttons. Click it to go to all projects (⇧⌘H);
-/// on hover it shows a grid hint so the action is discoverable.
 private struct HomeLogoButton: View {
     @State private var hover = false
     var body: some View {
         Button {
             EditorWindowController.frontmost?.goHome(nil)
         } label: {
-            // Fixed size on hover (only the background changes), so nothing shifts under a moving pointer.
             LogoMark(height: 13)
                 .padding(.horizontal, 6).frame(height: 26)
                 .background(RoundedRectangle(cornerRadius: 6).fill(hover ? UI.hover : .clear))
@@ -282,11 +264,10 @@ private struct HomeLogoButton: View {
         .buttonStyle(.plain).cursor(.pointingHand)
         .onHover { h in withAnimation(UI.fade) { hover = h } }
         .help("All projects (⇧⌘H)")
-        .padding(.leading, -6)  // the logo itself lines up with the bar's left inset, not its hover background
+        .padding(.leading, -6)
     }
 }
 
-/// Motion | Thumbnail: what this project window edits. ⌘1 / ⌘2.
 struct WorkspaceSwitch: View {
     let doc: EditorDocument
     @Namespace private var ns
@@ -297,7 +278,6 @@ struct WorkspaceSwitch: View {
                 let on = (doc.switching ?? doc.workspace) == ws
                 Button {
                     ClickTrace.fired("workspace \(ws.rawValue)")
-                    // The pill glides at once; the panels swap under the switch's curtain (`switchWorkspace`).
                     doc.switchWorkspace(ws)
                 } label: {
                     HStack(spacing: 5) {
@@ -320,4 +300,3 @@ struct WorkspaceSwitch: View {
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(UI.border))
     }
 }
-

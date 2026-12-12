@@ -1,14 +1,11 @@
-import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Posted when a chat setting changes, so open chats redraw (key added, backend switched).
 enum ChatSettingsChange {
     static let name = Notification.Name("arclight.chatSettingsChanged")
     static func post() { NotificationCenter.default.post(name: name, object: nil) }
 }
 
-/// Settings ▸ AI ▸ Chat: unified connection selector (Anthropic API, Hermes CLI, or Claude CLI), model, and effort.
 struct ChatSettingsView: View {
     @State private var backend = ChatSettings.backend
     @State private var model = ChatSettings.model
@@ -74,7 +71,9 @@ struct ChatSettingsView: View {
                 )
                 .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
-                    ThemedTextField(placeholder: "Path (empty: find hermes automatically)", text: $hermesPath, mono: true) {
+                    ThemedTextField(
+                        placeholder: "Path (empty: find hermes automatically)", text: $hermesPath, mono: true
+                    ) {
                         ChatSettings.hermesPath = hermesPath; ChatSettingsChange.post(); detectHermes(force: true)
                     }
                     .frame(maxWidth: 300)
@@ -115,7 +114,8 @@ struct ChatSettingsView: View {
                                             detail: m.provider.isEmpty ? m.id : m.provider,
                                             on: hermesModel == m.id
                                         ) {
-                                            ChatSettings.hermesModel = m.id; hermesModel = m.id; ChatSettingsChange.post()
+                                            ChatSettings.hermesModel = m.id; hermesModel = m.id;
+                                            ChatSettingsChange.post()
                                             modelPopover.dismiss()
                                         }
                                     }
@@ -148,7 +148,9 @@ struct ChatSettingsView: View {
                     .background(RoundedRectangle(cornerRadius: 6).fill(UI.warning.opacity(0.1)))
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(UI.warning.opacity(0.28), lineWidth: 1))
                     HStack(spacing: 8) {
-                        ThemedTextField(placeholder: "Path (empty: find claude automatically)", text: $cliPath, mono: true) {
+                        ThemedTextField(
+                            placeholder: "Path (empty: find claude automatically)", text: $cliPath, mono: true
+                        ) {
                             ChatSettings.cliPath = cliPath; ChatSettingsChange.post(); detectCLI()
                         }
                         .frame(maxWidth: 300)
@@ -208,10 +210,13 @@ struct ChatSettingsView: View {
             .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
             if backend == .api {
                 HStack(spacing: 8) {
-                    ThemedSwitch(isOn: Binding(
-                        get: { web },
-                        set: { v in web = v; ChatSettings.webSearch = v; ChatSettingsChange.post() }
-                    ))
+                    ThemedSwitch(
+                        isOn: Binding(
+                            get: { web },
+                            set: { v in
+                                web = v; ChatSettings.webSearch = v; ChatSettingsChange.post()
+                            }
+                        ))
                     Text("Let the AI search the web").font(UI.small).foregroundStyle(UI.text)
                 }
                 .padding(.top, 2)

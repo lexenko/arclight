@@ -2,10 +2,7 @@ import ArclightCore
 import Foundation
 
 extension EditorDocument {
-    // MARK: Scenes
 
-    /// The motion scenes in order, the open one as edited. Outside Motion it doesn't read the working copy (an
-    /// artboard), so the scene list kept alive behind the Thumbnails workspace isn't redrawn by artboard edits.
     var scenes: [Scene] {
         guard case .scene(let open) = target else { return store.orderedScenes }
         return store.orderedScenes.map { $0.id == open ? scene : $0 }
@@ -17,11 +14,8 @@ extension EditorDocument {
         switchTo(s)
     }
 
-    /// Makes `s` the open scene with fresh per-scene state: no undo history (it belongs to the previous scene),
-    /// selection, solo, work area or highlights, and a stopped playhead at 0.
     func switchTo(_ s: Scene) {
         savePending?.cancel(); savePending = nil
-        // Artboards (`<thumbnail>~<artboard>`) and the placeholder set their target before switching.
         if !s.id.contains("~") { target = .scene(s.id) }
         scene = s; baseRev = s.rev
         undoStack.removeAll(); redoStack.removeAll()
@@ -61,8 +55,6 @@ extension EditorDocument {
         if id == scene.id, let first = store.orderedScenes.first { switchTo(first) }
     }
 
-    /// Moves a scene to position `index` among the project's scenes (drafts keep their places). The order is
-    /// the order "Export all scenes" joins them in.
     func moveScene(_ id: String, to index: Int) {
         var order = store.orderedScenes.map(\.id)
         guard let from = order.firstIndex(of: id) else { return }
@@ -71,7 +63,6 @@ extension EditorDocument {
         order.remove(at: from)
         order.insert(id, at: to > from ? to - 1 : to)
         var p = store.project
-        // Rewrite the non-draft slots in the new order; drafts stay where they were.
         var next = order.makeIterator()
         p.scenes = p.scenes.map { sid in
             guard let sc = store.scenes[sid], !sc.isDraft else { return sid }
@@ -82,8 +73,6 @@ extension EditorDocument {
     }
 
     func refreshProject() { project = effectiveProject(); stamps = fileStamps() }
-
-    // MARK: Canvas & frame rate
 
     struct CanvasPreset: Hashable { let name: String; let w: Int; let h: Int }
     static let presets = [
@@ -114,7 +103,6 @@ extension EditorDocument {
         refreshProject()
     }
 
-    /// Per-scene overrides (nil = use the project's).
     func setSceneCanvas(_ size: [Int]?) { edit { $0.size = size } }
     func setSceneFPS(_ f: Double?) { edit { $0.fps = f } }
 
@@ -137,10 +125,8 @@ extension EditorDocument {
 }
 
 extension EditorDocument.CanvasPreset {
-    /// Short, distinct name: "HD 1080p", "4K UHD", "Vertical"…
     var title: String { Self.known[[w, h]]?.0 ?? name.components(separatedBy: " · ").first ?? name }
 
-    /// Aspect ratio and use: "16:9", "9:16 · Shorts, Reels, TikTok"…
     var subtitle: String {
         if let s = Self.known[[w, h]]?.1 { return s }
         let parts = name.components(separatedBy: " · ")

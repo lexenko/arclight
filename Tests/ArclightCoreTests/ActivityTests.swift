@@ -35,13 +35,12 @@ import Testing
         call(server, 4, "scene_apply", ["scene": "s", "ops": [["op": "set", "id": "missing", "x": 1]]])
         let log = ActivityLog.read(project: url)
         #expect(log.map(\.tool) == ["scene_create", "scene_get", "scene_apply", "scene_apply"])
-        #expect(log.allSatisfy { $0.source == "claude" })  // the legacy activity source value, stored for every agent
+        #expect(log.allSatisfy { $0.source == "claude" })
         #expect(log[0].write && log[0].revAfter == 1 && log[0].changed == ["title"])
         #expect(!log[1].write && log[1].summary == "read scene outline")
         #expect(log[2].summary == "set title (size); add dot" && log[2].revBefore == 1 && log[2].revAfter == 2)
         #expect(Set(log[2].changed ?? []) == ["title", "dot"])
         #expect(!log[3].ok && log[3].error?.contains("missing") == true)
-        // History records who saved.
         let hist = try ProjectStore(url: url).history("s")
         #expect(hist.last?.source == "claude" && hist.last?.changed?.contains("dot") == true)
     }

@@ -3,7 +3,6 @@ import ArclightCore
 import CoreText
 import SwiftUI
 
-/// Empty-state line for a section.
 private struct EmptyNote: View {
     let text: String
     var body: some View {
@@ -11,8 +10,6 @@ private struct EmptyNote: View {
             .horizontal, 2)
     }
 }
-
-// MARK: Images
 
 struct ImagesSection: View {
     let doc: EditorDocument
@@ -77,8 +74,6 @@ private struct ImageCell: View {
     }
 }
 
-// MARK: Audio
-
 struct AudioSection: View {
     let doc: EditorDocument
     var body: some View {
@@ -86,7 +81,8 @@ struct AudioSection: View {
         if files.isEmpty {
             EmptyNote(
                 text:
-                    "Import a voiceover, music or sound effects (WAV, M4A, MP3) — or ask the AI to find, generate or synthesise them.")
+                    "Import a voiceover, music or sound effects (WAV, M4A, MP3) — or ask the AI to find, generate or synthesise them."
+            )
         }
         VStack(spacing: 2) {
             ForEach(files, id: \.self) { u in AudioRow(doc: doc, url: u) }
@@ -109,7 +105,10 @@ private struct AudioRow: View {
                 Text(duration.map { Self.time($0) } ?? "—").font(UI.monoSmall).foregroundStyle(UI.dim)
             }
             Spacer(minLength: 0)
-            IconButton(symbol: "plus.circle", help: asSound ? "Used as a sound — add it again at the playhead" : "Add as a sound clip at the playhead") {
+            IconButton(
+                symbol: "plus.circle",
+                help: asSound ? "Used as a sound — add it again at the playhead" : "Add as a sound clip at the playhead"
+            ) {
                 doc.addSound(url.lastPathComponent)
             }
             if inUse {
@@ -136,8 +135,6 @@ private struct AudioRow: View {
     }
 }
 
-// MARK: Fonts
-
 struct FontsSection: View {
     let doc: EditorDocument
     var body: some View {
@@ -155,7 +152,7 @@ struct FontsSection: View {
                     .padding(.horizontal, 4)
                     .contextMenu {
                         Button("Copy font name") {
-                            NSPasteboard.general.clearContents(); NSPasteboard.general.setString(ps, forType: .string)
+                            NSPasteboard.general.copyText(ps)
                         }
                         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([u]) }
                     }
@@ -164,15 +161,12 @@ struct FontsSection: View {
         }
     }
 
-    /// PostScript names in a font file (the value to use for `font`).
     private static func names(_ url: URL) -> [String] {
         let ds = (CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor]) ?? []
         let n = ds.compactMap { CTFontDescriptorCopyAttribute($0, kCTFontNameAttribute) as? String }
         return n.isEmpty ? [url.deletingPathExtension().lastPathComponent] : n
     }
 }
-
-// MARK: Symbols
 
 struct SymbolsSection: View {
     let doc: EditorDocument
@@ -212,7 +206,7 @@ private struct SymbolCell: View {
     var body: some View {
         Button {
             doc.useSymbolInSelectedRepeater(info.id)
-        } label: {  // adds a symbol layer when no repeater is selected
+        } label: {
             SymbolThumb(id: info.id, project: doc.url, color: hover ? UI.text : UI.label2)
                 .padding(6).frame(height: 40).frame(maxWidth: .infinity)
                 .background(RoundedRectangle(cornerRadius: 5).fill(hover ? UI.hover : UI.field))
@@ -227,13 +221,11 @@ private struct SymbolCell: View {
                 doc.selectedRepeater == nil)
             Button("New Repeater (Crowd) of \(info.name)") { doc.addRepeater(symbol: info.id) }
             Button("Copy id") {
-                NSPasteboard.general.clearContents(); NSPasteboard.general.setString(info.id, forType: .string)
+                NSPasteboard.general.copyText(info.id)
             }
         }
     }
 }
-
-// MARK: Templates
 
 struct TemplatesSection: View {
     let doc: EditorDocument
@@ -269,7 +261,6 @@ private struct TemplateRow: View {
             }
             Spacer(minLength: 0)
         }
-        // Hover buttons sit on top (opaque over a long name), so the text never moves or re-truncates.
         .overlay(alignment: .trailing) {
             if hover {
                 HStack(spacing: 8) {

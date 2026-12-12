@@ -1,7 +1,6 @@
 import ArclightCore
 import SwiftUI
 
-/// The value editor for a field kind.
 struct FieldEditor: View {
     let doc: EditorDocument
     let slot: Slot
@@ -86,8 +85,6 @@ private struct NumberEditor: View {
 }
 
 extension View {
-    /// A number keyframed inside an object setting shows its value at the playhead but can't be typed or dragged
-    /// (that would replace its keyframes with one number); its object's "Edit as JSON…" changes it.
     @ViewBuilder func readOnlyWhenKeyedInside(_ s: Slot) -> some View {
         if s.keyedInside {
             disabled(true).help(
@@ -104,7 +101,6 @@ private struct ChoiceEditor: View {
     let options: [String]
     var body: some View {
         let v = slot.shown?.string
-        // Segments only when every label fits; otherwise a dropdown.
         if options.count <= 3 && options.map(\.count).reduce(0, +) <= 18 {
             SegmentedChoice(value: v, options: options) { doc.write(slot, .string($0)) }
         } else {
@@ -131,14 +127,11 @@ private struct VectorEditor: View {
     }
 }
 
-/// Per-pixel change when dragging a vector's axis letter: a pixel per pixel for px fields, finer for small values
-/// (scale, trim 0–1).
 func vectorScrubStep(_ s: Slot, _ values: [Double]) -> Double {
     if case .vector(_, let unit?) = s.field.kind, unit == "px" { return 1 }
     return values.allSatisfy { abs($0) <= 10 } ? 0.01 : 1
 }
 
-/// Scrub handler for one vector component: one undo step per drag, nil when the slot can't be scrubbed.
 func vectorScrub(
     _ doc: EditorDocument, _ s: Slot, _ set: @escaping (Int, Double) -> Void
 ) -> ((Int, Double, ScrubLabel.Phase) -> Void)? {
@@ -152,7 +145,6 @@ func vectorScrub(
     }
 }
 
-/// A number, or one value per axis; the link toggles between them.
 private struct NumberOrVectorEditor: View {
     let doc: EditorDocument
     let slot: Slot
@@ -195,7 +187,6 @@ private struct NumberOrVectorEditor: View {
     }
 }
 
-/// Raw JSON for fields without a dedicated editor.
 private struct JSONEditor: View {
     let doc: EditorDocument
     let slot: Slot

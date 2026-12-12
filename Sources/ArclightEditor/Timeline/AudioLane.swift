@@ -2,7 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Left column of the audio lane: file name, gain, mute, remove.
 struct AudioLaneHeader: View {
     let doc: EditorDocument
 
@@ -44,9 +43,6 @@ struct AudioLaneHeader: View {
     }
 }
 
-/// The audio clip on the timeline: waveform, gain line, fades. Drag the body to move it (offset), the left edge
-/// to trim the head, the right edge to set where it stops (the scene end), the gain line up/down, and the
-/// fade handles (knees on the gain line) sideways.
 struct AudioLane: View {
     let doc: EditorDocument
     let width: CGFloat
@@ -183,7 +179,7 @@ struct AudioLane: View {
             let h = TL.audioH - Self.pad * 2
             let y0 = Self.gainY(c.gain, height: TL.audioH) + g.translation.height
             var gain = AudioClip.gain(fromUnitY: Double((Self.pad + h - y0) / h))
-            if abs(gain - 1) < 0.03 { gain = 1 }  // detent at 0 dB
+            if abs(gain - 1) < 0.03 { gain = 1 }
             gain = (gain * 100).rounded() / 100
             doc.setAudio { $0.gain = gain == 1 ? nil : gain }
         case .fadeIn:
@@ -203,7 +199,6 @@ struct AudioLane: View {
         if base != nil {
             doc.endGesture()
             if !wasDrag, drag == .body {
-                // A click on the clip (no drag) selects it: Delete removes the scene's audio.
                 doc.selection = nil
                 doc.multiSelection = []
                 doc.selectedSound = EditorDocument.sceneAudioId

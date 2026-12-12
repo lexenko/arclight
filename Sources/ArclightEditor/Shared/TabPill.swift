@@ -1,10 +1,6 @@
 import SwiftUI
 
 extension View {
-    /// The label of one tab in a strip (sidebar, Settings, activity filters). The selected tab's pill slides between
-    /// tabs (`id` in `namespace`). The clickable area reaches the neighbouring tabs (`gap` on each side) and is
-    /// `hitHeight` tall, or the strip's full height when nil: a quick tap on the move lands a few points off the pill
-    /// and must still count.
     func tabPill(
         selected: Bool, padding: CGFloat, height: CGFloat, cornerRadius: CGFloat, gap: CGFloat, hitHeight: CGFloat?,
         id: String, in namespace: Namespace.ID

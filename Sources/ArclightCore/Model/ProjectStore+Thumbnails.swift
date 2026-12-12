@@ -1,7 +1,5 @@
 import Foundation
 
-/// Thumbnail pages (`thumbnails/<id>.json`): saved like scenes, with `rev` conflict checks and history snapshots in
-/// `.history/~<id>/` (`~` never starts a scene id, so the folders can't collide).
 extension ProjectStore {
     static func thumbnailHistoryKey(_ id: String) -> String { "~" + id }
 
@@ -14,7 +12,6 @@ extension ProjectStore {
         return first
     }
 
-    /// Saves a thumbnail page, bumping `rev`, and records a history snapshot. `expectedRev` rejects stale writes.
     @discardableResult
     public func save(
         thumbnail: Thumbnail, expectedRev: Int? = nil, summary: String = "edit", source: ChangeSource = .cli
@@ -61,7 +58,6 @@ extension ProjectStore {
         return JSONFile.read(Thumbnail.self, from: historyFile(ProjectStore.thumbnailHistoryKey(id), rev))
     }
 
-    /// Restores a thumbnail snapshot as a new revision.
     @discardableResult
     public func revertThumbnail(_ id: String, to rev: Int, source: ChangeSource = .cli) throws -> Thumbnail {
         guard let old = thumbnailSnapshot(id, rev: rev) else {
@@ -70,7 +66,6 @@ extension ProjectStore {
         return try save(thumbnail: old, summary: "revert to \(rev)", source: source)
     }
 
-    /// Saves one artboard edited as a scene (`Artboard.asScene`) back into its thumbnail.
     @discardableResult
     public func save(
         artboardScene s: Scene, thumbnail id: String, artboard: String, expectedRev: Int? = nil,
@@ -83,7 +78,6 @@ extension ProjectStore {
     }
 }
 
-/// What changed between two revisions of a thumbnail: artboard ids, and `artboard/node` ids inside them.
 public enum ThumbnailDiff {
     public static func changed(_ a: Thumbnail?, _ b: Thumbnail) -> [String] {
         guard let a else { return b.artboards.map(\.id) }

@@ -1,8 +1,6 @@
 import ArclightCore
 import Foundation
 
-/// Library tools: templates (reusable scenes with parameters) and symbols. This is the "design system":
-/// a recurring graphic becomes one short template_instantiate call.
 extension MCPServer {
     func libraryTools() -> [Tool] {
         [
@@ -58,12 +56,10 @@ extension MCPServer {
                 if s.scenes[id] != nil && a["overwrite"]?.bool != true {
                     throw ToolError("scene '\(id)' exists — pick another id or overwrite:true")
                 }
-                // Build and validate first, so a failing call leaves the project untouched.
                 var scene = try Templates.instantiate(
                     t, params: a["params"]?.object ?? [:], sceneId: id, canvas: s.project.size(for: Scene(id: id)))
                 scene.rev = s.scenes[id]?.rev ?? 0
                 try validate(scene)
-                // Add tokens the template expects (never overwrite the user's).
                 if let tokens = t.theme {
                     var p = s.project
                     var changed = false
@@ -202,7 +198,6 @@ extension MCPServer {
         ]
     }
 
-    /// template_instantiate into a thumbnail page: a new artboard placed to the right of the others.
     func instantiateThumbnailTemplate(
         _ a: [String: JSONValue], thumbnail pid: String, store s: ProjectStore
     ) throws

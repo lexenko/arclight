@@ -1,8 +1,6 @@
 import ArclightCore
 import Foundation
 
-/// Connected AI agents (`arclight mcp` sessions), read from their presence files once a second off the main
-/// thread. Shared by every window; publishes only when something changed.
 final class AgentMonitor: ObservableObject {
     static let shared = AgentMonitor()
 
@@ -27,14 +25,12 @@ final class AgentMonitor: ObservableObject {
         timer = t
     }
 
-    /// Snapshots/tests: show these agents and stop reading the real folder.
     func fake(_ a: [AgentPresence]) {
         faked = true
         timer?.cancel(); timer = nil
         agents = a
     }
 
-    /// Ends an agent's MCP session (SIGTERM to its server; the AI client sees the server stop).
     func disconnect(_ a: AgentPresence) {
         agents.removeAll { $0.pid == a.pid }
         guard !faked else { return }

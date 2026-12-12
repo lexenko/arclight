@@ -2,8 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// What the message list draws: a message, or the AI's work between messages (its thinking and tool calls) folded
-/// into one line per turn.
 enum ChatBlock: Identifiable {
     case item(ChatItem)
     case work([ChatItem])
@@ -30,8 +28,6 @@ enum ChatBlock: Identifiable {
     }
 }
 
-/// The AI's work between two messages: "Worked for 42s · 7 steps: read the scene, edited the scene". While it
-/// runs: the step in progress, with the newest lines of its thinking. Click for every step.
 struct ChatWorkGroup: View, Equatable {
     let steps: [ChatItem]
     let live: Bool
@@ -64,8 +60,10 @@ struct ChatWorkGroup: View, Equatable {
                         }
                     }
                     .font(.system(size: 11)).frame(width: 14)
-                    Text(title(current, failed: failed)).font(UI.small).foregroundStyle(live || hover ? UI.label2 : UI.dim)
-                        .lineLimit(1).truncationMode(.tail).shimmering(live)
+                    Text(title(current, failed: failed)).font(UI.small).foregroundStyle(
+                        live || hover ? UI.label2 : UI.dim
+                    )
+                    .lineLimit(1).truncationMode(.tail).shimmering(live)
                     Spacer(minLength: 4)
                     if live, let s = liveSpeed {
                         Text(ChatTurnFooter.speed(s))
@@ -125,7 +123,8 @@ struct ChatWorkGroup: View, Equatable {
                 let d = ChatToolNames.done(t.tool ?? "")
                 if !seen.contains(d) { seen.append(d) }
             }
-            s += " · \(tools.count) step\(tools.count == 1 ? "" : "s"): "
+            s +=
+                " · \(tools.count) step\(tools.count == 1 ? "" : "s"): "
                 + seen.prefix(3).map { $0.prefix(1).lowercased() + $0.dropFirst() }.joined(separator: ", ")
             if seen.count > 3 { s += "…" }
         }
@@ -133,7 +132,6 @@ struct ChatWorkGroup: View, Equatable {
         return s
     }
 
-    /// From the first step's start to the last one's end, where the steps know their times.
     static func span(_ steps: [ChatItem]) -> TimeInterval? {
         let starts = steps.compactMap(\.started)
         guard let first = starts.min() else { return nil }
@@ -148,16 +146,12 @@ struct ChatWorkGroup: View, Equatable {
     }
 }
 
-/// The AI's reply: Markdown blocks, model badge on the author line, and hover-animated turn stats + copy button.
 struct ChatAssistantRow: View {
     let text: String
     let live: Bool
-    /// When the reply began, for its "✦ Arclight · <model> · 14:32" line (shown on a turn's first reply only).
     var author: Date? = nil
     var showsAuthor = false
-    /// The model id or label for the turn, shown as a subtle badge next to "Arclight".
     var model: String? = nil
-    /// The turn this reply ends, for the hover-revealed stats under it.
     var turn: ChatTurn?
     @State private var hover = false
     @State private var copyConfirming = false
@@ -187,7 +181,6 @@ struct ChatAssistantRow: View {
                 .padding(.bottom, 2)
             }
             ChatMarkdown(text: text, live: live)
-            // Keep height stable while the reply streams; stats reveal smoothly on hover once finished.
             HStack(spacing: 6) {
                 if let turn {
                     TurnOutcomeBadge(outcome: turn.outcome)
@@ -215,11 +208,8 @@ struct ChatAssistantRow: View {
     }
 }
 
-/// Markdown the model writes, block by block: paragraphs, headings, bullet and numbered lists, code fences.
-/// Inline styles (bold, italic, code, links) inside each block.
 struct ChatMarkdown: View {
     let text: String
-    /// Still being written: its new blocks fade in.
     var live = false
 
     private static let parsed: NSCache<NSString, Boxed<[Block]>> = {
@@ -228,8 +218,6 @@ struct ChatMarkdown: View {
         return c
     }()
 
-    /// `blocks`, remembered (a long chat is scrolled through many times). A reply being written only grows at its
-    /// end: what comes before its last blank line outside a code fence is final, so only the rest is parsed again.
     static func cachedBlocks(_ text: String, live: Bool) -> [Block] {
         if live, let cut = settledEnd(text) {
             return cachedBlocks(String(text[..<cut.lowerBound]), live: false) + blocks(String(text[cut.upperBound...]))
@@ -241,7 +229,6 @@ struct ChatMarkdown: View {
         return b
     }
 
-    /// The last blank line of `s` that isn't inside a code fence.
     private static func settledEnd(_ s: String) -> Range<String.Index>? {
         var end = s.endIndex
         while let gap = s.range(of: "\n\n", options: .backwards, range: s.startIndex..<end) {
@@ -364,8 +351,6 @@ struct ChatMarkdown: View {
         }
     }
 
-    /// Combines contiguous paragraphs, headings, and lists into one `AttributedString` so users can drag-select
-    /// across multiple paragraphs cleanly without per-paragraph selection walls.
     private static func proseAttributedString(_ blocks: [Block], live: Bool) -> AttributedString {
         if !live {
             let key = blocks.map(\.cacheKey).joined(separator: "\u{1E}") as NSString
@@ -458,8 +443,6 @@ struct ChatMarkdown: View {
     }
 }
 
-/// Fades a view in when it first appears (a new block of a reply being written), without animating the layout
-/// around it.
 private struct FadeIn: ViewModifier {
     let enabled: Bool
     @State private var shown = false
@@ -470,8 +453,6 @@ private struct FadeIn: ViewModifier {
     }
 }
 
-/// Composer image/3D model selector: matching Arclight `HeaderChip` opening a custom stationary `popoverChrome`
-/// with a `SegmentedChoice` (Images | 3D) and hoverable `OptionRow`s (Alibaba Token Plan + fal.ai).
 struct ChatModelMenu: View {
     @State private var models = ImageSettings.models
     @State private var hasKey = true
@@ -517,8 +498,10 @@ struct ChatModelMenu: View {
                         .frame(width: 140)
                     Spacer()
                     if !hasKey {
-                        Button("Add key…") { popover.dismiss(); ChatSettingsLink.open() }
-                            .buttonStyle(HoverButtonStyle(name: "add image key", height: 22))
+                        Button("Add key…") {
+                            popover.dismiss(); ChatSettingsLink.open()
+                        }
+                        .buttonStyle(HoverButtonStyle(name: "add image key", height: 22))
                     }
                 }
                 ScrollView {
@@ -526,7 +509,9 @@ struct ChatModelMenu: View {
                         if tab == "Images" {
                             SmallCapsLabel("Alibaba Token Plan").padding(.horizontal, 6).padding(.top, 2)
                             ForEach(ModelCatalog.alibabaImages) { e in
-                                OptionRow(title: e.label, detail: "\(e.priceNote) · \(e.bestFor)", on: models.generate == e.id) {
+                                OptionRow(
+                                    title: e.label, detail: "\(e.priceNote) · \(e.bestFor)", on: models.generate == e.id
+                                ) {
                                     models.generate = e.id; ImageSettings.models = models; popover.dismiss()
                                 }
                             }
@@ -578,19 +563,13 @@ struct ChatModelMenu: View {
     private func short(_ id: String) -> String { name(id) }
 }
 
-/// One line of the message list: a block and what is drawn with it.
 struct ChatLine: Identifiable {
     let block: ChatBlock
-    /// The first reply of a turn: shows who wrote it and when.
     var author = false
-    /// The model answering this block (set on assistant replies from their owning turn).
     var model: String?
-    /// The first line of a new day ("Today", "Yesterday", "Mon 18 Nov"), drawn above it.
     var day: String?
-    /// The last line of a finished turn: the turn's time, length, tokens and cost, drawn below it.
     var turn: ChatTurn?
     var id: String { block.id }
-    /// The line is an assistant reply (which draws its turn's line itself).
     var isReply: Bool { if case .item(let i) = block { i.kind == .assistant } else { false } }
 
     static func lines(_ items: [ChatItem], turns: [ChatTurn], running: Bool, now: Date = Date()) -> [ChatLine] {
@@ -627,7 +606,6 @@ struct ChatLine: Identifiable {
         return out
     }
 
-    /// Clean display label for a turn's model id (Anthropic or Hermes).
     static func shortModel(_ raw: String) -> String {
         ChatPricing.model(raw)?.label ?? HermesModelOption.shortId(raw)
     }
@@ -640,7 +618,6 @@ struct ChatLine: Identifiable {
     }
 }
 
-/// "Today", centred between two hairlines.
 struct ChatDayDivider: View {
     let title: String
     var body: some View {
@@ -653,7 +630,6 @@ struct ChatDayDivider: View {
     }
 }
 
-/// Outcome indicator kept visible even when detailed turn stats are hidden until hover.
 struct TurnOutcomeBadge: View {
     let outcome: ChatTurn.Outcome?
     var body: some View {
@@ -668,7 +644,6 @@ struct TurnOutcomeBadge: View {
     }
 }
 
-/// Hover-only turn footer for non-assistant lines (such as standalone tool-only turns).
 struct HoverTurnFooter: View {
     let turn: ChatTurn
     @State private var hover = false
@@ -688,7 +663,6 @@ struct HoverTurnFooter: View {
     }
 }
 
-/// Under a finished turn: when it ended, how long it took, the tokens it used and what it cost.
 struct ChatTurnFooter: View {
     let turn: ChatTurn
     var includeOutcome = true
@@ -729,8 +703,12 @@ struct ChatTurnFooter: View {
         }
         if turn.requests > 0 { lines.append("Model requests: \(turn.requests)") }
         if turn.tools > 0 { lines.append("Tool calls: \(turn.tools)") }
-        if let c = turn.context { lines.append("Context: \(Self.tokens(c))" + (turn.contextWindow.map { " of \(Self.tokens($0))" } ?? "")) }
-        if let c = turn.cost { lines.append("Cost: \(Self.money(c))" + (turn.backend == .api ? " (estimated from list prices)" : "")) }
+        if let c = turn.context {
+            lines.append("Context: \(Self.tokens(c))" + (turn.contextWindow.map { " of \(Self.tokens($0))" } ?? ""))
+        }
+        if let c = turn.cost {
+            lines.append("Cost: \(Self.money(c))" + (turn.backend == .api ? " (estimated from list prices)" : ""))
+        }
         return lines.joined(separator: "\n")
     }
 
@@ -739,7 +717,8 @@ struct ChatTurnFooter: View {
     }
 
     static func tokens(_ n: Int) -> String {
-        n >= 1_000_000 ? String(format: "%.1fM", Double(n) / 1e6)
+        n >= 1_000_000
+            ? String(format: "%.1fM", Double(n) / 1e6)
             : n >= 10_000 ? "\(n / 1000)k" : n >= 1000 ? String(format: "%.1fk", Double(n) / 1000) : "\(n)"
     }
 

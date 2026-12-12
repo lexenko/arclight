@@ -3,8 +3,6 @@ import Metal
 import simd
 
 extension Renderer {
-    /// Bloom into `t.bloom[0]` (threshold, then a down/up mip chain) from the world with the 2D overlay over it.
-    /// Returns its intensity; 0 means off.
     func encodeBloom(
         _ json: JSONValue?, source cur: MTLTexture, overlay: MTLTexture, cb: MTLCommandBuffer, t: RenderTargets
     ) -> Float {
@@ -27,13 +25,11 @@ extension Renderer {
         return bloomIntensity
     }
 
-    /// Parameters of the final grade (final_fs): exposure, contrast, saturation, tonemap, vignette, grain, fade.
     func grade(
         _ post: [String: JSONValue], scene: Scene, T: Double, fps: Double, aspect: Float, bloomIntensity: Float
     ) -> PostU {
         func num(_ k: String, _ d: Double) -> Float { Float(post[k]?.double ?? d) }
         let vig = post["vignette"]
-        // Fade from/to a colour: {"in":0.6,"out":0.6,"color":"#0E0E0E"} (seconds, cubic in-out).
         var fade = SIMD4<Float>(0, 0, 0, 1)
         if let f = post["fade"]?.object {
             let fin = f["in"]?.double ?? 0, fout = f["out"]?.double ?? 0

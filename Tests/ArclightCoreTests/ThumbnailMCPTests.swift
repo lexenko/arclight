@@ -5,7 +5,6 @@ import Testing
 @testable import ArclightCore
 @testable import ArclightMCP
 
-/// The thumbnail tools end to end, in-process: create → apply → render → export → history, as an agent uses them.
 @Suite(.requiresMetal) struct ThumbnailMCPTests {
     private func run(_ s: MCPServer, _ name: String, _ args: [String: JSONValue]) throws -> [JSONValue] {
         guard let tool = s.tools.first(where: { $0.name == name }) else { throw ToolError("no tool \(name)") }
@@ -45,9 +44,8 @@ import Testing
         let p = try #require(tp.store.thumbnails["ep12"] ?? (try? ProjectStore(url: tp.url))?.thumbnails["ep12"])
         #expect(p.artboards.map(\.id) == ["a", "shorts"])
         #expect(p.artboards[1].size == [1080, 1920])
-        #expect(p.artboards[1].x == 1280 + 120)  // laid out left to right
+        #expect(p.artboards[1].x == 1280 + 120)
 
-        // Variant B: duplicate and change one thing, in one atomic call.
         let applied = text(
             try run(
                 s, "thumbnail_apply",
@@ -65,23 +63,19 @@ import Testing
         #expect(b.nodes.first?.props["text"] == .value("I'M DONE"))
         #expect(store.thumbnails["ep12"]?.artboard("a")?.nodes.first?.props["text"] == .value("I QUIT"))
 
-        // A text layer's font size is a number, not an artboard size preset.
         let sized = text(
             try run(s, "thumbnail_apply", ["thumbnail": "ep12", "ops": [["op": "set", "id": "title", "size": 84]]]))
         #expect(sized.contains("size=84"))
         _ = try run(s, "thumbnail_apply", ["thumbnail": "ep12", "ops": [["op": "set", "id": "title", "size": 160]]])
-        // Bad layer props are refused and nothing is saved.
         let bad = try? run(
             s, "thumbnail_apply", ["thumbnail": "ep12", "ops": [["op": "set", "id": "title", "colour": "#fff"]]])
         #expect(bad == nil)
         #expect(try ProjectStore(url: tp.url).thumbnails["ep12"]?.rev == 4)
 
-        // Render: one image block plus a label line, with feed mock-ups.
         let r = try run(s, "thumbnail_render", ["thumbnail": "ep12", "feed": true, "scale": 0.2])
         #expect(r.first?.object?["type"]?.string == "image")
         #expect(text(r).contains("a feed"))
 
-        // Export: YouTube preset → JPGs under 2 MB, 1280×720 and the Shorts cover turned upright (720×1280).
         let out = text(try run(s, "export", ["thumbnail": "ep12", "artboards": ["a", "shorts"]]))
         let files = Self.files(out)
         #expect(files.count == 2)
@@ -100,14 +94,12 @@ import Testing
         out.split(separator: "\n").map { String($0.split(separator: " ").first ?? "") }
     }
 
-    /// [width, height] of the image file at `path`.
     private static func pixels(_ path: String) throws -> [Int] {
         let src = try #require(CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil))
         let props = try #require(CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any])
         return [props[kCGImagePropertyPixelWidth] as? Int ?? 0, props[kCGImagePropertyPixelHeight] as? Int ?? 0]
     }
 
-    /// Every format keeps each artboard's own aspect and orientation: landscape, portrait, square and 4:5 alike.
     @Test func exportKeepsEachArtboardsShape() throws {
         let (s, tp) = try server()
         defer { tp.remove() }
@@ -129,7 +121,7 @@ import Testing
                 let f = try #require(files.first { $0.hasSuffix("shapes_\(b.id).\(format == "png" ? "png" : "jpg")") })
                 let px = try Self.pixels(f)
                 #expect(px == (format == "youtube" ? b.youtube : b.own), "\(format) \(b.id)")
-                #expect(out.contains("\(px[0])x\(px[1])"))  // the reported size is the written one
+                #expect(out.contains("\(px[0])x\(px[1])"))
                 #expect(abs(Double(px[0]) / Double(px[1]) - Double(b.own[0]) / Double(b.own[1])) < 0.005)
             }
         }
@@ -178,7 +170,7 @@ import Testing
         #expect(st.thumbnails["t"]?.artboards.first?.size == [1280, 720])
         #expect(text(try run(s, "guide", ["topic": "thumbnails"])).contains("artboard_duplicate"))
         #expect(Guide.instructions.contains("thumbnail_create"))
-        #expect((try? run(s, "thumbnail_create", ["id": "t"])) == nil)  // exists → thumbnail_apply or overwrite
+        #expect((try? run(s, "thumbnail_create", ["id": "t"])) == nil)
         #expect((try? run(s, "thumbnail_create", ["id": "bad/id"])) == nil)
         #expect((try? run(s, "thumbnail_create", ["id": "u", "artboards": [["id": "x", "size": "huge"]]])) == nil)
     }

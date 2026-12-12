@@ -1,13 +1,10 @@
 import AVFoundation
 import Foundation
 
-/// Writing sound files into assets/ and keeping track of where they came from.
 public enum AudioFiles {
-    /// Formats the editor and exporter can read (Core Audio). Ogg/Opus aren't among them.
     public static let readable: Set<String> = ["wav", "mp3", "m4a", "aac", "aif", "aiff", "caf", "flac"]
     static let maxBytes = 60 * 1024 * 1024
 
-    /// A file extension for audio bytes, from their header (nil when Core Audio can't read them).
     public static func sniff(_ d: Data) -> String? {
         func at(_ o: Int, _ s: String) -> Bool {
             d.count >= o + s.count && d.subdata(in: o..<(o + s.count)) == Data(s.utf8)
@@ -22,11 +19,8 @@ public enum AudioFiles {
         return nil
     }
 
-    /// A file-name base in plain Latin letters ("Привет, мир" → "privet-mir"), so names stay portable.
     public static func slug(_ s: String) -> String { Naming.slug(Naming.latin(s), maxWords: 4, fallback: "sound") }
 
-    /// Writes audio bytes into assets/ as `base.ext` (or `base-2.ext`, …) after checking Core Audio can read them.
-    /// Returns the file name.
     public static func write(_ data: Data, base: String, store: ProjectStore) throws -> String {
         guard data.count <= maxBytes else { throw ImageAIError.failed("the sound file is too big (over 60 MB)") }
         guard let ext = sniff(data) else {
@@ -41,13 +35,11 @@ public enum AudioFiles {
         return url.lastPathComponent
     }
 
-    /// A free `base.wav` name in assets/ (for writers that make the file themselves).
     static func freeName(_ base: String, ext: String = "wav", store: ProjectStore) throws -> URL {
         try FileManager.default.createDirectory(at: store.assetsURL, withIntermediateDirectories: true)
         return store.assetsURL.appendingPathComponent(Naming.freeFile(base, ext: ext, in: store.assetsURL))
     }
 
-    /// Writes mono float samples as a 16-bit WAV.
     public static func writeWAV(_ samples: [Float], sampleRate: Double, to url: URL) throws {
         let fmt = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1)!
         let settings: [String: Any] = [
@@ -65,8 +57,6 @@ public enum AudioFiles {
         try file.write(from: buf)
     }
 
-    /// Every frame of a file in its processing format. One `read(into:)` can stop short of the end, so this
-    /// keeps reading until the file is exhausted.
     public static func readAll(_ f: AVAudioFile) throws -> AVAudioPCMBuffer? {
         let fmt = f.processingFormat
         let total = AVAudioFrameCount(max(0, f.length))
@@ -87,7 +77,6 @@ public enum AudioFiles {
         return done > 0 ? out : nil
     }
 
-    /// Mono samples of a file (channels averaged), resampled to `rate` when given. For analysis.
     public static func mono(_ url: URL, rate: Double? = nil) throws -> (samples: [Float], rate: Double) {
         let f = try AVAudioFile(forReading: url)
         let fmt = f.processingFormat
@@ -101,7 +90,6 @@ public enum AudioFiles {
             }
         }
         guard let rate, rate < fmt.sampleRate else { return (out, fmt.sampleRate) }
-        // Box-filter downsample: plenty for envelopes and onsets.
         let step = fmt.sampleRate / rate
         let m = Int(Double(len) / step)
         var down = [Float](repeating: 0, count: m)
@@ -114,10 +102,6 @@ public enum AudioFiles {
         return (down, rate)
     }
 
-    // MARK: Credits
-
-    /// Where a sound came from and how it may be used, kept in `assets/CREDITS.md` so the user can put the
-    /// attribution in a video description (CC BY needs it).
     public static func credit(_ store: ProjectStore, asset: String, line: String) {
         let u = store.assetsURL.appendingPathComponent("CREDITS.md")
         var s =

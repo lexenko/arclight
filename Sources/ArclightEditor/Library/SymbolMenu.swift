@@ -2,7 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Custom popover view for picking a symbol (as its own layer, a 3D repeater crowd, or inside a selected repeater).
 struct SymbolsPickerPage: View {
     let doc: EditorDocument
     let back: () -> Void
@@ -77,7 +76,6 @@ struct SymbolsPickerPage: View {
     }
 }
 
-/// Small template images of symbol outlines for menus.
 @MainActor enum SymbolMenuIcon {
     private static var cache: [String: NSImage] = [:]
 
@@ -90,7 +88,6 @@ struct SymbolsPickerPage: View {
         let img = NSImage(size: NSSize(width: size, height: size), flipped: false) { r in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
             let s = min(r.width / b.width, r.height / b.height) * 0.9
-            // Preview paths are y-up (SymbolThumb flips them), which matches AppKit's unflipped context.
             ctx.translateBy(x: r.midX, y: r.midY)
             ctx.scaleBy(x: s, y: s)
             ctx.translateBy(x: -b.midX, y: -b.midY)

@@ -3,7 +3,6 @@ import Testing
 
 @testable import ArclightCore
 
-/// `Doctor.report`: the text `arclight check` and MCP `project_check` print.
 @Suite struct CheckCommandTests {
     @Test func reportFormat() {
         #expect(Doctor.report([]) == "no problems")

@@ -3,7 +3,6 @@ import CoreGraphics
 import Foundation
 
 extension EditorDocument {
-    /// Shows a layer (and optionally a time) from the activity feed / notes, switching scene if needed.
     func reveal(scene sceneId: String?, layer: String?, time t: Double? = nil) {
         if let sceneId, sceneId != scene.id {
             guard open(sceneOrArtboard: sceneId) else { flash("\(sceneId) no longer exists"); return }
@@ -18,7 +17,6 @@ extension EditorDocument {
         if let t { playing = false; time = min(max(0, t), maxTime) }
     }
 
-    /// Whether a layer still exists in a scene (the working copy for the open one).
     func layerExists(_ id: String, in sceneId: String?) -> Bool {
         let s =
             sceneId == nil || sceneId == scene.id
@@ -32,7 +30,6 @@ extension EditorDocument {
         return s?.node(id) != nil
     }
 
-    /// Restores `rev` of a scene as a new revision, opening that scene first.
     func restore(scene sceneId: String?, rev: Int) {
         if let sceneId, sceneId != scene.id {
             guard open(sceneOrArtboard: sceneId) else { flash("\(sceneId) no longer exists"); return }
@@ -40,7 +37,6 @@ extension EditorDocument {
         restore(rev: rev)
     }
 
-    /// Renders a scene at a time for small previews (history thumbnails, compare). Ignores solo.
     func preview(_ s: Scene, time t: Double, width: Double) -> CGImage? {
         let saved = (renderer.only, renderer.draft)
         renderer.only = nil; renderer.draft = true
@@ -52,6 +48,5 @@ extension EditorDocument {
 }
 
 extension Array where Element == String {
-    /// `(a, b)` for a two-element array.
     fileprivate var nonEmptyPair: (String, String)? { count == 2 ? (self[0], self[1]) : nil }
 }

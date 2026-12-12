@@ -1,9 +1,6 @@
 import CryptoKit
 import Foundation
 
-/// The words of a voiceover with the time each is spoken, so sound and picture can land on a word instead of
-/// on a guess. Made by speech-to-text (ElevenLabs Scribe on fal.ai, the user's key) and kept per file in
-/// `.arclight/transcripts/`, so a file is only ever transcribed once.
 public struct Transcript: Codable, Equatable, Sendable {
     public struct Word: Codable, Equatable, Sendable {
         public var text: String
@@ -21,7 +18,6 @@ public struct Transcript: Codable, Equatable, Sendable {
 
     static let model = "fal-ai/elevenlabs/speech-to-text"
 
-    /// A Scribe result (`words` with `type` word / spacing / audio_event) as a transcript of the spoken words.
     public static func parse(_ v: JSONValue) -> Transcript? {
         guard let list = v["words"]?.array else { return nil }
         let words = list.compactMap { w -> Word? in
@@ -30,10 +26,11 @@ public struct Transcript: Codable, Equatable, Sendable {
             else { return nil }
             return Word(text: t.trimmingCharacters(in: .whitespaces), start: s, end: e)
         }
-        return Transcript(text: v["text"]?.string ?? words.map(\.text).joined(separator: " "), language: v["language_code"]?.string, words: words)
+        return Transcript(
+            text: v["text"]?.string ?? words.map(\.text).joined(separator: " "), language: v["language_code"]?.string,
+            words: words)
     }
 
-    /// Words grouped into lines: a new line after a pause of 0.45 s or sentence punctuation.
     public var lines: [[Word]] {
         var out: [[Word]] = []
         var cur: [Word] = []
@@ -47,7 +44,6 @@ public struct Transcript: Codable, Equatable, Sendable {
         return out
     }
 
-    /// Words matching a word or phrase (case and punctuation ignored): the span each occurrence covers.
     public func find(_ phrase: String) -> [ClosedRange<Double>] {
         func norm(_ s: String) -> String {
             String(s.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
@@ -62,8 +58,6 @@ public struct Transcript: Codable, Equatable, Sendable {
         return out
     }
 
-    // MARK: Cache
-
     static func cacheURL(for file: URL, store: ProjectStore) -> URL {
         let attrs = try? FileManager.default.attributesOfItem(atPath: file.path)
         let stamp = (attrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
@@ -75,11 +69,14 @@ public struct Transcript: Codable, Equatable, Sendable {
     }
 
     public static func cached(_ file: URL, store: ProjectStore) -> Transcript? {
-        (try? Data(contentsOf: cacheURL(for: file, store: store))).flatMap { try? JSONDecoder().decode(Transcript.self, from: $0) }
+        (try? Data(contentsOf: cacheURL(for: file, store: store))).flatMap {
+            try? JSONDecoder().decode(Transcript.self, from: $0)
+        }
     }
 
-    /// The transcript of a sound file: from the cache, or made now (paid, a few cents a minute).
-    public static func of(_ file: URL, language: String?, store: ProjectStore, provider: TranscriptProvider) async throws
+    public static func of(
+        _ file: URL, language: String?, store: ProjectStore, provider: TranscriptProvider
+    ) async throws
         -> (transcript: Transcript, fresh: Bool)
     {
         if let t = cached(file, store: store) { return (t, false) }
@@ -88,17 +85,21 @@ public struct Transcript: Codable, Equatable, Sendable {
             throw ImageAIError.failed("the file is too big to transcribe (over 24 MB) — cut the part you need")
         }
         let ext = file.pathExtension.lowercased()
-        let mime = ["mp3": "audio/mpeg", "wav": "audio/wav", "m4a": "audio/mp4", "aac": "audio/aac", "flac": "audio/flac",
-            "aif": "audio/aiff", "aiff": "audio/aiff", "caf": "audio/x-caf"][ext] ?? "application/octet-stream"
+        let mime =
+            [
+                "mp3": "audio/mpeg", "wav": "audio/wav", "m4a": "audio/mp4", "aac": "audio/aac", "flac": "audio/flac",
+                "aif": "audio/aiff", "aiff": "audio/aiff", "caf": "audio/x-caf",
+            ][ext] ?? "application/octet-stream"
         let t = try await provider.transcribe(data, mime: mime, language: language)
         let u = cacheURL(for: file, store: store)
         try? JSONFile.write(t, to: u, encoder: JSONEncoder())
-        ImageAI.log(store, op: "transcribe", model: model, prompt: String(t.text.prefix(120)), source: nil, asset: file.lastPathComponent)
+        ImageAI.log(
+            store, op: "transcribe", model: model, prompt: String(t.text.prefix(120)), source: nil,
+            asset: file.lastPathComponent)
         return (t, true)
     }
 }
 
-/// Something that turns speech into timed words (fal.ai; tests use a stand-in).
 public protocol TranscriptProvider: Sendable {
     func transcribe(_ audio: Data, mime: String, language: String?) async throws -> Transcript
 }

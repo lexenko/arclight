@@ -1,7 +1,6 @@
 import ArclightCore
 import SwiftUI
 
-/// Cached symbol outlines for previews.
 enum SymbolPreviewCache {
     nonisolated(unsafe) private static var paths: [String: (CGPath, Bool)?] = [:]
 
@@ -14,7 +13,6 @@ enum SymbolPreviewCache {
     }
 }
 
-/// A symbol drawn to fit its box (white silhouette).
 struct SymbolThumb: View {
     let id: String
     let project: URL?
@@ -30,7 +28,6 @@ struct SymbolThumb: View {
             let b = cg.boundingBoxOfPath
             guard b.width > 0, b.height > 0 else { return }
             let s = min(size.width / b.width, size.height / b.height) * 0.86
-            // Symbols are y-up; flip into the view.
             var t = CGAffineTransform(translationX: size.width / 2, y: size.height / 2)
                 .scaledBy(x: s, y: -s).translatedBy(x: -b.midX, y: -b.midY)
             if let p = cg.copy(using: &t) {
@@ -40,7 +37,6 @@ struct SymbolThumb: View {
     }
 }
 
-/// Grid of every available symbol (built-in, user library, project), grouped by pack, with search.
 struct SymbolBrowser: View {
     let project: URL?
     let selected: String?
@@ -97,7 +93,6 @@ struct SymbolBrowser: View {
     }
 }
 
-/// Shows the chosen symbol; click to browse.
 struct SymbolField: View {
     let doc: EditorDocument
     let value: String?

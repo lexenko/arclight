@@ -20,7 +20,6 @@ struct SectionHeader: View {
     }
 }
 
-/// Borderless icon button with a hover background.
 struct IconButton: View {
     let symbol: String
     var help: String = ""
@@ -44,7 +43,6 @@ struct IconButton: View {
     }
 }
 
-/// Subtle tactile press compression so compact icon buttons respond immediately on mouseDown.
 struct PressScaleButtonStyle: ButtonStyle {
     var name: String = "press button"
     func makeBody(configuration: Configuration) -> some View {
@@ -56,7 +54,6 @@ struct PressScaleButtonStyle: ButtonStyle {
     }
 }
 
-/// Compact copy button with immediate press feedback and a green checkmark + "Copied" confirmation pill.
 struct CopyIconButton: View {
     let help: String
     var showLabelWhenCopied = true
@@ -113,14 +110,11 @@ struct CopyIconButton: View {
 }
 
 extension View {
-    /// Applies `.help` only when `text` is non-empty so blank help strings don't suppress ancestor/sibling tooltips.
     @ViewBuilder func helpIfPresent(_ text: String) -> some View {
         if text.isEmpty { self } else { self.help(text) }
     }
 }
 
-/// Guards transient popovers against the AppKit `mouseDown`-dismiss + `mouseUp`-toggle race so clicking an open
-/// trigger closes its popover cleanly instead of immediately reopening it.
 struct PopoverToggle: Equatable {
     var isPresented = false
     private var closedAt: Date = .distantPast
@@ -154,7 +148,6 @@ extension Binding where Value == PopoverToggle {
     }
 }
 
-/// Plain bordered text field used throughout the inspector.
 struct FieldBox<Content: View>: View {
     @ViewBuilder let content: Content
     var body: some View {
@@ -166,7 +159,6 @@ struct FieldBox<Content: View>: View {
     }
 }
 
-/// Primary (white) and secondary (outlined) buttons.
 struct PillButtonStyle: ButtonStyle {
     var primary = false
     func makeBody(configuration: Configuration) -> some View {
@@ -183,7 +175,6 @@ struct PillButtonStyle: ButtonStyle {
     }
 }
 
-/// Arclight-themed plain text field inside `FieldBox` with a warm focus border instead of system blue.
 struct ThemedTextField: View {
     let placeholder: String
     @Binding var text: String
@@ -208,7 +199,6 @@ struct ThemedTextField: View {
     }
 }
 
-/// Arclight-themed secure field inside `FieldBox` with a warm focus border instead of system blue.
 struct ThemedSecureField: View {
     let placeholder: String
     @Binding var text: String
@@ -232,7 +222,6 @@ struct ThemedSecureField: View {
     }
 }
 
-/// Arclight-themed compact switch using `UI.accent` rather than macOS system blue.
 struct ThemedSwitch: View {
     @Binding var isOn: Bool
 
@@ -256,7 +245,6 @@ struct ThemedSwitch: View {
     }
 }
 
-/// Selectable pill chip replacing raw macOS system-blue checkboxes in dark theme surfaces.
 struct ChipToggle: View {
     let title: String
     @Binding var isOn: Bool
@@ -278,7 +266,6 @@ struct ChipToggle: View {
     }
 }
 
-/// Unified hoverable compact trigger chip used across the chat header and composer toolbar.
 struct HeaderChip<Label: View>: View {
     var raised = false
     var active = false

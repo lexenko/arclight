@@ -2,7 +2,6 @@ import ArclightCore
 import CoreGraphics
 import Foundation
 
-/// Creator tools for thumbnails: A/B variants, frames from video or motion scenes, and reference analysis.
 extension MCPServer {
     func creatorTools() -> [Tool] {
         [

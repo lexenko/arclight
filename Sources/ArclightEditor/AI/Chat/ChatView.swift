@@ -3,11 +3,7 @@ import ArclightCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The AI panel's Chat tab: talk to the AI in the editor, no outside agent needed. Its changes land in the
-/// Activity tab like any agent's, with revert.
 struct ChatView: View {
-    /// Not observed: only choice cards read it (and they observe it themselves). Observing it here redrew the
-    /// whole chat on every document change.
     let doc: EditorDocument
     let chat: ChatController
     @State private var dropping = false
@@ -18,7 +14,6 @@ struct ChatView: View {
             if chat.transcript.items.isEmpty {
                 ChatEmptyState(chat: chat).frame(maxHeight: .infinity, alignment: .top)
             } else {
-                // Equatable: typing in the field (draft) or attaching files doesn't redraw the history.
                 ChatMessageList(
                     doc: doc, chat: chat, items: chat.transcript.items, running: chat.running,
                     activity: chat.activity, liveSpeed: chat.liveTokensPerSecond, revision: chat.revision,
@@ -47,7 +42,6 @@ struct ChatView: View {
                     .padding(4).allowsHitTesting(false)
             }
         }
-        // A key saved or the backend switched in Settings: redraw (status line, empty state, field).
         .onReceive(NotificationCenter.default.publisher(for: ChatSettingsChange.name)) { _ in chat.settingsChanged() }
     }
 
@@ -59,7 +53,6 @@ struct ChatView: View {
         return f.string(from: d)
     }
 
-    /// Files and images dropped on the chat: file URLs, else image data as PNG.
     static func load(_ providers: [NSItemProvider], done: @escaping ([URL], [Data]) -> Void) {
         let group = DispatchGroup()
         let lock = NSLock()
@@ -87,7 +80,6 @@ struct ChatView: View {
     }
 }
 
-/// The message list. Lazy: only rows on screen are laid out, so a long chat stays fast while it streams.
 private struct ChatMessageList: View, Equatable {
     let doc: EditorDocument
     let chat: ChatController
@@ -97,7 +89,6 @@ private struct ChatMessageList: View, Equatable {
     let liveSpeed: Double?
     let revision: Int
     let turns: [ChatTurn]
-    /// The list is scrolled to (near) the bottom: new rows keep it there. Scrolling up stops following.
     @State private var pinned = true
     @State private var scrollCtrl = ChatScrollController()
     @State private var jumpHover = false
@@ -107,8 +98,6 @@ private struct ChatMessageList: View, Equatable {
     private var liveSpeedInt: Int? { running ? liveSpeed.map { Int($0.rounded()) } : nil }
 
     static func == (a: Self, b: Self) -> Bool {
-        // `revision` moves with every change to the rows: comparing the rows themselves (megabytes of text and
-        // pictures, 30 times a second) would cost more than the redraw it saves.
         a.revision == b.revision && a.running == b.running && a.activity == b.activity
             && a.liveSpeedInt == b.liveSpeedInt
             && a.items.count == b.items.count && a.chat === b.chat && a.turns.count == b.turns.count
@@ -118,8 +107,6 @@ private struct ChatMessageList: View, Equatable {
         let lastId = items.last?.id
         let lines = ChatLine.lines(items, turns: turns, running: running)
         ScrollView {
-            // VStack (not LazyVStack): variable-height Markdown/choice/tool rows make macOS LazyVStack
-            // re-estimate offscreen row heights as you scroll down, causing the viewport to jump back up.
             VStack(alignment: .leading, spacing: 16) {
                 ForEach(lines) { line in
                     VStack(alignment: .leading, spacing: 8) {
@@ -161,17 +148,14 @@ private struct ChatMessageList: View, Equatable {
                             )
                             .equatable()
                         }
-                        // A reply draws its turn's line itself, next to its copy button.
                         if let t = line.turn, !line.isReply { HoverTurnFooter(turn: t) }
                     }
                 }
-                // Before the first event of a turn arrives, something must show that it started.
                 if running, case .item(let last)? = lines.last?.block, last.kind != .assistant {
                     ChatWorking(label: activity, liveSpeed: liveSpeed)
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 14)
-            // Wide panels (expanded) keep a readable line length.
             .frame(maxWidth: 760).frame(maxWidth: .infinity)
             .background(
                 ChatScrollObserver(controller: scrollCtrl) { atBottom in
@@ -186,7 +170,6 @@ private struct ChatMessageList: View, Equatable {
             }
         }
         .onChange(of: items.last?.id) { _, _ in
-            // New user message (or committed inline edit) always brings the list back down.
             if items.last?.kind == .user {
                 pinned = true
                 DispatchQueue.main.async { scrollCtrl.scrollToBottom(animated: false) }
@@ -231,18 +214,12 @@ private struct ChatMessageList: View, Equatable {
     private static let bottom = "chat-bottom"
 }
 
-/// One chat row: the user's message, the AI's reply (Markdown), its thinking (folded), a tool call, a notice.
 struct ChatRow: View, Equatable {
     let item: ChatItem
-    /// The row the running turn is writing to now.
     var live = false
-    /// A reply that starts the turn's answer: "✦ Arclight · 14:32" above it.
     var author = false
-    /// Model id or short label for the assistant turn.
     var model: String?
-    /// The turn this reply ends: its time, tokens and cost, drawn under it.
     var turn: ChatTurn?
-    /// User rows: the message can be gone back to (it has a checkpoint and nothing is running).
     var canGoBack = false
     var isEditing = false
     @Binding var editDraft: String
@@ -310,7 +287,9 @@ struct ChatRow: View, Equatable {
                             text: $editDraft, height: $editHeight, focused: $editFocused,
                             enabled: true, visible: true,
                             submit: commitEdit,
-                            escape: { cancelEdit(); return true },
+                            escape: {
+                                cancelEdit(); return true
+                            },
                             files: { _ in }, image: { _ in }
                         )
                         .frame(height: editHeight)
@@ -358,12 +337,13 @@ struct ChatRow: View, Equatable {
                                 }
                             }
                     }
-                    // Shown on hover, like the reply's copy button: the row keeps its height either way.
                     let controlsShown = hover || revertPopover.isPresented || copyConfirming
                     HStack(spacing: 2) {
                         if let d = item.created {
-                            Text(d.formatted(date: .omitted, time: .shortened)).font(.system(size: 10.5).monospacedDigit())
-                                .foregroundStyle(UI.faint).padding(.trailing, 4)
+                            Text(d.formatted(date: .omitted, time: .shortened)).font(
+                                .system(size: 10.5).monospacedDigit()
+                            )
+                            .foregroundStyle(UI.faint).padding(.trailing, 4)
                         }
                         CopyIconButton(help: "Copy message", onCopiedChange: { copyConfirming = $0 }) {
                             Self.copy(item.text)
@@ -389,8 +369,10 @@ struct ChatRow: View, Equatable {
                                         Spacer()
                                         Button("Cancel") { revertPopover.dismiss() }
                                             .buttonStyle(HoverButtonStyle(name: "cancel revert", height: 28))
-                                        Button("Revert") { revertPopover.dismiss(); revert() }
-                                            .buttonStyle(PillButtonStyle(primary: true))
+                                        Button("Revert") {
+                                            revertPopover.dismiss(); revert()
+                                        }
+                                        .buttonStyle(PillButtonStyle(primary: true))
                                     }
                                 }
                                 .popoverChrome(width: 260)
@@ -418,9 +400,9 @@ struct ChatRow: View, Equatable {
         case .notice:
             Text(item.text).font(UI.small).foregroundStyle(UI.dim).frame(maxWidth: .infinity, alignment: .leading)
         case .choice:
-            EmptyView()  // drawn by ChoiceCard (it needs the document and the chat)
+            EmptyView()
         case .approval:
-            EmptyView()  // drawn by ApprovalCard
+            EmptyView()
         case .error:
             HStack(alignment: .top, spacing: 6) {
                 Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10)).foregroundStyle(UI.danger)
@@ -430,15 +412,10 @@ struct ChatRow: View, Equatable {
         }
     }
 
-    /// Message text: a touch larger than the editor's UI font, for reading.
     static let body = Font.system(size: 13)
 
-    static func copy(_ s: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(s, forType: .string)
-    }
+    static func copy(_ s: String) { NSPasteboard.general.copyText(s) }
 
-    /// Inline Markdown of one block, remembered unless `remember` is off (the block a reply is writing).
     static func markdown(_ s: String, remember: Bool = true) -> AttributedString {
         if let hit = markdownCache.object(forKey: s as NSString) { return hit.value }
         let a =
@@ -448,8 +425,6 @@ struct ChatRow: View, Equatable {
         return a
     }
 
-    /// The block a reply is writing changes every frame: its finished lines are parsed once, only its last line
-    /// again, and that one isn't remembered.
     static func liveMarkdown(_ s: String) -> AttributedString {
         guard let nl = s.lastIndex(of: "\n") else { return markdown(s, remember: false) }
         return markdown(String(s[...nl])) + markdown(String(s[s.index(after: nl)...]), remember: false)
@@ -462,7 +437,6 @@ struct ChatRow: View, Equatable {
     }()
 }
 
-/// A tool call: friendly summary + argument subtitle, duration, inline preview image when present, click for details.
 struct ChatToolRow: View {
     let item: ChatItem
     @State private var open = false
@@ -539,7 +513,6 @@ struct ChatToolRow: View {
     }
 }
 
-/// Shown under the last row while a turn runs.
 private struct ChatWorking: View {
     var label: String?
     var liveSpeed: Double? = nil
@@ -555,7 +528,6 @@ private struct ChatWorking: View {
     }
 }
 
-/// No messages yet: how to start, or what's missing.
 private struct ChatEmptyState: View {
     let chat: ChatController
     static let examples = [
@@ -625,13 +597,16 @@ private struct EmptyPromptCard: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(UI.ai).frame(width: 18)
-                Text(prompt).font(UI.small).foregroundStyle(hover ? UI.text : UI.label2).multilineTextAlignment(.leading)
+                Text(prompt).font(UI.small).foregroundStyle(hover ? UI.text : UI.label2).multilineTextAlignment(
+                    .leading)
                 Spacer(minLength: 0)
                 Image(systemName: "arrow.up.left").font(.system(size: 9, weight: .bold))
                     .foregroundStyle(hover ? UI.label2 : UI.faint)
             }
             .padding(.horizontal, 12).padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hover ? UI.hover : UI.raised.opacity(0.75)))
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hover ? UI.hover : UI.raised.opacity(0.75))
+            )
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(UI.border, lineWidth: 1))
             .contentShape(Rectangle())
         }
@@ -643,7 +618,6 @@ enum ChatSettingsLink {
     static func open() { (NSApp.delegate as? AppDelegate)?.showSettings(tab: "AI") }
 }
 
-/// The model's thinking. Starts expanded while live (and can be collapsed anytime), then folds to "Thought for Ns".
 struct ChatThinkingRow: View {
     let item: ChatItem
     let live: Bool
@@ -701,7 +675,6 @@ struct ChatThinkingRow: View {
     }
 }
 
-/// The newest lines of thinking as they come, fading out at the top.
 struct ChatThinkingTail: View {
     let text: String
     var body: some View {
@@ -712,8 +685,6 @@ struct ChatThinkingTail: View {
     }
 }
 
-/// Custom Arclight thread switcher in the unified AI bar: shows status dots, relative dates, message counts,
-/// inline rename & delete, and search filter — no nested NSMenu submenus.
 struct ChatThreadButton: View {
     let doc: EditorDocument
     let chats: ChatStore
@@ -885,7 +856,6 @@ final class Boxed<T> {
     init(_ v: T) { value = v }
 }
 
-/// Pictures tools returned, decoded once per row instead of on every redraw.
 enum ChatImageCache {
     private static let cache: NSCache<NSString, NSImage> = {
         let c = NSCache<NSString, NSImage>()
@@ -902,7 +872,6 @@ enum ChatImageCache {
     }
 }
 
-/// The header's Notes button: what every chat of this project should know (`ProjectNotes`).
 struct ProjectNotesButton: View {
     let project: URL
     @State private var popover = PopoverToggle()
@@ -929,7 +898,6 @@ struct ProjectNotesButton: View {
     }
 }
 
-/// Shared custom-themed project notes editor popover content.
 struct ProjectNotesEditor: View {
     let project: URL
     @Binding var text: String
@@ -950,14 +918,14 @@ struct ProjectNotesEditor: View {
                 Text("\(text.count) / \(ProjectNotes.maxLength)").font(UI.monoSmall)
                     .foregroundStyle(text.count > ProjectNotes.maxLength ? UI.danger : UI.faint)
                 Spacer()
-                Button("Done", action: close).buttonStyle(PillButtonStyle(primary: true)).keyboardShortcut(.defaultAction)
+                Button("Done", action: close).buttonStyle(PillButtonStyle(primary: true)).keyboardShortcut(
+                    .defaultAction)
             }
         }
         .popoverChrome(width: 440)
     }
 }
 
-/// A band of light passing over a label while the thing it names is happening.
 private struct Shimmer: ViewModifier {
     @State private var phase: CGFloat = 0
 
@@ -995,8 +963,6 @@ private struct ShimmerIf: ViewModifier {
     }
 }
 
-/// Coordinates native AppKit `NSScrollView` bounds and live-scroll state so scrolling never glitches on rubber-band
-/// overscroll and programmatic auto-scroll never fights user scroll gestures.
 final class ChatScrollController {
     weak var scrollView: NSScrollView?
     private(set) var isLiveScrolling = false
@@ -1028,8 +994,6 @@ final class ChatScrollController {
     }
 }
 
-/// Observes the enclosing `NSScrollView` natively via AppKit notifications: keeps pinned to bottom when document height
-/// grows passively (instead of falsely tripping `"AI is writing"` while at the bottom) and clamps elastic overscroll.
 private struct ChatScrollObserver: NSViewRepresentable {
     let controller: ChatScrollController
     let onAtBottomChanged: (Bool) -> Void
@@ -1110,7 +1074,6 @@ private struct ChatScrollObserver: NSViewRepresentable {
             let docH = doc.frame.height
             let docSizeChanged = abs(docH - lastDocHeight) > 1
             if docSizeChanged && lastAtBottom && !(controller?.isLiveScrolling ?? false) {
-                // Passive content growth before `scrollToBottom` settles must never falsely unpin the bottom state.
                 lastDocHeight = docH
                 controller?.scrollToBottom(animated: false)
                 return
@@ -1120,13 +1083,11 @@ private struct ChatScrollObserver: NSViewRepresentable {
             if docH <= visible.height + 1 {
                 distFromBottom = 0
             } else if doc.isFlipped {
-                // Clamp elastic rubber-band overscroll past the bottom to 0 so it never flickers `atBottom`.
                 distFromBottom = max(0, docH - visible.maxY)
             } else {
                 distFromBottom = max(0, visible.minY)
             }
             let atBottom = distFromBottom <= 44
-            // Only unpin when the user actually scrolled up, not from minor layout transitions.
             if !atBottom && lastAtBottom && !fromScroll && !(controller?.isLiveScrolling ?? false) {
                 return
             }

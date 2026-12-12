@@ -2,8 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Horizontal splitter for the timeline height: a 1px line with a 7px grab area that lives in the
-/// layout (not an overlay), so the Metal viewport can't steal its clicks.
 struct ResizeHandle: View {
     @Binding var height: Double
     @State private var start: Double?
@@ -26,7 +24,6 @@ struct ResizeHandle: View {
     }
 }
 
-/// Vertical splitter for the side panels (same idea as `ResizeHandle`). Double-click resets the width.
 struct SideResizeHandle: View {
     @Binding var width: Double
     let range: ClosedRange<Double>
@@ -43,8 +40,6 @@ struct SideResizeHandle: View {
         .frame(width: 7).hitArea()
         .onHover { hover = $0 }
         .cursor(.resizeLeftRight)
-        // One press gesture for both: a TapGesture(count: 2) next to a 1 pt drag lost every double-click whose
-        // pointer moved a little (trackpad taps), and the jitter resized the panel instead.
         .gesture(
             DragGesture(minimumDistance: 0, coordinateSpace: .global).onChanged { g in
                 if !press.isPressed { press.begin() }

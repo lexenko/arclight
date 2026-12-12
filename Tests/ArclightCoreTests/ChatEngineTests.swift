@@ -3,7 +3,6 @@ import Testing
 
 @testable import ArclightCore
 
-/// Plays back canned assistant messages and records each request body.
 private final class FakeStream: MessageStreaming, @unchecked Sendable {
     var replies: [Result<StreamedMessage, ChatAPIError>]
     var bodies: [JSONValue] = []
@@ -88,16 +87,14 @@ private final class Events: @unchecked Sendable {
         try await b.send("make it red", context: "<editor>x</editor>", onEvent: { ev.add($0) })
 
         #expect(tools.calls.map(\.0) == ["scene_get", "render_frames"])
-        #expect(b.history.count == 4)  // user, assistant(tool_use), user(results), assistant(text)
+        #expect(b.history.count == 4)
         let results = try #require(b.history[2]["content"]?.array)
         #expect(results.count == 2)
         #expect(results.allSatisfy { $0["type"]?.string == "tool_result" })
         let img = try #require(results[1]["content"]?.array?.last)
         #expect(img["type"]?.string == "image")
         #expect(img["source"]?["media_type"]?.string == "image/jpeg")
-        // The thinking block goes back unchanged.
         #expect(b.history[1]["content"]?.array?.first?["signature"]?.string == "sig")
-        // Editor note first, then the user's words.
         #expect(
             b.history[0]["content"]?.array?.map { $0["text"]?.string ?? "" } == ["<editor>x</editor>", "make it red"])
         #expect(ev.all.contains(.toolEnd(id: "t2", ok: true, summary: "rendered", image: Data([0, 1, 2]))))
@@ -115,7 +112,6 @@ private final class Events: @unchecked Sendable {
         let first = b.history
         try await b.send("two", context: nil, onEvent: { _ in })
         #expect(Array(b.history.prefix(first.count)) == first)
-        // Each request's messages extend the previous request's.
         let m1 = try #require(s.bodies[1]["messages"]?.array), m2 = try #require(s.bodies[2]["messages"]?.array)
         #expect(Array(m2.prefix(m1.count)) == m1)
     }
@@ -229,7 +225,6 @@ private final class Events: @unchecked Sendable {
     }
 }
 
-/// Direction stages: ask_choice ends the turn, and the user's answer goes back as that call's result.
 @Suite struct ChatChoiceEngineTests {
     private func backend(_ stream: FakeStream, _ tools: FakeTools) -> APIChatBackend {
         let b = APIChatBackend(
@@ -262,7 +257,6 @@ private final class Events: @unchecked Sendable {
         let b = backend(s, tools)
         let events = Events()
         try await b.send("make an intro", context: nil) { events.add($0) }
-        // The plan never reaches the tool server, the turn continued, and it was acknowledged to the model.
         #expect(tools.calls.map(\.0) == ["scene_get"])
         #expect(s.bodies.count == 2)
         let shown = events.all.compactMap { e -> ChatPlan? in if case .plan(let p) = e { return p } else { return nil }
@@ -289,7 +283,6 @@ private final class Events: @unchecked Sendable {
         second.name = "Sound pass"
         second.updated = Date().addingTimeInterval(60)
         second.save(project: dir)
-        // The list is made from the files, newest first, and both chats stay.
         let list = ChatIndex.load(project: dir).chats
         #expect(list.map(\.title) == ["Sound pass", "Make a caterpillar scene"] && list.map(\.messages) == [2, 1])
         #expect(ChatTranscript.load(t.id, project: dir)?.items.first?.text.hasPrefix("Make") == true)
@@ -320,7 +313,6 @@ private final class Events: @unchecked Sendable {
         let b = backend(s, tools)
         let events = Events()
         try await b.send("make an intro", context: "<editor>x</editor>") { events.add($0) }
-        // Only the real tool ran; the question reached the UI and nothing else was requested.
         #expect(tools.calls.map(\.0) == ["scene_get"])
         #expect(s.bodies.count == 1)
         guard case .choice(let c)? = events.all.last else { Issue.record("no choice event"); return }
@@ -328,7 +320,6 @@ private final class Events: @unchecked Sendable {
         #expect(c.options[0].visual == ChatChoice.Visual(scene: "look-a", times: [0.5]))
         #expect(c.options[1].visual?.times == [0])
         #expect(APIChatBackend.unanswered(b.history) == ["c1"])
-        // The answer joins scene_get's result in one user message, results first, then the editor note.
         let answer = c.resultText(.init(picked: ["look-b"], comment: "warmer"))
         try await b.send(answer, context: "<editor>y</editor>") { events.add($0) }
         let msgs = s.bodies[1]["messages"]?.array ?? []
@@ -340,7 +331,6 @@ private final class Events: @unchecked Sendable {
         #expect(last[1]["content"]?.string == "Look: the user picked look-b (“Paper”). Their comment: warmer")
         #expect(last[2]["text"]?.string == "<editor>y</editor>")
         #expect(APIChatBackend.unanswered(b.history).isEmpty)
-        // The tool is offered on every request.
         let names = s.bodies[0]["tools"]?.array?.compactMap { $0["name"]?.string } ?? []
         #expect(names.contains("ask_choice"))
     }
@@ -446,7 +436,6 @@ private final class Events: @unchecked Sendable {
     }
 }
 
-/// Web search and fetch run on the provider's side: their blocks are kept verbatim and shown as tool rows.
 @Suite struct ChatWebSearchTests {
     @Test func searchBlocksStreamAsToolRowsAndAreKeptVerbatim() throws {
         var a = MessageAssembler()
@@ -467,7 +456,6 @@ private final class Events: @unchecked Sendable {
         else { Issue.record("expected a tool row"); return }
         #expect(id == "srv1" && id2 == "srv1" && name == "web_search" && input.contains("plant pot") && ok)
         #expect(summary.contains("Potted Plant 01 — https://polyhaven.com/a/potted_plant_01"))
-        // Sent back exactly: the query parsed into input, the encrypted content untouched.
         #expect(a.message.content[0]["input"]?["query"] == "free cc0 3d plant pot")
         #expect(a.message.content[1]["content"]?.array?.first?["encrypted_content"] == "abc")
         let err = MessageAssembler.serverResult(
@@ -496,10 +484,8 @@ private final class Events: @unchecked Sendable {
             events.all.contains {
                 if case .notice(let n) = $0 { return n.contains("Web search is turned off") }; return false
             })
-        // The paused turn went back as the last message, with no extra user message.
         #expect(s.bodies.count == 3)
         #expect(s.bodies[2]["messages"]?.array?.last?["role"] == "assistant")
-        // One assistant message: the paused search and the reply that continued it.
         #expect(b.history.map { $0["role"]?.string ?? "" } == ["user", "assistant"])
         #expect(b.history.last?["content"]?.array?.map { $0["type"]?.string ?? "" } == ["server_tool_use", "text"])
     }

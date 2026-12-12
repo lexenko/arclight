@@ -1,6 +1,3 @@
-// Metal source for depth-correct 3D layers: the depth step drawn after each 3D card. Part of `ShaderSource.main`,
-// appended after the recorded base, world and post parts (it adds functions and changes none of theirs).
-
 extension ShaderSource {
     static let space = """
         // ---- Depth for 3D cards ------------------------------------------------

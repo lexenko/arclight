@@ -3,8 +3,6 @@ import Testing
 @testable import ArclightEditor
 
 struct ChatMarkdownTests {
-    /// A reply being written is parsed in two parts (the settled head is cached): the blocks must be the same as
-    /// parsing it whole, at every length it passes through.
     @Test func liveParsingMatchesWholeParsing() {
         let reply = """
             # Plan

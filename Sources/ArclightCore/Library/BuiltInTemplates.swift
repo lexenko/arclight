@@ -1,7 +1,5 @@
 import Foundation
 
-/// Built-in templates (data, not code). They use theme tokens ($fg, $bg, $muted, $accent, $display, $body)
-/// and canvas placeholders ({{W}}, {{H}}, {{CX}}, {{CY}}) so they work in any style and aspect ratio.
 enum BuiltInTemplates {
     static let all: [Template] = sources.compactMap { try? JSONDecoder().decode(Template.self, from: Data($0.utf8)) }
 

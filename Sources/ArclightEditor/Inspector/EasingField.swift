@@ -1,7 +1,6 @@
 import ArclightCore
 import SwiftUI
 
-/// A small drawing of an easing curve (x = time, y = progress).
 private struct EasingCurve: View {
     let easing: Easing
     var color: Color = UI.text
@@ -11,7 +10,6 @@ private struct EasingCurve: View {
         Canvas { ctx, size in
             let pad: CGFloat = 3
             let w = size.width - pad * 2, h = size.height - pad * 2
-            // Leave room for overshoot (outBack, spring).
             let lo = -0.25, hi = 1.25
             func pt(_ x: Double, _ y: Double) -> CGPoint {
                 CGPoint(x: pad + CGFloat(x) * w, y: pad + CGFloat((hi - y) / (hi - lo)) * h)
@@ -41,8 +39,6 @@ extension Easing {
     }
 }
 
-/// Easing picker: shows the curve and name; the popover has every named curve as a thumbnail and a
-/// custom cubic-bezier editor with two draggable handles.
 struct EasingField: View {
     let value: JSONValue?
     let commit: (JSONValue) -> Void
@@ -96,7 +92,6 @@ private struct EasingPicker: View {
         .buttonStyle(.plain).cursor(.pointingHand).help(name)
     }
 
-    /// Bezier handles for the editor: the current bezier, or a close match for common curves.
     private func bezierPoints(_ e: Easing) -> [Double] {
         if case .bezier(let a, let b, let c, let d) = e { return [a, b, c, d] }
         switch e.json.string ?? "" {
@@ -109,7 +104,6 @@ private struct EasingPicker: View {
     }
 }
 
-/// Cubic-bezier editor: drag the two handles; writes `[x1, y1, x2, y2]` on release.
 private struct BezierEditor: View {
     let initial: [Double]
     let commit: ([Double]) -> Void

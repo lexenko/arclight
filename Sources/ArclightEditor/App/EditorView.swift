@@ -2,9 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Window layout: top bar · left sidebar | viewport + timeline | inspector, with the AI panel floating over the
-/// viewport column (`FloatingAIPanel`). Sidebars and timeline are resizable; when the window is too narrow,
-/// the sidebars give up width before the viewport does.
 struct EditorView: View {
     let doc: EditorDocument
     @Preference(Pref.leftWidth) private var leftW: Double = 210
@@ -18,7 +15,6 @@ struct EditorView: View {
     @Preference(Pref.aiWidth) private var aiW: Double = 420
     @State private var showExport = false
     @State private var showShortcuts = false
-    /// Where the top-bar AI pill is (global), for the panel's open/close animation.
     @State private var pill: CGRect = .zero
 
     var body: some View {
@@ -41,16 +37,16 @@ struct EditorView: View {
                     TopBar(doc: doc, export: { showExport = true })
                     Hairline()
                     GeometryReader { g in
-                        panels(PanelWidths.fit(
-                            total: g.size.width,
-                            left: leftVisible ? leftW : 0,
-                            right: rightVisible ? rightW : 0,
-                            ai: (aiOpen && !aiFloating) ? aiW : 0))
+                        panels(
+                            PanelWidths.fit(
+                                total: g.size.width,
+                                left: leftVisible ? leftW : 0,
+                                right: rightVisible ? rightW : 0,
+                                ai: (aiOpen && !aiFloating) ? aiW : 0))
                     }
                 }
             }
         }
-        // The top bar fills the title-bar row (see EditorWindowController): no safe-area gap above it.
         .ignoresSafeArea(.container, edges: .top)
         .onPreferenceChange(AIPillFrameKey.self) { pill = $0 }
         .background(UI.bg)
@@ -62,7 +58,8 @@ struct EditorView: View {
                 ExportSheet(doc: doc, isPresented: $showExport).dismissOnOutsideClick($showExport)
             }
         }
-        .sheet(isPresented: $showShortcuts) { ShortcutsSheet(isPresented: $showShortcuts, thumbnail: doc.isThumbnail)
+        .sheet(isPresented: $showShortcuts) {
+            ShortcutsSheet(isPresented: $showShortcuts, thumbnail: doc.isThumbnail)
                 .dismissOnOutsideClick($showShortcuts)
         }
         .onReceive(NotificationCenter.default.publisher(for: .showExport)) { n in
@@ -83,8 +80,6 @@ struct EditorView: View {
     private func panels(_ w: PanelWidths) -> some View {
         HStack(spacing: 0) {
             if w.left > 0 {
-                // One structure in both workspaces (so the sidebar is updated, not rebuilt, on a switch): in Thumbnail the
-                // open artboard's layers sit under the pages (Figma); in Motion that half is collapsed.
                 VSplit(
                     collapsed: !doc.isThumbnail || doc.isEmptyWorkspace,
                     top: { LeftSidebar(doc: doc) },
@@ -99,7 +94,6 @@ struct EditorView: View {
             }
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
-                    // Thumbnail tools in their own column (the Metal canvas would draw over a floating bar).
                     if doc.isThumbnail && !doc.isEmptyWorkspace {
                         ThumbnailToolBar(doc: doc).padding(.horizontal, 6).frame(maxHeight: .infinity).background(UI.bg)
                         Hairline(vertical: true)
@@ -107,8 +101,6 @@ struct EditorView: View {
                     ViewportView(doc: doc)
                         .overlay { if doc.isEmptyWorkspace { EmptyWorkspaceView(doc: doc) } }
                 }
-                // Thumbnails are stills: no timeline.
-                // The timeline stays alive in Thumbnail / when hidden: toggling it back slides smoothly in.
                 let showTimeline = !doc.isThumbnail && !doc.isEmptyWorkspace && timelineVisible
                 if showTimeline { ResizeHandle(height: $timelineH) }
                 if !doc.isEmptyWorkspace {
@@ -125,7 +117,6 @@ struct EditorView: View {
             if w.right > 0 {
                 SideResizeHandle(width: $rightW, range: 300...640, growsRight: false, defaultWidth: 360)
                     .background(UI.panel).zIndex(11)
-                // Above the viewport column, so the AI panel's shadow never draws over the inspector.
                 InspectorView(doc: doc).frame(width: w.right).background(UI.panel)
                     .clipped()
                     .zIndex(2)
@@ -146,7 +137,6 @@ struct EditorView: View {
             value: PanelAnimKey(
                 left: leftVisible, right: rightVisible, timeline: timelineVisible, ai: aiOpen && !aiFloating)
         )
-        // Floats over everything below the top bar only when floating mode is toggled on.
         .overlay {
             if aiFloating { FloatingAIPanel(doc: doc, pill: pill) }
         }
@@ -157,8 +147,6 @@ struct EditorView: View {
     }
 }
 
-/// Side panel widths that fit the window: the left sidebar shrinks first, then the inspector, then the docked AI
-/// pane, so the viewport and transport keep at least `minCenter` points. Hidden panels (`0`) take no handle width.
 struct PanelWidths: Equatable {
     var left: Double, right: Double, ai: Double = 0
 
@@ -182,8 +170,6 @@ struct PanelWidths: Equatable {
     }
 }
 
-/// Shown over the viewport when the open workspace has nothing yet (a thumbnail-only project in Motion, or a
-/// motion project's Thumbnail before the first page).
 struct EmptyWorkspaceView: View {
     let doc: EditorDocument
 
@@ -210,9 +196,7 @@ struct EmptyWorkspaceView: View {
     }
 }
 
-/// Two panes stacked with a draggable divider; the split is remembered.
 struct VSplit<Top: View, Bottom: View>: View {
-    /// The top pane takes the whole height (no divider, no bottom pane).
     var collapsed = false
     @ViewBuilder let top: () -> Top
     @ViewBuilder let bottom: () -> Bottom
@@ -247,7 +231,6 @@ struct VSplit<Top: View, Bottom: View>: View {
     }
 }
 
-/// Covers the panels while the workspace switches (`EditorDocument.switchWorkspace`).
 private struct WorkspaceCurtain: View {
     let workspace: Workspace
 

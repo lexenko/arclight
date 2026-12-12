@@ -1,9 +1,6 @@
-import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Right-click menu on keyframes: easing (the common curves; the inspector's picker has every `Easing.names` entry),
-/// copy, paste at the playhead, delete.
 struct KeyMenu: View {
     let doc: EditorDocument
     let keys: Set<KeyRef>

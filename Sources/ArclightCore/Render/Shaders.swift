@@ -1,14 +1,4 @@
-// Metal shader source, compiled at runtime with `makeLibrary(source:)`.
-// Kept in Swift so the package needs no Xcode-only Metal build step.
-// All colors are linear-light and premultiplied. Uniform structs use only
-// float4 / float4x4 members so Swift and Metal layouts always match.
-//
-// Every draw writes two targets: color, and a signed circle-of-confusion ("coc", in canvas px,
-// premultiplied by coverage) that the depth-of-field pass reads.
-
 enum ShaderSource {
-    /// The whole library: common definitions and 2D shapes/text, instanced 3D (Shaders+World.swift) and post
-    /// effects (Shaders+Post.swift), then layer effects and depth for 3D cards (Shaders+Space.swift).
     static let main = [base, world, post, effects, space].joined(separator: "\n\n")
 
     private static let base = """

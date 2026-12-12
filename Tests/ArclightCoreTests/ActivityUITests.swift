@@ -10,7 +10,6 @@ struct ActivityUITests {
         let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f
     }()
 
-    /// `source` is a stored `ChangeSource` raw value; AI entries use the legacy value "claude" for every agent.
     func entry(
         _ source: String, _ secs: Double, scene: String = "s", changed: [String]? = nil, write: Bool = true,
         ok: Bool = true,
@@ -26,14 +25,13 @@ struct ActivityUITests {
     }
 
     @Test func groupsConsecutiveEditorSavesWithinAMinute() {
-        // Oldest first, as the log stores them.
         let log = [
             entry("claude", 0, changed: ["bg"], rev: (1, 2)),
             entry("editor", 10, changed: ["title"], rev: (2, 3)),
             entry("editor", 40, changed: ["title", "stat"], rev: (3, 4)),
-            entry("editor", 95, changed: ["title"], rev: (4, 5)),  // 55 s after the previous: same run
-            entry("editor", 200, changed: ["stat"], rev: (5, 6)),  // 105 s gap: new run
-            entry("editor", 210, scene: "other", changed: ["x"], rev: (1, 2)),  // other scene: new run
+            entry("editor", 95, changed: ["title"], rev: (4, 5)),
+            entry("editor", 200, changed: ["stat"], rev: (5, 6)),
+            entry("editor", 210, scene: "other", changed: ["x"], rev: (1, 2)),
             entry("claude", 220, changed: ["title"], rev: (6, 7)),
             entry("editor", 225, changed: ["title"], rev: (7, 8)),
         ]
@@ -54,7 +52,6 @@ struct ActivityUITests {
             entry("editor", 20, changed: ["c"], rev: (3, 4)),
         ]
         #expect(ActivityFeed.group(ActivityFeed.filter(log, .init())).map(\.entries.count) == [2, 1, 1])
-        // Hiding reads lets the editor saves join up.
         #expect(ActivityFeed.group(ActivityFeed.filter(log, .init(reads: false))).map(\.entries.count) == [3])
     }
 
@@ -68,7 +65,6 @@ struct ActivityUITests {
         #expect(ActivityFeed.filter(log, .init(who: .ai)).count == 3)
         #expect(ActivityFeed.filter(log, .init(who: .you)).map(\.source) == ["editor"])
         #expect(ActivityFeed.filter(log, .init(scene: "t")).count == 1)
-        // Reads off keeps writes and failures; newest first.
         #expect(ActivityFeed.filter(log, .init(reads: false)).map(\.time) == [log[3].time, log[2].time, log[0].time])
     }
 

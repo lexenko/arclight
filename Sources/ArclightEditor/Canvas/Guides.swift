@@ -1,7 +1,6 @@
 import ArclightCore
 import SwiftUI
 
-/// Centre lines, title/action safe areas and rule of thirds, drawn over the canvas (no hit testing).
 struct GuidesOverlay: View {
     let canvas: CGSize
     let scale: CGFloat
@@ -14,7 +13,6 @@ struct GuidesOverlay: View {
     var body: some View {
         SwiftUI.Canvas { ctx, _ in
             let s = scale, w = canvas.width * s, h = canvas.height * s
-            // Light line over a faint dark halo: readable on any video content.
             let line = GraphicsContext.Shading.color(.white.opacity(0.45))
             let halo = GraphicsContext.Shading.color(.black.opacity(0.3))
             func seg(_ a: CGPoint, _ b: CGPoint, dash: [CGFloat] = []) {
@@ -32,7 +30,6 @@ struct GuidesOverlay: View {
                 seg(CGPoint(x: 0, y: h / 2), CGPoint(x: w, y: h / 2), dash: [6, 4])
             }
             if thumbnail && badge {
-                // Where YouTube draws the video length: keep faces and words out of it.
                 let r = FeedMock.badgeRect(width: Double(canvas.width), height: Double(canvas.height))
                 let rect = Path(
                     roundedRect: CGRect(x: r.minX * s, y: r.minY * s, width: r.width * s, height: r.height * s),
@@ -58,7 +55,6 @@ struct GuidesOverlay: View {
     }
 }
 
-/// Pixel rulers along the top and left edges of the viewer, following zoom and pan.
 struct CanvasRulers: View {
     let vp: ViewportState
     static let thickness: CGFloat = 16
@@ -70,7 +66,6 @@ struct CanvasRulers: View {
             ctx.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: t)), with: .color(UI.panel))
             ctx.fill(Path(CGRect(x: 0, y: 0, width: t, height: size.height)), with: .color(UI.panel))
             let tick = GraphicsContext.Shading.color(UI.faint)
-            // Canvas extent highlight.
             let cw = vp.canvas.width * s, ch = vp.canvas.height * s
             ctx.fill(Path(CGRect(x: o.x, y: t - 2, width: cw, height: 2)), with: .color(UI.border))
             ctx.fill(Path(CGRect(x: t - 2, y: o.y, width: 2, height: ch)), with: .color(UI.border))

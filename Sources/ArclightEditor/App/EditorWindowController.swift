@@ -2,13 +2,11 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// One window per project.
 final class EditorWindowController: NSWindowController, NSWindowDelegate {
     let doc: EditorDocument
     private let onClose: (EditorWindowController) -> Void
     private var cinemaMadeFullScreen = false
 
-    /// The editor in the key window, else in the main window.
     static var frontmost: EditorWindowController? {
         (NSApp.keyWindow?.windowController ?? NSApp.mainWindow?.windowController) as? EditorWindowController
     }
@@ -27,19 +25,16 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         w.delegate = self
         w.collectionBehavior.insert(.fullScreenPrimary)
         AppWindows.configure(w, content: EditorView(doc: doc))
-        // NSHostingView would otherwise set the window's content min size from the SwiftUI layout's (tiny) minimum,
-        // which overrides `minSize`: the window could be dragged down to almost nothing, and a tall sheet could
-        // push it around. The window, not the SwiftUI tree, owns its size.
         (w.contentView as? NSHostingView<EditorView>)?.sizingOptions = []
         w.contentMinSize = NSSize(width: 1100, height: 640)
         AppWindows.addTitlebarToolbar(to: w, identifier: "arclight.editor")
         doc.onCinemaChange = { [weak self] on in self?.setCinema(on) }
         if !w.setFrameUsingName("arclight.editor") { w.center() }
-        // A frame saved while the minimum wasn't enforced can be tiny: grow it back to the minimum.
         let f = w.frame, minF = w.frameRect(forContentRect: NSRect(origin: .zero, size: w.contentMinSize)).size
         if f.width < minF.width || f.height < minF.height {
             w.setFrame(
-                NSRect(origin: f.origin, size: NSSize(width: max(f.width, minF.width), height: max(f.height, minF.height))),
+                NSRect(
+                    origin: f.origin, size: NSSize(width: max(f.width, minF.width), height: max(f.height, minF.height))),
                 display: false)
         }
         if let out = ProcessInfo.processInfo.environment["ARCLIGHT_SNAPSHOT"] { scheduleSnapshot(out) }
@@ -54,8 +49,6 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         onClose(self)
     }
 
-    // MARK: Menu actions
-
     @objc func undo(_ sender: Any?) { doc.undoLatest() }
     @objc func redo(_ sender: Any?) { doc.redoLatest() }
     @objc func copy(_ sender: Any?) { doc.copySelection() }
@@ -63,7 +56,6 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     @objc func paste(_ sender: Any?) { doc.paste() }
     @objc func duplicateLayer(_ sender: Any?) { doc.duplicateSelection() }
     @objc func clearKeyframes(_ sender: Any?) { if let id = doc.selection { doc.clearAllAnimation(id) } }
-    /// ⇧⌘N: a new scene in Motion, a new thumbnail page in Thumbnail.
     @objc func newScene(_ sender: Any?) { if doc.isThumbnail { doc.newThumbnail() } else { doc.newScene() } }
     @objc func saveDocument(_ sender: Any?) { doc.saveNow(); doc.flash("Saved") }
     @objc func toggleAIPanel(_ sender: Any?) { AIPanelState.toggle() }
@@ -114,9 +106,6 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    // MARK: Cinema
-
-    /// Cinema viewer: viewport only, window full screen. Esc / P exits.
     func setCinema(_ on: Bool) {
         guard let w = window, doc.cinema != on else { return }
         doc.cinema = on
@@ -129,11 +118,6 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         if doc.cinema { cinemaMadeFullScreen = false; doc.cinema = false }
     }
 
-    // MARK: Debug snapshot of the real window
-
-    /// ARCLIGHT_SNAPSHOT=out.png [ARCLIGHT_SNAPSHOT_TIME=3.6] [ARCLIGHT_SNAPSHOT_SELECT=id] [ARCLIGHT_SNAPSHOT_ZOOM=2]
-    /// [ARCLIGHT_SNAPSHOT_PANEL=settings|shortcuts] [ARCLIGHT_SNAPSHOT_QUIT=1]: writes a PNG of this on-screen window
-    /// (`arclight snapshot` does the same off-screen).
     private func scheduleSnapshot(_ out: String) {
         let env = ProcessInfo.processInfo.environment
         let url = URL(fileURLWithPath: out)
@@ -142,7 +126,6 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
             if let s = env["ARCLIGHT_SNAPSHOT_SELECT"] { doc.selection = s }
             if let z = env["ARCLIGHT_SNAPSHOT_ZOOM"].flatMap(Double.init) { doc.zoomTimeline(by: z) }
             if let panel = env["ARCLIGHT_SNAPSHOT_PANEL"] {
-                // A secondary panel (the settings window or the shortcuts sheet) instead of the editor.
                 if panel == "settings" {
                     (NSApp.delegate as? AppDelegate)?.showSettings(nil)
                 } else {

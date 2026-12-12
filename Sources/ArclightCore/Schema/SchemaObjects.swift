@@ -1,6 +1,5 @@
 import Foundation
 
-/// The registry: every layer type, every property, every nested object.
 public enum Schema {
     static let zeroToOne = FieldKind.number(min: 0, max: 1, step: 0.01)
 
@@ -193,8 +192,6 @@ public enum Schema {
             Field("intensity", .number(min: 0, step: 0.01), "Brightness.", default: 0.12),
             Field("color", .color, "Light colour.", default: "#FFFFFF"),
         ])
-
-    // MARK: Layer effects (2D layers)
 
     public static let layerEffects: [Field] = [
         Field(

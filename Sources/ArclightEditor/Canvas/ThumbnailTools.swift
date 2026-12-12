@@ -1,9 +1,7 @@
 import AppKit
 import ArclightCore
 import SwiftUI
-import UniformTypeIdentifiers
 
-/// Tools of the Thumbnail workspace (Figma letters first, Photoshop's where Figma has none).
 enum ThumbnailTool: String, CaseIterable, Identifiable {
     case move, marquee, text, rect, ellipse, line, image, hand, zoom
     var id: String { rawValue }
@@ -50,18 +48,14 @@ enum ThumbnailTool: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Tools that take over clicks and drags on the canvas (the move tool leaves them to the gizmos).
     var capturesCanvas: Bool { self != .move }
 }
 
-/// View commands for the board, sent from keys to the viewport that owns the zoom state.
 enum BoardCommand: String {
     case actualSize, fitAll, fitArtboard, zoomIn, zoomOut
 }
 
 extension EditorDocument {
-    /// Every artboard of the open page in board pixels relative to the open artboard (which sits at 0,0 in its own
-    /// canvas pixels), with the open one using the working copy's size.
     func boardRects() -> [(artboard: Artboard, rect: CGRect)] {
         guard let p = openThumbnail, let aid = target.artboardId, let active = p.artboard(aid) else { return [] }
         return p.artboards.map { a in
@@ -74,7 +68,6 @@ extension EditorDocument {
         NotificationCenter.default.post(name: .boardCommand, object: self, userInfo: ["cmd": c.rawValue])
     }
 
-    /// Moves an artboard on the board by `d` canvas pixels.
     func moveArtboard(_ aid: String, by d: CGSize) {
         guard let pid = target.thumbnailId, let a = store.thumbnails[pid]?.artboard(aid) else { return }
         applyPage(
@@ -88,7 +81,6 @@ extension EditorDocument {
             summary: "move artboard \(aid)")
     }
 
-    /// Creates a layer with a drawing tool from a dragged rectangle in canvas pixels (a click gives a default size).
     func createLayer(with tool: ThumbnailTool, from a: CGPoint, to b: CGPoint, square: Bool = false) {
         let m = Double(min(canvasSize.width, canvasSize.height))
         var w = Double(abs(b.x - a.x)), h = Double(abs(b.y - a.y))
@@ -123,11 +115,10 @@ extension EditorDocument {
                 ])
         default: return
         }
-        self.tool = .move  // Figma: back to Move after drawing
+        self.tool = .move
     }
 }
 
-/// The vertical tool bar on the left of the Thumbnail canvas.
 struct ThumbnailToolBar: View {
     let doc: EditorDocument
 
@@ -162,7 +153,6 @@ struct ThumbnailToolBar: View {
     }
 }
 
-/// Artboard presets from the tool bar (A adds one like the open artboard).
 private struct ArtboardToolMenu: View {
     let doc: EditorDocument
     @State private var popover = PopoverToggle()
@@ -203,7 +193,6 @@ private struct ArtboardToolMenu: View {
     }
 }
 
-/// Over the open canvas while a drawing, hand or zoom tool is active: turns clicks and drags into that tool's action.
 struct ThumbnailToolOverlay: View {
     let doc: EditorDocument
     let vp: ViewportState
@@ -269,7 +258,6 @@ struct ThumbnailToolOverlay: View {
 }
 
 extension EditorDocument {
-    /// ⌥⌘] / ⌥⌘[: the selected layer to the top or bottom of its siblings' draw order.
     func arrange(toFront: Bool) {
         guard let id = selection, let n = scene.node(id) else { return }
         let siblings = scene.nodes.filter { $0.parent == n.parent && $0.id != id }
@@ -277,7 +265,6 @@ extension EditorDocument {
         apply([["op": "move", "id": .string(id), toFront ? "after" : "before": .string(edge.id)]])
     }
 
-    /// ⇧⌘K / the image tool: pick image files and place them centred on `point` (default: the canvas centre).
     func placeImage(at point: CGPoint?) {
         let urls = FilePicker.files([.image], multiple: true)
         guard !urls.isEmpty else { return }
@@ -286,7 +273,6 @@ extension EditorDocument {
     }
 }
 
-/// Hand tool (H, or held Space) over the whole viewer: drag anywhere to pan the board.
 struct HandPanOverlay: View {
     let vp: ViewportState
     @State private var start: CGSize?

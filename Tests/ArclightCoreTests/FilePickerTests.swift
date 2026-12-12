@@ -5,8 +5,6 @@ import UniformTypeIdentifiers
 @testable import ArclightEditor
 
 @Suite struct FilePickerTests {
-    /// File ▸ Open must accept every example project, whether the system sees it as a package (app installed) or as
-    /// a plain folder (unbundled build).
     @Test func openPanelAcceptsEveryExampleProject() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()

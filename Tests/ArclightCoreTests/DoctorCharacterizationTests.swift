@@ -3,7 +3,6 @@ import Testing
 
 @testable import ArclightCore
 
-/// Pins `Doctor.check`: which problems it reports, in which order, with which kind, severity and message.
 @Suite(.serialized) struct DoctorCharacterizationTests {
     func store(
         _ build: (inout ArclightCore.Scene) -> Void, theme: [String: JSONValue]? = nil
@@ -84,12 +83,11 @@ import Testing
                 s.nodes = [
                     Node(id: "img", type: "image", props: ["src": .value("here.png")]),
                     Node(id: "t", type: "text", props: ["text": .value("Hi")]),
-                ]  // font defaults to $display
+                ]
             }, theme: ["display": "NoSuchFont-Bold", "fg": "#fff", "bg": "#000"])
         defer { try? FileManager.default.removeItem(at: dir) }
         try FileManager.default.createDirectory(at: st.assetsURL, withIntermediateDirectories: true)
         try Data([0]).write(to: st.assetsURL.appendingPathComponent("here.png"))
-        // The image exists (contents aren't checked); the default font resolves through $display and is reported.
         #expect(
             lines(st) == [
                 "warning font s/t: font 'NoSuchFont-Bold' is not installed — falls back to Helvetica (add it to the project's fonts/ folder)"

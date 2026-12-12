@@ -66,8 +66,6 @@ struct Args {
     func one(_ k: String) -> String? { options[k]?.last }
 }
 
-/// The value of `--name` as a number; a non-numeric or non-finite value is an error, never a silent default.
-/// `check` adds a range check (SafeNumber), whose message is shown as is.
 func number(_ s: String, _ name: String, _ check: ((Double) throws -> Double)? = nil) -> Double {
     guard let d = Double(s), d.isFinite else { fail("--\(name) must be a number, got '\(s)'") }
     guard let check else { return d }
@@ -83,7 +81,6 @@ func openStore(_ path: String?) -> ProjectStore {
     do { return try ProjectStore(url: URL(fileURLWithPath: path)) } catch { fail("cannot open project: \(error)") }
 }
 
-// Finder/LaunchServices may pass -psn_… or -NSDocumentRevisionsDebugMode; those mean "GUI".
 let argv = Array(CommandLine.arguments.dropFirst()).filter { !$0.hasPrefix("-psn_") && !$0.hasPrefix("-NS") }
 guard let command = argv.first else { EditorApp.run(open: nil); exit(0) }
 if command == "open" { EditorApp.run(open: argv.count > 1 ? argv[1] : nil); exit(0) }
@@ -96,7 +93,6 @@ case "render":
     let scene: Scene
     var renderProject = store.project
     if let pid = args.one("thumbnail") {
-        // A thumbnail artboard: rendered as its scene (t = 0) with the page's theme.
         do {
             let p = try store.thumbnail(pid)
             guard let a = p.artboard(args.one("artboard")) else { fail("no artboard '\(args.one("artboard") ?? "")'") }
@@ -116,7 +112,6 @@ case "render":
             let img = try renderer.image(
                 scene: scene, project: renderProject, assets: store.assetsURL, time: t,
                 scale: scale, transparent: args.flags.contains("transparent"))
-            // Several times: suffix the file name only (out.png → out_0.png), never the folders.
             let ext = (out as NSString).pathExtension
             let path =
                 times.count == 1
@@ -129,7 +124,6 @@ case "render":
     } catch { fail("\(error)") }
 
 case "bench":
-    // Frame times of a scene played as the editor plays it: arclight bench <project> [--scene ID] [--frames N] [--scale F]
     let store = openStore(args.positional.first)
     do {
         let scene = try store.scene(args.one("scene"))
@@ -157,7 +151,6 @@ case "export":
     o.fps = args.one("fps").map { number($0, "fps") { try SafeNumber.positive($0, "fps", max: SafeNumber.maxFPS) } }
     let dir =
         args.one("out").map { URL(fileURLWithPath: $0) } ?? store.url.appendingPathComponent(ProjectLayout.exports)
-    // Exports `scenes` into `<dir>/<name>.<ext>`, with a progress line on stderr and the result on stdout.
     func export(_ scenes: [Scene], as name: String, with exporter: Exporter) throws {
         let r = try exporter.export(
             scenes: scenes, project: store.project, assets: store.assetsURL,
@@ -234,7 +227,6 @@ case "uibench":
     exit(UIBench.run(project: path))
 
 case "clickprobe":
-    // Development: replays moving / jittery clicks into off-screen buttons and reports which ones fire.
     if args.positional.first == "scroll" { exit(ClickProbe.scrollCancel()) }
     if args.positional.first == "taps" { exit(ClickProbe.taps()) }
     if args.positional.first == "views", args.positional.count > 1 {
@@ -259,7 +251,6 @@ case "clickprobe":
     exit(ClickProbe.run())
 
 case "docs":
-    // Scene format reference generated from the schema (docs/scene-format.md).
     let md = Schema.markdown()
     if let out = args.one("out") {
         try? md.write(toFile: out, atomically: true, encoding: .utf8); print(out)

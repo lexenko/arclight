@@ -6,47 +6,26 @@ import Metal
 import MetalKit
 import simd
 
-/// Renders scenes with Metal.
-///
-/// Frame structure:
-/// 1. World pass — 3D nodes (camera, fog) into color + circle-of-confusion targets.
-/// 2. Depth of field — when the camera has `dof.blur`.
-/// 3. Overlay pass — 2D nodes on top, in list order.
-/// 4. Bloom, then the final grade (exposure, tonemap, saturation, contrast, vignette, grain) to sRGB 8-bit.
 public final class Renderer {
     public let device: MTLDevice
     public let queue: MTLCommandQueue
     public let evaluator: Evaluator
 
-    /// Pipeline blending. World pipelines have a colour and a circle-of-confusion target: `premulNoCoc` and
-    /// `additive` leave the CoC target as it is (shadows, pools, beams, cones); `additiveAll` adds on every target.
     enum Blend { case premul, additive, premulNoCoc, none, additiveAll, depthOnly, modulate }
 
     let shapePSO, texPSO, spritePSO, shadowPSO, beamPSO, poolPSO, contactPSO, conePSO: MTLRenderPipelineState
-    /// Light pools with `"blend": "light"`: they brighten the surface under them (dst × (1 + light)) instead of adding glow.
     let poolLightPSO: MTLRenderPipelineState
     let dofPSO, brightPSO, downPSO, upPSO, finalPSO, scalePSO, copyPSO: MTLRenderPipelineState
     let coverPSO, unionPSO: MTLRenderPipelineState
-    /// 3D cards in the world pass: drawn with a depth test (`shapeWorldPSO`, `texWorldPSO`), then into depth only
-    /// (`shapeDepthPSO`, `texDepthPSO`). See `WorldStage`.
     let shapeWorldPSO, texWorldPSO, shapeDepthPSO, texDepthPSO: MTLRenderPipelineState
-    /// Box faces (`box_tex_fs`: tiled, tinted); their depth step is `texDepthPSO`.
     let boxPSO: MTLRenderPipelineState
-    /// Relief images (an image with a depth map, in 3D): `relief_vs` grid, image colour, then depth.
     let reliefPSO, reliefDepthPSO: MTLRenderPipelineState
-    /// Model layers: lit, opaque triangle meshes.
     let meshPSO: MTLRenderPipelineState
-    /// Moving models: the same, with the bones applied in the vertex shader (`mesh_skin_vs`).
     let meshSkinPSO: MTLRenderPipelineState
-    /// Loaded models by path#mtime (nil: the file couldn't be read, don't retry every frame).
     var meshes: [String: GPUMesh?] = [:]
-    /// Vertex buffers posed on the CPU, for models with shape keys (`posedVertices`).
     var posedCache: [String: MTLBuffer] = [:]
-    /// 1×1 white, the picture of a box face that only has a colour.
     let whiteTexture: MTLTexture
-    /// World pass depth: `depthTest` tests without writing (colour), `depthWrite` tests and writes (depth step).
     let depthTest, depthWrite: MTLDepthStencilState
-    /// Which pipelines the draw functions use: the plain 2D ones (overlay, effects), or the world ones.
     enum WorldStage { case off, color, depth }
     var worldStage = WorldStage.off
     var shapePipeline: MTLRenderPipelineState {
@@ -64,28 +43,21 @@ public final class Renderer {
         case .depth: return texDepthPSO
         }
     }
-    /// Per-layer effects (blend, clip, mask, outline, shadow, glow, blur, adjust): pipelines and scratch targets.
     let fx: FxKit
     let sampler: MTLSamplerState
     let glyphs: GlyphCache
     let symbolRasters: SymbolRasterCache
     let textureLoader: MTKTextureLoader
     var images: [String: MTLTexture] = [:]
-    /// Keys (path + stamp) of pictures that couldn't be read.
     var missingImages: Set<String> = []
     var layouts: [String: TextLayout] = [:]
     var atlases: [String: SpriteAtlas] = [:]
-    /// Instances computed once per frame and shared by all world phases.
     var frameInstances: [String: [Instance]] = [:]
-    /// Interactive preview: skips motion blur (the most expensive effect). Export leaves this off.
     public var draft = false
-    /// When set, only these layers (and their descendants) are drawn — used for solo and layer thumbnails.
     public var only: Set<String>?
 
-    /// The theme's `$fg`, the default colour of shapes, text and symbols (white when it isn't a colour).
     var foreground: RGBA { RGBA.parse(evaluator.resolve("$fg")) ?? RGBA(1, 1, 1) }
 
-    /// Visible nodes, honouring `only` (a layer counts if it or any ancestor is listed).
     func drawable(_ nodes: [EvalNode], _ scene: Scene) -> [EvalNode] {
         let visible = nodes.filter { $0.opacity > 0.0001 }
         guard let only, !only.isEmpty else { return visible }
@@ -98,7 +70,6 @@ public final class Renderer {
         return visible.filter { included($0.node.id) }
     }
 
-    /// Small picture of just one layer in place on the canvas (layer list thumbnails).
     public func thumbnail(
         scene: Scene, project: Project, assets: URL?, layer id: String, time T: Double, width: Int
     ) throws -> CGImage {
@@ -109,7 +80,6 @@ public final class Renderer {
         return try image(scene: scene, project: project, assets: assets, time: T, scale: Double(width) / Double(cw))
     }
 
-    /// Assets folder of the last encoded frame (used by localBounds for images).
     public internal(set) var currentAssets: URL?
     private var targets: RenderTargets?
 
@@ -152,7 +122,6 @@ public final class Renderer {
                 case .premul, .premulNoCoc: blendOne(over: .oneMinusSourceAlpha)
                 case .additive, .additiveAll: blendOne(over: .one)
                 case .modulate:
-                    // dst + src × dst: lights what's there, keeping its texture and contrast; alpha untouched.
                     a.isBlendingEnabled = true
                     a.sourceRGBBlendFactor = .destinationColor; a.destinationRGBBlendFactor = .one
                     a.sourceAlphaBlendFactor = .zero; a.destinationAlphaBlendFactor = .one
@@ -163,7 +132,6 @@ public final class Renderer {
         let two = [Renderer.hdrFormat, Renderer.cocFormat], one = [Renderer.hdrFormat]
         shapePSO = try pipeline("shape_vs", "shape_fs", two, .premul)
         texPSO = try pipeline("tex_vs", "tex_fs", two, .premul)
-        // Instanced 3D draws only ever run in the world pass, which has a depth attachment.
         spritePSO = try pipeline("quad_vs", "sprite_fs", two, .premul, depth: true)
         shadowPSO = try pipeline("quad_vs", "sprite_fs", two, .premulNoCoc, depth: true)
         beamPSO = try pipeline("quad_vs", "beam_fs", two, .additive, depth: true)
@@ -220,7 +188,6 @@ public final class Renderer {
         textureLoader = MTKTextureLoader(device: d)
     }
 
-    /// Renders one frame to a CGImage (sRGB, premultiplied alpha).
     public func image(
         scene: Scene, project: Project, assets: URL?, time T: Double, scale: Double = 1, transparent: Bool = false
     ) throws -> CGImage {
@@ -242,13 +209,10 @@ public final class Renderer {
         return try Renderer.cgImage(from: out)
     }
 
-    /// The pixel size `image` renders a `width`×`height` canvas at with `scale`.
     public static func pixelSize(width: Int, height: Int, scale: Double) -> (width: Int, height: Int) {
         (max(1, Int((Double(width) * scale).rounded())), max(1, Int((Double(height) * scale).rounded())))
     }
 
-    /// Target sets for `image`, by size. Small ones are kept (thumbnails of several sizes alternate); a large one
-    /// (an export frame) replaces the last large one, so at most one big set stays allocated.
     private var smallTargets: [Int: RenderTargets] = [:]
 
     private func imageTargets(width w: Int, height h: Int) throws -> RenderTargets {
@@ -269,8 +233,6 @@ public final class Renderer {
     private var previewTargets: RenderTargets?
     private var previewOut: MTLTexture?
 
-    /// Renders into a drawable (bgra8Unorm_srgb) for the editor viewport. `resolution` < 1 renders
-    /// smaller and upscales, for fast interactive playback.
     public func encodePreview(
         scene: Scene, project: Project, assets: URL?, time T: Double, drawable: MTLTexture,
         resolution: Double, commandBuffer cb: MTLCommandBuffer

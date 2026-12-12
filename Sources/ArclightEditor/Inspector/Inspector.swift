@@ -2,11 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Right-hand inspector. Everything is driven by the schema (`ArclightCore.Schema`): every field of the selection is
-/// shown with a widget for its kind, defaults greyed until edited. Selection routing:
-/// several layers → `MultiSelectionInspector`; a layer → `LayerInspector`; "@camera" / "@look" → scene camera / look
-/// editors; nothing → `SceneInspector`.
-/// Layout grid: `UI.inset` left/right, `UI.labelWidth` label column, `UI.rowHeight` controls (InspectorMetrics.swift).
 struct InspectorView: View {
     let doc: EditorDocument
     @State private var query = ""
@@ -45,7 +40,6 @@ struct InspectorView: View {
     }
 }
 
-/// Filter box above the inspector; sits on the same grid as the rows below. Esc clears it.
 private struct InspectorSearch: View {
     @Binding var query: String
     @FocusState private var focused: Bool
@@ -75,7 +69,6 @@ private struct InspectorSearch: View {
     }
 }
 
-/// A titled, collapsible group of schema fields on one host (layer or scene). Hidden while searching if nothing matches.
 struct InspectorSection: View {
     let doc: EditorDocument
     let title: String
@@ -103,7 +96,6 @@ struct InspectorSection: View {
     }
 }
 
-/// Header line used by every inspector page: icon · name · type, trailing actions, one-line description.
 struct InspectorHeader<Trailing: View>: View {
     let icon: String
     let title: String
@@ -132,7 +124,6 @@ struct InspectorHeader<Trailing: View>: View {
     }
 }
 
-/// Several layers selected: what is selected and what you can do with all of them.
 private struct MultiSelectionInspector: View {
     let doc: EditorDocument
 

@@ -33,7 +33,6 @@ struct PresetMenu: View {
     }
 }
 
-/// Empty state: explanation and a list of presets to start from.
 struct EmptyPresets: View {
     let text: String
     let presets: [(String, String, () -> Void)]
@@ -64,9 +63,7 @@ struct EmptyPresets: View {
     }
 }
 
-/// Starting points for the scene camera and look.
 enum ScenePresets {
-    /// (name, camera JSON, description) for a canvas size.
     static func cameras(_ size: CGSize) -> [(String, JSONValue, String)] {
         let w = Double(size.width), h = Double(size.height)
         let dist = ((h / 2) / tan(20 * .pi / 180)).rounded()

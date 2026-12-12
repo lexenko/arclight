@@ -3,11 +3,9 @@ import CoreImage
 import Foundation
 import Vision
 
-/// On-device image operations with Apple Vision: free, offline, no key. Background removal and subject finding.
 public struct LocalVisionProvider: Sendable {
     public init() {}
 
-    /// The foreground instances (people, animals, objects) cut out on a transparent background.
     public func removeBackground(image: CGImage) throws -> CGImage {
         let req = VNGenerateForegroundInstanceMaskRequest()
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
@@ -22,7 +20,6 @@ public struct LocalVisionProvider: Sendable {
         return out
     }
 
-    /// Bounding box of the foreground subject(s), top-left origin, in image pixels.
     public func subjectBounds(image: CGImage) throws -> CGRect? {
         let req = VNGenerateForegroundInstanceMaskRequest()
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
@@ -34,7 +31,6 @@ public struct LocalVisionProvider: Sendable {
         return LocalVisionProvider.alphaBounds(cg, threshold: 0.5)
     }
 
-    /// Bounding box (top-left origin) of pixels whose first channel is above `threshold` (masks are greyscale).
     static func alphaBounds(_ img: CGImage, threshold: Double) -> CGRect? {
         let w = img.width, h = img.height
         guard let ctx = ImageData.context(w, h) else { return nil }

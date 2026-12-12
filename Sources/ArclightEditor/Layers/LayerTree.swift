@@ -1,24 +1,16 @@
 import ArclightCore
 import Foundation
 
-/// Pure layer-list logic over a `Scene`: visible rows (hierarchy, collapse, filter, pinned scene rows),
-/// selection ranges, and the scene ops for reorder / re-parent / group / ungroup. Everything that changes
-/// the scene returns `[JSONValue]` ops for `EditorDocument.apply` (same path the AI uses, undoable).
 enum LayerTree {
-    /// Pinned scene rows. Not real nodes: selecting them selects the scene's camera / look (post + fog).
     static let cameraId = "@camera"
     static let lookId = "@look"
     static func isPinned(_ id: String) -> Bool { id.hasPrefix("@") }
 
-    // MARK: Hierarchy
-
-    /// Parent id if it names an existing node (dangling parents count as root).
     static func parent(_ n: Node, in s: Scene) -> String? {
         guard let p = n.parent, p != n.id, s.node(p) != nil else { return nil }
         return p
     }
 
-    /// Children per parent id ("" = root), in array (draw) order.
     static func children(_ s: Scene) -> [String: [Node]] {
         let ids = Set(s.nodes.map(\.id))
         var out: [String: [Node]] = [:]
@@ -28,7 +20,6 @@ enum LayerTree {
         return out
     }
 
-    /// Ancestor ids, nearest first (cycle-safe).
     static func ancestors(_ s: Scene, _ id: String) -> [String] {
         var out: [String] = [], seen: Set<String> = [id]
         var cur = s.node(id).flatMap { parent($0, in: s) }
@@ -39,7 +30,6 @@ enum LayerTree {
         return out
     }
 
-    /// The node and all its descendants, in array order.
     static func subtree(_ s: Scene, _ id: String) -> [String] {
         var set: Set<String> = [id], frontier = [id]
         while let c = frontier.popLast() {
@@ -48,14 +38,10 @@ enum LayerTree {
         return s.nodes.map(\.id).filter { set.contains($0) }
     }
 
-    /// Ids whose ancestors are not also in `ids`, in array order.
     static func topLevel(_ s: Scene, _ ids: Set<String>) -> [String] {
         s.nodes.map(\.id).filter { ids.contains($0) && !ancestors(s, $0).contains(where: ids.contains) }
     }
 
-    // MARK: Rows
-
-    /// Search: id, name, type (and shape kind), text content.
     static func matches(_ n: Node, _ query: String) -> Bool {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return true }
@@ -66,9 +52,6 @@ enum LayerTree {
         return hay.contains { $0.lowercased().contains(q) }
     }
 
-    /// Timeline/list rows: pinned scene rows, then top-most layer first with children under parents
-    /// (skipping collapsed groups), then the selected row's animated props as sub-rows.
-    /// With a filter, only matches and their ancestors are shown (and collapse is ignored).
     static func rows(
         _ s: Scene, selection: String?, collapsed: Set<String> = [], filter: String = "", pinned: Bool = true
     ) -> [TLRow] {
@@ -82,7 +65,7 @@ enum LayerTree {
         }
         var out: [TLRow] = []
         func addProps(_ n: Node, _ depth: Int) {
-            guard n.id == selection, n.id != cameraId else { return }  // the camera row already shows its keys
+            guard n.id == selection, n.id != cameraId else { return }
             for k in n.props.keys.sorted() where n.props[k]!.keyCount > 0 {
                 out.append(TLRow(node: n, prop: k, depth: depth + 1))
             }
@@ -105,28 +88,20 @@ enum LayerTree {
         return out
     }
 
-    /// Ids of real layer rows in visual (top → bottom) order.
     static func visualOrder(_ rows: [TLRow]) -> [String] {
         rows.filter { $0.prop == nil && !isPinned($0.node.id) }.map(\.node.id)
     }
 
-    /// ⇧-click: everything between the anchor and the clicked row (inclusive), in visual order.
     static func rangeSelect(order: [String], anchor: String?, to id: String) -> [String] {
         guard let j = order.firstIndex(of: id) else { return [id] }
         guard let a = anchor, let i = order.firstIndex(of: a) else { return [id] }
         return Array(order[min(i, j)...max(i, j)])
     }
 
-    // MARK: Ops
-
-    /// Where a dragged row lands: above / below a row (as its sibling), or into a group (on top of its children).
     enum Drop: Equatable { case above(String), below(String), into(String) }
 
     private static func idx(_ s: Scene, _ id: String) -> Int { s.nodes.firstIndex { $0.id == id } ?? -1 }
 
-    /// Where dragged rows would land with the pointer at `y` (list coordinates, rows of height `rowH`):
-    /// top / bottom half of a row = above / below it; the middle of a group = into it; below the last row =
-    /// below the bottom-most layer. Nil over pinned rows or over the dragged rows themselves (and their children).
     static func dropZone(
         _ s: Scene, rows: [TLRow], y: CGFloat, rowH: CGFloat, collapsed: Set<String>, dragging: [String]
     ) -> Drop? {
@@ -141,7 +116,7 @@ enum LayerTree {
         }
         let id = r.node.id
         if blocked(s, id, dragging) { return nil }
-        if r.prop != nil { return .below(id) }  // keyframe sub-rows sit under their layer
+        if r.prop != nil { return .below(id) }
         let f = (y - CGFloat(i) * rowH) / rowH
         if r.node.type == "group" {
             let expandedWithKids = !collapsed.contains(id) && s.nodes.contains { $0.parent == id }
@@ -156,7 +131,6 @@ enum LayerTree {
         dragging.contains(target) || ancestors(s, target).contains(where: dragging.contains)
     }
 
-    /// Reorders and/or re-parents layers (each with its subtree, relative draw order kept).
     static func moveOps(_ s: Scene, ids: [String], drop: Drop) -> [JSONValue] {
         let roots = topLevel(s, Set(ids))
         guard !roots.isEmpty else { return [] }
@@ -166,7 +140,7 @@ enum LayerTree {
         }
         guard let tn = s.node(target) else { return [] }
         let block = roots.flatMap { subtree(s, $0) }
-        guard !block.contains(target) else { return [] }  // can't drop onto itself / its own children
+        guard !block.contains(target) else { return [] }
         let newParent: String?
         let first: JSONValue
         let head = block[0]
@@ -199,7 +173,6 @@ enum LayerTree {
         return ops
     }
 
-    /// Bring forward / send backward: swaps a layer (with its subtree) with its next / previous sibling.
     static func reorderOps(_ s: Scene, id: String, forward: Bool) -> [JSONValue] {
         guard let n = s.node(id) else { return [] }
         let sibs = children(s)[parent(n, in: s) ?? ""] ?? []
@@ -209,7 +182,6 @@ enum LayerTree {
         return moveOps(s, ids: [id], drop: forward ? .above(sibs[j].id) : .below(sibs[j].id))
     }
 
-    /// ⌘G: a new group at the selection's top position (in the shared parent, else at root) holding the layers.
     static func groupOps(_ s: Scene, ids: Set<String>, groupId: String) -> [JSONValue] {
         let roots = topLevel(s, ids.filter { s.node($0) != nil })
         guard let top = roots.max(by: { idx(s, $0) < idx(s, $1) }) else { return [] }
@@ -223,8 +195,6 @@ enum LayerTree {
         ]
     }
 
-    /// ⇧⌘G: moves each group's children to the group's parent and removes the group. A plain translation
-    /// on the group (x / y / z, no rotation, scale or anchor) is added to the children so nothing jumps.
     static func ungroupOps(_ s: Scene, groups: [String]) -> [JSONValue] {
         var ops: [JSONValue] = []
         for g in groups {
@@ -264,9 +234,6 @@ enum LayerTree {
         return ops
     }
 
-    // MARK: Pinned scene rows
-
-    /// Pseudo nodes for the timeline: their props are the scene's camera / post / fog, so keyframes show up.
     static func pseudoNodes(_ s: Scene) -> [Node] {
         var cam = Node(id: cameraId, type: "camera")
         cam.name = "Camera"
@@ -286,7 +253,6 @@ enum LayerTree {
         }
     }
 
-    /// "fov 36 · moving · dof"
     static func cameraSummary(_ s: Scene) -> String {
         guard let c = s.camera else { return "not set · 2D only" }
         if case .expr = c { return "expression" }
@@ -299,7 +265,6 @@ enum LayerTree {
         return parts.joined(separator: " · ")
     }
 
-    /// "B&W · bloom · grain · fog"
     static func lookSummary(_ s: Scene) -> String {
         var parts: [String] = []
         if let p = first(s.post) {

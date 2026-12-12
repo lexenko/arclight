@@ -1,8 +1,6 @@
 import Foundation
 import Observation
 
-/// Calls `changed` on the main queue after the value `read` returns changes. Observation reports a change once,
-/// so the watch re-arms itself each time; it stops when released. Main thread only.
 final class Watch<T: Equatable>: @unchecked Sendable {
     private let read: () -> T
     private let changed: () -> Void

@@ -2,9 +2,7 @@ import ArclightCore
 import QuartzCore
 
 extension EditorDocument {
-    // MARK: Playback
 
-    /// Advances the playhead in real time; called by the viewport each frame while playing.
     func tick() -> Double {
         guard playing else { return time }
         let now = CACurrentMediaTime()
@@ -27,7 +25,6 @@ extension EditorDocument {
         if playing { playing = false; time = (playTime * fps).rounded() / fps } else { rate = 1; playing = true }
     }
 
-    /// J / L shuttle (Resolve): repeated presses double the speed up to 8×; K stops.
     func shuttle(_ dir: Double) {
         if dir == 0 { if playing { togglePlay() }; return }
         if playing && (rate > 0) == (dir > 0) {
@@ -38,14 +35,8 @@ extension EditorDocument {
         flash(String(format: "%@ %g×", rate < 0 ? "◀︎" : "▶︎", abs(rate)))
     }
 
-    /// `t` limited to the timeline's playable range (0 ... `maxTime`).
     func clampedTime(_ t: Double) -> Double { min(max(0, t), maxTime) }
 
-    /// Stops playback and puts the playhead at `t` (snapped, then clamped): a click or drag in the ruler, tracks or
-    /// audio lanes. Like playback, each step moves only what follows the playhead live (the viewer, the playhead
-    /// line, the timecode); the rest of the editor that shows the time (inspector values, layer thumbnails, history
-    /// frames) catches up a few times a second and once the pointer rests. Redrawing all of it on every step made
-    /// scrubbing stutter on big scenes.
     func scrub(to t: Double, tolerance: Double) {
         if playing { playing = false }
         ticking = true
@@ -64,7 +55,6 @@ extension EditorDocument {
 
     static let scrubCatchUp = 0.15
 
-    /// Tells everything that shows the time that it changed, after steps made with `ticking`.
     func publishTime() {
         lastScrubPublish = CACurrentMediaTime()
         scrubPublish?.cancel()

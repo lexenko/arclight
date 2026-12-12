@@ -4,21 +4,16 @@ import Metal
 import simd
 
 extension TexU {
-    /// A clip rect that clips nothing.
     static let noClip = SIMD4<Float>(-1e7, -1e7, 1e7, 1e7)
 }
 
 extension Renderer {
-    /// A picture from assets/, cached. `linear` reads the values as they are (data such as a depth map) instead of
-    /// as sRGB colour.
     func texture(src: String, assets: URL?, linear: Bool = false) -> MTLTexture? {
         let url = AssetPath.url(src, assets: assets)
-        // Keyed by path + modification date, so an asset rewritten under the same name (asset_write) shows up.
         let stamp = FileStamp.of(url.path)
         let prefix = url.path + (linear ? "#linear#" : "#srgb#")
         let key = prefix + "\(stamp)"
         if let t = images[key] { return t }
-        // A picture that can't be read is not tried again until the file changes.
         if missingImages.contains(key) { return nil }
         let t = try? textureLoader.newTexture(
             URL: url,
@@ -42,7 +37,6 @@ extension Renderer {
         var u = TexU(
             mvp: mvp, unit: matrix_identity_float4x4, rect: q.rect,
             color: SIMD4(1, 1, 1, Float(n.opacity)), clip: q.clip, mode: SIMD4(1, 0, 0, 0))
-        // A 3D image with a depth map is a relief: a grid pushed towards the camera where the map is white.
         if worldStage != .off, let src = n.props["depth"]?.string, !src.isEmpty,
             let depth = texture(src: src, assets: assets, linear: true)
         {
@@ -64,9 +58,6 @@ extension Renderer {
         drawTexturedQuad(&u, texture: tex, enc: enc)
     }
 
-    /// The quad for an image layer in its box (centred on 0,0): `crop` picks part of the picture (fractions
-    /// [x, y, w, h]); with both width and height set, `fit` cover fills the box and crops the overflow, contain fits
-    /// inside it, stretch (default) fills it. The whole picture is drawn scaled and the clip rect keeps the crop.
     static func imageQuad(_ n: EvalNode, box: CGSize, texture: (Int, Int)) -> (rect: SIMD4<Float>, clip: SIMD4<Float>) {
         var c = [0.0, 0.0, 1.0, 1.0]
         if let a = n.props["crop"]?.doubles, a.count == 4 {
@@ -76,7 +67,7 @@ extension Renderer {
         var w = Double(box.width), h = Double(box.height)
         let boxed = n.props["width"] != nil && n.props["height"] != nil
         let fit = boxed ? n.str("fit", "stretch") : "stretch"
-        let visible = Double(texture.0) * c[2] / max(Double(texture.1) * c[3], 1e-6)  // aspect of the shown part
+        let visible = Double(texture.0) * c[2] / max(Double(texture.1) * c[3], 1e-6)
         let boxAspect = w / max(h, 1e-6)
         if fit == "cover" {
             if visible > boxAspect {
@@ -87,7 +78,6 @@ extension Renderer {
         } else if fit == "contain" {
             if visible > boxAspect { h = w / visible } else { w = h * visible }
         } else if !boxed, n.props["crop"] != nil {
-            // No box given: the cropped part keeps its own aspect at the layer's width (or pixel size).
             h = w / visible
         }
         let fw = w / c[2], fh = h / c[3]
@@ -97,7 +87,6 @@ extension Renderer {
         return (rect, clip)
     }
 
-    /// An image layer's size: `width`/`height`, the missing one from the image's aspect, or the image's pixels.
     func imageSize(_ n: EvalNode, texture tex: MTLTexture) -> CGSize {
         let aspect = Double(tex.width) / Double(max(tex.height, 1))
         var w = n.props["width"]?.double, h = n.props["height"]?.double
@@ -111,7 +100,6 @@ extension Renderer {
         return CGSize(width: w!, height: h!)
     }
 
-    /// Draws one `tex_fs` quad; the caller has set the pipeline.
     func drawTexturedQuad(_ u: inout TexU, texture: MTLTexture, enc: MTLRenderCommandEncoder) {
         enc.setVertexBytes(&u, length: MemoryLayout<TexU>.stride, index: 0)
         enc.setFragmentBytes(&u, length: MemoryLayout<TexU>.stride, index: 0)

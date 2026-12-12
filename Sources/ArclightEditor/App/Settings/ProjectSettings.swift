@@ -2,7 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-/// Canvas preset cards with an aspect-ratio thumbnail.
 private struct CanvasPresetGrid: View {
     let current: (Int, Int)?
     let pick: (Int, Int) -> Void
@@ -66,7 +65,6 @@ private struct FPSPicker: View {
                     Text(fmt(f)).font(UI.monoSmall).foregroundStyle(on ? UI.onAccent : UI.label2)
                         .padding(.horizontal, 8).frame(height: 24)
                         .background {
-                            // The highlight slides to the new rate.
                             if on {
                                 RoundedRectangle(cornerRadius: 5).fill(UI.accent).matchedGeometryEffect(
                                     id: "fps", in: ns)

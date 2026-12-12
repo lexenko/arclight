@@ -2,11 +2,6 @@ import ArclightCore
 import CoreGraphics
 import Foundation
 
-// Pure transform math: handles, scale/rotate drags, anchor compensation, align/distribute.
-
-// MARK: Transform handles
-
-/// The 8 box handles, clockwise from top-left. `dir` is the handle's side in box space (−1, 0, +1).
 enum Handle: Int, CaseIterable {
     case topLeft, top, topRight, right, bottomRight, bottom, bottomLeft, left
 
@@ -25,7 +20,6 @@ enum Handle: Int, CaseIterable {
     var isCorner: Bool { dir.x != 0 && dir.y != 0 }
     var opposite: Handle { Handle(rawValue: (rawValue + 4) % 8)! }
 
-    /// Handle position on a quad given as TL, TR, BR, BL.
     func point(on q: [CGPoint]) -> CGPoint {
         func mid(_ a: CGPoint, _ b: CGPoint) -> CGPoint { CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2) }
         switch self {
@@ -42,15 +36,12 @@ enum Handle: Int, CaseIterable {
 }
 
 extension CGRect {
-    /// Corners clockwise from top-left: TL, TR, BR, BL.
     var corners: [CGPoint] {
         [CGPoint(x: minX, y: minY), CGPoint(x: maxX, y: minY), CGPoint(x: maxX, y: maxY), CGPoint(x: minX, y: maxY)]
     }
 }
 
 enum TransformMath {
-    /// Scale factors from dragging a handle: `v0`/`v` are the grab point and the pointer relative to the scale
-    /// origin, in the layer's unscaled (rotated) frame. Sides change one axis; corners both (`uniform` = equal).
     static func scaleFactors(handle: Handle, v0: CGPoint, v: CGPoint, uniform: Bool) -> (x: CGFloat, y: CGFloat) {
         func ratio(_ a: CGFloat, _ b: CGFloat) -> CGFloat { abs(a) < 0.5 ? 1 : b / a }
         let d = handle.dir
@@ -58,7 +49,7 @@ enum TransformMath {
         if uniform {
             if handle.isCorner {
                 let l0 = hypot(v0.x, v0.y)
-                let f = l0 < 0.5 ? 1 : (v.x * v0.x + v.y * v0.y) / (l0 * l0)  // projection onto the diagonal
+                let f = l0 < 0.5 ? 1 : (v.x * v0.x + v.y * v0.y) / (l0 * l0)
                 fx = f; fy = f
             } else if d.x != 0 {
                 fy = fx
@@ -69,7 +60,6 @@ enum TransformMath {
         return (fx, fy)
     }
 
-    /// Rotation (degrees) after dragging the rotate handle around `pivot` from `p0` to `p`; `snap` rounds to 15°.
     static func rotation(start: Double, pivot: CGPoint, from p0: CGPoint, to p: CGPoint, snap: Bool) -> Double {
         let a0 = atan2(p0.y - pivot.y, p0.x - pivot.x), a1 = atan2(p.y - pivot.y, p.x - pivot.x)
         var d = Double(a1 - a0) * 180 / .pi
@@ -78,8 +68,6 @@ enum TransformMath {
         return snap ? (r / 15).rounded() * 15 : (r * 10).rounded() / 10
     }
 
-    /// New x/y so the layer doesn't move when its anchor changes `a0` → `a1` (layer px), given its
-    /// rotation (degrees) and scale: (x, y) + R·S·(a1 − a0).
     static func compensate(
         x: Double, y: Double, rotation: Double, scale: (Double, Double),
         anchor a0: CGPoint, to a1: CGPoint
@@ -102,15 +90,12 @@ enum TransformMath {
         return (s, s)
     }
 
-    /// Scale as stored: a number when uniform (and it was a number), else [sx, sy]. Rounded to 0.001.
     static func scaleValue(_ sx: Double, _ sy: Double, wasArray: Bool) -> JSONValue {
         func r(_ v: Double) -> Double { (v * 1000).rounded() / 1000 }
         if !wasArray && abs(sx - sy) < 1e-9 { return .number(r(sx)) }
         return [.number(r(sx)), .number(r(sy))]
     }
 }
-
-// MARK: Align & distribute
 
 enum AlignMode: String, CaseIterable {
     case left, hCenter, right, top, vMiddle, bottom, distributeH, distributeV
@@ -143,8 +128,6 @@ enum AlignMode: String, CaseIterable {
 }
 
 enum Align {
-    /// Canvas-space offsets per rect. Aligns to `bounds` when given (single layer → canvas), else to the
-    /// rects' union. Distribute keeps the outermost rects and spaces the others with equal gaps.
     static func offsets(_ rects: [CGRect], _ mode: AlignMode, to bounds: CGRect? = nil) -> [CGSize] {
         guard !rects.isEmpty else { return [] }
         let u = bounds ?? rects.dropFirst().reduce(rects[0]) { $0.union($1) }

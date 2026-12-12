@@ -2,17 +2,12 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// A file the user attached to a chat message. A copy is kept at `<project>/.arclight/chat-files/<id>/<name>`, so the
-/// transcript can show it after the project is reopened and the AI can bring it into the project (asset_import).
 public struct ChatAttachment: Codable, Equatable, Identifiable, Sendable {
-    /// image: the model sees it. pdf: read as a document. text: its contents go in the message. file: only its path
-    /// (video, audio, fonts…), for the AI to import.
     public enum Kind: String, Codable, Sendable { case image, pdf, text, file }
 
     public var id: String
     public var name: String
     public var kind: Kind
-    /// Absolute path of the kept copy.
     public var path: String
     public var size: Int
 
@@ -20,11 +15,8 @@ public struct ChatAttachment: Codable, Equatable, Identifiable, Sendable {
         self.id = id; self.name = name; self.kind = kind; self.path = path; self.size = size
     }
 
-    /// The API takes PDFs up to 32 MB; anything bigger isn't worth holding in a message.
     public static let maxBytes = 30_000_000
-    /// Longest edge of an image as the model sees it (bigger costs tokens without helping).
     static let maxImageEdge = 1568
-    /// Text files longer than this are cut (the copy on disk stays whole).
     static let maxTextChars = 150_000
 
     public enum Failure: Error, CustomStringConvertible, Equatable {
@@ -42,7 +34,6 @@ public struct ChatAttachment: Codable, Equatable, Identifiable, Sendable {
         project.appendingPathComponent(ProjectLayout.hiddenFolder).appendingPathComponent("chat-files")
     }
 
-    /// Copies `url` into the project's chat files.
     public static func store(file url: URL, project: URL) throws -> ChatAttachment {
         let name = url.lastPathComponent
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
@@ -51,7 +42,6 @@ public struct ChatAttachment: Codable, Equatable, Identifiable, Sendable {
         return try store(data: data, name: name, project: project)
     }
 
-    /// Writes `data` (a pasted image, a dropped file) into the project's chat files.
     public static func store(data: Data, name: String, project: URL) throws -> ChatAttachment {
         guard data.count <= maxBytes else { throw Failure.tooBig(name) }
         let id = UUID().uuidString
@@ -63,7 +53,6 @@ public struct ChatAttachment: Codable, Equatable, Identifiable, Sendable {
         return ChatAttachment(id: id, name: safe, kind: kind(name: safe, data: data), path: dest.path, size: data.count)
     }
 
-    /// Removes kept copies no longer needed (a new chat), except `keep`.
     public static func prune(project: URL, keep: [ChatAttachment]) {
         let fm = FileManager.default
         let dir = folder(project)
@@ -88,8 +77,6 @@ public struct ChatAttachment: Codable, Equatable, Identifiable, Sendable {
 
     var url: URL { URL(fileURLWithPath: path) }
 
-    /// The message content for these attachments, in Messages API form: images and PDFs as blocks the model reads,
-    /// text files inline, and a note with where each copy is (so the AI can import one into the project).
     public static func contentBlocks(_ list: [ChatAttachment]) -> [JSONValue] {
         guard !list.isEmpty else { return [] }
         var blocks: [JSONValue] = []
@@ -135,8 +122,6 @@ public struct ChatAttachment: Codable, Equatable, Identifiable, Sendable {
         return blocks
     }
 
-    /// The image as the model should get it: at most `maxImageEdge` on the long side, PNG when it has transparency
-    /// (else JPEG). HEIC, TIFF and the rest are converted.
     static func modelImage(_ url: URL) -> (Data, String)? {
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
         let opts: [CFString: Any] = [
