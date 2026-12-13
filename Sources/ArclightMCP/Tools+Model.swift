@@ -8,24 +8,24 @@ extension MCPServer {
             Tool(
                 name: "model_generate",
                 description:
-                    "Make a 3D model (.glb) of one object for a model layer (fal.ai, needs the user's key, costs money; takes a minute or two). For realistic everyday objects try library_search first: free ready-made models. From a prompt: a picture of the object is generated first (kept as <name>-ref.png); or from source, a picture already in assets/. Describe just the object and its material, e.g. \"faceless matte white mannequin hand, fingers relaxed\" or \"worn leather armchair\"; one object per model, no scene around it. With scene it is also placed as a model layer at x,y,z (size px, material). Returns the asset and a turntable sheet (front, right, back, left) to check it. The 3D model is the user's choice in the chat's model menu; with auto, quality draft uses Trellis ($0.02, rough up close) and standard Trellis 2 ($0.30, clean, textured). Use draft for props seen small or far, standard for anything the camera gets close to. Pass model only when the user asked for one (image_status lists ids and prices; ask before anything marked expensive).",
+                    "Generate a single-object .glb 3D model via fal.ai (paid; check free library_search first) and optionally place it in scene.",
                 schema: schema(
                     [
-                        "prompt": prop("string", "What the object is and what it's made of"),
-                        "source": prop("string", "Or: a picture in assets/ to make the model from"),
+                        "prompt": prop("string"),
+                        "source": prop("string", "Image asset"),
                         "quality": prop(
-                            "string", "draft or standard (default) — picks the model when it is auto",
+                            "string", "draft ($0.02)|standard ($0.30)",
                             extra: ["enum": ["draft", "standard"]]),
-                        "model": prop("string", "fal image-to-3D model id for this call (default: the user's setting)"),
-                        "name": prop("string", "File name base (default from the prompt)"),
-                        "scene": prop("string", "Scene to place it in as a model layer (optional)"),
-                        "id": prop("string", "Layer id (default from the name)"),
-                        "x": prop("number", "Layer x (default canvas centre)"),
-                        "y": prop("number", "Layer y (default canvas centre)"),
-                        "z": prop("number", "Layer z (default 0)"),
-                        "size": prop("number", "Largest side in px (default 400)"),
+                        "model": prop("string"),
+                        "name": prop("string"),
+                        "scene": prop("string"),
+                        "id": prop("string"),
+                        "x": prop("number"),
+                        "y": prop("number"),
+                        "z": prop("number"),
+                        "size": prop("number", "Max px (400)"),
                         "material": prop(
-                            "string", "matte (default), glossy or clay", extra: ["enum": ["matte", "glossy", "clay"]]),
+                            "string", nil, extra: ["enum": ["matte", "glossy", "clay"]]),
                     ])
             ) { [unowned self] a in
                 let s = try requireStore()

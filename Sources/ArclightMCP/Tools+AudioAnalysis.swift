@@ -6,20 +6,17 @@ extension MCPServer {
         Tool(
             name: "audio_analyze",
             description:
-                "Measure a sound file or a scene's audio — your ears: loudness (LUFS, true peak), character (brightness, where the energy sits, attack, tail, strongest tone) and faults (clicks, clipping, silence at the start), then length, tempo (BPM) and beat times, onsets (every hit or new sound), phrases between pauses (voiceover sentences), the loudest moment and energy per second. Times are scene times when you pass scene (the clip's offset and trim applied), else file times. markers:\"beats\" | \"bars\" (every 4th beat) | \"onsets\" | \"phrases\" also writes them as scene markers (beat-1, bar-1, hit-1, line-1…) so layers can snap and expressions can use marker(\"beat-3\"). Cut animation on beats, land titles on bars or the loudest moment, and start each caption at its phrase.",
+                "Measure an audio asset or scene audio (LUFS, peak, brightness, attacks, BPM, beats, onsets, phrases). Optional markers:\"beats\"|\"bars\"|\"onsets\"|\"phrases\" writes scene markers.",
             schema: schema(
                 [
-                    "src": prop("string", "A sound file in assets/ (or use scene)"),
-                    "scene": prop("string", "Scene whose audio to analyse"),
-                    "sound": prop("string", "With scene: a sound clip id instead of the scene audio"),
+                    "src": prop("string", "Asset file"),
+                    "scene": prop("string"),
+                    "sound": prop("string", "Clip id"),
                     "markers": prop(
-                        "string", "Write markers: beats, bars, onsets or phrases",
+                        "string", nil,
                         extra: ["enum": ["beats", "bars", "onsets", "phrases"]]),
-                    "max_markers": prop("integer", "At most this many markers (default 48)"),
-                    "image": prop(
-                        "boolean",
-                        "Also return a picture: spectrogram (frequency over time) with a loudness curve under it. Look at it to see where a sound's energy is and when."
-                    ),
+                    "max_markers": prop("integer"),
+                    "image": prop("boolean", "Spectrogram"),
                 ])
         ) { [unowned self] a in
             try handleAudioAnalyze(a)
@@ -111,18 +108,15 @@ extension MCPServer {
         Tool(
             name: "audio_transcribe",
             description:
-                "The words of a voiceover with the time each one is spoken (speech-to-text: ElevenLabs Scribe on fal.ai, the user's key, a few cents a minute; a file is transcribed once and then read from the project). Use it whenever something must land on a word or a line — a sound on \"…one step away\", a title when its word is said, captions — instead of guessing from pauses. With scene the times are scene times (the clip's offset and trim applied). find: a word or phrase → just its times. mark: words or phrases to write as scene markers (say-<word>) so keys and sounds can snap to them.",
+                "Word-level voiceover timings via Scribe (fal.ai, paid; cached after first run). Use find or mark to write say-<word> markers.",
             schema: schema(
                 [
-                    "src": prop("string", "A sound file in assets/ (or use scene)"),
-                    "scene": prop("string", "Scene whose audio to transcribe"),
-                    "sound": prop("string", "With scene: a sound clip id instead of the scene audio"),
-                    "language": prop(
-                        "string", "Language code when you know it (\"ru\", \"en\"); default: detected"),
-                    "find": prop("string", "Only report when this word or phrase is said"),
-                    "mark": prop(
-                        "array", "Words or phrases to write as markers at the moment they start",
-                        extra: ["items": ["type": "string"]]),
+                    "src": prop("string"),
+                    "scene": prop("string"),
+                    "sound": prop("string", "Clip id"),
+                    "language": prop("string", "ISO code"),
+                    "find": prop("string"),
+                    "mark": prop("array", nil, extra: ["items": ["type": "string"]]),
                 ])
         ) { [unowned self] a in
             try handleAudioTranscribe(a)
@@ -215,12 +209,11 @@ extension MCPServer {
     func soundNotesTool() -> Tool {
         Tool(
             name: "sound_notes",
-            description:
-                "The project's sound notes: what the user wants it to sound like, kept across chats (.arclight/sound.md). No arguments: read them — do it before any sound job. add: one line after each reaction of the user to a sound — what they liked, rejected and why, levels they settled on, the palette (\"food moment: wants a very low velvety bloop; rejected chime (harsh) and pop (too bright)\"). write: replace all the notes with a tidied version when they get long or contradict each other.",
+            description: "Read or update persistent project sound taste notes (.arclight/sound.md).",
             schema: schema(
                 [
-                    "add": prop("string", "One line to add"),
-                    "write": prop("string", "The whole notes, replacing what is there (max 4000 characters)"),
+                    "add": prop("string"),
+                    "write": prop("string", "Replace all (max 4000 chars)"),
                 ])
         ) { [unowned self] a in
             let s = try requireStore()
@@ -241,13 +234,13 @@ extension MCPServer {
         Tool(
             name: "mix_check",
             description:
-                "Check how the scene's sound sits together — do this after every sound edit, before you answer, the way you render frames after a visual edit. You cannot hear; this measures. Renders the whole mix (every clip placed, trimmed, faded) and returns: overall loudness (LUFS) and true peak; for each clip when it sounds, how loud it is, how loud everything else is at that moment and how it compares with the scene audio (voice or music); and the problems found — distortion, a clip louder than the voice, a clip buried or silent, cuts that click, files missing. Plus a picture: spectrogram, loudness curve with the speech phrases shaded, the clips as lanes, markers as lines. Fix the problems and run it again. from/to limit it to a stretch of the scene.",
+                "Render and measure the scene's audio mix (LUFS, peak, per-clip vs voice balance, clipping/buried/click issues + lane image). Run after every sound edit.",
             schema: schema(
                 [
-                    "scene": prop("string", "Scene id"),
-                    "from": prop("number", "Start of the stretch to check (s, default 0)"),
-                    "to": prop("number", "End of the stretch (s, default the scene end)"),
-                    "image": prop("boolean", "Return the picture too (default true)"),
+                    "scene": prop("string"),
+                    "from": prop("number", "s"),
+                    "to": prop("number", "s"),
+                    "image": prop("boolean"),
                 ], required: ["scene"]),
             readOnly: true
         ) { [unowned self] a in

@@ -31,11 +31,11 @@ extension MCPServer {
         Tool(
             name: "guide",
             description:
-                "Scene format reference, generated from the engine's schema. Call once per session before building scenes. Topics: \(Guide.topicNames.joined(separator: ", ")); omit for all.",
+                "Schema & workflow reference. Call ONCE with topic:\"quickstart\" (or comma-separated like \"quickstart,space\" / \"quickstart,sound\"). Topics: \(Guide.topicNames.joined(separator: ", ")); omit for full.",
             schema: schema([
                 "topic": prop(
-                    "string", "One topic, or omit for the full reference",
-                    extra: ["enum": .array((Guide.topicNames + Guide.aliases.keys.sorted()).map { .string($0) })])
+                    "string",
+                    "Topic or comma-separated topics (e.g. \"quickstart\", \"quickstart,space\", \"quickstart,sound\"); omit for full")
             ]), readOnly: true
         ) { a in
             if let t = a["topic"]?.string {
@@ -51,18 +51,14 @@ extension MCPServer {
     private func projectCreateTool() -> Tool {
         Tool(
             name: "project_create",
-            description: "Create a new project folder (use a .arclight extension) and open it.",
+            description: "Create and open a new .arclight project folder.",
             schema: schema(
                 [
-                    "path": prop("string", "Folder path, e.g. ~/Videos/Episode12.arclight"),
-                    "name": prop("string", "Display name"),
-                    "size": prop(
-                        "array", "[width, height], default [1920,1080]", extra: ["items": ["type": "integer"]]),
-                    "fps": prop("number", "Default 30"),
-                    "start": prop(
-                        "string",
-                        "What the editor opens first: motion (default) or thumbnail (a thumbnail-only project needs no scenes)",
-                        extra: ["enum": ["motion", "thumbnail"]]),
+                    "path": prop("string"),
+                    "name": prop("string"),
+                    "size": prop("array", "[w,h] (1920,1080)", extra: ["items": ["type": "integer"]]),
+                    "fps": prop("number"),
+                    "start": prop("string", nil, extra: ["enum": ["motion", "thumbnail"]]),
                 ], required: ["path"])
         ) { [unowned self] a in
             let url = URL(expandingPath: try a.str("path"))
@@ -90,8 +86,8 @@ extension MCPServer {
     private func projectOpenTool() -> Tool {
         Tool(
             name: "project_open",
-            description: "Open an existing project folder. Returns size, fps, theme tokens and scenes.",
-            schema: schema(["path": prop("string", "Project folder path")], required: ["path"]), readOnly: true
+            description: "Open an existing .arclight project folder.",
+            schema: schema(["path": prop("string")], required: ["path"]), readOnly: true
         ) { [unowned self] a in
             let s = try ProjectStore(url: URL(expandingPath: try a.str("path")))
             store = s
@@ -102,8 +98,7 @@ extension MCPServer {
     private func projectGetTool() -> Tool {
         Tool(
             name: "project_get",
-            description:
-                "Summary of the open project: size, fps, theme tokens, scenes with duration/node count/rev.",
+            description: "Return open project size, fps, theme tokens, and scene list.",
             schema: schema([:]), readOnly: true
         ) { [unowned self] _ in text(projectSummary(try requireStore())) }
     }
@@ -111,12 +106,11 @@ extension MCPServer {
     private func projectUpdateTool() -> Tool {
         Tool(
             name: "project_update",
-            description:
-                "Change project name, canvas size (e.g. [1080,1920] for vertical 9:16) or frame rate. Per-scene overrides: scene_apply {op:\"scene\", size, fps}.",
+            description: "Update project name, canvas size, or fps.",
             schema: schema([
-                "name": prop("string", "Display name"),
-                "size": prop("array", "[width, height]", extra: ["items": ["type": "integer"]]),
-                "fps": prop("number", "e.g. 24, 25, 30, 60"),
+                "name": prop("string"),
+                "size": prop("array", "[w,h]", extra: ["items": ["type": "integer"]]),
+                "fps": prop("number"),
             ])
         ) { [unowned self] a in
             let s = try requireStore()
@@ -132,10 +126,9 @@ extension MCPServer {
     private func themeSetTool() -> Tool {
         Tool(
             name: "theme_set",
-            description:
-                "Merge design tokens into the project theme (referenced from props as \"$name\"). null deletes a token. Use for colors, fonts, sizes shared across scenes.",
+            description: "Merge $token values into the project theme (null removes a token).",
             schema: schema(
-                ["tokens": prop("object", "e.g. {\"fg\":\"#F2EFE6\",\"display\":\"Oswald-Bold\",\"accent\":null}")],
+                ["tokens": prop("object", "{\"fg\":\"#F2EFE6\"}")],
                 required: ["tokens"])
         ) { [unowned self] a in
             let s = try requireStore()
@@ -150,11 +143,10 @@ extension MCPServer {
     private func fontListTool() -> Tool {
         Tool(
             name: "font_list",
-            description:
-                "List installed font PostScript names. Filter by substring; cyrillic:true keeps fonts that cover Russian.",
+            description: "List installed PostScript font names.",
             schema: schema([
-                "query": prop("string", "Substring, e.g. \"condensed\" or \"Oswald\""),
-                "cyrillic": prop("boolean", "Only fonts with Cyrillic glyphs"),
+                "query": prop("string"),
+                "cyrillic": prop("boolean"),
             ]), readOnly: true
         ) { a in
             let names = Fonts.list(query: a["query"]?.string, cyrillic: a["cyrillic"]?.bool ?? false)

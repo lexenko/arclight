@@ -76,7 +76,7 @@ extension MCPServer {
     private func thumbnailListTool() -> Tool {
         Tool(
             name: "thumbnail_list",
-            description: "List the project's thumbnail pages (thumbnails) and their artboards.",
+            description: "List project thumbnail pages and artboards.",
             schema: schema([:]), readOnly: true
         ) { [unowned self] _ in
             let s = try requireStore()
@@ -93,22 +93,18 @@ extension MCPServer {
     private func thumbnailCreateTool() -> Tool {
         Tool(
             name: "thumbnail_create",
-            description:
-                "Create (or overwrite with overwrite:true) a thumbnail page: one or more artboards (YouTube thumbnail 1280x720 by default) with ALL their layers in one call. Layers are the same node JSON as scenes (see guide). Use theme tokens so the brand stays in sync with the project.",
+            description: "Create/overwrite a thumbnail page (1280x720 default) with artboards & layers in one call.",
             schema: schema(
                 [
-                    "id": prop("string", "Thumbnail id (file name), e.g. \"ep12-thumb\""),
-                    "name": prop("string", "Display name"),
+                    "id": prop("string"),
+                    "name": prop("string"),
                     "artboards": prop(
                         "array",
-                        "Artboards: {id, name, size ([w,h] or a preset: \(ArtboardPresets.names.joined(separator: ", "))), x, y, background, post, nodes:[...]}. Default: one 1280x720 artboard \"a\". x/y default to a row, left to right.",
+                        "{id,name,size,x,y,background,post,nodes}",
                         extra: ["items": ["type": "object"]]),
-                    "theme": prop(
-                        "object",
-                        "Omit to share the project theme (default). {\"detached\":true,\"tokens\":{...}} gives this thumbnail its own tokens on top of the project's."
-                    ),
-                    "copy_from": prop("string", "Existing thumbnail id to copy as the starting point"),
-                    "overwrite": prop("boolean", "Replace an existing thumbnail with this id"),
+                    "theme": prop("object"),
+                    "copy_from": prop("string"),
+                    "overwrite": prop("boolean"),
                 ], required: ["id"])
         ) { [unowned self] a in
             let s = try requireStore()
@@ -158,14 +154,13 @@ extension MCPServer {
     private func thumbnailGetTool() -> Tool {
         Tool(
             name: "thumbnail_get",
-            description:
-                "Read a thumbnail page. Default: compact outline of every artboard and layer. Pass artboard to limit it, ids (with artboard) for full JSON of layers, or full:true for the whole page JSON.",
+            description: "Read thumbnail outline, full layer JSON by ids, or full:true.",
             schema: schema(
                 [
-                    "thumbnail": prop("string", "Thumbnail id"),
-                    "artboard": prop("string", "Only this artboard"),
-                    "ids": prop("array", "Layer ids to return as full JSON", extra: ["items": ["type": "string"]]),
-                    "full": prop("boolean", "Whole page as JSON"),
+                    "thumbnail": prop("string"),
+                    "artboard": prop("string"),
+                    "ids": prop("array", nil, extra: ["items": ["type": "string"]]),
+                    "full": prop("boolean"),
                 ], required: ["thumbnail"]), readOnly: true
         ) { [unowned self] a in
             let s = try requireStore()
@@ -191,16 +186,13 @@ extension MCPServer {
         Tool(
             name: "thumbnail_apply",
             description:
-                "Edit a thumbnail page with a batch of ops, applied atomically and validated. Layer ops are the scene ops (add, set, key, remove, move, duplicate, scene) on the call's artboard (default: the first) or an op's own \"artboard\". Page ops: artboard_add {id,name,size,x,y,background,copy_from}, artboard_set {id,…}, artboard_duplicate {id,as,name} (a variant to the right), artboard_remove {id}, artboard_move {id,index}, thumbnail {name,theme}. Returns the new rev and changed layers.",
+                "Atomic batch ops on a thumbnail page: layer ops (add/set/key/remove/move/duplicate/scene) + artboard_add/set/duplicate/remove/move & thumbnail.",
             schema: schema(
                 [
-                    "thumbnail": prop("string", "Thumbnail id"),
-                    "artboard": prop("string", "Default artboard for layer ops"),
-                    "ops": prop(
-                        "array",
-                        "e.g. [{\"op\":\"set\",\"id\":\"title\",\"text\":\"I QUIT\"},{\"op\":\"artboard_duplicate\",\"id\":\"a\",\"as\":\"b\"},{\"op\":\"set\",\"artboard\":\"b\",\"id\":\"title\",\"fill\":\"$accent\"}]",
-                        extra: ["items": ["type": "object"]]),
-                    "rev": prop("integer", "Expected current rev; the write is refused if the page changed since"),
+                    "thumbnail": prop("string"),
+                    "artboard": prop("string"),
+                    "ops": prop("array", nil, extra: ["items": ["type": "object"]]),
+                    "rev": prop("integer"),
                 ], required: ["thumbnail", "ops"])
         ) { [unowned self] a in
             let s = try requireStore()
@@ -227,8 +219,8 @@ extension MCPServer {
     private func thumbnailDeleteTool() -> Tool {
         Tool(
             name: "thumbnail_delete",
-            description: "Delete a thumbnail page (its history stays in .history).",
-            schema: schema(["thumbnail": prop("string", "Thumbnail id")], required: ["thumbnail"])
+            description: "Delete a thumbnail page (history kept).",
+            schema: schema(["thumbnail": prop("string")], required: ["thumbnail"])
         ) { [unowned self] a in
             let s = try requireStore()
             let id = try a.str("thumbnail")
@@ -241,15 +233,14 @@ extension MCPServer {
     private func thumbnailRenderTool() -> Tool {
         Tool(
             name: "thumbnail_render",
-            description:
-                "Render a thumbnail's artboards into one labelled image to check your work. feed:true also shows each artboard at YouTube feed size (about 360x202) with a timestamp badge, which is how most viewers first see a thumbnail: check that the main words still read.",
+            description: "Render thumbnail artboards as a contact sheet; feed:true adds 360x202 YouTube feed previews.",
             schema: schema(
                 [
-                    "thumbnail": prop("string", "Thumbnail id"),
-                    "artboards": prop("array", "Artboard ids; default all", extra: ["items": ["type": "string"]]),
-                    "scale": prop("number", "Scale per artboard, default 0.4"),
-                    "feed": prop("boolean", "Add feed-size versions with a timestamp badge"),
-                    "save": prop("string", "Optional path to also save the sheet as PNG"),
+                    "thumbnail": prop("string"),
+                    "artboards": prop("array", nil, extra: ["items": ["type": "string"]]),
+                    "scale": prop("number", "0.4"),
+                    "feed": prop("boolean", "360x202 mock"),
+                    "save": prop("string"),
                 ], required: ["thumbnail"]), readOnly: true
         ) { [unowned self] a in
             let s = try requireStore()

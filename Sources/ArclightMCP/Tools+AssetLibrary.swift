@@ -15,13 +15,12 @@ extension MCPServer {
         Tool(
             name: "library_search",
             description:
-                "Search the free asset library (Poly Haven: ~500 realistic 3D models — furniture, props, plants, food, tools, decor, lights — and ~900 tiling PBR textures — wood, stone, fabric, metal, ground; all CC0, free). Free and instant: look here first before model_generate ($0.02–0.40 a model) or generating a texture. Returns ids with name, polycount, real size and tags. Search in English with one or two plain nouns (\"plant pot\", \"oak floor\"). Nothing for characters, animals or stylised things: generate those.",
+                "Search free CC0 Poly Haven 3D models (furniture, props, plants, lamps) and tiling textures (wood, stone, fabric, metal). Pass matching kind in library_import.",
             schema: schema(
                 [
-                    "query": prop(
-                        "string", "What to find, in English, e.g. \"wooden table\" or \"terracotta pot\""),
-                    "kind": prop("string", "model (default) or texture", extra: ["enum": ["model", "texture"]]),
-                    "limit": prop("integer", "Results, default 8 (max 20)"),
+                    "query": prop("string", "English nouns"),
+                    "kind": prop("string", nil, extra: ["enum": ["model", "texture"]]),
+                    "limit": prop("integer", "1–20"),
                 ], required: ["query"]),
             readOnly: true
         ) { [unowned self] a in
@@ -45,19 +44,18 @@ extension MCPServer {
         Tool(
             name: "library_import",
             description:
-                "Import a free library asset (from library_search) into assets/. A model becomes one .glb; with scene it is also placed as a model layer at x,y,z (size px, default from its real size relative to 400 px per metre… pass size to choose). A texture becomes a .jpg colour map for a box face or image ({\"src\": file, \"tile\": [u, v]}). Returns the asset, and for models a turntable sheet to check it.",
+                "Import a free Poly Haven asset into assets/. kind MUST match library_search (model → .glb + optional placement & turntable; texture → .jpg for {\"src\", \"tile\":[u,v]}).",
             schema: schema(
                 [
-                    "id": prop("string", "Library id from library_search"),
-                    "kind": prop("string", "model (default) or texture", extra: ["enum": ["model", "texture"]]),
-                    "resolution": prop(
-                        "string", "Texture resolution: 1k (default) or 2k", extra: ["enum": ["1k", "2k"]]),
-                    "scene": prop("string", "Scene to place a model in (optional)"),
-                    "x": prop("number", "Layer x (default canvas centre)"),
-                    "y": prop("number", "Layer y (default canvas centre)"),
-                    "z": prop("number", "Layer z (default 0)"),
-                    "size": prop("number", "Largest side in px (default 400)"),
-                    "layer": prop("string", "Layer id (default from the asset)"),
+                    "id": prop("string", "Id from library_search"),
+                    "kind": prop("string", "MUST match search", extra: ["enum": ["model", "texture"]]),
+                    "resolution": prop("string", nil, extra: ["enum": ["1k", "2k"]]),
+                    "scene": prop("string", "Place model in scene"),
+                    "x": prop("number"),
+                    "y": prop("number"),
+                    "z": prop("number"),
+                    "size": prop("number", "Max px (400)"),
+                    "layer": prop("string"),
                 ], required: ["id"])
         ) { [unowned self] a in
             let s = try requireStore()

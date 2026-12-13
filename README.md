@@ -7,9 +7,9 @@
 <p align="center"><img src="docs/assets/hero.jpg" alt="The Arclight editor with the spotlight-crowd example open: a 3D crowd under spotlights, the timeline and the inspector"></p>
 
 Arclight is an editor and renderer for animated explainers, statistics, kinetic typography and 3D crowd
-visuals. A scene is a small JSON file. An AI agent (Claude Code, Cursor, Codex or any other MCP client) builds and
-edits scenes through Arclight's MCP server while you watch the changes appear in the editor, and you refine them by
-hand with a timeline, keyframes and an inspector. Rendering is Metal; export is H.264, HEVC, ProRes 4444 with alpha or
+visuals. A scene is a small JSON file. An AI agent (Claude Code, Cursor, Codex, Hermes Agent or any other MCP client) builds
+and edits scenes through Arclight's MCP server while you watch the changes appear in the editor, and you refine them
+by hand with a timeline, keyframes and an inspector. Rendering is Metal; export is H.264, HEVC, ProRes 4444 with alpha or
 a PNG sequence.
 
 > **Alpha.** This is Arclight 0.1.7. Expect rough edges. The project format may still
@@ -35,17 +35,25 @@ bigger" is one small edit), and your look lives in reusable theme tokens, templa
 - **Editor**: Metal viewport, timeline with keyframes and markers, a layer list with thumbnails, an inspector
   generated from the engine's schema, undo, autosave, revision history with restore, a cinema viewer, and
   landscape, vertical or square canvases. Keyboard shortcuts follow DaVinci Resolve (J/K/L, I/O, and so on).
-- **AI agents over MCP**: over 40 tools to create projects and scenes, apply small atomic edits, preview frames,
+- **AI agents over MCP**: 58 tools to create projects and scenes, apply small atomic edits, preview frames,
   check a project for problems, make artwork (`symbol_save` for vector shapes, `asset_write` for images from SVG or
-  PNG/JPEG data) and export. Every call shows up in the editor's AI panel with one-click revert, and you can leave
-  notes for the agent pinned to a layer and a moment in time.
-- **Chat in the editor**: talk to the AI inside the app; it settles the brief, look, storyboard and motion with you
-  before building a scene.
+  PNG/JPEG data), pull free assets and export. Every call shows up in the editor's AI panel with one-click revert,
+  and you can leave notes for the agent pinned to a layer and a moment in time.
+- **Scene critic**: every scene write is checked for layout and spatial mistakes — text clipped off the frame or
+  overlapping other text, low contrast, objects sinking through the floor or floating above it, a camera inside a
+  wall, layers the camera never sees, grain that turns dark 3D rooms into noise. Problems come back to the agent with
+  the exact fix (`set y=1090`), so cheaper models correct themselves. Also on the command line: `arclight critique`.
+- **Free asset library**: CC0 3D models and PBR textures from Poly Haven, CC sounds and music from Openverse, and
+  motion sound effects synthesised on the device, with a `mix_check` for levels. No key, no cost.
+- **Chat in the editor**: talk to the AI inside the app, through the Anthropic API or through Hermes Agent (any
+  provider you set up there: OpenRouter, Alibaba Token Plan and others); it settles the brief, look, storyboard and
+  motion with you before building a scene.
 - **YouTube thumbnails**: a second workspace (**⌘2**) with artboards, layer effects (blend modes, clipping, masks,
   outline, shadow, glow, blur, colour adjustments), templates, A/B variants, frames pulled from your video and
   reference analysis, exported as PNG or JPG under YouTube's 2 MB limit.
-- **3D spaces**: rooms and furniture from boxes, lit 3D models (`.glb`, `.obj`, `.usdz`, made by the AI from a
-  prompt with your fal.ai key), relief images with real parallax, and a camera that moves through it all in one shot.
+- **3D spaces**: rooms and furniture from boxes, lit 3D models (`.glb`, `.obj`, `.usdz`, pulled free from Poly
+  Haven or generated from a prompt with your fal.ai key), relief images with real parallax, and a camera that moves
+  through it all in one shot.
 - **AI pixel tools**: remove a background or select the subject on-device, plus optional generate, fill, expand and
   upscale with your own fal.ai key.
 - **Layers**: text (per-character, word or line reveals, count-ups), shapes (gradients, lines that draw on),
@@ -60,13 +68,15 @@ bigger" is one small edit), and your look lives in reusable theme tokens, templa
   fal.ai, and marks beats and phrases to animate to.
 - **Design system**: theme tokens (`$fg`, `$accent`, `$display`, …), built-in theme presets, templates with
   parameters, and symbol packs made of SVG paths.
-- **No dependencies**: Swift, Metal, AVFoundation and JavaScriptCore. Builds with the Command Line Tools; Xcode
-  isn't needed.
+- **No third-party packages**: Swift, Metal, AVFoundation and JavaScriptCore.
 
 ## Examples
 
-Eight example projects ship in [`Examples/`](Examples/README.md), each in a different style. These frames were
+Nine example projects ship in [`Examples/`](Examples/README.md), each in a different style. These frames were
 rendered from them by `Scripts/screenshots.sh`.
+
+<p align="center"><img src="docs/assets/example-studio-room.jpg" alt="studio-room: an editorial 3D studio room with a sculpted monolith under a warm spotlight"><br>
+<sub><code>studio-room</code>: a 3D room built from boxes, a warm spotlight pool, fog and a smooth camera push-in</sub></p>
 
 <table>
   <tr>
@@ -82,6 +92,50 @@ rendered from them by `Scripts/screenshots.sh`.
 <p align="center"><img src="docs/assets/example-social-vertical.jpg" width="270" alt="social-vertical: a 9:16 story clip with a glowing call to action"><br>
 <sub><code>social-vertical</code>: a 1080×1920 story clip</sub></p>
 
+## Benchmarks: with vs. without Arclight
+
+Can an AI agent just write HTML/Canvas, Python scripts, or a custom renderer instead of using Arclight? We ran a
+fair head-to-head across **14 runs**: same prompt, same model (`qwen3.8-flash`, `deepseek-v4.1-flash`, and
+`qwen4-max` via Hermes Agent ACP), free tools and assets only (**$0** in paid APIs), 15-minute wall-clock cap,
+and the exact same required deliverable — a playable **1920×1080 H.264 `main.mp4` with an audible sound track**.
+
+<p align="center"><img src="docs/assets/bench-comparison.jpg" alt="Without Arclight versus With Arclight across 3D product spots and a kinetic explainer: failed C++ raymarchers and overlapping Python labels without Arclight versus finished MP4s with Poly Haven assets and zero critic errors in Arclight"></p>
+
+- **With Arclight: 7 / 7 runs** finished cleanly (`end_turn`), delivered playable 1080p MP4s with verified audio
+  tracks and real motion, and passed the scene critic with **0 errors**.
+- **Without Arclight: 2 / 7 runs** finished (`end_turn`), **3 / 7** produced a playable MP4, and **0 / 3** completed
+  the 3D product spot within 15 minutes.
+
+| Task · model | Without Arclight | With Arclight |
+| --- | --- | --- |
+| Targeted edit (4 tweaks + whoosh) · `deepseek-v4.1-flash` | 437 s, 887k tokens, 33 calls — MP4 + audio | **307 s, 367k tokens (−59%), 15 calls — MP4 + audio, editable project** |
+| Targeted edit (4 tweaks + whoosh) · `qwen3.8-flash` | 900 s timeout, 37 calls — MP4 + audio saved right at cutoff | **593 s, 811k tokens, 25 calls — MP4 + audio, 0 critic errors** |
+| Kinetic explainer · `deepseek-v4.1-flash` | 900 s timeout, 58 calls — intermediate HTML + MP4 | **569 s, 2.04M tokens, 50 calls — MP4 + audio, 0 critic errors** |
+| Kinetic explainer · `qwen3.8-flash` | 713 s, 2.51M tokens, 44 calls — **no MP4**, `72%` overlaps `MANUAL` | **588 s, 1.67M tokens (−33%), 39 calls — MP4 + audio, 0 critic errors** |
+| 3D product spot (free assets) · `qwen3.8-flash` | 900 s timeout, 36 calls — **no MP4**, C++ shading bug, no audio | **620 s, 1.76M tokens, 52 calls — Poly Haven `.glb` + concrete PBR, MP4 + audio, 0 errors** |
+| 3D product spot (free assets) · `deepseek-v4.1-flash` | 900 s timeout, 68 calls — **no MP4**, clipped hero, no audio | **730 s, 3.64M tokens, 71 calls — Poly Haven `.glb` + wood PBR, MP4 + audio, 0 errors** |
+| 3D product spot (free assets) · `qwen4-max` | 900 s timeout, 67 calls — **no MP4**, 36/180 raw frames rendered | **638 s, 2.45M tokens, 50 calls — Poly Haven `.glb` + wood PBR, MP4 + audio, 0 errors** |
+
+### Where Arclight helps — and where it doesn't
+
+- **Deterministic MP4 + sound instead of brittle capture scripts.** Without Arclight, turning HTML or a 3D idea into a
+  real MP4 means wiring Chrome screenshots, PIL scripts, audio synthesis and `ffmpeg` by hand — even `qwen4-max` timed
+  out after 15 minutes at frame 36 of 180. Arclight exports 6 seconds of 1080p Metal graphics with mixed audio in under
+  a second (`~0.8 s`), plus HEVC and ProRes 4444 with alpha.
+- **Built-in 3D, free assets and automatic checks for cheaper models.** Instead of writing a C++ raymarcher from
+  scratch, an agent pulls CC0 Poly Haven `.glb` models and PBR textures in one call, synthesises sound effects on
+  device, and gets exact spatial/layout fixes from the scene critic (which eliminated overlaps and clipping across all
+  7 Arclight runs).
+- **An editable project, not throwaway scripts.** With Arclight you can adjust the counter, swap a theme token or tweak
+  keyframes in the timeline and inspector, and revert any AI change in one click. On the targeted edit, DeepSeek
+  used **59% fewer tokens** (`367k` vs `887k`) and **half the tool calls** (`15` vs `33`) because it edited structured
+  JSON rather than rebuilding a headless Chrome render loop.
+- **Where raw HTML/Canvas is better (honest caveats).** If you only want a silent animation running inside a web page
+  — no MP4 file, no audio track, no GUI timeline — raw HTML5/Canvas is simpler and carries no MCP tool overhead. Also
+  note the wall-clock numbers above: under Hermes ACP, every visual check goes through a separate vision model (~40–85 s
+  per check), which drove most of the 5–12 minute runtime; Arclight's own frame renders take **15–45 ms**, and the
+  in-app Anthropic chat passes preview images inline without that overhead.
+
 ## How the AI workflow works
 
 <p align="center"><img src="docs/assets/ai-panel.jpg" alt="The floating AI panel showing a connected Claude Code session that is editing the project"></p>
@@ -90,8 +144,10 @@ rendered from them by `Scripts/screenshots.sh`.
    stdio.
 2. You ask for a video in plain words. The agent opens or creates a project, reads the built-in guide, and builds
    a scene with all its layers in one `scene_create` call.
-3. It checks its work with `render_frames` (small preview images it can look at) and `project_check` (missing
-   fonts, assets, symbols or theme tokens), then fixes things with small `scene_apply` operations.
+3. Each write comes back with the scene critic's findings (clipped or overlapping text, objects off the floor,
+   layers out of shot). The agent checks its work with `render_frames` (small preview images it can look at) and
+   `project_check` (missing fonts, assets, symbols or theme tokens), then fixes things with small `scene_apply`
+   operations.
 4. If the project is open in the editor, every change appears live. The AI panel shows which agent is connected,
    what it is doing, and each change it made, with a revert button. You can keep editing by hand, or leave a note
    ("make the counter orange") for the agent to pick up.
@@ -106,7 +162,7 @@ Requirements: macOS 14 or later on a Mac with Metal.
 
 ### Download the release
 
-1. Download `Arclight-0.1.0.zip` from the [Releases page](https://github.com/xndrpr/arclight/releases), unzip it and
+1. Download the latest `Arclight-*.zip` from the [Releases page](https://github.com/xndrpr/arclight/releases), unzip it and
    move `Arclight.app` to `/Applications`.
 2. **The app is ad-hoc signed and not notarized**, so macOS warns the first time you open it. Open it once and
    dismiss the warning. Then open **System Settings ▸ Privacy & Security**, scroll to *Security*, and click
@@ -121,10 +177,10 @@ Requirements: macOS 14 or later on a Mac with Metal.
 
 ### Or build and install it yourself
 
-Apps you build yourself aren't quarantined, so macOS doesn't warn:
+Apps you build yourself aren't quarantined, so macOS doesn't warn. You need Xcode (see
+[Building from source](#building-from-source)):
 
 ```bash
-xcode-select --install            # Command Line Tools, if you don't have them
 git clone https://github.com/xndrpr/arclight.git && cd arclight
 Scripts/install.sh                # builds Arclight.app and installs it to /Applications
 ```
@@ -135,9 +191,16 @@ steps are in the app under **Help ▸ Install & Security Guide…**.
 ## Chat in the editor
 
 The AI panel (**⌥⌘A**) has a **Chat** tab: ask for a scene or a change and watch it happen, without setting up
-another app. Add your Anthropic API key in **Settings ▸ AI ▸ Chat** (it stays in your Keychain; usage is billed to
-your API account), and pick the model and effort there. The chat uses the same tools as an outside agent, so every
-change is listed under **Activity** with one-click revert.
+another app. Choose the connection in **Settings ▸ AI ▸ Chat**:
+
+- **Anthropic API**: add your key (it stays in your Keychain; usage is billed to your API account) and pick the
+  model and effort.
+- **Hermes Agent**: the chat runs through the Hermes installed on your Mac, on the providers, models and
+  credentials you set up there (OpenRouter, Alibaba Token Plan and others), so cheaper models work too. When Hermes
+  wants to run one of its own tools (a shell command, a file write), the chat asks you first.
+
+The chat uses the same tools as an outside agent, so every change is listed under **Activity** with one-click
+revert.
 
 Before building a new scene from a description, the chat settles the direction with you in quick steps, each a card
 you answer with a click and an optional comment: a short **brief**, a few **looks** (style frames of the key moment,
@@ -222,13 +285,16 @@ The same binary is the app, the MCP server and a command-line renderer. From a s
 ```
 arclight [open <project.arclight>]       open the editor
 arclight render <project> [--scene ID] [--time S]... [--scale F] [--transparent] [--out FILE.png]
-arclight export <project> [--scene ID]... [--format mp4|hevc|prores] [--scale F] [--fps N] [--out DIR]
+arclight export <project> [--scene ID]... [--format mp4|hevc|prores|png] [--scale F] [--fps N] [--out DIR] [--join]
 arclight validate <project>              check every scene against the schema and expressions
 arclight check <project>                 every problem project_check finds (fonts, assets, symbols, tokens)
+arclight critique <project> [--scene ID] [--strict]
+                                         layout, spatial, contrast and motion checks; --strict exits 1 on errors
 arclight info <project>                  project and scene summary
 arclight new <path.arclight> [--name N]  create an empty project
 arclight docs [--out FILE.md]            print the scene format reference
-arclight mcp [--project <project>]       run the MCP server on stdio
+arclight mcp [--project <project>] [--chat]
+                                         run the MCP server on stdio
 arclight --version
 ```
 
@@ -257,8 +323,9 @@ The full property reference is generated from the engine's schema: [docs/scene-f
 
 ## Building from source
 
-You need macOS 14 or later and the Swift 6.1 toolchain from the Command Line Tools (`xcode-select --install`).
-Xcode is optional.
+You need macOS 14 or later and Xcode with the Swift 6 toolchain: the editor uses SwiftUI macros, which the
+standalone Command Line Tools don't ship. If `xcode-select` points at the Command Line Tools, prefix the commands
+with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`.
 
 ```bash
 swift build                       # debug build

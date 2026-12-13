@@ -119,7 +119,13 @@ extension Schema {
         var out: [String] = []
         for (k, sub) in obj.sorted(by: { $0.key < $1.key }) where !k.hasPrefix("_") {
             guard let f = o.field(k) else {
-                out.append("\(path).\(k) is not a \(o.name) setting" + suggestion(k, o.fields.map(\.name)))
+                if k == "k" {
+                    out.append(
+                        "\(path).k is not a \(o.name) setting — to keyframe \(o.name), pass ONLY {\"k\":[[t,{...}],...]} with no sibling keys"
+                    )
+                } else {
+                    out.append("\(path).\(k) is not a \(o.name) setting" + suggestion(k, o.fields.map(\.name)))
+                }
                 continue
             }
             if let p = try? Prop(json: sub), case .expr = p { continue }
@@ -128,7 +134,11 @@ extension Schema {
                 out += ks.flatMap { checkValue($0.v, f, path: "\(path).\(k)@\(Format.number($0.t))s") }
                 continue
             }
-            out += checkValue(sub, f, path: "\(path).\(k)")
+            var errs = checkValue(sub, f, path: "\(path).\(k)")
+            if !nestedKeys, sub.object?["k"] != nil, !errs.isEmpty {
+                errs[0] += " (keyframe the whole \(o.name) object as {\"k\":[[t,{...}],...]}, not individual fields)"
+            }
+            out += errs
         }
         return out
     }

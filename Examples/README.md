@@ -1,6 +1,6 @@
 # Examples
 
-Eight small projects, each in a different style. Every one is a plain folder of JSON (`project.json`,
+Nine small projects, each in a different style. Every one is a plain folder of JSON (`project.json`,
 `scenes/*.json`) that you can read, copy and change.
 
 | Example | What it shows |
@@ -13,6 +13,7 @@ Eight small projects, each in a different style. Every one is a plain folder of 
 | `social-vertical` | A 1080×1920 story clip: a hook, a count-up stat and a call to action, with bouncing symbols and bloom (Neon). |
 | `logo-sting` | A five-second sting for a fictional brand: a custom symbol flies in in 3D, with a camera push, light flashes and a fade to black (Glacier). |
 | `three-steps-light` | A light-theme explainer: three rounded cards spring in, connectors draw on and the last step gets a check (Pastel with Optima). |
+| `studio-room` | An editorial 3D studio room (`box` with `inside: true`), warm amber spotlight pool, fog, depth-of-field camera move and non-overlapping 2D title beats. |
 
 The name in brackets is the theme preset the example uses. All fonts ship with macOS.
 

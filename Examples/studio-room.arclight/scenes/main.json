@@ -1,0 +1,190 @@
+{
+  "id": "main",
+  "name": "Editorial 3D studio room",
+  "duration": 6,
+  "background": "$bg",
+  "camera": {
+    "k": [
+      [0, {"position": [760, 500, 80], "target": [960, 660, 1380], "fov": 42, "dof": {"focus": 1320, "blur": 4, "range": 0.65}}],
+      [6, {"position": [1030, 580, 500], "target": [960, 670, 1380], "fov": 40, "dof": {"focus": 900, "blur": 5, "range": 0.65}}, "inOutSine"]
+    ]
+  },
+  "fog": {"color": "$bg", "near": 1200, "far": 2800},
+  "post": {
+    "exposure": 0.15,
+    "tonemap": true,
+    "bloom": {"intensity": 0.35, "threshold": 0.8},
+    "vignette": {"amount": 0.45, "softness": 0.85},
+    "grain": 0.025,
+    "fade": {"in": 0.35, "out": 0.4, "color": "$bg"}
+  },
+  "nodes": [
+    {
+      "id": "room",
+      "type": "box",
+      "name": "Studio shell",
+      "x": 960,
+      "y": 540,
+      "z": 1200,
+      "size": [2600, 1300, 3000],
+      "inside": true,
+      "color": "$wall",
+      "bottom": {"color": "$floor"},
+      "top": {"color": "$ceiling"},
+      "shade": 0.45,
+      "light": [-0.4, -1, -0.6]
+    },
+    {
+      "id": "tabletop",
+      "type": "box",
+      "name": "Table top",
+      "x": 960,
+      "y": 904,
+      "z": 1380,
+      "size": [880, 48, 580],
+      "color": "$table",
+      "shade": 0.55,
+      "light": [-0.4, -1, -0.6]
+    },
+    {
+      "id": "leg-fl",
+      "type": "box",
+      "x": 580,
+      "y": 1059,
+      "z": 1150,
+      "size": [48, 262, 48],
+      "color": "$table",
+      "shade": 0.55,
+      "light": [-0.4, -1, -0.6]
+    },
+    {
+      "id": "leg-fr",
+      "type": "box",
+      "x": 1340,
+      "y": 1059,
+      "z": 1150,
+      "size": [48, 262, 48],
+      "color": "$table",
+      "shade": 0.55,
+      "light": [-0.4, -1, -0.6]
+    },
+    {
+      "id": "leg-bl",
+      "type": "box",
+      "x": 580,
+      "y": 1059,
+      "z": 1610,
+      "size": [48, 262, 48],
+      "color": "$table",
+      "shade": 0.55,
+      "light": [-0.4, -1, -0.6]
+    },
+    {
+      "id": "leg-br",
+      "type": "box",
+      "x": 1340,
+      "y": 1059,
+      "z": 1610,
+      "size": [48, 262, 48],
+      "color": "$table",
+      "shade": 0.55,
+      "light": [-0.4, -1, -0.6]
+    },
+    {
+      "id": "spot",
+      "type": "light",
+      "name": "Key pool",
+      "x": 960,
+      "y": 880,
+      "z": 1380,
+      "pool": {"radius": 260, "color": "$pool", "intensity": 2.2, "softness": 0.75, "blend": "light"},
+      "beam": {"height": 760, "width": 300, "intensity": 0.14, "color": "$pool"}
+    },
+    {
+      "id": "plinth",
+      "type": "box",
+      "name": "Hero plinth",
+      "x": 960,
+      "y": 858,
+      "z": 1380,
+      "size": [260, 44, 220],
+      "color": "$plinth",
+      "shade": 0.6,
+      "light": [-0.4, -1, -0.6]
+    },
+    {
+      "id": "monolith",
+      "type": "box",
+      "name": "Hero monolith",
+      "x": 960,
+      "y": 666,
+      "z": 1380,
+      "size": [180, 340, 140],
+      "color": "$stone",
+      "shade": 0.55,
+      "light": [-0.4, -1, -0.6]
+    },
+    {
+      "id": "crown",
+      "type": "box",
+      "name": "Hero crown",
+      "x": 960,
+      "y": 468,
+      "z": 1380,
+      "size": [132, 56, 100],
+      "color": "$accent",
+      "shade": 0.5,
+      "light": [-0.4, -1, -0.6]
+    },
+    {
+      "id": "beat1",
+      "type": "text",
+      "name": "Beat 1 title",
+      "text": "BUILT TO LAST",
+      "font": "$display",
+      "size": 76,
+      "tracking": 6,
+      "color": "$fg",
+      "align": "center",
+      "x": 960,
+      "y": 84,
+      "in": 0.6,
+      "out": 3.0,
+      "opacity": {"k": [[0, 0], [0.4, 1, "outCubic"], [2.0, 1], [2.4, 0, "inCubic"]]},
+      "reveal": {"by": "line", "mask": true, "duration": 0.55, "ease": "outExpo", "from": {"opacity": 1, "y": 80}}
+    },
+    {
+      "id": "rule1",
+      "type": "shape",
+      "shape": "line",
+      "name": "Beat 1 accent rule",
+      "x": 880,
+      "y": 174,
+      "to": [160, 0],
+      "stroke": "$accent",
+      "strokeWidth": 4,
+      "cap": "round",
+      "in": 0.7,
+      "out": 3.0,
+      "trim": {"k": [[0, [0.5, 0.5]], [0.6, [0, 1], "outExpo"]]},
+      "opacity": {"k": [[0, 1], [1.9, 1], [2.3, 0, "inCubic"]]}
+    },
+    {
+      "id": "beat2",
+      "type": "text",
+      "name": "Beat 2 title",
+      "text": "ZERO COMPROMISE",
+      "font": "$display",
+      "size": 76,
+      "tracking": 6,
+      "color": "$fg",
+      "align": "center",
+      "x": 960,
+      "y": 938,
+      "in": 3.2,
+      "out": 5.9,
+      "opacity": {"k": [[0, 0], [0.45, 1, "outCubic"], [2.2, 1], [2.7, 0, "inCubic"]]},
+      "reveal": {"by": "line", "mask": true, "duration": 0.55, "ease": "outExpo", "from": {"opacity": 1, "y": 80}}
+    }
+  ]
+}

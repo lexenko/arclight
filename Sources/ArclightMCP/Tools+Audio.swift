@@ -43,25 +43,20 @@ extension MCPServer {
     }
 
     static let placeProps: [String: JSONValue] = [
-        "scene": prop("string", "Scene to put it in (optional; without it the file just lands in assets/)"),
-        "at": prop("number", "Scene time (s) where it starts (default 0)"),
-        "as": prop(
-            "string",
-            "sound (a clip at 'at', mixed over everything; default for effects) or audio (the scene's reference track; default for music and voiceover)",
-            extra: ["enum": ["sound", "audio"]]),
-        "id": prop("string", "Sound clip id (default from the file name)"),
-        "gain": prop("number", "Volume 0…4 (1 = as is; effects under music often sit at 0.5–0.8)"),
-        "fadeIn": prop("number", "Fade-in (s)"), "fadeOut": prop("number", "Fade-out (s), ends where it stops"),
-        "pitch": prop("number", "Pitch shift in semitones, −24…24 (−12 = an octave lower; length unchanged)"),
-        "lowpass": prop("number", "Cut everything above this many Hz (softer, darker: 2000–5000 for a velvety sound)"),
-        "highpass": prop("number", "Cut everything below this many Hz"),
-        "reverb": prop("number", "Reverb 0…1 (0.15–0.35 is plenty)"),
-        "space": prop("string", "Reverb space", extra: ["enum": .array(ClipFX.spaces.map { .string($0) })]),
-        "pan": prop("number", "Stereo position −1 (left) … 1 (right)"),
-        "level": prop(
-            "number",
-            "Instead of gain: how loud the clip should be against the scene audio, in dB (−9 = 9 dB under the voice or music; without scene audio, against −16 LUFS). The gain is worked out from the file's measured loudness. Effects under a voice: −6…−12; subtle: −15…−20."
-        ),
+        "scene": prop("string", "Scene id"),
+        "at": prop("number", "Start s"),
+        "as": prop("string", nil, extra: ["enum": ["sound", "audio"]]),
+        "id": prop("string"),
+        "gain": prop("number", "0…4"),
+        "fadeIn": prop("number", "s"),
+        "fadeOut": prop("number", "s"),
+        "pitch": prop("number", "Semitones −24…24"),
+        "lowpass": prop("number", "Hz"),
+        "highpass": prop("number", "Hz"),
+        "reverb": prop("number", "0…1"),
+        "space": prop("string", nil, extra: ["enum": .array(ClipFX.spaces.map { .string($0) })]),
+        "pan": prop("number", "−1…1"),
+        "level": prop("number", "dB vs audio (−10)"),
     ]
 
     static func with(place extra: [String: JSONValue]) -> [String: JSONValue] {
@@ -173,21 +168,16 @@ extension MCPServer {
         Tool(
             name: "sound_search",
             description:
-                "Search free sounds and music on the open web (Openverse: Freesound effects, Jamendo and Wikimedia music; Creative Commons). Free, no key. Defaults to licences that allow commercial use and edits. Search in English with plain words (\"whoosh\", \"glass break\", \"crowd cheer\", \"lofi hip hop\", \"cinematic piano\"). kind sfx = effects, music = tracks. Use max_seconds to keep effects short. Returns ids with title, length, creator and licence; CC BY needs a credit (sound_import writes it to assets/CREDITS.md). For simple motion sounds (whoosh, pop, click, riser, impact) sound_synth is faster and needs no credit.",
+                "Search free CC sounds/music (Openverse, no key). Prefer sound_synth for basic motion SFX (whoosh, pop, click, impact). Credits write to assets/CREDITS.md.",
             schema: schema(
                 [
-                    "query": prop("string", "What to find, in English"),
-                    "kind": prop(
-                        "string", "sfx, music or any (default)", extra: ["enum": ["sfx", "music", "any"]]),
-                    "max_seconds": prop("number", "Longest length to accept (s)"),
-                    "min_seconds": prop("number", "Shortest length to accept (s)"),
-                    "limit": prop("integer", "Results, default 8 (max 20)"),
-                    "any_license": prop(
-                        "boolean", "Also show non-commercial / no-derivatives licences (only for private projects)"),
-                    "measure": prop(
-                        "boolean",
-                        "Download the first 5 results and measure each (loudness, brightness, attack, tail, tone), so you choose by what they sound like, not by their titles. Slower; use it whenever the character matters."
-                    ),
+                    "query": prop("string"),
+                    "kind": prop("string", nil, extra: ["enum": ["sfx", "music", "any"]]),
+                    "max_seconds": prop("number"),
+                    "min_seconds": prop("number"),
+                    "limit": prop("integer", "1–20"),
+                    "any_license": prop("boolean", "Include NC/ND"),
+                    "measure": prop("boolean", "Measure top 5"),
                 ], required: ["query"]),
             readOnly: true
         ) { [unowned self] a in
@@ -223,13 +213,13 @@ extension MCPServer {
         Tool(
             name: "sound_import",
             description:
-                "Download a sound from sound_search into assets/ and, with scene, place it: as a sound clip at 'at' (default for effects) or as the scene's reference audio (as:\"audio\", for music). Writes the credit line to assets/CREDITS.md — tell the user when a sound needs a credit (CC BY). length/trim cut a part of a long file.",
+                "Download a sound from sound_search into assets/ (logs credits to assets/CREDITS.md) and optionally place it in scene at 'at'.",
             schema: schema(
                 MCPServer.with(place: [
                     "sound": prop("string", "Id from sound_search"),
-                    "name": prop("string", "File name base (default from the title)"),
-                    "trim": prop("number", "Seconds skipped at the start of the file"),
-                    "length": prop("number", "Seconds played (default: to the end)"),
+                    "name": prop("string"),
+                    "trim": prop("number", "Skip s"),
+                    "length": prop("number", "s"),
                 ]), required: ["sound"])
         ) { [unowned self] a in
             let s = try requireStore()
@@ -256,22 +246,17 @@ extension MCPServer {
         Tool(
             name: "sound_synth",
             description:
-                "Make a motion-graphics sound effect on the device: free, instant, no key, no credit. Presets: "
-                + SoundSynth.Preset.allCases.map { "\($0.rawValue) — \($0.about)" }.joined(separator: "; ")
-                + ". pitch shifts it in semitones (−24…24: lower = bigger and darker, higher = smaller/lighter); soft 0…1 rounds it off (use it when the user wants gentle, warm, velvety, not harsh); seed gives a different take of noisy ones. Use it for the hits that sell motion: a whoosh on each fast move, a pop when things appear, clicks for UI, a riser into a reveal with an impact on the hit. With scene it is placed as a sound clip at 'at' — line it up with the keyframe it accompanies (a whoosh centred on the move, an impact exactly on the landing frame).",
+                "Synthesize a free on-device motion/UI sound effect (no key/credit) and optionally place it in scene at 'at' with level (dB). See guide(\"sound\") for preset details.",
             schema: schema(
                 MCPServer.with(place: [
                     "preset": prop(
-                        "string", "Which sound",
+                        "string", nil,
                         extra: ["enum": .array(SoundSynth.Preset.allCases.map { .string($0.rawValue) })]),
-                    "duration": prop("number", "Seconds (default per preset)"),
-                    "pitch": prop("number", "Semitones −24…24, default 0 (lower = bigger, darker)"),
-                    "soft": prop(
-                        "number",
-                        "0…1: round the sound off — slower attack, highs rolled away. 0.4 takes the edge off, 0.8 is muffled and velvety."
-                    ),
-                    "seed": prop("integer", "Variation, default 1"),
-                    "name": prop("string", "File name base (default the preset)"),
+                    "duration": prop("number", "s"),
+                    "pitch": prop("number", "Semitones −24…24"),
+                    "soft": prop("number", "0…1 softness"),
+                    "seed": prop("integer"),
+                    "name": prop("string"),
                 ]), required: ["preset"])
         ) { [unowned self] a in
             let s = try requireStore()
@@ -298,17 +283,16 @@ extension MCPServer {
         Tool(
             name: "sound_generate",
             description:
-                "Generate a sound effect or music from a description with AI (fal.ai, the user's key, costs money). kind sfx: any effect — be concrete about source, material, space and length (\"heavy wooden door creaks open slowly in a stone hall\", \"sci-fi UI confirm beep, soft, short\"); duration 0.5–30 s; loop:true for seamless ambience. kind music: describe genre, mood, instruments, tempo and arc (\"uplifting corporate pop, 120 BPM, plucky synths and claps, builds to a big finish\"); duration in seconds (match the scene), instrumental by default. Try sound_search (free) first for common sounds and stock-style music, and sound_synth for basic motion effects. With scene: effects become sound clips at 'at', music the scene audio.",
+                "Generate AI SFX or music (fal.ai, paid; prefer sound_search/sound_synth when free works) and optionally place in scene.",
             schema: schema(
                 MCPServer.with(place: [
-                    "kind": prop("string", "sfx (default) or music", extra: ["enum": ["sfx", "music"]]),
-                    "prompt": prop("string", "What it should sound like"),
-                    "duration": prop(
-                        "number", "Seconds (default: the model decides; music: the scene length when placing)"),
-                    "loop": prop("boolean", "Sfx that loops seamlessly"),
-                    "instrumental": prop("boolean", "Music without vocals (default true)"),
-                    "model": prop("string", "fal audio model id (default: the catalog's; see image_status)"),
-                    "name": prop("string", "File name base (default from the prompt)"),
+                    "kind": prop("string", nil, extra: ["enum": ["sfx", "music"]]),
+                    "prompt": prop("string"),
+                    "duration": prop("number", "s"),
+                    "loop": prop("boolean"),
+                    "instrumental": prop("boolean"),
+                    "model": prop("string"),
+                    "name": prop("string"),
                 ]), required: ["prompt"])
         ) { [unowned self] a in
             let s = try requireStore()
@@ -341,17 +325,16 @@ extension MCPServer {
         Tool(
             name: "voice_generate",
             description:
-                "Speak a voiceover from text. engine local (default): the Mac's system voices — free, offline, good for drafts and timing (list:true shows the voices; Russian: Milena, Yuri; English: Samantha, Daniel…). engine fal: ElevenLabs multilingual (natural, expressive, 29 languages; costs money; voices such as Rachel, Aria, Sarah, Laura, Charlotte, Roger, George, Charlie, Liam, River). Write the text as it should be read (numbers as words where it matters, punctuation for pauses). With scene it becomes the scene's audio (as:\"sound\" for an extra line at 'at'). Then audio_analyze {scene, markers:\"phrases\"} gives you each sentence's time to animate to.",
+                "Synthesize a voiceover: engine local (free macOS voices, list:true to list) or fal (ElevenLabs, paid). Optionally places as scene audio.",
             schema: schema(
                 MCPServer.with(place: [
-                    "text": prop("string", "What to say"),
-                    "engine": prop("string", "local (default) or fal", extra: ["enum": ["local", "fal"]]),
-                    "voice": prop("string", "Voice name (default: picked for the text's language)"),
-                    "speed": prop(
-                        "number", "fal: 0.7–1.2 (default 1). local: words per minute 80–400 (default ~175)"),
-                    "language": prop("string", "fal: ISO 639-1 code, e.g. ru, en"),
-                    "list": prop("boolean", "Only list the local system voices"),
-                    "name": prop("string", "File name base"),
+                    "text": prop("string"),
+                    "engine": prop("string", "local (free) or fal", extra: ["enum": ["local", "fal"]]),
+                    "voice": prop("string"),
+                    "speed": prop("number", "fal 0.7–1.2; local wpm"),
+                    "language": prop("string", "ISO code"),
+                    "list": prop("boolean", "List local voices"),
+                    "name": prop("string"),
                 ]))
         ) { [unowned self] a in
             if a["list"]?.bool == true {

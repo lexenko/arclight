@@ -23,6 +23,8 @@ let usage = """
       arclight check <project.arclight>
           Check the project for problems (as MCP project_check: schema, expressions, fonts, assets, symbols,
           theme tokens); exits 1 on problems.
+      arclight critique <project.arclight> [--scene ID] [--strict]
+          Run spatial, layout, contrast and motion checks on scenes; --strict exits 1 on errors.
       arclight info <project.arclight>
           Print project and scene summary.
       arclight new <path.arclight> [--name NAME]
@@ -42,7 +44,7 @@ struct Args {
     var positional: [String] = []
     var options: [String: [String]] = [:]
     var flags: Set<String> = []
-    static let flagNames: Set<String> = ["transparent", "chat", "join"]
+    static let flagNames: Set<String> = ["transparent", "chat", "join", "strict"]
 
     init(_ argv: [String]) {
         var i = 0
@@ -189,6 +191,24 @@ case "check":
     let problems = Doctor.check(openStore(args.positional.first))
     print(Doctor.report(problems))
     exit(problems.isEmpty ? 0 : 1)
+
+case "critique":
+    let store = openStore(args.positional.first)
+    let engine = ExprEngine()
+    let targets: [Scene]
+    if let sid = args.one("scene") {
+        do { targets = [try store.scene(sid)] } catch { fail("\(error)") }
+    } else {
+        targets = store.orderedScenes
+    }
+    var hasError = false
+    for sc in targets {
+        let issues = SceneCritic.analyze(sc, project: store.project, expr: engine)
+        if targets.count > 1 { print("[\(sc.id)]") }
+        print(SceneCritic.report(issues))
+        if issues.contains(where: { $0.severity == .error }) { hasError = true }
+    }
+    exit(args.flags.contains("strict") && hasError ? 1 : 0)
 
 case "info":
     let store = openStore(args.positional.first)

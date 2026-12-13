@@ -2,27 +2,20 @@ import ArclightCore
 
 enum Guide {
     static let instructions = """
-        Arclight renders motion graphics from JSON scenes stored in a project folder (*.arclight).
-        Workflow: project_open/project_create → editor_state (is the editor open, what the user is looking at) → guide (once per session) → \
-        scene_create with ALL layers in one call → render_frames (scale 0.25) to check → scene_apply with small ops for fixes → export.
-        Read scenes with scene_get (compact outline); request full JSON only for layers you will edit. \
-        Use theme tokens ($fg, $display, …) instead of literal colours/fonts so styles stay consistent. \
-        Every call is shown to the user in the editor's AI panel (with one-click revert), so keep changes purposeful. \
-        The user can leave notes for you while watching (editor_state lists open notes); do what they ask, then note_resolve with a short reply.
-        YouTube thumbnails (thumbnails) live in the same project: thumbnail_create with ALL artboards and layers in one call → \
-        thumbnail_render (feed:true) to check → thumbnail_apply for fixes → export {thumbnail, format:"youtube"}. See guide("thumbnails").
-        For a new scene from a description, settle the direction with the user before the full build: brief → look → storyboard → motion feel, \
-        each a cheap draft they choose from. See guide("direction").
-        When the story happens in a place (a room, a street, a void), build it as one 3D space and move the camera through it: \
-        a box room, generated models and relief plates, lit and fogged. See guide("space").
-        Sound: music or voiceover as the scene's audio, effects as sound clips at their times — sound_synth (free, on-device), \
-        sound_search/sound_import (free CC sounds and music), voice_generate, sound_generate (AI, paid). You cannot hear: every sound \
-        tool reports what it measured, audio_transcribe gives the time of each spoken word, and mix_check measures the whole mix — \
-        run it after every sound edit and fix what it flags before answering. Read guide("sound") before the first sound edit.
+        Arclight renders motion graphics from JSON scenes in *.arclight folders.
+        Fast workflow: editor_state → guide("quickstart") (or "quickstart,space" / "quickstart,sound") ONCE per session → \
+        scene_create with ALL layers in one call → fix any critic errors reported in checks via scene_apply → \
+        one render_frames contact sheet (scale 0.25) across beat boundaries → export.
+        Read scenes with scene_get (outline); use $fg/$accent/$display theme tokens. User notes live in editor_state (reply with note_resolve).
+        Thumbnails: thumbnail_create → thumbnail_render (feed:true) → thumbnail_apply → export {thumbnail, format:"youtube"} — see guide("thumbnails").
+        Direction: settle brief → look → storyboard → motion feel via ask_choice unless <direction> turns stages off — see guide("direction").
+        3D spaces: box room (inside:true), furniture/props/models, light, fog, continuous camera — see guide("space").
+        Sound: sound_synth (free, on-device), sound_search/sound_import (free CC), voice_generate (local free; fal paid), sound_generate (paid). \
+        You cannot hear: place by level (dB), read measurements, run mix_check after every sound edit, and see guide("sound").
         """
 
     static var topicNames: [String] {
-        ["overview", "animation", "common"] + Schema.nodes.map(\.type) + [
+        ["quickstart", "overview", "animation", "common"] + Schema.nodes.map(\.type) + [
             "scene", "symbols", "ops", "export", "sound", "direction", "space", "thumbnails", "recipes",
         ]
     }
@@ -54,8 +47,29 @@ enum Guide {
     ]
 
     static func topic(_ name: String) -> String? {
-        if let a = aliases[name] { return a.compactMap(topic).joined(separator: "\n\n") }
+        let parts = name.split(separator: ",", omittingEmptySubsequences: false).map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard !parts.isEmpty, parts.allSatisfy({ !$0.isEmpty }) else { return nil }
+        if parts.count == 1 { return singleTopic(parts[0]) }
+        var keys: [String] = []
+        var seen = Set<String>()
+        for p in parts {
+            if let alias = aliases[p] {
+                for k in alias where seen.insert(k).inserted { keys.append(k) }
+            } else if singleTopic(p) != nil {
+                if seen.insert(p).inserted { keys.append(p) }
+            } else {
+                return nil
+            }
+        }
+        return keys.compactMap(singleTopic).joined(separator: "\n\n")
+    }
+
+    private static func singleTopic(_ name: String) -> String? {
+        if let a = aliases[name] { return a.compactMap(singleTopic).joined(separator: "\n\n") }
         switch name {
+        case "quickstart": return quickstart
         case "overview": return overview
         case "animation": return animation
         case "ops": return ops
@@ -74,7 +88,44 @@ enum Guide {
         }
     }
 
-    static var all: String { topicNames.compactMap(topic).joined(separator: "\n\n") }
+    static var all: String { topicNames.compactMap(singleTopic).joined(separator: "\n\n") }
+
+    static let quickstart = """
+        # Quickstart
+        Canvas: 1920x1080 default, origin top-left, y points DOWN. Stay inside safe margins (x 80…1840, y 80…1000). Unknown keys fail validation.
+        Anchors: text puts x at its align point (left/center/right) and y at the TOP of its capitals; rect/ellipse/box/image/symbol \
+        are CENTERED on (x, y); line starts at (x, y) and uses "to":[dx,dy]; model uses center or "pivot":"bottom".
+        Timing: in and out are SCENE seconds; keyframes {"k":[[t,v],[t,v,"outExpo"]]} use LAYER-LOCAL t = T - in. \
+        Set explicit out on beat layers/groups before the next beat starts so titles never overlap. \
+        Easings: linear, hold, spring, outExpo, outCubic, outQuart, outBack, inOutCubic. Expressions: {"expr":"clamp(t/0.6,0,1)"}.
+        Tokens: $fg, $bg, $muted, $accent, $display, $body (or "$fg@25" alpha); fonts default cleanly to "Helvetica-Bold".
+
+        ## Core layer shapes (nodes)
+        text: {"id","type":"text","text":"72%","size":120,"font":"Helvetica-Bold","color":"$fg","x":960,"y":540,"align":"center","in":0,"out":2.2}
+          Count-up: "text":"{v}%","value":{"k":[[0,0],[1.2,72,"outExpo"]]},"tabular":true.
+          Reveal: "reveal":{"by":"word","stagger":0.08,"duration":0.4,"ease":"outExpo","from":{"opacity":0,"y":28}} (keep stagger 0.04–0.12 so words stay spaced).
+        shape: "shape" is "rect" | "ellipse" | "line" ONLY (use "shape":"rect","radius":8 for rounded boxes).
+          Rect/ellipse: {"id","type":"shape","shape":"rect","width":300,"height":16,"radius":8,"fill":"$accent","x":960,"y":540}.
+          Line: {"id","type":"shape","shape":"line","x":760,"y":600,"to":[400,0],"stroke":"$accent","strokeWidth":6,"trim":[0,1]}.
+        group: {"id","type":"group","in":0,"out":2.5} with child layers using "parent":"<groupId>".
+        image / model: {"type":"image","src":"file.jpg","x":960,"y":540,"width":400,"height":300,"fit":"cover"} | \
+        {"type":"model","src":"prop.glb","x":960,"y":900,"z":1200,"size":360,"pivot":"bottom"}.
+
+        ## 3D space rules
+        box room: {"id":"room","type":"box","x":960,"y":540,"z":1200,"size":[2600,1300,3000],"inside":true,"color":"#cfc8bc","shade":0.45}.
+          Floor y = room.y + room.size[1]/2 (1190 above). Place standing boxes at y = surfaceY - height/2 (no sinking/floating).
+          Camera {"position":[x,y,z],"target":[x,y,z],"fov":42} MUST stay inside room bounds.
+          Whole-object keyframes (camera, fog, post): pass ONLY {"k":[[0,{"position":[760,500,80],"target":[960,670,1380],"fov":42}],[6,{"position":[1020,580,580],"target":[960,670,1380],"fov":42},"inOutSine"]]} — put dof inside each keyframe and NEVER mix "k" with sibling keys or nest "k" inside camera.position.
+          Light pool {"type":"light","x":x,"y":surfaceY,"z":z,"pool":{"radius":240,"color":"#FFC890","intensity":2,"blend":"light"}} sits ON the lit surface.
+          2D types placed in 3D need "3d":true; leave it off for crisp 2D title overlays. Keep post.grain <= 0.03 on dark 3D walls and give heroes clear light contrast.
+
+        ## Free library, sound & verification loop
+        Free 3D/textures (Poly Haven): library_search {query, kind:"model"|"texture"} → library_import {id, kind:"model"|"texture", scene?, size?} (kind MUST match!).
+        Free SFX/music: sound_synth {preset, scene, at, level:-10} or sound_search → sound_import; always run mix_check {scene}.
+        Updating camera/post/fog via scene_apply uses {"op":"scene","camera":...,"post":...,"fog":...} (NOT "set" on node id "post").
+        Build ALL layers in one scene_create call. Fix any critic errors returned in checks immediately via scene_apply \
+        (ops: add, set, key, remove, move, duplicate, shift, scene, sound), then run ONE render_frames contact sheet (scale 0.25) across beat timestamps, then export.
+        """
 
     static let overview = """
         # Arclight scene format
@@ -190,8 +241,11 @@ enum Guide {
             before it, not after; keep the loud part of an effect out of the middle of a sentence.
 
         ## Getting sounds (each can place its result: scene + at, as "sound" or "audio", with level and effects)
-          sound_synth {preset, duration, pitch, soft, scene, at} — free, instant: whoosh, swipe, riser, reverse, impact, boom,
-            hit, pop, bloop, click, tick, blip, beep, ding, chime, bell, success, error, glitch, typing, sparkle, drop, sub, pad.
+          sound_synth {preset, duration, pitch, soft, scene, at, level} — free, instant:
+            moves: whoosh (0.6-1.2s pass-by), swipe (0.2-0.4s fast swish); swells: riser (1-4s build), reverse (1-2s cymbal);
+            hits: impact (1-2s deep), boom (1.5-3s sub rumble), hit (0.2-0.4s tight thud), drop (0.4-0.8s sweep), sub (~55Hz);
+            pops/UI: bloop (420→150Hz bubble), pop (0.08-0.15s), click (0.04s), tick (0.02s), blip, beep, glitch, typing;
+            tonal/bells: bell, ding, chime, sparkle, success, error, pad (2-8s chord). Use soft 0.4-0.8 to tame highs.
           sound_search {query, kind:"sfx"|"music", max_seconds, measure:true} → sound_import {sound, scene, at} — free Creative
             Commons sounds and music. Credits go to assets/CREDITS.md; tell the user when one is CC BY.
           voice_generate {text, engine:"local"|"fal", voice} — voiceover; local voices are free, fal (ElevenLabs) is natural, paid.

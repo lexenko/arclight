@@ -14,8 +14,7 @@ extension MCPServer {
     private func editorStateTool() -> Tool {
         Tool(
             name: "editor_state",
-            description:
-                "Whether the Arclight editor has this project open (so the user watches your changes live), and what they are looking at: current scene, selected layer (full JSON) and playhead time. Use it to resolve \"this\", \"here\", \"the selected one\". Also lists open notes the user left for you.",
+            description: "Check if editor GUI is open, current scene/selection/playhead, and open user notes.",
             schema: schema([:]), readOnly: true
         ) { [unowned self] _ in
             let s = try requireStore()
@@ -54,11 +53,9 @@ extension MCPServer {
     private func noteListTool() -> Tool {
         Tool(
             name: "note_list",
-            description:
-                "Notes the user left for you in the editor (requests tied to a scene, layer and time). Default: open notes.",
+            description: "List user notes pinned to scenes/layers.",
             schema: schema([
-                "status": prop(
-                    "string", "open (default), resolved or all", extra: ["enum": ["open", "resolved", "all"]])
+                "status": prop("string", nil, extra: ["enum": ["open", "resolved", "all"]])
             ]), readOnly: true
         ) { [unowned self] a in
             let s = try requireStore()
@@ -73,13 +70,9 @@ extension MCPServer {
     private func noteResolveTool() -> Tool {
         Tool(
             name: "note_resolve",
-            description:
-                "Mark a user's note done after addressing it, with an optional short reply the user sees in the editor.",
+            description: "Mark a user note resolved with an optional short reply.",
             schema: schema(
-                [
-                    "id": prop("string", "Note id, e.g. n-ab12cd"),
-                    "reply": prop("string", "What you did, one line"),
-                ], required: ["id"])
+                ["id": prop("string"), "reply": prop("string")], required: ["id"])
         ) { [unowned self] a in
             let s = try requireStore()
             let n = try Notes.resolve(try a.str("id"), reply: a["reply"]?.string, project: s.url)
@@ -90,14 +83,13 @@ extension MCPServer {
     private func historyTool() -> Tool {
         Tool(
             name: "history",
-            description:
-                "List a scene's (or thumbnail page's) saved revisions, or restore one with revert_to (saved as a new rev; nothing is lost).",
+            description: "List or restore saved scene/thumbnail revisions.",
             schema: schema(
                 [
-                    "scene": prop("string", "Scene id"),
-                    "thumbnail": prop("string", "Thumbnail id, instead of scene"),
-                    "revert_to": prop("integer", "Rev to restore"),
-                    "limit": prop("integer", "Entries to list, default 15"),
+                    "scene": prop("string"),
+                    "thumbnail": prop("string"),
+                    "revert_to": prop("integer"),
+                    "limit": prop("integer", "15"),
                 ])
         ) { [unowned self] a in
             let s = try requireStore()

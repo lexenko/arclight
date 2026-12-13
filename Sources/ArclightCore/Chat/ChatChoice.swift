@@ -79,35 +79,28 @@ public struct ChatChoice: Codable, Equatable, Sendable {
     public static var tool: JSONValue {
         let visual: JSONValue = [
             "type": "object",
-            "description":
-                "What the tile shows: a draft scene at time (a still), at times (a storyboard strip), or loop:true (plays it).",
             "properties": [
-                "scene": ["type": "string", "description": "Draft scene id"],
-                "time": ["type": "number", "description": "Seconds, for a still"],
-                "times": ["type": "array", "items": ["type": "number"], "description": "Seconds, for a strip"],
-                "loop": ["type": "boolean", "description": "Play the scene on a loop (motion tests)"],
+                "scene": ["type": "string"],
+                "time": ["type": "number"],
+                "times": ["type": "array", "items": ["type": "number"]],
+                "loop": ["type": "boolean"],
             ],
             "required": ["scene"],
         ]
         let option: JSONValue = [
             "type": "object",
             "properties": [
-                "id": ["type": "string", "description": "Short id, e.g. the draft scene id"],
+                "id": ["type": "string"],
                 "title": ["type": "string", "description": "2–4 words"],
-                "note": ["type": "string", "description": "One line on the idea"],
+                "note": ["type": "string"],
                 "visual": visual,
                 "sound": [
                     "type": "object",
-                    "description":
-                        "A sound the user can play on the tile (stage sound): the clip as you would place it. With scene and at they also hear it in the scene's mix; replace lists the clip ids it would stand in for.",
                     "properties": [
-                        "src": ["type": "string", "description": "Sound file in assets/"],
-                        "scene": ["type": "string", "description": "Scene to hear it in"],
-                        "at": ["type": "number", "description": "Scene time it would start at"],
-                        "replace": [
-                            "type": "array", "items": ["type": "string"],
-                            "description": "Clip ids left out of the preview",
-                        ],
+                        "src": ["type": "string"],
+                        "scene": ["type": "string"],
+                        "at": ["type": "number"],
+                        "replace": ["type": "array", "items": ["type": "string"]],
                         "gain": ["type": "number"], "trim": ["type": "number"], "length": ["type": "number"],
                         "fadeIn": ["type": "number"], "fadeOut": ["type": "number"], "pitch": ["type": "number"],
                         "lowpass": ["type": "number"], "highpass": ["type": "number"], "reverb": ["type": "number"],
@@ -121,20 +114,16 @@ public struct ChatChoice: Codable, Equatable, Sendable {
         return [
             "name": .string(toolName),
             "description": .string(
-                "Ask the user to decide one direction stage (see guide direction) with a card in the chat: they click an option and may add a comment. "
-                    + "Your turn ends here; their answer arrives as this call's result. Use it only at the stages, one question at a time, after checking the drafts yourself. "
-                    + "Stage sound is for any sound that is a matter of taste (which effect, how soft, how low): give 2–4 options, each with a sound the user plays on the tile, alone and in the scene, and a note with what you measured. You cannot hear; their ears decide. Don't place a candidate before they pick."
+                "Ask a direction/sound stage card (brief, look, storyboard, motion, sound) and wait for the user's pick."
             ),
             "input_schema": [
                 "type": "object",
                 "properties": [
                     "stage": ["type": "string", "enum": .array(Stage.allCases.map { .string($0.rawValue) })],
-                    "question": ["type": "string", "description": "One short question"],
-                    "body": ["type": "string", "description": "Text shown under it (the brief, at the brief stage)"],
-                    "options": [
-                        "type": "array", "items": option, "description": "Empty for the brief: confirm or change",
-                    ],
-                    "multiple": ["type": "boolean", "description": "Let the user pick more than one"],
+                    "question": ["type": "string"],
+                    "body": ["type": "string"],
+                    "options": ["type": "array", "items": option],
+                    "multiple": ["type": "boolean"],
                 ],
                 "required": ["stage", "question"],
             ],

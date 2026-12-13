@@ -15,27 +15,20 @@ extension MCPServer {
         Tool(
             name: "scene_create",
             description:
-                "Create (or overwrite with overwrite:true) a scene. Pass every node at once to build a whole graphic in one call. Optionally copy another scene as a starting point.",
+                "Create/overwrite a scene with all layers in one call. Returns outline and critic checks.",
             schema: schema(
                 [
-                    "id": prop("string", "Scene id (file name), e.g. \"stat-45\""),
-                    "duration": prop("number", "Seconds, default 5"),
-                    "background": prop("string", "Color or token, default $bg"),
-                    "camera": prop("object", "3D camera (see guide 3d); may be keyframed {\"k\":[...]}"),
-                    "fog": prop("object", "{\"color\",\"near\",\"far\"} for the 3D layer"),
-                    "post": prop(
-                        "object", "Grade: exposure, contrast, saturation, vignette, grain, bloom (see guide post)"),
-                    "nodes": prop("array", "Node objects (see guide)", extra: ["items": ["type": "object"]]),
-                    "copy_from": prop("string", "Existing scene id to copy nodes/settings from"),
-                    "overwrite": prop("boolean", "Replace an existing scene with this id"),
-                    "draft": prop(
-                        "boolean",
-                        "A draft for deciding a direction (look frame, storyboard, motion test; see guide direction): hidden from the scene list and exports"
-                    ),
-                    "theme": prop(
-                        "object",
-                        "Tokens for this scene only, over the project theme (e.g. a look draft's palette and fonts)"
-                    ),
+                    "id": prop("string"),
+                    "duration": prop("number", "s (5)"),
+                    "background": prop("string", "$token|color"),
+                    "camera": prop("object", "{position,target,fov,dof}"),
+                    "fog": prop("object", "{color,near,far}"),
+                    "post": prop("object", "{exposure,contrast,saturation,vignette,grain,bloom}"),
+                    "nodes": prop("array", nil, extra: ["items": ["type": "object"]]),
+                    "copy_from": prop("string"),
+                    "overwrite": prop("boolean"),
+                    "draft": prop("boolean"),
+                    "theme": prop("object"),
                 ],
                 required: ["id"])
         ) { [unowned self] a in
@@ -72,13 +65,12 @@ extension MCPServer {
     private func sceneGetTool() -> Tool {
         Tool(
             name: "scene_get",
-            description:
-                "Read a scene. Default: compact outline (one line per node, animated props marked ~). Pass ids for full JSON of specific nodes, or full:true for the whole scene JSON.",
+            description: "Read a scene outline (~ for animated props), selected full node JSON (ids), or full:true.",
             schema: schema(
                 [
-                    "scene": prop("string", "Scene id"),
-                    "ids": prop("array", "Node ids to return as full JSON", extra: ["items": ["type": "string"]]),
-                    "full": prop("boolean", "Whole scene as JSON"),
+                    "scene": prop("string"),
+                    "ids": prop("array", "Full node JSON", extra: ["items": ["type": "string"]]),
+                    "full": prop("boolean"),
                 ], required: ["scene"]), readOnly: true
         ) { [unowned self] a in
             let s = try requireStore()
@@ -99,14 +91,12 @@ extension MCPServer {
         Tool(
             name: "scene_apply",
             description:
-                "Edit a scene with a batch of ops, applied atomically and validated (see guide topic \"ops\"). Ops: add, set, key, remove, move, duplicate, shift, scene. Returns new rev and changed node outlines.",
+                "Atomic batch ops on a scene (add, set, key, remove, move, duplicate, shift, scene, sound). Returns rev, changed outlines, and critic checks.",
             schema: schema(
                 [
-                    "scene": prop("string", "Scene id"),
-                    "ops": prop(
-                        "array", "e.g. [{\"op\":\"set\",\"id\":\"title\",\"text\":\"NEW\",\"size\":140}]",
-                        extra: ["items": ["type": "object"]]),
-                    "rev": prop("integer", "Expected current rev; the write is refused if the scene changed since"),
+                    "scene": prop("string"),
+                    "ops": prop("array", nil, extra: ["items": ["type": "object"]]),
+                    "rev": prop("integer"),
                 ],
                 required: ["scene", "ops"])
         ) { [unowned self] a in
@@ -127,10 +117,10 @@ extension MCPServer {
     private func sceneDeleteTool() -> Tool {
         Tool(
             name: "scene_delete",
-            description: "Delete a scene (its history stays in .history), or with drafts:true every draft scene.",
+            description: "Delete a scene (history kept) or all drafts (drafts:true).",
             schema: schema([
-                "scene": prop("string", "Scene id"),
-                "drafts": prop("boolean", "Delete all draft scenes (after the real build)"),
+                "scene": prop("string"),
+                "drafts": prop("boolean"),
             ])
         ) { [unowned self] a in
             let s = try requireStore()

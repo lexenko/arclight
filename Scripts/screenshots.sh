@@ -36,6 +36,7 @@ SNAPSHOT_MAX_WIDTH="1600"
 # An empty scene id means the project's first scene.
 STILLS=(
   "example-spotlight-crowd.jpg|spotlight-crowd||7.0"
+  "example-studio-room.jpg|studio-room||4.5"
   "example-kinetic-type.jpg|kinetic-type||6.8"
   "example-data-bars.png|data-bars||6.5"
   "example-social-vertical.jpg|social-vertical||7.4"

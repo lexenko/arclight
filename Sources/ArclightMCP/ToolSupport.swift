@@ -13,11 +13,14 @@ func compactJSON<T: Encodable>(_ v: T) -> String {
 }
 
 func schema(_ props: [String: JSONValue], required: [String] = []) -> JSONValue {
-    ["type": "object", "properties": .object(props), "required": .array(required.map { .string($0) })]
+    var o: [String: JSONValue] = ["type": "object", "properties": .object(props)]
+    if !required.isEmpty { o["required"] = .array(required.map { .string($0) }) }
+    return .object(o)
 }
 
-func prop(_ type: String, _ desc: String, extra: [String: JSONValue] = [:]) -> JSONValue {
-    var o: [String: JSONValue] = ["type": .string(type), "description": .string(desc)]
+func prop(_ type: String, _ desc: String? = nil, extra: [String: JSONValue] = [:]) -> JSONValue {
+    var o: [String: JSONValue] = ["type": .string(type)]
+    if let desc, !desc.isEmpty { o["description"] = .string(desc) }
     for (k, v) in extra { o[k] = v }
     return .object(o)
 }

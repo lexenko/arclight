@@ -8,8 +8,7 @@ extension MCPServer {
         [
             Tool(
                 name: MCPServer.themePresetListTool,
-                description:
-                    "List theme presets (built-in and the user's saved ones) with their tokens. Apply one with theme_apply to restyle every scene at once.",
+                description: "List built-in and saved theme presets with $tokens.",
                 schema: schema([:]), readOnly: true
             ) { [unowned self] _ in
                 let current = store.flatMap { ThemePresets.current($0.project.theme) }
@@ -25,11 +24,8 @@ extension MCPServer {
 
             Tool(
                 name: "theme_apply",
-                description:
-                    "Apply a theme preset to the project: its colour and font tokens replace the current ones; other custom tokens are kept. Every scene using $tokens restyles.",
-                schema: schema(
-                    ["preset": prop("string", "Preset id or name from theme_presets, e.g. \"midnight\"")],
-                    required: ["preset"])
+                description: "Apply a theme preset to the project.",
+                schema: schema(["preset": prop("string")], required: ["preset"])
             ) { [unowned self] a in
                 let s = try requireStore()
                 let name = try a.str("preset")
@@ -45,13 +41,9 @@ extension MCPServer {
 
             Tool(
                 name: "theme_preset_save",
-                description:
-                    "Save the project's current theme tokens as a reusable preset in the user's library (available in every project).",
+                description: "Save project theme tokens as a reusable preset.",
                 schema: schema(
-                    [
-                        "name": prop("string", "Preset name, e.g. \"Brand dark\""),
-                        "description": prop("string", "Optional one-line description"),
-                    ], required: ["name"])
+                    ["name": prop("string"), "description": prop("string")], required: ["name"])
             ) { [unowned self] a in
                 let s = try requireStore()
                 let saved = try ThemePresets.save(

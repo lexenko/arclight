@@ -50,12 +50,12 @@ public struct ChatPlan: Codable, Equatable, Sendable {
         [
             "name": .string(toolName),
             "description": .string(
-                "Show the user your plan as a progress bar pinned at the top of the chat. Call it before the first real step of any job with 3+ steps (a new scene, a set of assets, a 3D space, a multi-part fix), listing every step in order, including the direction stages you will ask about; call it again whenever a step starts or ends, or the plan changes. Each call replaces the plan: send all steps every time. Exactly one step active while working. Step titles: 2–6 words, the user's language. It returns at once; keep working."
+                "Update the chat progress checklist (required for multi-step jobs; send full step list each call, one in_progress)."
             ),
             "input_schema": [
                 "type": "object",
                 "properties": [
-                    "goal": ["type": "string", "description": "The whole job in a few words"],
+                    "goal": ["type": "string", "description": "Short job goal"],
                     "steps": [
                         "type": "array",
                         "items": [
@@ -65,7 +65,7 @@ public struct ChatPlan: Codable, Equatable, Sendable {
                                 "status": [
                                     "type": "string", "enum": .array(Status.allCases.map { .string($0.rawValue) }),
                                 ],
-                                "note": ["type": "string", "description": "Optional short result or blocker"],
+                                "note": ["type": "string", "description": "Optional note"],
                             ],
                             "required": ["title", "status"],
                         ],

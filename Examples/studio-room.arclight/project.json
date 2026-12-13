@@ -1,0 +1,21 @@
+{
+  "name": "Studio Room",
+  "size": [1920, 1080],
+  "fps": 30,
+  "scenes": ["main"],
+  "theme": {
+    "bg": "#1A1512",
+    "fg": "#F5EFE6",
+    "muted": "#8E8072",
+    "accent": "#E89B48",
+    "stone": "#EAE2D3",
+    "plinth": "#7C6E60",
+    "table": "#3F2E22",
+    "wall": "#4A4038",
+    "floor": "#28211B",
+    "ceiling": "#5C5148",
+    "pool": "#FFB870",
+    "display": "Helvetica-Bold",
+    "body": "HelveticaNeue-Medium"
+  }
+}

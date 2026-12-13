@@ -14,20 +14,14 @@ extension MCPServer {
     private func thumbnailVariantsTool() -> Tool {
         Tool(
             name: "thumbnail_variants",
-            description:
-                "Make A/B variants of a finished thumbnail artboard for YouTube Test & Compare (up to 3 thumbnails). Each variant is a copy placed to the right, named B, C…, that should change ONE thing. Either give variants [{name?, ops:[…]}] (ops as in thumbnail_apply, run on the copy), or auto: color | zoom | background with count.",
+            description: "Create A/B thumbnail variants from explicit variants:[{name?,ops}] or auto axis (color|zoom|background).",
             schema: schema(
                 [
-                    "thumbnail": prop("string", "Thumbnail id"),
-                    "artboard": prop("string", "The artboard to vary (default: the first)"),
-                    "variants": prop(
-                        "array",
-                        "[{\"name\":\"B\",\"ops\":[{\"op\":\"set\",\"id\":\"title\",\"text\":\"I'M DONE\"}]}]",
-                        extra: ["items": ["type": "object"]]),
-                    "auto": prop(
-                        "string", "Automatic: what each copy changes",
-                        extra: ["enum": ["color", "zoom", "background"]]),
-                    "count": prop("integer", "With auto: how many copies (default 2)"),
+                    "thumbnail": prop("string"),
+                    "artboard": prop("string"),
+                    "variants": prop("array", "[{name?, ops:[...]}]", extra: ["items": ["type": "object"]]),
+                    "auto": prop("string", nil, extra: ["enum": ["color", "zoom", "background"]]),
+                    "count": prop("integer", "2"),
                 ], required: ["thumbnail"])
         ) { [unowned self] a in
             let s = try requireStore()
@@ -59,16 +53,15 @@ extension MCPServer {
     private func frameExtractTool() -> Tool {
         Tool(
             name: "frame_extract",
-            description:
-                "Still frames for a thumbnail: from a video file (times in seconds, or best: the sharpest frames with the best faces), or a motion scene rendered at a time. Saved as image assets; with thumbnail (+ artboard) the first one is also placed as a new image layer filling the artboard (fit cover), at the bottom.",
+            description: "Extract video/scene frames into assets/ and optionally insert the first as a full-bleed thumbnail layer.",
             schema: schema(
                 [
-                    "video": prop("string", "Video file path or an asset name (mov, mp4, m4v)"),
-                    "scene": prop("string", "Instead of video: a motion scene id to render"),
-                    "times": prop("array", "Seconds", extra: ["items": ["type": "number"]]),
-                    "best": prop("integer", "Pick this many best frames (video only)"),
-                    "thumbnail": prop("string", "Place the first frame in this thumbnail"),
-                    "artboard": prop("string", "Artboard (default: the first)"),
+                    "video": prop("string"),
+                    "scene": prop("string"),
+                    "times": prop("array", "s", extra: ["items": ["type": "number"]]),
+                    "best": prop("integer"),
+                    "thumbnail": prop("string"),
+                    "artboard": prop("string"),
                 ])
         ) { [unowned self] a in
             let s = try requireStore()
@@ -124,12 +117,11 @@ extension MCPServer {
     private func referenceAddTool() -> Tool {
         Tool(
             name: "reference_add",
-            description:
-                "Keep a reference thumbnail with a thumbnail page (never exported): a YouTube video URL or id (its public thumbnail is fetched), an image path, or an asset name. Then reference_analyze it.",
+            description: "Attach a reference thumbnail (YouTube URL/id, file path, or asset) to a thumbnail page for analysis.",
             schema: schema(
                 [
-                    "thumbnail": prop("string", "Thumbnail id"),
-                    "source": prop("string", "YouTube URL / id, image path, or asset name"),
+                    "thumbnail": prop("string"),
+                    "source": prop("string", "YouTube URL/id, path, or asset"),
                 ], required: ["thumbnail", "source"])
         ) { [unowned self] a in
             let s = try requireStore()
@@ -159,9 +151,8 @@ extension MCPServer {
     private func referenceAnalyzeTool() -> Tool {
         Tool(
             name: "reference_analyze",
-            description:
-                "Analyse a reference picture on this Mac: dominant colours, text and its size/position, faces, where the eye lands, layout notes — plus the picture itself. Use it to rebuild the STRUCTURE (composition, hierarchy, colour mood) with the user's own photos, theme and words; never copy someone else's artwork or text.",
-            schema: schema(["asset": prop("string", "Asset name (or a path)")], required: ["asset"]), readOnly: true
+            description: "Analyze a reference image on-device: palette, detected text, faces, focal point, layout notes + preview.",
+            schema: schema(["asset": prop("string")], required: ["asset"]), readOnly: true
         ) { [unowned self] a in
             let s = try requireStore()
             let v = try a.str("asset")

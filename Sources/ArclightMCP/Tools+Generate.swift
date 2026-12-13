@@ -70,9 +70,9 @@ extension MCPServer {
     }
 
     private static let hostProps: [String: JSONValue] = [
-        "scene": prop("string", "Scene id (or use thumbnail + artboard)"),
-        "thumbnail": prop("string", "Thumbnail page id"),
-        "artboard": prop("string", "Artboard id (default: the page's first)"),
+        "scene": prop("string"),
+        "thumbnail": prop("string"),
+        "artboard": prop("string"),
     ]
 
     private static func with(_ extra: [String: JSONValue]) -> [String: JSONValue] {
@@ -95,8 +95,7 @@ extension MCPServer {
     private func imageStatusTool() -> Tool {
         Tool(
             name: "image_status",
-            description:
-                "Which AI image operations are available: background removal and subject selection always (on-device); generate, fill, expand, upscale, depth (image_depth) and 3D models (model_generate) need the user's fal.ai key (Settings ▸ AI).",
+            description: "List available on-device, free library, Alibaba Token Plan, and fal.ai image/3D/audio capabilities & prices.",
             schema: schema([:]), readOnly: true
         ) { [unowned self] _ in
             let fal = imageProviderOverride != nil || (ImageSettings.enabled && KeychainStore.falKey() != nil)
@@ -135,12 +134,11 @@ extension MCPServer {
     private func imageRemoveBgTool() -> Tool {
         Tool(
             name: "image_remove_bg",
-            description:
-                "Cut the subject out of an image layer (transparent background), then e.g. give it effects.outline for the thumbnail sticker look. engine local (default, on-device, free) or fal. Writes a new asset and points the layer at it (revertible).",
+            description: "Cut out the subject of an image layer to transparent PNG (local on-device free, or fal).",
             schema: schema(
                 MCPServer.with([
-                    "layer": prop("string", "Image layer id"),
-                    "engine": prop("string", "local (default) or fal", extra: ["enum": ["local", "fal"]]),
+                    "layer": prop("string"),
+                    "engine": prop("string", nil, extra: ["enum": ["local", "fal"]]),
                 ]), required: ["layer"])
         ) { [unowned self] a in
             let s = try requireStore()
@@ -159,9 +157,8 @@ extension MCPServer {
     private func imageSelectSubjectTool() -> Tool {
         Tool(
             name: "image_select_subject",
-            description:
-                "Find the subject (person, animal, object) in an image layer, on-device. Returns its bounding box in canvas px [x, y, w, h], e.g. for image_fill or to place text beside it.",
-            schema: schema(MCPServer.with(["layer": prop("string", "Image layer id")]), required: ["layer"]),
+            description: "Detect subject bounding box [x, y, w, h] in canvas px on-device.",
+            schema: schema(MCPServer.with(["layer": prop("string")]), required: ["layer"]),
             readOnly: true
         ) { [unowned self] a in
             let s = try requireStore()
@@ -180,22 +177,21 @@ extension MCPServer {
         Tool(
             name: "image_generate",
             description:
-                "Generate a picture from a prompt (fal.ai, needs the user's key). Saved as an asset; with scene or thumbnail it is also placed as a new image layer (centred on x,y, default the canvas centre, fit cover). Describe subject, style, lighting; no text in the picture — add words as text layers. The model is the user's choice (chat model menu); with auto, purpose picks it. transparent:true gives a cut-out with real alpha (no remove_bg needed). Size is fitted to each model's limits automatically; if a model rejects the request another good one is tried and the result says which made it and its price. Don't pass model unless the user asked for a specific one (image_status lists ids and prices).",
+                "Generate an image via Alibaba Token Plan or fal.ai (needs key); optionally place in scene/thumbnail. No text in prompt—use text layers.",
             schema: schema(
                 MCPServer.with([
-                    "prompt": prop("string", "What to make"),
-                    "width": prop("integer", "Pixels, default 1280"),
-                    "height": prop("integer", "Pixels, default 720"),
-                    "x": prop("number", "Centre x on the canvas"), "y": prop("number", "Centre y"),
-                    "seed": prop("integer", "Repeatable result (models that support it)"),
-                    "model": prop("string", "fal model id for this call, or auto (default: the user's setting)"),
+                    "prompt": prop("string"),
+                    "width": prop("integer", "px (1280)"),
+                    "height": prop("integer", "px (720)"),
+                    "x": prop("number"), "y": prop("number"),
+                    "seed": prop("integer"),
+                    "model": prop("string"),
                     "purpose": prop(
-                        "string",
-                        "photo (default), draft, graphic, illustration or background — picks the model when it is auto",
+                        "string", nil,
                         extra: ["enum": .array(ModelCatalog.Purpose.allCases.map { .string($0.rawValue) })]),
-                    "transparent": prop("boolean", "Transparent background (cut-out asset)"),
-                    "quality": prop("string", "low, medium or high on models with a quality setting (GPT Image)"),
-                    "options": prop("object", "Raw fal parameters for the model, merged into the request last"),
+                    "transparent": prop("boolean"),
+                    "quality": prop("string", "low|medium|high"),
+                    "options": prop("object"),
                 ]), required: ["prompt"])
         ) { [unowned self] a in
             let s = try requireStore()
@@ -225,14 +221,13 @@ extension MCPServer {
     private func imageFillTool() -> Tool {
         Tool(
             name: "image_fill",
-            description:
-                "Generative fill (fal.ai, needs the user's key): repaint an area of the rendered scene/artboard from a prompt — remove an object, add one, extend a background. The result is a new image layer covering the area, on top (or above `above`). Area: rect [x,y,w,h] in canvas px, or a layer id (its bounds).",
+            description: "Generative inpaint/fill over rect [x,y,w,h] or area_layer bounds (fal.ai, paid).",
             schema: schema(
                 MCPServer.with([
-                    "prompt": prop("string", "What should be there"),
-                    "rect": prop("array", "[x, y, w, h] canvas px", extra: ["items": ["type": "number"]]),
-                    "area_layer": prop("string", "Use this layer's bounds as the area"),
-                    "above": prop("string", "Insert the result above this layer (default: on top)"),
+                    "prompt": prop("string"),
+                    "rect": prop("array", "[x,y,w,h]", extra: ["items": ["type": "number"]]),
+                    "area_layer": prop("string"),
+                    "above": prop("string"),
                 ]), required: ["prompt"])
         ) { [unowned self] a in
             let s = try requireStore()
@@ -270,14 +265,13 @@ extension MCPServer {
     private func imageExpandTool() -> Tool {
         Tool(
             name: "image_expand",
-            description:
-                "Outpaint an image layer (fal.ai, needs the user's key): add left/top/right/bottom picture pixels of generated content, e.g. to turn a tight photo into a 16:9 background. The layer grows so the original stays in place.",
+            description: "Outpaint an image layer on any side by pixel counts (fal.ai, paid).",
             schema: schema(
                 MCPServer.with([
-                    "layer": prop("string", "Image layer id"),
-                    "left": prop("integer", "Pixels"), "top": prop("integer", "Pixels"),
-                    "right": prop("integer", "Pixels"), "bottom": prop("integer", "Pixels"),
-                    "prompt": prop("string", "Optional guidance for the new area"),
+                    "layer": prop("string"),
+                    "left": prop("integer", "px"), "top": prop("integer", "px"),
+                    "right": prop("integer", "px"), "bottom": prop("integer", "px"),
+                    "prompt": prop("string"),
                 ]), required: ["layer"])
         ) { [unowned self] a in
             let s = try requireStore()
@@ -298,11 +292,10 @@ extension MCPServer {
     private func imageUpscaleTool() -> Tool {
         Tool(
             name: "image_upscale",
-            description:
-                "Upscale an image layer's picture ×2–×4 (fal.ai, needs the user's key) so a small photo stays sharp on a 1280×720 thumbnail. Same size on the canvas, more pixels.",
+            description: "Upscale an image layer 2x–4x (fal.ai, paid).",
             schema: schema(
                 MCPServer.with([
-                    "layer": prop("string", "Image layer id"), "factor": prop("integer", "2 (default) to 4"),
+                    "layer": prop("string"), "factor": prop("integer", "2–4"),
                 ]), required: ["layer"])
         ) { [unowned self] a in
             let s = try requireStore()
@@ -320,12 +313,11 @@ extension MCPServer {
     private func imageDepthTool() -> Tool {
         Tool(
             name: "image_depth",
-            description:
-                "Turn an image layer into a 3D relief (fal.ai depth model, needs the user's key): writes a depth map (white = near) and sets the layer's depth, depthAmount and \"3d\", so near parts of the picture stand out towards the camera and a camera move through it has real parallax. Use it on a generated room, street or landscape plate, then move the camera a little (a push-in or a slow drift; large moves show the stretched edges). amount: how far the nearest parts come forward, px (default a fifth of the picture's width).",
+            description: "Generate a depth map for an image layer to enable 3D parallax (fal.ai, paid).",
             schema: schema(
                 MCPServer.with([
-                    "layer": prop("string", "Image layer id"),
-                    "amount": prop("number", "depthAmount in px (default: a fifth of the drawn width)"),
+                    "layer": prop("string"),
+                    "amount": prop("number", "Depth px"),
                 ]), required: ["layer"])
         ) { [unowned self] a in
             let s = try requireStore()

@@ -13,16 +13,13 @@ extension MCPServer {
     private func renderFramesTool() -> Tool {
         Tool(
             name: "render_frames",
-            description:
-                "Render frames of a scene into one labelled contact-sheet image to check your work visually. Keep scale low (0.25) to save tokens.",
+            description: "Render up to 9 frames of a scene as one labelled JPEG contact sheet (default scale 0.25) plus critic errors.",
             schema: schema(
                 [
-                    "scene": prop("string", "Scene id"),
-                    "times": prop(
-                        "array", "Seconds; default 4 frames spread across the scene",
-                        extra: ["items": ["type": "number"]]),
-                    "scale": prop("number", "Per-frame scale of the canvas, default 0.25"),
-                    "save": prop("string", "Optional path to also save the sheet as PNG"),
+                    "scene": prop("string"),
+                    "times": prop("array", "s", extra: ["items": ["type": "number"]]),
+                    "scale": prop("number", "0.25"),
+                    "save": prop("string", "PNG path"),
                 ], required: ["scene"]), readOnly: true
         ) { [unowned self] a in
             let s = try requireStore()
@@ -31,19 +28,20 @@ extension MCPServer {
             if times.isEmpty { times = [0.15, 0.4, 0.7, 0.98].map { ($0 * scene.duration).rounded(places: 2) } }
             times = Array(times.prefix(9))
             let scale = min(max(a["scale"]?.double ?? 0.25, 0.05), 1)
+            let r = try renderer()
             let img = try ContactSheet.render(
-                renderer: try renderer(), scene: scene, project: s.project, assets: s.assetsURL,
+                renderer: r, scene: scene, project: s.project, assets: s.assetsURL,
                 times: times, scale: scale)
             if let path = a["save"]?.string { try ImageFile.writePNG(img, to: outputURL(path, in: s)) }
             guard let jpg = ContactSheet.jpeg(img) else { throw ToolError("encode failed") }
+            var caption = "\(scene.id) rev \(scene.rev) at t=\(times.map { String(format: "%g", $0) }.joined(separator: ", "))"
+            let errs = SceneCritic.analyze(scene, project: s.project, expr: r.evaluator.expr).filter { $0.severity == .error }
+            if !errs.isEmpty {
+                caption += "\ncritic errors (\(errs.count)): " + errs.prefix(4).map(\.line).joined(separator: " | ")
+            }
             return [
                 ["type": "image", "data": .string(jpg.base64EncodedString()), "mimeType": "image/jpeg"],
-                [
-                    "type": "text",
-                    "text": .string(
-                        "\(scene.id) rev \(scene.rev) at t=\(times.map { String(format: "%g", $0) }.joined(separator: ", "))"
-                    ),
-                ],
+                ["type": "text", "text": .string(caption)],
             ]
         }
     }
@@ -52,24 +50,21 @@ extension MCPServer {
         Tool(
             name: "export",
             description:
-                "Export scenes: mp4 (H.264), hevc, prores (ProRes 4444 .mov with transparency for overlays) or png (image sequence). Pass frame (seconds) for a single PNG still. Scene audio is mixed in. join:true plays the scenes one after another in a single file named after the project (the user orders scenes by dragging them in the editor's Scenes list; project order is the default). For a thumbnail page pass thumbnail (and optionally artboards): format png or jpg (the artboard's own size) or youtube (the default: a JPG under YouTube's 2 MB limit at 1280x720 turned to the artboard's orientation, so 720x1280 for a Shorts cover; other shapes fit inside with their own aspect). Returns file paths.",
+                "Export scenes (mp4, hevc, prores w/ alpha, png; audio mixed in; frame=still PNG; join=one combined video) or thumbnail artboards (youtube <2MB jpg, jpg, png). Writes to exports/.",
             schema: schema([
-                "scenes": prop(
-                    "array", "Scene ids; default all in project order", extra: ["items": ["type": "string"]]),
-                "thumbnail": prop("string", "Export this thumbnail page's artboards instead of scenes"),
-                "artboards": prop(
-                    "array", "With thumbnail: artboard ids, default all", extra: ["items": ["type": "string"]]),
-                "quality": prop("number", "jpg quality 0-1 (default: best that fits 2 MB for youtube, else 0.92)"),
+                "scenes": prop("array", nil, extra: ["items": ["type": "string"]]),
+                "thumbnail": prop("string"),
+                "artboards": prop("array", nil, extra: ["items": ["type": "string"]]),
+                "quality": prop("number", "0–1"),
                 "format": prop(
-                    "string", "Default mp4 (scenes) or youtube (thumbnails)",
+                    "string", nil,
                     extra: ["enum": ["mp4", "hevc", "prores", "png", "jpg", "youtube"]]),
-                "frame": prop("number", "Export a single PNG still at this time (seconds) instead of video"),
-                "scale": prop("number", "Resolution scale, default 1 (2 = 4K from a 1080p canvas)"),
-                "fps": prop("number", "Override frame rate"),
-                "transparent": prop(
-                    "boolean", "ProRes/PNG: transparent background (ProRes default true, PNG default false)"),
-                "out_dir": prop("string", "Default <project>/exports"),
-                "join": prop("boolean", "One file with all the scenes back to back, in the order given"),
+                "frame": prop("number", "Still s"),
+                "scale": prop("number", "1"),
+                "fps": prop("number"),
+                "transparent": prop("boolean"),
+                "out_dir": prop("string"),
+                "join": prop("boolean", "One video"),
             ])
         ) { [unowned self] a in
             let s = try requireStore()
@@ -128,9 +123,9 @@ extension MCPServer {
         Tool(
             name: "asset_import",
             description:
-                "Copy a file (image, sound, 3D model) into the project's assets/ folder. Returns the name to use as a layer's src. For a model it also says its triangles and its animation clips (a .glb/.gltf with bones, shape keys or moving parts plays on a model layer). A .blend is exported to .glb through the user's Blender when it is installed (animation included). Run it again on an asset already in assets/ to see its clips.",
+                "Copy an image, audio, or 3D model (.glb/.gltf/.blend via Blender) into assets/. Reports audio loudness or model clips.",
             schema: schema(
-                ["path": prop("string", "Source file path"), "name": prop("string", "Optional new file name")],
+                ["path": prop("string"), "name": prop("string")],
                 required: ["path"])
         ) { [unowned self] a in
             let s = try requireStore()

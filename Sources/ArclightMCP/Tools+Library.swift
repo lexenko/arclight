@@ -17,11 +17,10 @@ extension MCPServer {
     private func templateListTool() -> Tool {
         Tool(
             name: "template_list",
-            description:
-                "List templates (built-in, user library, project) with their parameters and defaults: scene templates for motion, and thumbnail templates (kind thumbnail) for YouTube thumbnails. Prefer a template over building a common graphic from scratch.",
+            description: "List built-in/user/project motion and thumbnail templates with parameter defaults.",
             schema: schema([
-                "category": prop("string", "Optional filter, e.g. Text, Numbers or Thumbnails"),
-                "kind": prop("string", "scene or thumbnail", extra: ["enum": ["scene", "thumbnail"]]),
+                "category": prop("string"),
+                "kind": prop("string", nil, extra: ["enum": ["scene", "thumbnail"]]),
             ]), readOnly: true
         ) { [unowned self] a in
             let all = Templates.all(project: store?.url).filter { t in
@@ -41,17 +40,15 @@ extension MCPServer {
     private func templateInstantiateTool() -> Tool {
         Tool(
             name: "template_instantiate",
-            description:
-                "Create a scene (or, with thumbnail, a thumbnail artboard) from a template with parameter values. Missing parameters use defaults; layout adapts to the canvas size. Image parameters take an asset name (empty: a placeholder silhouette). Then refine with scene_apply / thumbnail_apply.",
+            description: "Instantiate a scene or thumbnail artboard from a template with params.",
             schema: schema(
                 [
-                    "template": prop("string", "Template id from template_list"),
-                    "scene": prop("string", "New scene id"),
-                    "thumbnail": prop(
-                        "string", "Instead of a scene: add an artboard to this thumbnail page (created if missing)"),
-                    "artboard": prop("string", "New artboard id (default: from the template)"),
-                    "params": prop("object", "Parameter values, e.g. {\"value\":72,\"caption\":\"…\"}"),
-                    "overwrite": prop("boolean", "Replace an existing scene with this id"),
+                    "template": prop("string"),
+                    "scene": prop("string"),
+                    "thumbnail": prop("string"),
+                    "artboard": prop("string"),
+                    "params": prop("object"),
+                    "overwrite": prop("boolean"),
                 ],
                 required: ["template"])
         ) { [unowned self] a in
@@ -87,21 +84,16 @@ extension MCPServer {
     private func templateSaveTool() -> Tool {
         Tool(
             name: "template_save",
-            description:
-                "Save a scene as a reusable template. Each param points at a value in the scene (\"<layer>.<property>\" or \"scene.<field>\") that becomes a {{placeholder}} with the current value as default.",
+            description: "Save a scene as a parameterized reusable template.",
             schema: schema(
                 [
-                    "scene": prop("string", "Source scene id"),
-                    "id": prop("string", "Template id, e.g. \"brand-stat\""),
-                    "name": prop("string", "Display name"),
-                    "description": prop("string", "What it is for"),
-                    "category": prop("string", "Optional group shown by template_list, e.g. Text or Numbers"),
-                    "params": prop(
-                        "array",
-                        "[{\"name\":\"value\",\"target\":\"counter.value\",\"label\":\"Value\",\"kind\":\"number\"}]",
-                        extra: ["items": ["type": "object"]]),
-                    "scope": prop(
-                        "string", "project (default) or user (all projects)", extra: ["enum": ["project", "user"]]),
+                    "scene": prop("string"),
+                    "id": prop("string"),
+                    "name": prop("string"),
+                    "description": prop("string"),
+                    "category": prop("string"),
+                    "params": prop("array", "[{name,target,label?,kind?}]", extra: ["items": ["type": "object"]]),
+                    "scope": prop("string", nil, extra: ["enum": ["project", "user"]]),
                 ],
                 required: ["scene", "id", "name"])
         ) { [unowned self] a in
@@ -133,8 +125,7 @@ extension MCPServer {
     private func projectCheckTool() -> Tool {
         Tool(
             name: "project_check",
-            description:
-                "Check the whole project for problems: invalid properties, broken expressions, missing fonts/images/audio/symbols, undefined theme tokens. Run before exporting.",
+            description: "Validate the whole project (props, expressions, fonts, assets, symbols, tokens).",
             schema: schema([:]), readOnly: true
         ) { [unowned self] _ in
             let s = try requireStore()
@@ -146,14 +137,13 @@ extension MCPServer {
     private func assetWriteTool() -> Tool {
         Tool(
             name: "asset_write",
-            description:
-                "Create an image asset from data (no file needed): either `svg` (SVG markup, rendered to a PNG at `width` px) or `base64` (PNG/JPEG/HEIC/TIFF bytes). Saved in the project's assets/; returns the name to use as an image layer's src. Same name overwrites (the editor updates). SVG is rendered by macOS (basic SVG: shapes, gradients, text; font weights may be ignored — draw text as text layers instead). For icons/shapes that should stay sharp and follow theme colours, prefer symbol_save.",
+            description: "Create an image asset in assets/ from svg (rasterized to PNG) or base64 image data.",
             schema: schema(
                 [
-                    "name": prop("string", "File name, e.g. badge.png"),
-                    "svg": prop("string", "SVG document (<svg …>…</svg>)"),
-                    "base64": prop("string", "Base64-encoded PNG/JPEG/HEIC/TIFF"),
-                    "width": prop("number", "Output width in px for svg (default 1024)"),
+                    "name": prop("string"),
+                    "svg": prop("string"),
+                    "base64": prop("string"),
+                    "width": prop("number", "SVG px (1024)"),
                 ],
                 required: ["name"])
         ) { [unowned self] a in
@@ -181,16 +171,15 @@ extension MCPServer {
     private func symbolSaveTool() -> Tool {
         Tool(
             name: "symbol_save",
-            description:
-                "Save a vector symbol (SVG path data, y down; the bottom of its bounds stands on the floor) so it can be used as a symbol layer ({\"type\":\"symbol\",\"symbol\":\"pack/id\"}) or in repeater items. Symbols stay crisp at any size and are filled with theme colours. Same pack/id replaces it. scope: project (default, travels with the project) or library (all projects on this Mac).",
+            description: "Save a vector SVG path symbol (pack/id) for symbol layers or repeaters.",
             schema: schema(
                 [
-                    "pack": prop("string", "Pack name, e.g. brand"), "id": prop("string", "Symbol id, e.g. logo"),
-                    "path": prop("string", "SVG path data (the d attribute)"),
-                    "name": prop("string", "Display name"),
-                    "rim": prop("string", "Optional highlight path, stroked along top edges"),
-                    "evenodd": prop("boolean", "Even-odd fill (holes)"),
-                    "scope": prop("string", "project | library"),
+                    "pack": prop("string"), "id": prop("string"),
+                    "path": prop("string", "SVG d"),
+                    "name": prop("string"),
+                    "rim": prop("string"),
+                    "evenodd": prop("boolean"),
+                    "scope": prop("string", "project|library"),
                 ],
                 required: ["pack", "id", "path"])
         ) { [unowned self] a in
@@ -207,9 +196,8 @@ extension MCPServer {
     private func symbolListTool() -> Tool {
         Tool(
             name: "symbol_list",
-            description:
-                "List symbols for repeater items ({\"symbol\":\"pack/name\"}): built-in packs, user library and the project's symbols/*.json.",
-            schema: schema(["pack": prop("string", "Optional pack filter, e.g. basic or chess")]), readOnly: true
+            description: "List available vector symbol packs and ids.",
+            schema: schema(["pack": prop("string")]), readOnly: true
         ) { [unowned self] a in
             let all = Symbols.all(project: store?.url).filter { s in a["pack"]?.string.map { s.pack == $0 } ?? true
             }
