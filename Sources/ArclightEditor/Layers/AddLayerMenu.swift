@@ -43,112 +43,127 @@ struct AddLayerMenu: View {
         let m = Double(min(c.width, c.height))
         let pad = JSONValue.number((m / 9).rounded())
         return VStack(alignment: .leading, spacing: 2) {
-            PopoverMenuRow(title: "Text", symbol: "textformat") {
-                popover = false
-                doc.addNode(
-                    "text",
-                    props: [
-                        "text": "Text", "font": "$display", "size": .number((m / 9).rounded()), "color": "$fg",
-                        "x": pad, "y": pad,
-                        "reveal": [
-                            "by": "char", "stagger": 0.04, "duration": 0.6, "from": ["opacity": 0, "y": 50],
-                            "mask": true,
-                        ],
-                    ])
-            }
-            PopoverMenuRow(title: "Counter", symbol: "number") {
-                popover = false
-                doc.addNode(
-                    "text",
-                    props: [
-                        "text": "{v}%", "font": "$display", "size": .number((m / 4).rounded()), "color": "$fg",
-                        "x": pad, "y": pad,
-                        "tabular": true, "value": ["k": [[0, 0], [1.5, 45, "outExpo"]]],
-                    ])
-            }
+            textAndShapeItems(c: c, cx: cx, cy: cy, m: m, pad: pad)
             PopoverMenuDivider()
-            PopoverMenuRow(title: "Rectangle", symbol: "rectangle") {
-                popover = false
-                doc.addNode(
-                    "shape",
-                    props: [
-                        "shape": "rect", "x": cx, "y": cy, "width": .number((m * 0.37).rounded()),
-                        "height": .number((m * 0.22).rounded()), "fill": "$fg",
-                    ])
-            }
-            PopoverMenuRow(title: "Ellipse", symbol: "circle") {
-                popover = false
-                doc.addNode(
-                    "shape",
-                    props: [
-                        "shape": "ellipse", "x": cx, "y": cy, "width": .number((m * 0.22).rounded()),
-                        "height": .number((m * 0.22).rounded()), "fill": "$fg",
-                    ])
-            }
-            PopoverMenuRow(title: "Line", symbol: "line.diagonal") {
-                popover = false
-                doc.addNode(
-                    "shape",
-                    props: [
-                        "shape": "line", "x": .number((c.width / 2 - m * 0.18).rounded()), "y": cy,
-                        "to": [.number((m * 0.37).rounded()), 0],
-                        "strokeWidth": 3, "stroke": "$fg",
-                        "trim": ["k": [[0, [0, 0]], [0.8, [0, 1], "inOutCubic"]]],
-                    ])
-            }
-            PopoverMenuRow(title: "Symbol", symbol: "star.square", hasSubmenu: true) {
-                showSymbols = true
-            }
-            PopoverMenuRow(title: "Image…", symbol: "photo") {
-                popover = false; addImage()
-            }
-            PopoverMenuRow(title: "Group", symbol: "folder") {
-                popover = false; doc.addNode("group", props: ["x": 0, "y": 0])
-            }
+            threeDItems
             PopoverMenuDivider()
-            PopoverMenuRow(title: "Repeater (3D crowd)", symbol: "square.grid.3x3") {
-                popover = false; doc.addRepeater(symbol: "basic/person")
-            }
-            PopoverMenuRow(title: "Light (3D)", symbol: "light.max") {
-                popover = false
-                doc.addNode(
-                    "light",
-                    props: [
-                        "x": 960, "y": 830, "z": 1500,
-                        "pool": ["radius": 600, "intensity": 0.2, "softness": 1, "falloff": 2],
-                    ])
-            }
-            PopoverMenuRow(title: "Box (3D)", symbol: "cube") {
-                popover = false
-                doc.addNode(
-                    "box",
-                    props: ["x": 960, "y": 740, "z": 600, "size": [400, 400, 400], "color": "$fg", "shade": 0.35])
-            }
-            PopoverMenuRow(title: "Model (3D)…", symbol: "arkit") {
-                popover = false; addModel()
-            }
-            PopoverMenuRow(title: "Room (3D)", symbol: "perspective") {
-                popover = false
-                doc.addNode(
-                    "box",
-                    props: [
-                        "x": 960, "y": 540, "z": 1000, "size": [2400, 1200, 2400], "inside": true, "color": "$fg",
-                        "shade": 0.45,
-                    ], idBase: "room")
-            }
-            PopoverMenuDivider()
-            PopoverMenuRow(title: doc.scene.audio == nil ? "Audio…" : "Replace Audio…", symbol: "waveform") {
-                popover = false; doc.importAudio()
-            }
-            PopoverMenuRow(title: "Sound Effect…", symbol: "speaker.wave.2") {
-                popover = false; doc.importSound()
-            }
-            PopoverMenuRow(title: "From Template…", symbol: "square.stack.3d.up") {
-                popover = false; LibrarySheets.templates(doc, mode: .insert)
-            }
+            mediaItems
         }
         .padding(6)
         .frame(width: 224)
+    }
+
+    @ViewBuilder
+    private func textAndShapeItems(
+        c: CGSize, cx: JSONValue, cy: JSONValue, m: Double, pad: JSONValue
+    ) -> some View {
+        PopoverMenuRow(title: "Text", symbol: "textformat") {
+            popover = false
+            doc.addNode(
+                "text",
+                props: [
+                    "text": "Text", "font": "$display", "size": .number((m / 9).rounded()), "color": "$fg",
+                    "x": pad, "y": pad,
+                    "reveal": [
+                        "by": "char", "stagger": 0.04, "duration": 0.6, "from": ["opacity": 0, "y": 50],
+                        "mask": true,
+                    ],
+                ])
+        }
+        PopoverMenuRow(title: "Counter", symbol: "number") {
+            popover = false
+            doc.addNode(
+                "text",
+                props: [
+                    "text": "{v}%", "font": "$display", "size": .number((m / 4).rounded()), "color": "$fg",
+                    "x": pad, "y": pad,
+                    "tabular": true, "value": ["k": [[0, 0], [1.5, 45, "outExpo"]]],
+                ])
+        }
+        PopoverMenuDivider()
+        PopoverMenuRow(title: "Rectangle", symbol: "rectangle") {
+            popover = false
+            doc.addNode(
+                "shape",
+                props: [
+                    "shape": "rect", "x": cx, "y": cy, "width": .number((m * 0.37).rounded()),
+                    "height": .number((m * 0.22).rounded()), "fill": "$fg",
+                ])
+        }
+        PopoverMenuRow(title: "Ellipse", symbol: "circle") {
+            popover = false
+            doc.addNode(
+                "shape",
+                props: [
+                    "shape": "ellipse", "x": cx, "y": cy, "width": .number((m * 0.22).rounded()),
+                    "height": .number((m * 0.22).rounded()), "fill": "$fg",
+                ])
+        }
+        PopoverMenuRow(title: "Line", symbol: "line.diagonal") {
+            popover = false
+            doc.addNode(
+                "shape",
+                props: [
+                    "shape": "line", "x": .number((c.width / 2 - m * 0.18).rounded()), "y": cy,
+                    "to": [.number((m * 0.37).rounded()), 0],
+                    "strokeWidth": 3, "stroke": "$fg",
+                    "trim": ["k": [[0, [0, 0]], [0.8, [0, 1], "inOutCubic"]]],
+                ])
+        }
+        PopoverMenuRow(title: "Symbol", symbol: "star.square", hasSubmenu: true) { showSymbols = true }
+        PopoverMenuRow(title: "Image…", symbol: "photo") {
+            popover = false; addImage()
+        }
+        PopoverMenuRow(title: "Group", symbol: "folder") {
+            popover = false; doc.addNode("group", props: ["x": 0, "y": 0])
+        }
+    }
+
+    @ViewBuilder
+    private var threeDItems: some View {
+        PopoverMenuRow(title: "Repeater (3D crowd)", symbol: "square.grid.3x3") {
+            popover = false; doc.addRepeater(symbol: "basic/person")
+        }
+        PopoverMenuRow(title: "Light (3D)", symbol: "light.max") {
+            popover = false
+            doc.addNode(
+                "light",
+                props: [
+                    "x": 960, "y": 830, "z": 1500,
+                    "pool": ["radius": 600, "intensity": 0.2, "softness": 1, "falloff": 2],
+                ])
+        }
+        PopoverMenuRow(title: "Box (3D)", symbol: "cube") {
+            popover = false
+            doc.addNode(
+                "box",
+                props: ["x": 960, "y": 740, "z": 600, "size": [400, 400, 400], "color": "$fg", "shade": 0.35])
+        }
+        PopoverMenuRow(title: "Model (3D)…", symbol: "arkit") {
+            popover = false; addModel()
+        }
+        PopoverMenuRow(title: "Room (3D)", symbol: "perspective") {
+            popover = false
+            doc.addNode(
+                "box",
+                props: [
+                    "x": 960, "y": 540, "z": 1000, "size": [2400, 1200, 2400], "inside": true, "color": "$fg",
+                    "shade": 0.45,
+                ], idBase: "room")
+        }
+    }
+
+    @ViewBuilder
+    private var mediaItems: some View {
+        PopoverMenuRow(title: doc.scene.audio == nil ? "Audio…" : "Replace Audio…", symbol: "waveform") {
+            popover = false; doc.importAudio()
+        }
+        PopoverMenuRow(title: "Sound Effect…", symbol: "speaker.wave.2") {
+            popover = false; doc.importSound()
+        }
+        PopoverMenuRow(title: "From Template…", symbol: "square.stack.3d.up") {
+            popover = false; LibrarySheets.templates(doc, mode: .insert)
+        }
     }
 
     private func addModel() {

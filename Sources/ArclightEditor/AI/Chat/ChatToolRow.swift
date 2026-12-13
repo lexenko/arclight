@@ -1,0 +1,145 @@
+import ArclightCore
+import SwiftUI
+
+struct ChatToolRow: View {
+    let item: ChatItem
+    @State private var open = false
+
+    var body: some View {
+        let img = ChatImageCache.image(item)
+        let detail = ChatToolNames.detail(tool: item.tool ?? "", input: item.input)
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                withMotion(Motion.snappy) { open.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    status.frame(width: 12)
+                    Text(item.ok == nil ? ChatToolNames.doing(item.tool ?? "") : ChatToolNames.done(item.tool ?? ""))
+                        .font(UI.small).foregroundStyle(UI.text).lineLimit(1)
+                    if let detail {
+                        Text(detail).font(UI.small).foregroundStyle(UI.dim).lineLimit(1).truncationMode(.middle)
+                    }
+                    Spacer(minLength: 4)
+                    if let d = item.duration, d >= 0.1 {
+                        Text(d < 10 ? String(format: "%.1fs", d) : "\(Int(d.rounded()))s")
+                            .font(.system(size: 10).monospacedDigit()).foregroundStyle(UI.faint)
+                    }
+                    Image(systemName: "chevron.right").font(.system(size: 7.5, weight: .bold))
+                        .foregroundStyle(UI.faint).rotationEffect(.degrees(open ? 90 : 0))
+                }
+                .padding(.horizontal, 8).frame(height: 24)
+                .background(RoundedRectangle(cornerRadius: 6).fill(UI.raised))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).cursor(.pointingHand).help(open ? "Hide tool details" : "Show tool details")
+            if let img, !open {
+                Button {
+                    withMotion(Motion.snappy) { open = true }
+                } label: {
+                    Image(nsImage: img).resizable().aspectRatio(contentMode: .fit).frame(maxHeight: 110)
+                        .clipShape(RoundedRectangle(cornerRadius: 5))
+                        .overlay(RoundedRectangle(cornerRadius: 5).stroke(UI.border, lineWidth: 1))
+                }
+                .buttonStyle(.plain).cursor(.pointingHand).help("Preview from tool — click to expand details")
+                .padding(.leading, 4)
+            }
+            if open {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let tool = item.tool, !tool.isEmpty {
+                        Text(tool).font(UI.monoSmall).foregroundStyle(UI.faint)
+                    }
+                    if let input = item.input, !input.isEmpty, input != "{}" {
+                        Text(input.count > 600 ? String(input.prefix(600)) + "…" : input).font(UI.monoSmall)
+                            .foregroundStyle(UI.faint).textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if !item.text.isEmpty {
+                        Text(item.text).font(UI.monoSmall).foregroundStyle(UI.label2).textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let img {
+                        Image(nsImage: img).resizable().aspectRatio(contentMode: .fit).frame(maxHeight: 200)
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                            .overlay(RoundedRectangle(cornerRadius: 5).stroke(UI.border, lineWidth: 1))
+                    }
+                }
+                .padding(.leading, 18).transition(.opacity)
+            }
+        }
+    }
+
+    @ViewBuilder private var status: some View {
+        switch item.ok {
+        case nil: ProgressView().controlSize(.mini)
+        case true?: Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(UI.success)
+        case false?: Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(UI.danger)
+        }
+    }
+}
+
+struct ChatThinkingRow: View {
+    let item: ChatItem
+    let live: Bool
+    @State private var userOpen: Bool?
+    @State private var pulse = false
+
+    private var isOpen: Bool { userOpen ?? live }
+
+    var body: some View {
+        let text = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                withMotion(Motion.snappy) { userOpen = !isOpen }
+            } label: {
+                HStack(spacing: 4) {
+                    if !text.isEmpty {
+                        Image(systemName: "chevron.right").font(.system(size: 7, weight: .bold))
+                            .rotationEffect(.degrees(isOpen ? 90 : 0))
+                    }
+                    Image(systemName: "brain").font(.system(size: 9))
+                    Text(label).font(UI.small)
+                }
+                .foregroundStyle(UI.dim).opacity(live && pulse ? 0.45 : 1)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).cursor(text.isEmpty ? .arrow : .pointingHand)
+            .disabled(text.isEmpty)
+            .helpIfPresent(text.isEmpty ? "" : isOpen ? "Collapse thinking" : "Expand thinking")
+            if isOpen, !text.isEmpty {
+                if live {
+                    ChatThinkingTail(text: text).padding(.leading, 13)
+                } else {
+                    Text(text).font(UI.small).foregroundStyle(UI.dim).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, 13).transition(.opacity)
+                }
+            }
+        }
+        .onAppear {
+            guard live, !Motion.reduce else { return }
+            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { pulse = true }
+        }
+        .onChange(of: live) { was, now in
+            if !now {
+                withAnimation(nil) { pulse = false }
+                if was { withMotion(Motion.snappy) { userOpen = nil } }
+            }
+        }
+    }
+
+    private var label: String {
+        if live { return "Thinking…" }
+        guard let d = item.duration else { return "Thought" }
+        return d < 1 ? "Thought briefly" : "Thought for \(Int(d.rounded()))s"
+    }
+}
+
+struct ChatThinkingTail: View {
+    let text: String
+    var body: some View {
+        Text(String(text.suffix(700))).font(UI.small).foregroundStyle(UI.faint)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, maxHeight: 64, alignment: .bottomLeading).clipped()
+            .mask(LinearGradient(colors: [.clear, .black, .black], startPoint: .top, endPoint: .bottom))
+    }
+}

@@ -44,94 +44,110 @@ struct HermesUpdateParser {
             if openTools.isEmpty { resumeModelTime(now: now) }
             return [.thinking(text)]
         case "tool_call":
-            guard let id = update["toolCallId"]?.string else { return [] }
-            let name = Self.toolName(from: update["title"]?.string ?? "tool")
-            let rawInput =
-                update["rawInput"]?.object
-                ?? Self.firstText(update["content"]?.array).flatMap {
-                    try? JSONDecoder().decode(JSONValue.self, from: Data($0.utf8))
-                }?.object
-            if name == ChatPlan.toolName {
-                plans.insert(id)
-                if let rawInput, let p = try? ChatPlan.parse(rawInput) { return [.plan(p)] }
-                return []
-            }
-            if name == ChatChoice.toolName {
-                choices[id] = rawInput ?? [:]
-                return []
-            }
-            let wasEmpty = openTools.isEmpty
-            openTools.insert(id)
-            if wasEmpty { pauseModelTime(now: now) }
-            let inputStr: String
-            if let rawInput {
-                inputStr = ChatPrompt.compact(.object(rawInput))
-            } else if let text = Self.firstText(update["content"]?.array) {
-                inputStr = text
-            } else {
-                inputStr = "{}"
-            }
-            return [.toolStart(id: id, name: name, input: inputStr)]
+            return feedToolCall(update, now: now)
         case "tool_call_update":
-            guard let id = update["toolCallId"]?.string else { return [] }
-            let status = update["status"]?.string
-            guard status == "completed" || status == "failed" else { return [] }
-            let ok = status == "completed"
-            if plans.remove(id) != nil { return [] }
-            let content = Self.extractContent(update)
-            if let input = choices.removeValue(forKey: id) {
-                if ok, let c = try? ChatChoice.parse(id: id, input: input) { return [.choice(c)] }
-                return [
-                    .toolStart(id: id, name: ChatChoice.toolName, input: ChatPrompt.compact(.object(input))),
-                    .toolEnd(id: id, ok: false, summary: ChatPrompt.summary(content), image: nil),
-                ]
-            }
-            guard openTools.remove(id) != nil else { return [] }
-            if openTools.isEmpty { resumeModelTime(now: now) }
-            return [
-                .toolEnd(
-                    id: id, ok: ok, summary: ChatPrompt.summary(content), image: ChatPrompt.firstImage(content))
-            ]
+            return feedToolUpdate(update, now: now)
         case "plan":
-            let entries = update["entries"]?.array ?? []
-            var steps: [ChatPlan.Step] = []
-            for (i, e) in entries.enumerated() {
-                guard let rawTitle = e["content"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
-                    !rawTitle.isEmpty
-                else { continue }
-                let cancelled = rawTitle.hasPrefix("[cancelled] ")
-                let cleanTitle = cancelled ? String(rawTitle.dropFirst("[cancelled] ".count)) : rawTitle
-                let title = steps.contains { $0.title == cleanTitle } ? "\(cleanTitle) (\(i + 1))" : cleanTitle
-                let st: ChatPlan.Status
-                if cancelled {
-                    st = .skipped
-                } else {
-                    switch e["status"]?.string {
-                    case "completed": st = .done
-                    case "in_progress": st = .active
-                    default: st = .pending
-                    }
-                }
-                steps.append(ChatPlan.Step(title: title, status: st))
-            }
-            guard !steps.isEmpty else { return [] }
-            return [.plan(ChatPlan(goal: "Plan", steps: Array(steps.prefix(15))))]
+            return feedPlan(update)
         case "usage_update":
-            if let size = update["size"]?.double.map(Int.init), size > 0 {
-                contextWindow = size
-            }
-            if let used = update["used"]?.double.map(Int.init), used > 0 {
-                return [
-                    .usage(
-                        ChatUsage(
-                            scope: .request, model: model, tokens: ChatTokens(input: used),
-                            contextWindow: contextWindow))
-                ]
-            }
-            return []
+            return feedUsage(update)
         default:
             return []
         }
+    }
+
+    private mutating func feedToolCall(_ update: JSONValue, now: Date) -> [ChatEvent] {
+        guard let id = update["toolCallId"]?.string else { return [] }
+        let name = Self.toolName(from: update["title"]?.string ?? "tool")
+        let rawInput =
+            update["rawInput"]?.object
+            ?? Self.firstText(update["content"]?.array).flatMap {
+                try? JSONDecoder().decode(JSONValue.self, from: Data($0.utf8))
+            }?.object
+        if name == ChatPlan.toolName {
+            plans.insert(id)
+            if let rawInput, let p = try? ChatPlan.parse(rawInput) { return [.plan(p)] }
+            return []
+        }
+        if name == ChatChoice.toolName {
+            choices[id] = rawInput ?? [:]
+            return []
+        }
+        let wasEmpty = openTools.isEmpty
+        openTools.insert(id)
+        if wasEmpty { pauseModelTime(now: now) }
+        let inputStr: String
+        if let rawInput {
+            inputStr = ChatPrompt.compact(.object(rawInput))
+        } else if let text = Self.firstText(update["content"]?.array) {
+            inputStr = text
+        } else {
+            inputStr = "{}"
+        }
+        return [.toolStart(id: id, name: name, input: inputStr)]
+    }
+
+    private mutating func feedToolUpdate(_ update: JSONValue, now: Date) -> [ChatEvent] {
+        guard let id = update["toolCallId"]?.string else { return [] }
+        let status = update["status"]?.string
+        guard status == "completed" || status == "failed" else { return [] }
+        let ok = status == "completed"
+        if plans.remove(id) != nil { return [] }
+        let content = Self.extractContent(update)
+        if let input = choices.removeValue(forKey: id) {
+            if ok, let c = try? ChatChoice.parse(id: id, input: input) { return [.choice(c)] }
+            return [
+                .toolStart(id: id, name: ChatChoice.toolName, input: ChatPrompt.compact(.object(input))),
+                .toolEnd(id: id, ok: false, summary: ChatPrompt.summary(content), image: nil),
+            ]
+        }
+        guard openTools.remove(id) != nil else { return [] }
+        if openTools.isEmpty { resumeModelTime(now: now) }
+        return [
+            .toolEnd(
+                id: id, ok: ok, summary: ChatPrompt.summary(content), image: ChatPrompt.firstImage(content))
+        ]
+    }
+
+    private func feedPlan(_ update: JSONValue) -> [ChatEvent] {
+        let entries = update["entries"]?.array ?? []
+        var steps: [ChatPlan.Step] = []
+        for (i, e) in entries.enumerated() {
+            guard let rawTitle = e["content"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+                !rawTitle.isEmpty
+            else { continue }
+            let cancelled = rawTitle.hasPrefix("[cancelled] ")
+            let cleanTitle = cancelled ? String(rawTitle.dropFirst("[cancelled] ".count)) : rawTitle
+            let title = steps.contains { $0.title == cleanTitle } ? "\(cleanTitle) (\(i + 1))" : cleanTitle
+            let st: ChatPlan.Status
+            if cancelled {
+                st = .skipped
+            } else {
+                switch e["status"]?.string {
+                case "completed": st = .done
+                case "in_progress": st = .active
+                default: st = .pending
+                }
+            }
+            steps.append(ChatPlan.Step(title: title, status: st))
+        }
+        guard !steps.isEmpty else { return [] }
+        return [.plan(ChatPlan(goal: "Plan", steps: Array(steps.prefix(15))))]
+    }
+
+    private mutating func feedUsage(_ update: JSONValue) -> [ChatEvent] {
+        if let size = update["size"]?.double.map(Int.init), size > 0 {
+            contextWindow = size
+        }
+        if let used = update["used"]?.double.map(Int.init), used > 0 {
+            return [
+                .usage(
+                    ChatUsage(
+                        scope: .request, model: model, tokens: ChatTokens(input: used),
+                        contextWindow: contextWindow))
+            ]
+        }
+        return []
     }
 
     static func toolName(from title: String) -> String {

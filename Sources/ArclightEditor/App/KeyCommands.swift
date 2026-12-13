@@ -20,59 +20,15 @@ enum KeyCommands {
     }
 
     private static func route(_ e: NSEvent) -> NSEvent? {
-        if e.keyCode == 49, e.modifierFlags.intersection([.command, .control, .option]).isEmpty {
-            let fr = NSApp.keyWindow?.firstResponder
-            if let wc = EditorWindowController.frontmost, wc.doc.isThumbnail,
-                !(fr is NSTextView && (fr as? NSTextView)?.isEditable == true),
-                NSApp.keyWindow?.attachedSheet == nil
-            {
-                if !e.isARepeat, wc.doc.tool != .hand { springTool = wc.doc.tool; wc.doc.tool = .hand }
-                return nil
-            }
-            if let t = fr as? NSTextView, t.isEditable { return e }
-            if fr is NSButton || fr is NSPopUpButton || fr is NSSegmentedControl { return e }
-            if NSApp.keyWindow?.sheetParent == nil, NSApp.keyWindow?.attachedSheet == nil,
-                let wc = EditorWindowController.frontmost
-            {
-                if fr is NSText { NSApp.keyWindow?.makeFirstResponder(nil) }
-                if !wc.doc.isThumbnail { wc.doc.togglePlay() }
-            }
-            return nil
-        }
-        guard let wc = EditorWindowController.frontmost else { return e }
-        if NSApp.keyWindow?.attachedSheet != nil { return e }
+        if let spaceResult = routeSpaceKey(e) { return spaceResult.passThrough ? e : nil }
+        guard let wc = EditorWindowController.frontmost, NSApp.keyWindow?.attachedSheet == nil else { return e }
         let doc = wc.doc
         let mods = e.modifierFlags.intersection([.command, .option, .control, .shift])
         let chars = (e.charactersIgnoringModifiers ?? "").lowercased()
-        if isAIChatFocused(NSApp.keyWindow) {
-            if mods == .command, chars == "n" {
-                doc.chats.newChat()
-                return nil
-            }
-            if mods == .command, chars == "k" {
-                NotificationCenter.default.post(name: .toggleChatSwitcher, object: doc)
-                return nil
-            }
-            if e.keyCode == 48, mods == .control || mods == [.control, .shift] {
-                doc.chats.step(mods.contains(.shift) ? -1 : 1)
-                return nil
-            }
+        if isAIChatFocused(NSApp.keyWindow), let handled = routeChatFocusKey(e, chars: chars, mods: mods, doc: doc) {
+            return handled
         }
-        if let t = NSApp.keyWindow?.firstResponder as? NSTextView, t.isEditable {
-            if e.keyCode == 53 {
-                NotificationCenter.default.post(name: .escapeInTextField, object: t)
-                NSApp.keyWindow?.makeFirstResponder(nil)
-                return nil
-            }
-            return e
-        }
-        if let t = NSApp.keyWindow?.firstResponder as? NSTextView, t.isSelectable, mods == .command,
-            (chars == "c" && t.selectedRange().length > 0) || chars == "a"
-        {
-            return e
-        }
-        if mods == .command, chars == "c" || chars == "a", FloatingRegions.isFocused(NSApp.keyWindow) { return e }
-        if NSApp.keyWindow?.firstResponder is NSText { NSApp.keyWindow?.makeFirstResponder(nil) }
+        if let fr = routeResponderGuard(e, chars: chars, mods: mods) { return fr.passThrough ? e : nil }
         if mods.subtracting(.shift) == .command, (123...126).contains(e.keyCode) {
             let k: Double = mods.contains(.shift) ? 10 : 1
             let d: (Double, Double) =
@@ -81,26 +37,98 @@ enum KeyCommands {
         }
         if doc.isThumbnail, thumbnailCommand(e, doc: doc, mods: mods) { return nil }
         if mods.contains(.command) && !mods.contains(.control) && !mods.contains(.option) {
-            switch (chars, mods.contains(.shift)) {
-            case ("z", false): doc.undoLatest(); return nil
-            case ("z", true): doc.redoLatest(); return nil
-            case ("c", false): doc.copySelection(); return nil
-            case ("x", false): doc.cutSelection(); return nil
-            case ("v", false): doc.paste(); return nil
-            case ("d", false): doc.duplicateSelection(); return nil
-            case ("g", false): doc.groupSelection(); return nil
-            case ("g", true): doc.ungroupSelection(); return nil
-            case ("a", true): doc.selection = nil; return nil
-            case ("l", false): doc.toggleLoop(); return nil
-            case ("/", _), ("?", _): NotificationCenter.default.post(name: .showShortcuts, object: doc); return nil
-            case ("1", false): doc.switchWorkspace(.motion); return nil
-            case ("2", false): doc.switchWorkspace(.thumbnail); return nil
-            default: return e
-            }
+            return routeCommandKey(e, chars: chars, mods: mods, doc: doc)
         }
-
         if doc.isThumbnail { return thumbnailKey(e, doc: doc, wc: wc, mods: mods) }
+        return routeMotionKey(e, chars: chars, mods: mods, doc: doc, wc: wc)
+    }
 
+    private static func routeSpaceKey(_ e: NSEvent) -> (passThrough: Bool, Void)? {
+        guard e.keyCode == 49, e.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return nil }
+        let fr = NSApp.keyWindow?.firstResponder
+        if let wc = EditorWindowController.frontmost, wc.doc.isThumbnail,
+            !(fr is NSTextView && (fr as? NSTextView)?.isEditable == true),
+            NSApp.keyWindow?.attachedSheet == nil
+        {
+            if !e.isARepeat, wc.doc.tool != .hand { springTool = wc.doc.tool; wc.doc.tool = .hand }
+            return (false, ())
+        }
+        if let t = fr as? NSTextView, t.isEditable { return (true, ()) }
+        if fr is NSButton || fr is NSPopUpButton || fr is NSSegmentedControl { return (true, ()) }
+        if NSApp.keyWindow?.sheetParent == nil, NSApp.keyWindow?.attachedSheet == nil,
+            let wc = EditorWindowController.frontmost
+        {
+            if fr is NSText { NSApp.keyWindow?.makeFirstResponder(nil) }
+            if !wc.doc.isThumbnail { wc.doc.togglePlay() }
+        }
+        return (false, ())
+    }
+
+    private static func routeChatFocusKey(
+        _ e: NSEvent, chars: String, mods: NSEvent.ModifierFlags, doc: EditorDocument
+    ) -> NSEvent?? {
+        if mods == .command, chars == "n" {
+            doc.chats.newChat()
+            return .some(nil)
+        }
+        if mods == .command, chars == "k" {
+            NotificationCenter.default.post(name: .toggleChatSwitcher, object: doc)
+            return .some(nil)
+        }
+        if e.keyCode == 48, mods == .control || mods == [.control, .shift] {
+            doc.chats.step(mods.contains(.shift) ? -1 : 1)
+            return .some(nil)
+        }
+        return nil
+    }
+
+    private static func routeResponderGuard(
+        _ e: NSEvent, chars: String, mods: NSEvent.ModifierFlags
+    ) -> (passThrough: Bool, Void)? {
+        if let t = NSApp.keyWindow?.firstResponder as? NSTextView, t.isEditable {
+            if e.keyCode == 53 {
+                NotificationCenter.default.post(name: .escapeInTextField, object: t)
+                NSApp.keyWindow?.makeFirstResponder(nil)
+                return (false, ())
+            }
+            return (true, ())
+        }
+        if let t = NSApp.keyWindow?.firstResponder as? NSTextView, t.isSelectable, mods == .command,
+            (chars == "c" && t.selectedRange().length > 0) || chars == "a"
+        {
+            return (true, ())
+        }
+        if mods == .command, chars == "c" || chars == "a", FloatingRegions.isFocused(NSApp.keyWindow) {
+            return (true, ())
+        }
+        if NSApp.keyWindow?.firstResponder is NSText { NSApp.keyWindow?.makeFirstResponder(nil) }
+        return nil
+    }
+
+    private static func routeCommandKey(
+        _ e: NSEvent, chars: String, mods: NSEvent.ModifierFlags, doc: EditorDocument
+    ) -> NSEvent? {
+        switch (chars, mods.contains(.shift)) {
+        case ("z", false): doc.undoLatest(); return nil
+        case ("z", true): doc.redoLatest(); return nil
+        case ("c", false): doc.copySelection(); return nil
+        case ("x", false): doc.cutSelection(); return nil
+        case ("v", false): doc.paste(); return nil
+        case ("d", false): doc.duplicateSelection(); return nil
+        case ("g", false): doc.groupSelection(); return nil
+        case ("g", true): doc.ungroupSelection(); return nil
+        case ("a", true): doc.selection = nil; return nil
+        case ("l", false): doc.toggleLoop(); return nil
+        case ("/", _), ("?", _): NotificationCenter.default.post(name: .showShortcuts, object: doc); return nil
+        case ("1", false): doc.switchWorkspace(.motion); return nil
+        case ("2", false): doc.switchWorkspace(.thumbnail); return nil
+        default: return e
+        }
+    }
+
+    private static func routeMotionKey(
+        _ e: NSEvent, chars: String, mods: NSEvent.ModifierFlags, doc: EditorDocument, wc: EditorWindowController
+    ) -> NSEvent? {
         guard !mods.contains(.control) else { return e }
         let shift = mods.contains(.shift), opt = mods.contains(.option)
         switch e.keyCode {

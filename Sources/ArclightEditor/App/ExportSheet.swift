@@ -65,77 +65,93 @@ struct ExportSheet: View {
                         "Transparent background (for overlaying in your video editor)", isOn: $job.transparent)
                 }
             }
-            ExportParts.row("Size") {
-                let scales: [Double] = [0.5, 1.0, 2.0]
-                let labels = scales.map { s in "\(Int(doc.canvasSize.width * s))×\(Int(doc.canvasSize.height * s))" }
-                let activeLabel = "\(Int(doc.canvasSize.width * job.scale))×\(Int(doc.canvasSize.height * job.scale))"
-                SegmentedChoice(value: activeLabel, options: labels) { picked in
-                    if let idx = labels.firstIndex(of: picked) { job.scale = scales[idx] }
-                }
-            }
-            if doc.scenes.count > 1 {
-                ExportParts.row("Scenes") {
-                    let options: [(Which, String)] = [
-                        (.current, "This scene"),
-                        (.joined, "All \(doc.scenes.count), joined"),
-                        (.separate, "All, separate files"),
-                    ]
-                    let active = options.first { $0.0 == job.which }?.1
-                    SegmentedChoice(value: active, options: options.map(\.1)) { picked in
-                        if let match = options.first(where: { $0.1 == picked }) { job.which = match.0 }
-                    }
-                }
-                if which == .joined {
-                    Text(
-                        "One file: " + doc.scenes.map { $0.name ?? $0.id }.joined(separator: " → ")
-                            + ". Drag scenes in the Scenes list to change the order."
-                    )
-                    .font(UI.small).foregroundStyle(UI.dim).lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 68)
-                }
-            }
+            sizeRow
+            if doc.scenes.count > 1 { scenesSection }
             ExportParts.folder(outDir, dest: $job.dest)
-            if let progress {
-                HStack(spacing: 8) {
-                    if running { ProgressView().controlSize(.small).scaleEffect(0.7) }
-                    ProgressView(value: progress).tint(UI.accent)
-                    Text("\(Int(progress * 100))%").font(UI.monoSmall).foregroundStyle(UI.dim).frame(width: 36)
-                }
-            }
-            if let error { Text(error).font(UI.small).foregroundStyle(UI.danger).textSelection(.enabled) }
-            if !results.isEmpty {
-                ExportParts.results(count: results.count) {
-                    ForEach(results, id: \.self) { u in
-                        Text(u.lastPathComponent).font(UI.monoSmall).foregroundStyle(UI.text)
-                    }
-                }
-            }
-            HStack {
-                if !results.isEmpty {
-                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(results) }.buttonStyle(
-                        PillButtonStyle())
-                }
-                Spacer()
-                if running {
-                    Button("Cancel Export") { job.cancel() }.buttonStyle(PillButtonStyle())
-                        .help("Stop the export; the unfinished file is removed")
-                }
-                Button(running ? "Hide" : "Close") { isPresented = false }.buttonStyle(PillButtonStyle())
-                    .keyboardShortcut(.cancelAction)
-                    .help(running ? "Keeps exporting — click “Exporting…” in the top bar to come back here" : "")
-                Button("Save current frame as PNG") { still(outDir) }.buttonStyle(PillButtonStyle())
-                    .help(
-                        "Writes the frame at the playhead (\(String(format: "%.2f", doc.viewTime))s) as one PNG — e.g. for a thumbnail"
-                    )
-                Button("Export") { run(outDir) }.buttonStyle(PillButtonStyle(primary: true)).keyboardShortcut(
-                    .defaultAction
-                )
-                .disabled(running)
-            }
+            statusSection(running: running)
+            footerBar(outDir: outDir, running: running)
         }
         .padding(20).frame(width: 540).background(UI.panel)
         .themedRoot()
         .onChange(of: job.format) { _, f in job.transparent = f == .prores }
+    }
+
+    private var sizeRow: some View {
+        ExportParts.row("Size") {
+            let scales: [Double] = [0.5, 1.0, 2.0]
+            let labels = scales.map { s in "\(Int(doc.canvasSize.width * s))×\(Int(doc.canvasSize.height * s))" }
+            let activeLabel = "\(Int(doc.canvasSize.width * job.scale))×\(Int(doc.canvasSize.height * job.scale))"
+            SegmentedChoice(value: activeLabel, options: labels) { picked in
+                if let idx = labels.firstIndex(of: picked) { job.scale = scales[idx] }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var scenesSection: some View {
+        ExportParts.row("Scenes") {
+            let options: [(Which, String)] = [
+                (.current, "This scene"),
+                (.joined, "All \(doc.scenes.count), joined"),
+                (.separate, "All, separate files"),
+            ]
+            let active = options.first { $0.0 == job.which }?.1
+            SegmentedChoice(value: active, options: options.map(\.1)) { picked in
+                if let match = options.first(where: { $0.1 == picked }) { job.which = match.0 }
+            }
+        }
+        if which == .joined {
+            Text(
+                "One file: " + doc.scenes.map { $0.name ?? $0.id }.joined(separator: " → ")
+                    + ". Drag scenes in the Scenes list to change the order."
+            )
+            .font(UI.small).foregroundStyle(UI.dim).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, 68)
+        }
+    }
+
+    @ViewBuilder
+    private func statusSection(running: Bool) -> some View {
+        if let progress {
+            HStack(spacing: 8) {
+                if running { ProgressView().controlSize(.small).scaleEffect(0.7) }
+                ProgressView(value: progress).tint(UI.accent)
+                Text("\(Int(progress * 100))%").font(UI.monoSmall).foregroundStyle(UI.dim).frame(width: 36)
+            }
+        }
+        if let error { Text(error).font(UI.small).foregroundStyle(UI.danger).textSelection(.enabled) }
+        if !results.isEmpty {
+            ExportParts.results(count: results.count) {
+                ForEach(results, id: \.self) { u in
+                    Text(u.lastPathComponent).font(UI.monoSmall).foregroundStyle(UI.text)
+                }
+            }
+        }
+    }
+
+    private func footerBar(outDir: URL, running: Bool) -> some View {
+        HStack {
+            if !results.isEmpty {
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(results) }.buttonStyle(
+                    PillButtonStyle())
+            }
+            Spacer()
+            if running {
+                Button("Cancel Export") { job.cancel() }.buttonStyle(PillButtonStyle())
+                    .help("Stop the export; the unfinished file is removed")
+            }
+            Button(running ? "Hide" : "Close") { isPresented = false }.buttonStyle(PillButtonStyle())
+                .keyboardShortcut(.cancelAction)
+                .help(running ? "Keeps exporting — click “Exporting…” in the top bar to come back here" : "")
+            Button("Save current frame as PNG") { still(outDir) }.buttonStyle(PillButtonStyle())
+                .help(
+                    "Writes the frame at the playhead (\(String(format: "%.2f", doc.viewTime))s) as one PNG — e.g. for a thumbnail"
+                )
+            Button("Export") { run(outDir) }.buttonStyle(PillButtonStyle(primary: true)).keyboardShortcut(
+                .defaultAction
+            )
+            .disabled(running)
+        }
     }
 
     static func fileName(_ s: Scene, at i: Int, of n: Int) -> String {

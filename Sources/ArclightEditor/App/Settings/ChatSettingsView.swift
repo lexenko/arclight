@@ -37,147 +37,15 @@ struct ChatSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Text("Connection").font(UI.small).foregroundStyle(UI.label2).frame(width: 68, alignment: .leading)
-                SegmentedChoice(value: connectionLabel(backend), options: connectionLabels) { label in
-                    let v = connectionKind(label)
-                    backend = v
-                    ChatSettings.backend = v
-                    NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                    if v == .hermes { detectHermes() }
-                    if v == .cli { detectCLI() }
-                }
-                .frame(maxWidth: 320)
-            }
+            connectionRow
             if backend == .hermes {
-                Text(
-                    "Uses your local Hermes Agent CLI (hermes acp) with its configured provider, model, and credentials (for example Alibaba Token Plan)."
-                )
-                .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
-                CLIDetectRow(
-                    placeholder: "Path (empty: find hermes automatically)",
-                    notFound: "Not found — install Hermes or set its path",
-                    path: $hermesPath,
-                    found: hermesFound,
-                    checking: checkingHermes
-                ) {
-                    ChatSettings.hermesPath = hermesPath
-                    NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                    detectHermes(force: true)
-                }
-                HStack(spacing: 8) {
-                    Text("Model").font(UI.small).foregroundStyle(UI.label2).frame(width: 68, alignment: .leading)
-                    FieldButton(spacing: 6, height: 26, action: { modelPopover.toggle() }) {
-                        Text(currentHermesModelLabel).font(UI.font).foregroundStyle(UI.text)
-                            .lineLimit(1).truncationMode(.tail)
-                    }
-                    .frame(maxWidth: 300)
-                    .fastPopover(isPresented: $modelPopover, edge: .bottom, align: .leading) {
-                        HermesModelPickerContent(
-                            catalog: hermesCatalog,
-                            selected: hermesModel,
-                            loading: checkingHermes,
-                            onReload: { detectHermes(force: true) }
-                        ) { id in
-                            ChatSettings.hermesModel = id
-                            hermesModel = id
-                            NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                            modelPopover = false
-                        }
-                        .popoverChrome(width: 320)
-                    }
-                }
+                hermesSection
             } else {
-                if backend == .api {
-                    APIKeyField(
-                        name: "Anthropic API key", read: { KeychainStore.chatKey() }, write: KeychainStore.setChatKey,
-                        ready: "Ready — open the AI panel (⌥⌘A) ▸ Chat",
-                        missing: "No key — create one in the Anthropic Console",
-                        link: ("Open Console", URL(string: "https://console.anthropic.com/settings/keys")!),
-                        changed: { NotificationCenter.default.post(name: .chatSettingsChanged, object: nil) })
-                } else {
-                    HStack(alignment: .top, spacing: 7) {
-                        Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11))
-                            .foregroundStyle(UI.warning)
-                        Text(
-                            "Risky / unsupported by provider: runs through your local Claude Code CLI and its login (subscription or key). Provider terms may not allow consumer subscriptions via third-party apps, and behavior can break across CLI updates."
-                        )
-                        .font(UI.small).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(9)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(UI.warning.opacity(0.1)))
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(UI.warning.opacity(0.28), lineWidth: 1))
-                    CLIDetectRow(
-                        placeholder: "Path (empty: find claude automatically)",
-                        notFound: "Not found — install Claude Code or set its path",
-                        path: $cliPath,
-                        found: cliFound,
-                        checking: checkingCLI
-                    ) {
-                        ChatSettings.cliPath = cliPath
-                        NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                        detectCLI()
-                    }
-                }
-                HStack(spacing: 8) {
-                    Text("Model").font(UI.small).foregroundStyle(UI.label2).frame(width: 68, alignment: .leading)
-                    FieldButton(spacing: 6, height: 26, action: { modelPopover.toggle() }) {
-                        Text(model.label).font(UI.font).foregroundStyle(UI.text)
-                    }
-                    .frame(width: 170)
-                    .fastPopover(isPresented: $modelPopover, edge: .bottom, align: .leading) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            AnthropicModelList(selected: model) { m in
-                                ChatSettings.model = m
-                                model = m
-                                NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                                modelPopover = false
-                            }
-                        }
-                        .popoverChrome(width: 240)
-                    }
-                }
+                anthropicSection
             }
-            HStack(alignment: .center, spacing: 8) {
-                Text("Effort").font(UI.small).foregroundStyle(UI.label2).frame(width: 68, alignment: .leading)
-                EffortSlider(selected: effort) { v in
-                    effort = v; ChatSettings.effort = v;
-                    NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                }
-                .frame(width: 240)
-            }
-            Text("Higher effort thinks longer: better on big changes, slower and costlier on small ones.")
-                .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
-            HStack(alignment: .center, spacing: 8) {
-                Text("Ask first").font(UI.small).foregroundStyle(UI.label2).frame(width: 68, alignment: .leading)
-                HStack(spacing: 6) {
-                    ForEach(ChatChoice.Stage.direction, id: \.self) { st in
-                        ChipToggle(title: st.label, isOn: binding(st))
-                    }
-                }
-            }
-            .padding(.top, 2)
-            Text(
-                "Before building a new scene, the AI checks these with you in the chat: a short brief, a few style frames to pick from, a storyboard of still beats, and how things move. Turn all off to build straight away, or say “just build it”."
-            )
-            .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
+            directionSection
             if backend == .api {
-                HStack(spacing: 8) {
-                    ThemedSwitch(
-                        isOn: Binding(
-                            get: { web },
-                            set: { v in
-                                web = v; ChatSettings.webSearch = v;
-                                NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                            }
-                        ))
-                    Text("Let the AI search the web").font(UI.small).foregroundStyle(UI.text)
-                }
-                .padding(.top, 2)
-                Text(
-                    "For references, facts and finding free assets. About 1 cent per search (billed by Anthropic with the chat); up to 5 searches per reply."
-                )
-                .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
+                webSearchSection
             }
         }
         .onAppear {
@@ -185,9 +53,169 @@ struct ChatSettingsView: View {
             if backend == .cli { detectCLI() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .chatSettingsChanged)) { _ in
-            backend = ChatSettings.backend; model = ChatSettings.model
-            hermesModel = ChatSettings.hermesModel; effort = ChatSettings.effort
+            backend = ChatSettings.backend
+            model = ChatSettings.model
+            hermesModel = ChatSettings.hermesModel
+            effort = ChatSettings.effort
         }
+    }
+
+    private var connectionRow: some View {
+        HStack(spacing: 8) {
+            Text("Connection").font(UI.small).foregroundStyle(UI.label2).frame(width: 68, alignment: .leading)
+            SegmentedChoice(value: connectionLabel(backend), options: connectionLabels) { label in
+                let v = connectionKind(label)
+                backend = v
+                ChatSettings.backend = v
+                NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
+                if v == .hermes { detectHermes() }
+                if v == .cli { detectCLI() }
+            }
+            .frame(maxWidth: 320)
+        }
+    }
+
+    @ViewBuilder
+    private var hermesSection: some View {
+        Text(
+            "Uses your local Hermes Agent CLI (hermes acp) with its configured provider, model, and credentials (for example Alibaba Token Plan)."
+        )
+        .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
+        CLIDetectRow(
+            placeholder: "Path (empty: find hermes automatically)",
+            notFound: "Not found — install Hermes or set its path",
+            path: $hermesPath,
+            found: hermesFound,
+            checking: checkingHermes
+        ) {
+            ChatSettings.hermesPath = hermesPath
+            NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
+            detectHermes(force: true)
+        }
+        HStack(spacing: 8) {
+            Text("Model").font(UI.small).foregroundStyle(UI.label2).frame(width: 68, alignment: .leading)
+            FieldButton(spacing: 6, height: 26, action: { modelPopover.toggle() }) {
+                Text(currentHermesModelLabel).font(UI.font).foregroundStyle(UI.text)
+                    .lineLimit(1).truncationMode(.tail)
+            }
+            .frame(maxWidth: 300)
+            .fastPopover(isPresented: $modelPopover, edge: .bottom, align: .leading) {
+                HermesModelPickerContent(
+                    catalog: hermesCatalog,
+                    selected: hermesModel,
+                    loading: checkingHermes,
+                    onReload: { detectHermes(force: true) }
+                ) { id in
+                    ChatSettings.hermesModel = id
+                    hermesModel = id
+                    NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
+                    modelPopover = false
+                }
+                .popoverChrome(width: 320)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var anthropicSection: some View {
+        if backend == .api {
+            APIKeyField(
+                name: "Anthropic API key", read: { KeychainStore.chatKey() }, write: KeychainStore.setChatKey,
+                ready: "Ready — open the AI panel (⌥⌘A) ▸ Chat",
+                missing: "No key — create one in the Anthropic Console",
+                link: ("Open Console", URL(string: "https://console.anthropic.com/settings/keys")!),
+                changed: { NotificationCenter.default.post(name: .chatSettingsChanged, object: nil) })
+        } else {
+            HStack(alignment: .top, spacing: 7) {
+                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11))
+                    .foregroundStyle(UI.warning)
+                Text(
+                    "Risky / unsupported by provider: runs through your local Claude Code CLI and its login (subscription or key). Provider terms may not allow consumer subscriptions via third-party apps, and behavior can break across CLI updates."
+                )
+                .font(UI.small).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(9)
+            .background(RoundedRectangle(cornerRadius: 6).fill(UI.warning.opacity(0.1)))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(UI.warning.opacity(0.28), lineWidth: 1))
+            CLIDetectRow(
+                placeholder: "Path (empty: find claude automatically)",
+                notFound: "Not found — install Claude Code or set its path",
+                path: $cliPath,
+                found: cliFound,
+                checking: checkingCLI
+            ) {
+                ChatSettings.cliPath = cliPath
+                NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
+                detectCLI()
+            }
+        }
+        HStack(spacing: 8) {
+            Text("Model").font(UI.small).foregroundStyle(UI.label2).frame(width: 68, alignment: .leading)
+            FieldButton(spacing: 6, height: 26, action: { modelPopover.toggle() }) {
+                Text(model.label).font(UI.font).foregroundStyle(UI.text)
+            }
+            .frame(width: 170)
+            .fastPopover(isPresented: $modelPopover, edge: .bottom, align: .leading) {
+                VStack(alignment: .leading, spacing: 4) {
+                    AnthropicModelList(selected: model) { m in
+                        ChatSettings.model = m
+                        model = m
+                        NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
+                        modelPopover = false
+                    }
+                }
+                .popoverChrome(width: 240)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var directionSection: some View {
+        HStack(alignment: .center, spacing: 8) {
+            Text("Effort").font(UI.small).foregroundStyle(UI.label2).frame(width: 68, alignment: .leading)
+            EffortSlider(selected: effort) { v in
+                effort = v
+                ChatSettings.effort = v
+                NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
+            }
+            .frame(width: 240)
+        }
+        Text("Higher effort thinks longer: better on big changes, slower and costlier on small ones.")
+            .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .center, spacing: 8) {
+            Text("Ask first").font(UI.small).foregroundStyle(UI.label2).frame(width: 68, alignment: .leading)
+            HStack(spacing: 6) {
+                ForEach(ChatChoice.Stage.direction, id: \.self) { st in
+                    ChipToggle(title: st.label, isOn: binding(st))
+                }
+            }
+        }
+        .padding(.top, 2)
+        Text(
+            "Before building a new scene, the AI checks these with you in the chat: a short brief, a few style frames to pick from, a storyboard of still beats, and how things move. Turn all off to build straight away, or say “just build it”."
+        )
+        .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    private var webSearchSection: some View {
+        HStack(spacing: 8) {
+            ThemedSwitch(
+                isOn: Binding(
+                    get: { web },
+                    set: { v in
+                        web = v
+                        ChatSettings.webSearch = v
+                        NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
+                    }
+                ))
+            Text("Let the AI search the web").font(UI.small).foregroundStyle(UI.text)
+        }
+        .padding(.top, 2)
+        Text(
+            "For references, facts and finding free assets. About 1 cent per search (billed by Anthropic with the chat); up to 5 searches per reply."
+        )
+        .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
     }
 
     private var currentHermesModelLabel: String {

@@ -17,102 +17,113 @@ struct ChatInput: View {
             if !chat.queue.isEmpty {
                 ChatQueue(chat: chat).transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            if !chat.pending.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(chat.pending) { a in
-                            AttachmentChip(attachment: a) { chat.remove(a) }
-                        }
-                    }
-                }
-            }
-            VStack(spacing: 0) {
-                ChatTextView(
-                    text: $chat.draft, height: $height, focused: $focused, enabled: chat.hasCredentials,
-                    visible: visible, submit: { chat.send() },
-                    escape: {
-                        guard chat.running else { return false }
-                        chat.stop()
-                        return true
-                    },
-                    files: { chat.attach(files: $0) },
-                    image: { chat.attach(image: $0) }
-                )
-                .frame(height: height)
-                .overlay(alignment: .topLeading) {
-                    if chat.draft.isEmpty {
-                        Text(placeholder).font(UI.font).foregroundStyle(UI.faint)
-                            .padding(.leading, ChatTextView.inset.width + 5).padding(.top, ChatTextView.inset.height)
-                            .allowsHitTesting(false)
-                    }
-                }
-                HStack(spacing: 2) {
-                    ChatBrainMenu()
-                        .layoutPriority(1)
-                    ChatModelMenu()
-                        .layoutPriority(0.5)
-                    Spacer(minLength: 4)
-                    Group {
-                        IconButton(symbol: "paperclip", help: "Attach images or files (or paste / drop them)") {
-                            pickFiles()
-                        }
-                        .disabled(!chat.hasCredentials)
-                        IconButton(symbol: "camera.viewfinder", help: "Attach the frame the viewer shows now") {
-                            chat.attachFrame()
-                        }
-                        .disabled(!chat.hasCredentials)
-                        if chat.running {
-                            if chat.canSend {
-                                IconButton(
-                                    symbol: "text.line.last.and.arrowtriangle.forward",
-                                    help: "Queue: sent when the AI finishes (Return)", active: true
-                                ) { chat.send() }
-                            }
-                            Button {
-                                chat.stop()
-                            } label: {
-                                Group {
-                                    if chat.stopping {
-                                        ProgressView().controlSize(.mini)
-                                    } else {
-                                        Image(systemName: "stop.fill").font(.system(size: 9, weight: .bold))
-                                    }
-                                }
-                                .foregroundStyle(UI.text)
-                                .frame(width: 26, height: 26)
-                                .background(Circle().fill(UI.raised))
-                                .overlay(Circle().strokeBorder(UI.border, lineWidth: 1))
-                                .contentShape(Circle())
-                            }
-                            .buttonStyle(.plain).cursor(.pointingHand).disabled(chat.stopping).help("Stop the AI (Esc)")
-                        } else {
-                            Button {
-                                chat.send()
-                            } label: {
-                                Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold))
-                                    .foregroundStyle(chat.canSend ? UI.onAccent : UI.faint)
-                                    .frame(width: 26, height: 26)
-                                    .background(Circle().fill(chat.canSend ? UI.accent : UI.raised))
-                                    .contentShape(Circle())
-                            }
-                            .buttonStyle(.plain).cursor(.pointingHand).disabled(!chat.canSend).help("Send (Return)")
-                        }
-                    }
-                    .fixedSize()
-                    .layoutPriority(3)
-                }
-                .padding(.horizontal, 7).padding(.bottom, 7)
-            }
-            .padding(.top, 3)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(UI.field))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(focused ? UI.accent.opacity(0.55) : UI.fieldBorder, lineWidth: 1)
-                    .animation(UI.fade, value: focused)
-            )
-            .shadow(color: .black.opacity(UI.isDark ? 0.16 : 0.05), radius: 4, y: 2)
+            if !chat.pending.isEmpty { pendingStrip }
+            composerBox
         }
         .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 12)
+    }
+
+    private var pendingStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(chat.pending) { a in
+                    AttachmentChip(attachment: a) { chat.remove(a) }
+                }
+            }
+        }
+    }
+
+    private var composerBox: some View {
+        VStack(spacing: 0) {
+            ChatTextView(
+                text: $chat.draft, height: $height, focused: $focused, enabled: chat.hasCredentials,
+                visible: visible, submit: { chat.send() },
+                escape: {
+                    guard chat.running else { return false }
+                    chat.stop()
+                    return true
+                },
+                files: { chat.attach(files: $0) },
+                image: { chat.attach(image: $0) }
+            )
+            .frame(height: height)
+            .overlay(alignment: .topLeading) {
+                if chat.draft.isEmpty {
+                    Text(placeholder).font(UI.font).foregroundStyle(UI.faint)
+                        .padding(.leading, ChatTextView.inset.width + 5).padding(.top, ChatTextView.inset.height)
+                        .allowsHitTesting(false)
+                }
+            }
+            composerToolbar
+        }
+        .padding(.top, 3)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(UI.field))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(focused ? UI.accent.opacity(0.55) : UI.fieldBorder, lineWidth: 1)
+                .animation(UI.fade, value: focused)
+        )
+        .shadow(color: .black.opacity(UI.isDark ? 0.16 : 0.05), radius: 4, y: 2)
+    }
+
+    private var composerToolbar: some View {
+        HStack(spacing: 2) {
+            ChatBrainMenu().layoutPriority(1)
+            ChatModelMenu().layoutPriority(0.5)
+            Spacer(minLength: 4)
+            Group {
+                IconButton(symbol: "paperclip", help: "Attach images or files (or paste / drop them)") { pickFiles() }
+                    .disabled(!chat.hasCredentials)
+                IconButton(symbol: "camera.viewfinder", help: "Attach the frame the viewer shows now") {
+                    chat.attachFrame()
+                }
+                .disabled(!chat.hasCredentials)
+                actionButton
+            }
+            .fixedSize()
+            .layoutPriority(3)
+        }
+        .padding(.horizontal, 7).padding(.bottom, 7)
+    }
+
+    @ViewBuilder
+    private var actionButton: some View {
+        if chat.running {
+            if chat.canSend {
+                IconButton(
+                    symbol: "text.line.last.and.arrowtriangle.forward",
+                    help: "Queue: sent when the AI finishes (Return)", active: true
+                ) { chat.send() }
+            }
+            Button {
+                chat.stop()
+            } label: {
+                Group {
+                    if chat.stopping {
+                        ProgressView().controlSize(.mini)
+                    } else {
+                        Image(systemName: "stop.fill").font(.system(size: 9, weight: .bold))
+                    }
+                }
+                .foregroundStyle(UI.text)
+                .frame(width: 26, height: 26)
+                .background(Circle().fill(UI.raised))
+                .overlay(Circle().strokeBorder(UI.border, lineWidth: 1))
+                .contentShape(Circle())
+            }
+            .buttonStyle(.plain).cursor(.pointingHand).disabled(chat.stopping).help("Stop the AI (Esc)")
+        } else {
+            Button {
+                chat.send()
+            } label: {
+                Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(chat.canSend ? UI.onAccent : UI.faint)
+                    .frame(width: 26, height: 26)
+                    .background(Circle().fill(chat.canSend ? UI.accent : UI.raised))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain).cursor(.pointingHand).disabled(!chat.canSend).help("Send (Return)")
+        }
     }
 
     private var placeholder: String {
@@ -205,227 +216,6 @@ struct AttachmentThumb: View {
     }
 }
 
-struct ChatTextView: NSViewRepresentable {
-    @Binding var text: String
-    @Binding var height: CGFloat
-    @Binding var focused: Bool
-    var enabled: Bool
-    var visible = true
-    var submit: () -> Void
-    var escape: () -> Bool
-    var files: ([URL]) -> Void
-    var image: (Data) -> Void
-
-    static let inset = NSSize(width: 6, height: 7)
-    static let lineHeight: CGFloat = 16
-    static var minHeight: CGFloat { lineHeight + inset.height * 2 }
-    static var maxHeight: CGFloat { lineHeight * 10 + inset.height * 2 }
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSScrollView()
-        scroll.drawsBackground = false
-        scroll.borderType = .noBorder
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.scrollerStyle = .overlay
-        let tv = ChatNSTextView()
-        tv.autoresizingMask = [.width]
-        tv.isVerticallyResizable = true
-        tv.isHorizontallyResizable = false
-        tv.textContainer?.widthTracksTextView = true
-        tv.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
-        tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-        tv.font = NSFont.systemFont(ofSize: 12.5)
-        tv.drawsBackground = false
-        tv.isRichText = false
-        tv.importsGraphics = false
-        tv.allowsUndo = true
-        tv.isAutomaticQuoteSubstitutionEnabled = false
-        tv.isAutomaticDashSubstitutionEnabled = false
-        tv.textContainerInset = Self.inset
-        tv.string = text
-        tv.delegate = context.coordinator
-        tv.owner = context.coordinator
-        tv.registerForDraggedTypes([.fileURL, .png, .tiff])
-        Self.applyTheme(tv)
-        context.coordinator.observeTheme(tv)
-        scroll.documentView = tv
-        tv.postsFrameChangedNotifications = true
-        context.coordinator.observeWidth(tv)
-        context.coordinator.wasVisible = visible
-        DispatchQueue.main.async {
-            if visible { tv.window?.makeFirstResponder(tv) }
-            context.coordinator.measure(tv)
-        }
-        return scroll
-    }
-
-    func updateNSView(_ scroll: NSScrollView, context: Context) {
-        context.coordinator.parent = self
-        guard let tv = scroll.documentView as? ChatNSTextView else { return }
-        if tv.string != text {
-            tv.string = text
-            tv.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
-            context.coordinator.measure(tv)
-        }
-        if tv.isEditable != enabled { tv.isEditable = enabled }
-        if visible != context.coordinator.wasVisible {
-            context.coordinator.wasVisible = visible
-            DispatchQueue.main.async {
-                guard let w = tv.window else { return }
-                if visible { w.makeFirstResponder(tv) } else if w.firstResponder === tv { w.makeFirstResponder(nil) }
-            }
-        }
-    }
-
-    static func applyTheme(_ tv: NSTextView) {
-        let c = NSColor(UI.text)
-        if tv.textColor != c { tv.textColor = c }
-        if tv.insertionPointColor != c { tv.insertionPointColor = c }
-        tv.typingAttributes[.foregroundColor] = c
-        tv.typingAttributes[.font] = NSFont.systemFont(ofSize: 12.5)
-    }
-
-    final class Coordinator: NSObject, NSTextViewDelegate {
-        var parent: ChatTextView
-        private var themeToken: NSObjectProtocol?
-        init(_ p: ChatTextView) { parent = p }
-        private var frameToken: NSObjectProtocol?
-        private var lastWidth: CGFloat = 0
-        var wasVisible = true
-        deinit {
-            if let t = themeToken { NotificationCenter.default.removeObserver(t) }
-            if let t = frameToken { NotificationCenter.default.removeObserver(t) }
-        }
-
-        func observeWidth(_ tv: NSTextView) {
-            frameToken = NotificationCenter.default.addObserver(
-                forName: NSView.frameDidChangeNotification, object: tv, queue: .main
-            ) { [weak self, weak tv] _ in
-                guard let self, let tv, abs(tv.frame.width - self.lastWidth) > 0.5 else { return }
-                self.lastWidth = tv.frame.width
-                self.measure(tv)
-            }
-        }
-
-        func observeTheme(_ tv: NSTextView) {
-            themeToken = NotificationCenter.default.addObserver(forName: .appThemeChanged, object: nil, queue: .main) {
-                [weak tv] _ in
-                if let tv { ChatTextView.applyTheme(tv) }
-            }
-        }
-
-        func textDidChange(_ n: Notification) {
-            guard let tv = n.object as? NSTextView else { return }
-            parent.text = tv.string
-            measure(tv)
-        }
-
-        func focusChanged(_ on: Bool) { DispatchQueue.main.async { self.parent.focused = on } }
-
-        func measure(_ tv: NSTextView) {
-            guard let lm = tv.layoutManager, let tc = tv.textContainer else { return }
-            guard tv.frame.width > 40, tc.size.width > 20 else {
-                if tv.string.isEmpty, abs(parent.height - ChatTextView.minHeight) > 0.5 {
-                    parent.height = ChatTextView.minHeight
-                }
-                return
-            }
-            lm.ensureLayout(for: tc)
-            let used = lm.usedRect(for: tc).height + tv.textContainerInset.height * 2
-            let h = min(max(ceil(used), ChatTextView.minHeight), ChatTextView.maxHeight)
-            if abs(h - parent.height) > 0.5 { parent.height = h }
-            tv.scrollRangeToVisible(tv.selectedRange())
-        }
-
-        func textView(_ tv: NSTextView, doCommandBy sel: Selector) -> Bool {
-            switch sel {
-            case #selector(NSResponder.insertNewline(_:)):
-                let mods = NSApp.currentEvent?.modifierFlags ?? []
-                if mods.contains(.shift) || mods.contains(.option) {
-                    tv.insertNewlineIgnoringFieldEditor(nil)
-                } else if !tv.hasMarkedText() {
-                    parent.submit()
-                }
-                return true
-            case #selector(NSResponder.insertLineBreak(_:)),
-                #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
-                tv.insertNewlineIgnoringFieldEditor(nil)
-                return true
-            case #selector(NSResponder.cancelOperation(_:)):
-                return parent.escape()
-            default:
-                return false
-            }
-        }
-
-        func take(_ pb: NSPasteboard) -> Bool {
-            let urls =
-                (pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
-            if !urls.isEmpty {
-                parent.files(urls)
-                return true
-            }
-            if let png = Self.png(pb) {
-                parent.image(png)
-                return true
-            }
-            return false
-        }
-
-        static func png(_ pb: NSPasteboard) -> Data? {
-            if let d = pb.data(forType: .png) { return d }
-            guard let tiff = pb.data(forType: .tiff), let rep = NSBitmapImageRep(data: tiff) else { return nil }
-            return rep.representation(using: .png, properties: [:])
-        }
-    }
-}
-
-final class ChatNSTextView: NSTextView {
-    weak var owner: ChatTextView.Coordinator?
-
-    override func becomeFirstResponder() -> Bool {
-        let ok = super.becomeFirstResponder()
-        if ok { owner?.focusChanged(true) }
-        return ok
-    }
-
-    override func resignFirstResponder() -> Bool {
-        let ok = super.resignFirstResponder()
-        if ok { owner?.focusChanged(false) }
-        return ok
-    }
-
-    override func paste(_ sender: Any?) {
-        if owner?.take(.general) == true { return }
-        pasteAsPlainText(sender)
-    }
-
-    override var readablePasteboardTypes: [NSPasteboard.PasteboardType] {
-        [.fileURL, .png, .tiff] + super.readablePasteboardTypes
-    }
-
-    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        Self.hasFiles(sender.draggingPasteboard) ? .copy : super.draggingEntered(sender)
-    }
-
-    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
-        Self.hasFiles(sender.draggingPasteboard) ? .copy : super.draggingUpdated(sender)
-    }
-
-    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        if Self.hasFiles(sender.draggingPasteboard), owner?.take(sender.draggingPasteboard) == true { return true }
-        return super.performDragOperation(sender)
-    }
-
-    static func hasFiles(_ pb: NSPasteboard) -> Bool {
-        pb.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
-            || pb.data(forType: .png) != nil || pb.data(forType: .tiff) != nil
-    }
-}
-
 private struct ChatQueue: View {
     @Bindable var chat: ChatController
 
@@ -454,128 +244,6 @@ private struct ChatQueue: View {
                 }
                 .padding(.leading, 8).frame(height: 26)
                 .background(RoundedRectangle(cornerRadius: 7).fill(UI.raised))
-            }
-        }
-    }
-}
-
-struct ChatBrainMenu: View {
-    @State private var backend = ChatSettings.backend
-    @State private var model = ChatSettings.model
-    @State private var hermesModel = ChatSettings.hermesModel
-    @State private var hermesPath = ChatSettings.hermesPath
-    @State private var hermesCatalog = HermesModelCatalog.Snapshot()
-    @State private var loadingHermes = false
-    @State private var modelPopover = false
-    @State private var effort = ChatSettings.effort
-    @State private var effortPopover = false
-
-    private var modelDisplayName: String {
-        if backend == .hermes {
-            let active = hermesModel.isEmpty ? hermesCatalog.current : hermesModel
-            return active.map(HermesModelOption.shortId) ?? "Hermes"
-        }
-        return model.label
-    }
-
-    var body: some View {
-        HStack(spacing: 2) {
-            modelButton
-                .layoutPriority(1)
-            effortButton
-                .fixedSize()
-                .layoutPriority(2)
-        }
-        .onAppear { if backend == .hermes { loadHermesModels() } }
-        .onReceive(NotificationCenter.default.publisher(for: .chatSettingsChanged)) { _ in
-            let backendChanged = backend != ChatSettings.backend || hermesPath != ChatSettings.hermesPath
-            backend = ChatSettings.backend
-            model = ChatSettings.model
-            hermesModel = ChatSettings.hermesModel
-            hermesPath = ChatSettings.hermesPath
-            effort = ChatSettings.effort
-            if backend == .hermes, backendChanged || hermesCatalog.models.isEmpty { loadHermesModels() }
-        }
-    }
-
-    private var modelButton: some View {
-        HeaderChip(active: modelPopover, action: { modelPopover.toggle() }) {
-            HStack(spacing: 4) {
-                if backend == .cli || backend == .hermes {
-                    Image(systemName: "terminal").font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(UI.dim)
-                }
-                Text(modelDisplayName).font(.system(size: 11.5, weight: .medium)).lineLimit(1).truncationMode(.tail)
-                Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
-                    .foregroundStyle(UI.faint)
-                    .rotationEffect(.degrees(modelPopover ? 180 : 0))
-            }
-            .frame(maxWidth: 145, alignment: .leading)
-        }
-        .frame(minWidth: 52, alignment: .leading)
-        .help(backend == .hermes ? "Chat model: \(modelDisplayName) (Hermes)" : "Chat model: \(modelDisplayName)")
-        .fastPopover(isPresented: $modelPopover, edge: .top, align: .leading) {
-            VStack(alignment: .leading, spacing: 8) {
-                if backend == .hermes {
-                    HermesModelPickerContent(
-                        catalog: hermesCatalog, selected: hermesModel, loading: loadingHermes,
-                        showAISettingsLink: true, onReload: { loadHermesModels(force: true) }
-                    ) { id in
-                        ChatSettings.hermesModel = id; hermesModel = id
-                        NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                        modelPopover = false
-                    }
-                    .onAppear { loadHermesModels() }
-                } else {
-                    AnthropicModelList(selected: model) { m in
-                        ChatSettings.model = m; model = m
-                        NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                        modelPopover = false
-                    }
-                }
-            }
-            .popoverChrome(width: backend == .hermes ? 310 : 250)
-        }
-    }
-
-    private var effortButton: some View {
-        HeaderChip(active: effortPopover, action: { effortPopover.toggle() }) {
-            HStack(spacing: 3) {
-                Image(systemName: "gauge.with.dots.needle.33percent").font(.system(size: 9.5, weight: .medium))
-                    .foregroundStyle(UI.dim)
-                Text(effort.label).font(.system(size: 11.5, weight: .medium)).lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
-                    .foregroundStyle(UI.faint)
-                    .rotationEffect(.degrees(effortPopover ? 180 : 0))
-            }
-        }
-        .help("Thinking effort: \(effort.label)")
-        .fastPopover(isPresented: $effortPopover, edge: .top, align: .leading) {
-            VStack(alignment: .leading, spacing: 6) {
-                SmallCapsLabel("Thinking effort")
-                EffortSlider(selected: effort) { e in
-                    effort = e
-                    ChatSettings.effort = e
-                }
-            }
-            .popoverChrome(width: 244)
-            .onDisappear { NotificationCenter.default.post(name: .chatSettingsChanged, object: nil) }
-        }
-    }
-
-    private func loadHermesModels(force: Bool = false) {
-        let custom = ChatSettings.hermesPath
-        Task.detached {
-            guard let exe = CLILocator.locateHermes(custom: custom) else { return }
-            if !force, let cached = HermesModelCatalog.cached(for: exe) {
-                await MainActor.run { hermesCatalog = cached }
-                return
-            }
-            await MainActor.run { loadingHermes = true }
-            let snap = await HermesModelCatalog.fetch(executable: exe, force: force)
-            await MainActor.run {
-                hermesCatalog = snap
-                loadingHermes = false
             }
         }
     }
