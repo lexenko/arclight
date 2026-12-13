@@ -33,9 +33,8 @@ extension MCPServer {
     func outputURL(_ path: String, in s: ProjectStore) throws -> URL {
         let url = URL(expandingPath: path)
         guard chat else { return url }
-        let root = s.url.resolvingSymlinksInPath().standardizedFileURL.path
-        let target = url.resolvingSymlinksInPath().standardizedFileURL.path
-        guard target == root || target.hasPrefix(root + "/") else {
+        let root = PathGuard.resolvedPath(s.url)
+        guard PathGuard.isInside(url, root: s.url) else {
             throw ToolError("in the editor's chat, files are only written inside the project: \(root)")
         }
         return url

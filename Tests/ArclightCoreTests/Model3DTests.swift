@@ -77,6 +77,22 @@ enum TestGLB {
         #expect(throws: MeshError.self) { _ = try GLB.parse(cut) }
     }
 
+    @Test func craftedGLTFTraversalAndOOMAreRejected() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("gltf-sec-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(throws: MeshError.self) { _ = try GLB.external("%2e%2e%2fsecret.bin", base: dir) }
+        #expect(throws: MeshError.self) { _ = try GLB.external("/etc/passwd", base: dir) }
+        let hugeAccessor = Data(
+            #"{"asset":{"version":"2.0"},"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"accessors":[{"componentType":5126,"count":1000000000,"type":"VEC3"}]}"#
+                .utf8)
+        #expect(throws: MeshError.self) { _ = try GLB.parseGLTF(hugeAccessor, base: dir) }
+        let negOffset = Data(
+            #"{"asset":{"version":"2.0"},"buffers":[{"uri":"data:application/octet-stream;base64,AAAA"}],"bufferViews":[{"buffer":0,"byteOffset":-1,"byteLength":4}],"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"accessors":[{"bufferView":0,"componentType":5126,"count":1,"type":"VEC3"}]}"#
+                .utf8)
+        #expect(throws: MeshError.self) { _ = try GLB.parseGLTF(negOffset, base: dir) }
+    }
+
     @Test func objLoadsThroughModelIO() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("obj-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

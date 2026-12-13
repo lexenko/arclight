@@ -477,34 +477,40 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
     static func permissionDecision(title: String, call: JSONValue?, projectPath: String) -> PermissionDecision {
         if isArclightTool(title) { return .allow }
         let kind = call?["kind"]?.string ?? ""
-        if ["read", "search", "think", "fetch"].contains(kind) { return .allow }
+        let toolPaths = paths(in: call)
+        let outside = toolPaths.first { !insideProject($0, root: projectPath) }
+        if kind == "think" && toolPaths.isEmpty { return .allow }
+        if ["read", "search"].contains(kind) { return outside == nil ? .allow : .ask }
+        if kind == "fetch" { return .ask }
         let name = HermesUpdateParser.toolName(from: title.isEmpty ? "tool" : title)
-        for path in paths(in: call) where !insideProject(path, root: projectPath) {
-            return .deny("Blocked \(name): \(path) is outside the project.")
+        if let bad = outside {
+            return .deny("Blocked \(name): \(bad) is outside the project.")
         }
         return .ask
     }
 
     static func isArclightTool(_ title: String) -> Bool {
-        title.hasPrefix("mcp__arclight__") || title.hasPrefix("mcp_arclight_")
-            || title.hasPrefix("mcp__editor_arclight_")
+        let token = String(title.prefix { !$0.isWhitespace && $0 != ":" })
+        let prefixed =
+            token.hasPrefix("mcp__arclight__") || token.hasPrefix("mcp_arclight_")
+            || token.hasPrefix("mcp__editor_arclight_")
+        return prefixed && token.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }
     }
 
     static func paths(in call: JSONValue?) -> [String] {
-        var out = (call?["locations"]?.array ?? []).compactMap { $0["path"]?.string }
-        for key in ["path", "file_path"] {
+        var out = (call?["locations"]?.array ?? []).compactMap { $0["path"]?.string }.filter { !$0.isEmpty }
+        let keys = ["path", "file_path", "filePath", "target", "destination", "src", "dest", "directory", "dir", "cwd"]
+        for key in keys {
             if let p = call?["rawInput"]?[key]?.string, !p.isEmpty { out.append(p) }
         }
         return out
     }
 
     static func insideProject(_ path: String, root: String) -> Bool {
-        let base = URL(fileURLWithPath: root).resolvingSymlinksInPath().standardizedFileURL.path
-        let url =
-            path.hasPrefix("/")
-            ? URL(fileURLWithPath: path) : URL(fileURLWithPath: root).appendingPathComponent(path)
-        let target = url.resolvingSymlinksInPath().standardizedFileURL.path
-        return target == base || target.hasPrefix(base + "/")
+        let expanded = (path as NSString).expandingTildeInPath
+        let rootURL = URL(fileURLWithPath: root)
+        let url = expanded.hasPrefix("/") ? URL(fileURLWithPath: expanded) : rootURL.appendingPathComponent(expanded)
+        return PathGuard.isInside(url, root: rootURL)
     }
 
     private func failAll(_ error: Error) {

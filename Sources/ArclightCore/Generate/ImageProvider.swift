@@ -146,3 +146,33 @@ public enum ImageData {
         return (canvas, mask)
     }
 }
+
+enum ImageHTTP {
+    static let maxDownloadBytes = 50 * 1024 * 1024
+
+    static func download(_ urlString: String, session: URLSession, provider: String) async throws -> Data {
+        if urlString.hasPrefix("data:"), let comma = urlString.firstIndex(of: ",") {
+            let payload = String(urlString[urlString.index(after: comma)...])
+            guard payload.utf8.count <= maxDownloadBytes * 2, let d = Data(base64Encoded: payload),
+                d.count <= maxDownloadBytes
+            else {
+                throw ImageAIError.failed("\(provider): bad result data")
+            }
+            return d
+        }
+        guard let url = URL(string: urlString), url.scheme?.lowercased() == "https",
+            let host = url.host, !host.isEmpty
+        else {
+            throw ImageAIError.failed("\(provider): bad result URL")
+        }
+        let (data, resp) = try await session.data(from: url)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 200
+        guard (200..<300).contains(code) else {
+            throw ImageAIError.failed("\(provider): couldn't download the result (HTTP \(code))")
+        }
+        guard data.count <= maxDownloadBytes else {
+            throw ImageAIError.failed("\(provider): result too large")
+        }
+        return data
+    }
+}

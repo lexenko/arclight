@@ -227,6 +227,24 @@ import Testing
             HermesChatBackend.permissionDecision(title: "read_file", call: ["kind": "read"], projectPath: root)
                 == .allow)
         #expect(
+            HermesChatBackend.permissionDecision(
+                title: "read_file", call: ["kind": "read", "rawInput": ["path": "project.json"]], projectPath: root)
+                == .allow)
+        #expect(
+            HermesChatBackend.permissionDecision(
+                title: "read_file", call: ["kind": "read", "rawInput": ["path": "/etc/hosts"]], projectPath: root)
+                == .ask)
+        #expect(
+            HermesChatBackend.permissionDecision(
+                title: "read_file", call: ["kind": "read", "rawInput": ["path": "~/.ssh/id_ed2551"]], projectPath: root)
+                == .ask)
+        #expect(
+            HermesChatBackend.permissionDecision(
+                title: "web_fetch", call: ["kind": "fetch", "rawInput": ["url": "https://example.com"]],
+                projectPath: root)
+                == .ask)
+        #expect(!HermesChatBackend.insideProject("~/.hermes/.env", root: root))
+        #expect(
             HermesChatBackend.permissionDecision(title: "shell", call: ["kind": "execute"], projectPath: root) == .ask)
         let inside: JSONValue = ["kind": "edit", "locations": [["path": "assets/a.png"]]]
         #expect(HermesChatBackend.permissionDecision(title: "write_file", call: inside, projectPath: root) == .ask)
@@ -318,42 +336,75 @@ import Testing
         #expect(collector.events.contains(.text("Wrote it.")))
     }
 
-    @Test func hermesDeniesWritesOutsideTheProjectAndAllowsReads() async throws {
+    @Test func hermesDeniesWritesOutsideTheProjectAndAsksOnOutsideReads() async throws {
         let transport = FakeACPTransport()
+        var promptIds: [Int: JSONValue] = [:]
         var turn = 0
         transport.onSend = { msg, t in
-            guard let method = msg["method"]?.string, let id = msg["id"] else { return }
-            switch method {
-            case "initialize":
-                t.push(["jsonrpc": "2.0", "id": id, "result": ["protocolVersion": 1]])
-            case "session/new":
-                t.push(["jsonrpc": "2.0", "id": id, "result": ["sessionId": "s-guard"]])
-            case "session/set_config_option":
-                t.push(["jsonrpc": "2.0", "id": id, "result": [:]])
-            case "session/prompt":
-                turn += 1
-                let call: JSONValue =
-                    turn == 1
-                    ? [
-                        "toolCallId": "tc-bad", "title": "write_file: hosts", "kind": "edit",
-                        "rawInput": ["path": "/etc/hosts"],
-                    ]
-                    : [
-                        "toolCallId": "tc-read", "title": "read_file: hosts", "kind": "read",
-                        "rawInput": ["path": "/etc/hosts"],
-                    ]
-                t.push([
-                    "jsonrpc": "2.0", "id": .number(Double(100 + turn)), "method": "session/request_permission",
-                    "params": [
-                        "sessionId": "s-guard", "toolCall": call,
-                        "options": [
-                            ["optionId": "allow_once", "kind": "allow_once", "name": "Allow once"],
-                            ["optionId": "deny", "kind": "reject_once", "name": "Deny"],
-                        ],
-                    ],
-                ])
-                t.push(["jsonrpc": "2.0", "id": id, "result": ["stopReason": "end_turn"]])
-            default: break
+            if let method = msg["method"]?.string, let id = msg["id"] {
+                switch method {
+                case "initialize":
+                    t.push(["jsonrpc": "2.0", "id": id, "result": ["protocolVersion": 1]])
+                case "session/new":
+                    t.push(["jsonrpc": "2.0", "id": id, "result": ["sessionId": "s-guard"]])
+                case "session/set_config_option":
+                    t.push(["jsonrpc": "2.0", "id": id, "result": [:]])
+                case "session/prompt":
+                    turn += 1
+                    promptIds[turn] = id
+                    switch turn {
+                    case 1:
+                        t.push([
+                            "jsonrpc": "2.0", "id": 101, "method": "session/request_permission",
+                            "params": [
+                                "sessionId": "s-guard",
+                                "toolCall": [
+                                    "toolCallId": "tc-bad", "title": "write_file: hosts", "kind": "edit",
+                                    "rawInput": ["path": "/etc/hosts"],
+                                ],
+                                "options": [
+                                    ["optionId": "allow_once", "kind": "allow_once", "name": "Allow once"],
+                                    ["optionId": "deny", "kind": "reject_once", "name": "Deny"],
+                                ],
+                            ],
+                        ])
+                        t.push(["jsonrpc": "2.0", "id": id, "result": ["stopReason": "end_turn"]])
+                    case 2:
+                        t.push([
+                            "jsonrpc": "2.0", "id": 102, "method": "session/request_permission",
+                            "params": [
+                                "sessionId": "s-guard",
+                                "toolCall": [
+                                    "toolCallId": "tc-in", "title": "read_file: project.json", "kind": "read",
+                                    "rawInput": ["path": "/tmp/Demo.arclight/project.json"],
+                                ],
+                                "options": [
+                                    ["optionId": "allow_once", "kind": "allow_once", "name": "Allow once"],
+                                    ["optionId": "deny", "kind": "reject_once", "name": "Deny"],
+                                ],
+                            ],
+                        ])
+                        t.push(["jsonrpc": "2.0", "id": id, "result": ["stopReason": "end_turn"]])
+                    default:
+                        t.push([
+                            "jsonrpc": "2.0", "id": 103, "method": "session/request_permission",
+                            "params": [
+                                "sessionId": "s-guard",
+                                "toolCall": [
+                                    "toolCallId": "tc-out", "title": "read_file: hosts", "kind": "read",
+                                    "rawInput": ["path": "/etc/hosts"],
+                                ],
+                                "options": [
+                                    ["optionId": "allow_once", "kind": "allow_once", "name": "Allow once"],
+                                    ["optionId": "deny", "kind": "reject_once", "name": "Deny"],
+                                ],
+                            ],
+                        ])
+                    }
+                default: break
+                }
+            } else if msg["id"]?.double == 103, msg["result"] != nil, let pid = promptIds[3] {
+                t.push(["jsonrpc": "2.0", "id": pid, "result": ["stopReason": "end_turn"]])
             }
         }
         let backend = HermesChatBackend(
@@ -370,6 +421,42 @@ import Testing
         try await backend.send("two", attachments: [], context: nil) { collector.add($0) }
         let allowed = transport.sentMessages.first { $0["id"]?.double == 102 }
         #expect(allowed?["result"]?["outcome"]?["optionId"]?.string == "allow_once")
+
+        collector.clear()
+        let task = Task {
+            try await backend.send("three", attachments: [], context: nil) { collector.add($0) }
+        }
+        var approval: ChatApproval?
+        for _ in 0..<300 where approval == nil {
+            approval =
+                collector.events.compactMap { if case .approval(let a) = $0 { return a } else { return nil } }.first
+            if approval == nil { try await Task.sleep(nanoseconds: 10_000_000) }
+        }
+        let ask = try #require(approval)
+        #expect(ask.id == "tc-out")
+        backend.resolveApproval(ask.id, option: "deny")
+        try await task.value
+        let outsideRead = transport.sentMessages.first { $0["id"]?.double == 103 }
+        #expect(outsideRead?["result"]?["outcome"]?["optionId"]?.string == "deny")
+    }
+
+    @Test func pathGuardBlocksSymlinkParentEscape() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("pathguard-\(UUID().uuidString)")
+        let proj = dir.appendingPathComponent("proj")
+        let outside = dir.appendingPathComponent("outside")
+        try FileManager.default.createDirectory(at: proj, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let link = proj.appendingPathComponent("escape")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outside)
+        #expect(!PathGuard.isInside(link.appendingPathComponent("new.png"), root: proj))
+        #expect(PathGuard.isInside(proj.appendingPathComponent("sub/new.png"), root: proj))
+    }
+
+    @Test func nonHTTPSImageDownloadIsRejected() async {
+        await #expect(throws: ImageAIError.self) {
+            _ = try await ImageHTTP.download("http://insecure.example/out.png", session: .shared, provider: "test")
+        }
     }
 
     @Test func hermesSettingsAndPresenceDisplayName() {
@@ -427,6 +514,12 @@ import Testing
         #expect(
             AlibabaImageProvider.resolveEndpoint(
                 baseURL: "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1"
+            ).absoluteString
+                == "https://token-plan.ap-southeast-1.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"
+        )
+        #expect(
+            AlibabaImageProvider.resolveEndpoint(
+                baseURL: "http://evil.example"
             ).absoluteString
                 == "https://token-plan.ap-southeast-1.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"
         )

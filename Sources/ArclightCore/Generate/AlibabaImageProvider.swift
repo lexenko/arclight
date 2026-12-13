@@ -31,14 +31,22 @@ public struct AlibabaImageProvider: ImageProvider {
     }
 
     public static func resolveEndpoint(baseURL: String?) -> URL {
+        let fallback = URL(string: defaultBase + generationPath)!
         let raw = (baseURL ?? defaultBase).trimmingCharacters(in: .whitespacesAndNewlines)
-        if raw.contains("/services/aigc/"), let u = URL(string: raw) { return u }
+        if raw.contains("/services/aigc/") {
+            guard let u = URL(string: raw), u.scheme?.lowercased() == "https", let host = u.host, !host.isEmpty
+            else { return fallback }
+            return u
+        }
         let stripped =
             raw
             .replacingOccurrences(of: "/compatible-mode/v1", with: "")
             .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let base = stripped.isEmpty ? defaultBase : stripped
-        return URL(string: base + generationPath) ?? URL(string: defaultBase + generationPath)!
+        guard let u = URL(string: base + generationPath), u.scheme?.lowercased() == "https",
+            let host = u.host, !host.isEmpty
+        else { return fallback }
+        return u
     }
 
     public static func sizeParameter(model: String, width: Int, height: Int) -> String {
@@ -47,10 +55,8 @@ public struct AlibabaImageProvider: ImageProvider {
             let maxEdge = max(width, height)
             return maxEdge >= 1600 ? "2K" : "1K"
         }
-        let aspect = Double(max(1, width)) / Double(max(1, height))
-        let targetArea = Double(min(max(width * height, 512 * 512), 1664 * 1024))
-        let w = max(512, min(2048, Int((sqrt(targetArea * aspect) / 16.0).rounded()) * 16))
-        let h = max(512, min(2048, Int((sqrt(targetArea / aspect) / 16.0).rounded()) * 16))
+        let (fw, fh) = ModelCatalog.fit(width, height, multiple: 16, area: (512 * 512)...(1664 * 1024))
+        let w = min(2048, max(512, fw)), h = min(2048, max(512, fh))
         return "\(w)*\(h)"
     }
 
@@ -100,16 +106,12 @@ public struct AlibabaImageProvider: ImageProvider {
         }
 
         let json = try JSONDecoder().decode(JSONValue.self, from: data)
-        guard let urlStr = Self.imageURL(in: json), let imageURL = URL(string: urlStr) else {
+        guard let urlStr = Self.imageURL(in: json) else {
             let detail = json["message"]?.string ?? json["code"]?.string ?? "no image URL in response"
             throw ImageAIError.failed("Alibaba Token Plan: \(detail)")
         }
 
-        let (imgData, imgResp) = try await session.data(from: imageURL)
-        let imgCode = (imgResp as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(imgCode) else {
-            throw ImageAIError.failed("Failed to download generated image (HTTP \(imgCode))")
-        }
+        let imgData = try await ImageHTTP.download(urlStr, session: session, provider: name)
         var image = try ImageData.decode(imgData)
         if options.transparent {
             image = (try? LocalVisionProvider().removeBackground(image: image)) ?? image

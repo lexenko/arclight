@@ -234,19 +234,7 @@ public struct FalProvider: ImageProvider {
     }
 
     func download(_ urlString: String) async throws -> Data {
-        if urlString.hasPrefix("data:"), let comma = urlString.firstIndex(of: ","),
-            let d = Data(base64Encoded: String(urlString[urlString.index(after: comma)...]))
-        {
-            return d
-        }
-        guard let url = URL(string: urlString), url.scheme == "https" || url.scheme == "http" else {
-            throw ImageAIError.failed("fal.ai: bad result URL")
-        }
-        let (data, resp) = try await session.data(from: url)
-        guard ((resp as? HTTPURLResponse)?.statusCode ?? 200) < 300 else {
-            throw ImageAIError.failed("fal.ai: couldn't download the result")
-        }
-        return data
+        try await ImageHTTP.download(urlString, session: session, provider: name)
     }
 
     static func imageURL(in v: JSONValue) -> String? {

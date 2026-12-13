@@ -4,9 +4,20 @@ import Security
 public enum KeychainStore {
     static let service = "app.arclight.image-providers"
 
-    nonisolated(unsafe) public static var backend: Backend = SystemKeychain() { didSet { cached = nil } }
-
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var _backend: Backend = SystemKeychain()
     nonisolated(unsafe) private static var cached: [String: String?]?
+    nonisolated(unsafe) private static var envCache: [String: (mtime: Date, values: [String: String])] = [:]
+
+    public static var backend: Backend {
+        get { lock.withLock { _backend } }
+        set {
+            lock.withLock {
+                _backend = newValue
+                cached = nil
+            }
+        }
+    }
 
     public protocol Backend {
         func read(_ account: String) -> String?
@@ -46,19 +57,30 @@ public enum KeychainStore {
 
     private static func readHermesEnv(key name: String, path: URL? = nil) -> String? {
         let url = path ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".hermes/.env")
-        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        let mtime = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        if let mtime, let hit = lock.withLock({ envCache[url.path] }), hit.mtime == mtime {
+            return hit.values[name]
+        }
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else {
+            lock.withLock { _ = envCache.removeValue(forKey: url.path) }
+            return nil
+        }
+        var values: [String: String] = [:]
         for raw in text.split(whereSeparator: \.isNewline) {
             let line = raw.trimmingCharacters(in: .whitespaces)
             guard !line.isEmpty, !line.hasPrefix("#"), let eq = line.firstIndex(of: "=") else { continue }
-            let k = line[..<eq].trimmingCharacters(in: .whitespaces)
-            guard k == name else { continue }
+            let k = String(line[..<eq].trimmingCharacters(in: .whitespaces))
+            guard !k.isEmpty else { continue }
             var v = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
             if (v.hasPrefix("\"") && v.hasSuffix("\"")) || (v.hasPrefix("'") && v.hasSuffix("'")), v.count >= 2 {
                 v = String(v.dropFirst().dropLast())
             }
-            return v.isEmpty ? nil : v
+            if !v.isEmpty { values[k] = v }
         }
-        return nil
+        if let mtime {
+            lock.withLock { envCache[url.path] = (mtime, values) }
+        }
+        return values[name]
     }
 
     public static func chatKey(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
@@ -71,16 +93,22 @@ public enum KeychainStore {
         for k in env {
             if let v = environment[k]?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty { return v }
         }
-        if let c = cached?[account] { return c }
-        let v = backend.read(account)
-        cached = (cached ?? [:]).merging([account: v]) { $1 }
+        if let c = lock.withLock({ cached?[account] }) { return c }
+        let b = lock.withLock { _backend }
+        let v = b.read(account)
+        lock.withLock {
+            cached = (cached ?? [:]).merging([account: v]) { $1 }
+        }
         return v
     }
 
     private static func set(_ account: String, _ key: String?) throws {
         let k = key?.trimmingCharacters(in: .whitespacesAndNewlines)
-        cached = nil
-        try backend.write(account, k?.isEmpty == false ? k : nil)
+        let b = lock.withLock {
+            cached = nil
+            return _backend
+        }
+        try b.write(account, k?.isEmpty == false ? k : nil)
     }
 
     public static func falProvider(models: FalProvider.Models = ImageSettings.models) -> FalProvider? {
@@ -132,7 +160,12 @@ public enum KeychainStore {
             guard let value else { return }
             var add = q
             add[kSecValueData] = Data(value.utf8)
-            add[kSecAttrLabel] = account == "fal" ? "Arclight image generation (fal)" : "Arclight chat (\(account))"
+            add[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            switch account {
+            case "fal": add[kSecAttrLabel] = "Arclight image generation (fal)"
+            case "alibaba-token-plan": add[kSecAttrLabel] = "Arclight image generation (Alibaba)"
+            default: add[kSecAttrLabel] = "Arclight chat (\(account))"
+            }
             let st = SecItemAdd(add as CFDictionary, nil)
             guard st == errSecSuccess else {
                 throw ImageAIError.failed("couldn't save the key in the Keychain (\(st))")
