@@ -267,6 +267,7 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
         if let context, !context.isEmpty {
             blocks.append(["type": "text", "text": .string(context)])
         }
+        var pdfCursor = 0
         for b in ChatAttachment.contentBlocks(attachments) {
             switch b["type"]?.string {
             case "image":
@@ -278,11 +279,16 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
                     blocks.append(["type": "text", "text": .string(t)])
                 }
             case "document":
-                if let name = attachments.first(where: { $0.kind == .pdf })?.path {
+                let title = b["title"]?.string
+                if let idx = attachments[pdfCursor...].firstIndex(where: {
+                    $0.kind == .pdf && (title == nil || $0.name == title)
+                        && FileManager.default.isReadableFile(atPath: $0.path)
+                }) {
                     blocks.append([
                         "type": "text",
-                        "text": .string("[Attached PDF file at \(name)]"),
+                        "text": .string("[Attached PDF file at \(attachments[idx].path)]"),
                     ])
+                    pdfCursor = idx + 1
                 }
             default:
                 break

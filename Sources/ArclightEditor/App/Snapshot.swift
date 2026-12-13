@@ -19,7 +19,7 @@ public enum EditorSnapshot {
 
     public static func run(_ o: Options) -> Int32 {
         Offscreen.startApp()
-        var openAI = false, aiLayout = ""
+        var openAI = false, aiLayout = "", aiFloating = false
         UserDefaults.standard.setVolatileDomain(
             volatile(theme: o.theme, aiOpen: false), forName: UserDefaults.argumentDomain)
         AppTheme.apply(AppTheme.stored)
@@ -33,9 +33,10 @@ public enum EditorSnapshot {
             if s.hasPrefix("sound:") { doc.selectedSound = String(s.dropFirst(6)) } else { doc.selection = s }
         }
         if let tab = o.tab { if ["ai", "activity"].contains(tab) { openAI = true } else { doc.leftTab = tab } }
-        applySetup(o.setup, doc: doc, openAI: &openAI, layout: &aiLayout)
+        applySetup(o.setup, doc: doc, openAI: &openAI, layout: &aiLayout, floating: &aiFloating)
         UserDefaults.standard.setVolatileDomain(
-            volatile(theme: o.theme, aiOpen: openAI, layout: aiLayout), forName: UserDefaults.argumentDomain)
+            volatile(theme: o.theme, aiOpen: openAI, layout: aiLayout, floating: aiFloating),
+            forName: UserDefaults.argumentDomain)
 
         let size = NSSize(width: o.width, height: o.height)
         let w = Offscreen.window(size)
@@ -89,13 +90,15 @@ public enum EditorSnapshot {
         }
     }
 
-    static func volatile(theme: String?, aiOpen: Bool, layout: String = "") -> [String: Any] {
-        var d: [String: Any] = [Pref.aiPanel: aiOpen, Pref.aiFloat: layout]
+    static func volatile(theme: String?, aiOpen: Bool, layout: String = "", floating: Bool = false) -> [String: Any] {
+        var d: [String: Any] = [Pref.aiPanel: aiOpen, Pref.aiFloat: layout, Pref.aiFloating: floating]
         if let theme { d[Pref.theme] = theme }
         return d
     }
 
-    static func applySetup(_ setup: String?, doc: EditorDocument, openAI: inout Bool, layout: inout String) {
+    static func applySetup(
+        _ setup: String?, doc: EditorDocument, openAI: inout Bool, layout: inout String, floating: inout Bool
+    ) {
         let items = (setup ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         var fakes: [AgentPresence] = []
         let clients = ["claude-code", "cursor-vscode", "codex-mcp-client", "windsurf"]
@@ -127,6 +130,7 @@ public enum EditorSnapshot {
                 openAI = true
             } else if it.hasPrefix("ai:") {
                 openAI = true
+                floating = true
                 var l = AIPanelLayout()
                 let arg = String(it.dropFirst(3))
                 if arg == "collapsed" {

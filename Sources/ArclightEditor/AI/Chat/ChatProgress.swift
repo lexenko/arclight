@@ -121,7 +121,7 @@ extension String {
 
 struct ChatProgress: View {
     let chat: ChatController
-    @Preference("chat.planOpen") private var open = false
+    @Preference(Pref.chatPlanOpen) private var open = false
 
     var body: some View {
         let plan = chat.transcript.plan

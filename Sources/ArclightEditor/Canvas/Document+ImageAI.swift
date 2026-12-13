@@ -7,7 +7,8 @@ enum AIPromptKind: String { case generate, fill, expand }
 extension EditorDocument {
     var falProvider: ImageProvider? { ImageSettings.enabled ? KeychainStore.falProvider() : nil }
     var imageProvider: ImageProvider? { ImageSettings.enabled ? KeychainStore.imageProvider() : nil }
-    var hasFal: Bool { ImageSettings.enabled && KeychainStore.hasAnyImageKey }
+    var hasFal: Bool { ImageSettings.enabled && KeychainStore.falKey() != nil }
+    var hasImageGen: Bool { ImageSettings.enabled && KeychainStore.hasAnyImageKey }
 
     var selectedImageLayer: String? {
         guard let id = selection, scene.node(id)?.type == "image" else { return nil }
@@ -61,7 +62,7 @@ extension EditorDocument {
 
     func upscaleSelection(factor: Int = 2) {
         guard let id = selectedImageLayer else { flash("Select an image layer first"); return }
-        guard let fal = falProvider else { needKey(); return }
+        guard let fal = falProvider else { needKey(falOnly: true); return }
         runImageAI("Upscaling ×\(factor)…") { s, _, st in
             try await ImageAI.upscale(layer: id, in: s, store: st, factor: factor, provider: fal)
         }
@@ -69,7 +70,7 @@ extension EditorDocument {
 
     func expandSelection(prompt: String) {
         guard let id = selectedImageLayer else { flash("Select an image layer first"); return }
-        guard let fal = falProvider else { needKey(); return }
+        guard let fal = falProvider else { needKey(falOnly: true); return }
         let (l, t, r, b) = expandSides(id)
         guard l + t + r + b > 0 else { flash("The picture already has the canvas's shape"); return }
         runImageAI("Expanding…") { s, _, st in
@@ -94,7 +95,7 @@ extension EditorDocument {
 
     func generativeFill(prompt: String) {
         guard let rect = marquee else { flash("Draw a marquee first (M)"); return }
-        guard let fal = falProvider else { needKey(); return }
+        guard let fal = falProvider else { needKey(falOnly: true); return }
         let r = renderer, above = selection
         runImageAI("Generative fill…") { s, p, st in
             try await ImageAI.fill(
@@ -112,9 +113,12 @@ extension EditorDocument {
         }
     }
 
-    func needKey() {
-        flash("Image generation needs an Alibaba Token Plan or fal.ai key — Settings ▸ AI ▸ Image generation")
-        (NSApp.delegate as? AppDelegate)?.showSettings(nil)
+    func needKey(falOnly: Bool = false) {
+        flash(
+            falOnly
+                ? "This tool needs a fal.ai key — Settings ▸ AI ▸ Image generation"
+                : "Image generation needs an Alibaba Token Plan or fal.ai key — Settings ▸ AI ▸ Image generation")
+        (NSApp.delegate as? AppDelegate)?.showSettings(tab: "AI")
     }
 }
 
@@ -157,14 +161,14 @@ struct AIContextBar: View {
                 if doc.selectedImageLayer != nil {
                     action("Remove background", "person.crop.rectangle", "⌥⌘B") { doc.removeBackground() }
                     action("Select subject", "viewfinder", "W") { doc.selectSubject() }
-                    action("Expand", "arrow.up.left.and.arrow.down.right", nil, fal: true) { doc.aiPrompt = .expand }
-                    action("Upscale ×2", "plus.magnifyingglass", nil, fal: true) { doc.upscaleSelection() }
+                    action("Expand", "arrow.up.left.and.arrow.down.right", nil, need: .fal) { doc.aiPrompt = .expand }
+                    action("Upscale ×2", "plus.magnifyingglass", nil, need: .fal) { doc.upscaleSelection() }
                     Hairline(vertical: true).frame(height: 16)
                 }
                 if doc.marquee != nil {
-                    action("Generative fill", "wand.and.stars", "⇧⌘F", fal: true) { doc.aiPrompt = .fill }
+                    action("Generative fill", "wand.and.stars", "⇧⌘F", need: .fal) { doc.aiPrompt = .fill }
                 }
-                action("Generate image", "photo.badge.plus", "⌘K", fal: true) { doc.aiPrompt = .generate }
+                action("Generate image", "photo.badge.plus", "⌘K", need: .imageGen) { doc.aiPrompt = .generate }
             }
             if let b = doc.busy {
                 ProgressView().controlSize(.small).scaleEffect(0.6); Text(b).font(UI.small).foregroundStyle(UI.dim)
@@ -198,11 +202,19 @@ struct AIContextBar: View {
 
     private func close() { prompt = ""; doc.aiPrompt = nil; focused = false }
 
+    private enum Requirement { case none, imageGen, fal }
+
     private func action(
-        _ title: String, _ symbol: String, _ key: String?, fal: Bool = false, _ run: @escaping () -> Void
+        _ title: String, _ symbol: String, _ key: String?, need: Requirement = .none, _ run: @escaping () -> Void
     ) -> some View {
-        let locked = fal && !doc.hasFal
-        return Button(action: { locked ? doc.needKey() : run() }) {
+        let locked = (need == .fal && !doc.hasFal) || (need == .imageGen && !doc.hasImageGen)
+        let helpNote: String
+        switch need {
+        case .fal where locked: helpNote = " — needs a fal.ai key (Settings ▸ AI)"
+        case .imageGen where locked: helpNote = " — needs an Alibaba Token Plan or fal.ai key (Settings ▸ AI)"
+        default: helpNote = ""
+        }
+        return Button(action: { locked ? doc.needKey(falOnly: need == .fal) : run() }) {
             HStack(spacing: 4) {
                 Image(systemName: symbol).font(.system(size: 11))
                 Text(title).font(UI.small)
@@ -211,7 +223,7 @@ struct AIContextBar: View {
             .foregroundStyle(locked ? UI.dim : UI.text).padding(.horizontal, 7).frame(height: 26).hitArea()
         }
         .buttonStyle(.plain).cursor(.pointingHand).disabled(doc.busy != nil)
-        .help(title + (key.map { " (\($0))" } ?? "") + (locked ? " — needs a fal.ai key (Settings ▸ AI)" : ""))
+        .help(title + (key.map { " (\($0))" } ?? "") + helpNote)
     }
 }
 

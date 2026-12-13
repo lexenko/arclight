@@ -520,7 +520,7 @@ struct ChatBrainMenu: View {
                 .layoutPriority(2)
         }
         .onAppear { if backend == .hermes { loadHermesModels() } }
-        .onReceive(NotificationCenter.default.publisher(for: ChatSettingsChange.name)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .chatSettingsChanged)) { _ in
             let backendChanged = backend != ChatSettings.backend || hermesPath != ChatSettings.hermesPath
             backend = ChatSettings.backend
             model = ChatSettings.model
@@ -585,7 +585,8 @@ struct ChatBrainMenu: View {
                                 hermesCatalog.current.map { "Default: \(HermesModelOption.shortId($0))" }
                                 ?? "From ~/.hermes/config.yaml"
                             OptionRow(title: "Hermes default", detail: defDetail, on: hermesModel.isEmpty) {
-                                ChatSettings.hermesModel = ""; hermesModel = ""; ChatSettingsChange.post()
+                                ChatSettings.hermesModel = ""; hermesModel = ""
+                                NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
                                 modelPopover.dismiss()
                             }
                             ForEach(filteredHermesModels) { m in
@@ -594,7 +595,8 @@ struct ChatBrainMenu: View {
                                     detail: m.provider.isEmpty ? m.id : m.provider,
                                     on: hermesModel == m.id
                                 ) {
-                                    ChatSettings.hermesModel = m.id; hermesModel = m.id; ChatSettingsChange.post()
+                                    ChatSettings.hermesModel = m.id; hermesModel = m.id
+                                    NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
                                     modelPopover.dismiss()
                                 }
                             }
@@ -620,7 +622,8 @@ struct ChatBrainMenu: View {
                     SmallCapsLabel("Model")
                     ForEach(ChatModel.allCases, id: \.self) { m in
                         OptionRow(title: m.label, detail: Self.detail(m), on: m == model) {
-                            ChatSettings.model = m; model = m; ChatSettingsChange.post()
+                            ChatSettings.model = m; model = m
+                            NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
                             modelPopover.dismiss()
                         }
                     }
@@ -662,7 +665,7 @@ struct ChatBrainMenu: View {
                 }
             }
             .popoverChrome(width: 244)
-            .onDisappear { ChatSettingsChange.post() }
+            .onDisappear { NotificationCenter.default.post(name: .chatSettingsChanged, object: nil) }
         }
     }
 

@@ -71,6 +71,7 @@ struct AIPanelContent: View {
     @Preference private var seen: String
     @Preference(Pref.aiPanelTab) private var tab = "chat"
     @Namespace private var tabNS
+    @State private var dragPress = PressTracker()
 
     init(
         doc: EditorDocument, floating: Bool = false, draggable: Bool = false, expanded: Bool = false,
@@ -181,11 +182,19 @@ struct AIPanelContent: View {
                     Color.clear
                         .contentShape(Rectangle())
                         .gesture(
-                            DragGesture(minimumDistance: 3, coordinateSpace: .named("aiFloatContainer"))
-                                .onChanged { onDragChanged($0.translation) }
-                                .onEnded { _ in onDragEnded() }
+                            DragGesture(minimumDistance: 0, coordinateSpace: .named("aiFloatContainer"))
+                                .onChanged { g in
+                                    if !dragPress.isPressed { dragPress.begin() }
+                                    if dragPress.update(g.translation) { onDragChanged(g.translation) }
+                                }
+                                .onEnded { _ in
+                                    if dragPress.end() {
+                                        if (NSApp.currentEvent?.clickCount ?? 1) >= 2 { toggleExpanded() }
+                                    } else {
+                                        onDragEnded()
+                                    }
+                                }
                         )
-                        .onTapGesture(count: 2) { toggleExpanded() }
                 }
             }
         }
@@ -383,6 +392,7 @@ struct AIStatusPill: View {
     @ObservedObject private var monitor = AgentMonitor.shared
     @Preference(Pref.aiPanel) private var open = false
     @Preference(Pref.aiFloat) private var layoutRaw = ""
+    @Preference(Pref.aiFloating) private var floating = false
     @Preference private var seen: String
     @State private var hover = false
 
@@ -431,7 +441,7 @@ struct AIStatusPill: View {
             GeometryReader { g in Color.clear.preference(key: AIPillFrameKey.self, value: g.frame(in: .global)) })
     }
 
-    private var collapsed: Bool { AIPanelLayout.decode(layoutRaw)?.collapsed ?? false }
+    private var collapsed: Bool { floating && (AIPanelLayout.decode(layoutRaw)?.collapsed ?? false) }
 
     private var unseen: Int {
         guard !seen.isEmpty, doc.activity.contains(where: { $0.id == seen }) else { return 0 }

@@ -353,7 +353,7 @@ struct ChatMarkdown: View {
 
     private static func proseAttributedString(_ blocks: [Block], live: Bool) -> AttributedString {
         if !live {
-            let key = blocks.map(\.cacheKey).joined(separator: "\u{1E}") as NSString
+            let key = ([AppTheme.current.rawValue] + blocks.map(\.cacheKey)).joined(separator: "\u{1E}") as NSString
             if let hit = proseCache.object(forKey: key) { return hit.value }
             let built = buildProse(blocks, liveLast: false)
             proseCache.setObject(Boxed(built), forKey: key)

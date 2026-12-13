@@ -200,7 +200,7 @@ struct VSplit<Top: View, Bottom: View>: View {
     var collapsed = false
     @ViewBuilder let top: () -> Top
     @ViewBuilder let bottom: () -> Bottom
-    @Preference("thumbnail.layersSplit") private var fraction: Double = 0.42
+    @Preference(Pref.thumbnailLayersSplit) private var fraction: Double = 0.42
     @State private var startFraction: Double?
 
     var body: some View {

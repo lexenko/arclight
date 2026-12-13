@@ -42,7 +42,7 @@ struct ChatView: View {
                     .padding(4).allowsHitTesting(false)
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: ChatSettingsChange.name)) { _ in chat.settingsChanged() }
+        .onReceive(NotificationCenter.default.publisher(for: .chatSettingsChanged)) { _ in chat.settingsChanged() }
     }
 
     static func date(_ d: Date) -> String {
@@ -800,34 +800,40 @@ private struct ChatThreadRow: View {
     @State private var hover = false
 
     var body: some View {
-        HStack(alignment: .center, spacing: 8) {
-            dot.frame(width: 8)
-            VStack(alignment: .leading, spacing: 1) {
-                if renaming {
-                    TextField("Name", text: $name)
-                        .textFieldStyle(.plain).font(UI.font).foregroundStyle(UI.text)
-                        .focused(nameFocused)
-                        .onSubmit(commitRename)
-                } else {
-                    Text(summary.title).font(UI.font.weight(front ? .semibold : .regular))
-                        .foregroundStyle(UI.text).lineLimit(1).truncationMode(.tail)
+        HStack(alignment: .center, spacing: 6) {
+            Button(action: openRow) {
+                HStack(alignment: .center, spacing: 8) {
+                    dot.frame(width: 8)
+                    VStack(alignment: .leading, spacing: 1) {
+                        if renaming {
+                            TextField("Name", text: $name)
+                                .textFieldStyle(.plain).font(UI.font).foregroundStyle(UI.text)
+                                .focused(nameFocused)
+                                .onSubmit(commitRename)
+                        } else {
+                            Text(summary.title).font(UI.font.weight(front ? .semibold : .regular))
+                                .foregroundStyle(UI.text).lineLimit(1).truncationMode(.tail)
+                        }
+                        Text(caption).font(.system(size: 10.5))
+                            .foregroundStyle(status == .failed ? UI.danger : UI.faint)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
                 }
-                Text(caption).font(.system(size: 10.5)).foregroundStyle(status == .failed ? UI.danger : UI.faint)
-                    .lineLimit(1)
+                .contentShape(Rectangle())
             }
-            Spacer(minLength: 4)
-            if hover && !renaming {
-                HStack(spacing: 2) {
-                    IconButton(symbol: "pencil", help: "Rename thread", action: startRename)
-                    IconButton(symbol: "trash", help: "Delete thread", action: deleteRow)
-                }
+            .buttonStyle(.plain)
+            .disabled(renaming)
+            HStack(spacing: 2) {
+                IconButton(symbol: "pencil", help: "Rename thread", action: startRename)
+                IconButton(symbol: "trash", help: "Delete thread", action: deleteRow)
             }
+            .opacity(hover && !renaming ? 1 : 0)
+            .allowsHitTesting(hover && !renaming)
         }
         .padding(.horizontal, 8).padding(.vertical, 6)
         .background(RoundedRectangle(cornerRadius: 6).fill(front ? UI.selected : hover ? UI.hover : .clear))
-        .contentShape(Rectangle())
-        .cursor(.pointingHand)
-        .onTapGesture { if !renaming { openRow() } }
+        .cursor(renaming ? .arrow : .pointingHand)
         .onHover { hover = $0 }
     }
 

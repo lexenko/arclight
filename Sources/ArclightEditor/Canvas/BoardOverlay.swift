@@ -18,16 +18,29 @@ struct BoardOverlay: View {
                 let off = dragging == item.artboard.id ? drag : .zero
                 let r = viewRect(item.rect).offsetBy(dx: off.width, dy: off.height)
                 if item.artboard.id != open {
-                    BoardTile(doc: doc, artboard: item.artboard, pixelWidth: r.width)
-                        .frame(width: r.width, height: r.height)
-                        .overlay(Rectangle().stroke(UI.border, lineWidth: 1))
-                        .position(x: r.midX, y: r.midY)
-                        .onTapGesture { openArtboard(item.artboard.id) }
-                        .help("Click to edit \(item.artboard.name ?? item.artboard.id)")
-                        .cursor(.pointingHand)
+                    Button {
+                        openArtboard(item.artboard.id)
+                    } label: {
+                        BoardTile(doc: doc, artboard: item.artboard, pixelWidth: r.width)
+                            .frame(width: r.width, height: r.height)
+                            .overlay(Rectangle().stroke(UI.border, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .position(x: r.midX, y: r.midY)
+                    .help("Click to edit \(item.artboard.name ?? item.artboard.id)")
+                    .cursor(.pointingHand)
                 }
-                label(item.artboard, open: item.artboard.id == open)
-                    .position(x: r.minX, y: r.minY - 11)
+                BoardLabel(
+                    artboard: item.artboard, open: item.artboard.id == open, scale: scale, doc: doc, vp: vp,
+                    onDrag: { d in
+                        dragging = item.artboard.id; drag = d
+                    },
+                    onEnd: {
+                        dragging = nil; drag = .zero
+                    },
+                    onOpen: { openArtboard(item.artboard.id) }
+                )
+                .position(x: r.minX, y: r.minY - 11)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -50,8 +63,21 @@ struct BoardOverlay: View {
         doc.open(thumbnail: p, artboard: id)
     }
 
-    private func label(_ a: Artboard, open: Bool) -> some View {
-        Text("\(a.name ?? a.id)  \(String(a.width))×\(String(a.height))")
+}
+
+private struct BoardLabel: View {
+    let artboard: Artboard
+    let open: Bool
+    let scale: CGFloat
+    let doc: EditorDocument
+    let vp: ViewportState
+    let onDrag: (CGSize) -> Void
+    let onEnd: () -> Void
+    let onOpen: () -> Void
+    @State private var press = PressTracker()
+
+    var body: some View {
+        Text("\(artboard.name ?? artboard.id)  \(String(artboard.width))×\(String(artboard.height))")
             .font(.system(size: 10.5, weight: open ? .semibold : .regular))
             .foregroundStyle(open ? UI.text : UI.dim)
             .lineLimit(1).fixedSize()
@@ -59,24 +85,28 @@ struct BoardOverlay: View {
             .contentShape(Rectangle())
             .modifier(LeadingAnchor())
             .gesture(
-                DragGesture(minimumDistance: 3)
+                DragGesture(minimumDistance: 0)
                     .onChanged { g in
-                        dragging = a.id; drag = g.translation
+                        if !press.isPressed { press.begin() }
+                        if press.update(g.translation) { onDrag(g.translation) }
                     }
                     .onEnded { g in
-                        let d = CGSize(width: g.translation.width / scale, height: g.translation.height / scale)
-                        let wasOpen = open
-                        dragging = nil; drag = .zero
-                        doc.moveArtboard(a.id, by: d)
-                        if wasOpen {
-                            vp.setPan(
-                                CGSize(
-                                    width: vp.pan.width + g.translation.width,
-                                    height: vp.pan.height + g.translation.height))
+                        if press.end() {
+                            if !open { onOpen() }
+                        } else {
+                            let d = CGSize(width: g.translation.width / scale, height: g.translation.height / scale)
+                            let wasOpen = open
+                            onEnd()
+                            doc.moveArtboard(artboard.id, by: d)
+                            if wasOpen {
+                                vp.setPan(
+                                    CGSize(
+                                        width: vp.pan.width + g.translation.width,
+                                        height: vp.pan.height + g.translation.height))
+                            }
                         }
                     }
             )
-            .onTapGesture { if !open { openArtboard(a.id) } }
             .cursor(.openHand)
             .help("Drag to move this artboard · click to edit it")
     }

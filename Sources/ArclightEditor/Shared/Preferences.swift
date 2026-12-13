@@ -34,6 +34,9 @@ enum Pref {
     static let aiFloating = "ui.aiPanel.floating"
     static let aiWidth = "ui.aiPanel.width"
     static let aiPanelTab = "ui.aiPanel.tab"
+    static let aiPanelExpanded = "aiPanel.expanded"
+    static let chatPlanOpen = "chat.planOpen"
+    static let thumbnailLayersSplit = "thumbnail.layersSplit"
     static func activitySeen(_ project: URL) -> String { "ui.activitySeen." + project.standardizedFileURL.path }
 
     static let activityWho = "ui.activity.who"

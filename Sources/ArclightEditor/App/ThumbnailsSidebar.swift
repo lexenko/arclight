@@ -301,19 +301,23 @@ private struct ReferencesSection: View {
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 6)], spacing: 6) {
                 ForEach(refs, id: \.self) { r in
-                    ReferenceThumb(url: doc.assets.appendingPathComponent(r))
-                        .onTapGesture { analyzing = r }
-                        .fastPopover(
-                            isPresented: Binding(get: { analyzing == r }, set: { if !$0 { analyzing = nil } }),
-                            edge: .trailing, align: .leading
-                        ) {
-                            ReferenceReportView(doc: doc, asset: r)
-                        }
-                        .contextMenu {
-                            Button("Analyse") { analyzing = r }
-                            Button("Remove") { doc.removeReference(r) }
-                        }
-                        .help("Click to analyse layout and colours")
+                    Button {
+                        analyzing = r
+                    } label: {
+                        ReferenceThumb(url: doc.assets.appendingPathComponent(r))
+                    }
+                    .buttonStyle(.plain).cursor(.pointingHand)
+                    .fastPopover(
+                        isPresented: Binding(get: { analyzing == r }, set: { if !$0 { analyzing = nil } }),
+                        edge: .trailing, align: .leading
+                    ) {
+                        ReferenceReportView(doc: doc, asset: r)
+                    }
+                    .contextMenu {
+                        Button("Analyse") { analyzing = r }
+                        Button("Remove") { doc.removeReference(r) }
+                    }
+                    .help("Click to analyse layout and colours")
                 }
             }
         }

@@ -9,4 +9,5 @@ extension Notification.Name {
     static let themePresetsChanged = Notification.Name("arclight.themePresetsChanged")
     static let appThemeChanged = Notification.Name("arclight.appThemeChanged")
     static let toggleChatSwitcher = Notification.Name("arclight.toggleChatSwitcher")
+    static let chatSettingsChanged = Notification.Name("arclight.chatSettingsChanged")
 }

@@ -1,11 +1,6 @@
 import ArclightCore
 import SwiftUI
 
-enum ChatSettingsChange {
-    static let name = Notification.Name("arclight.chatSettingsChanged")
-    static func post() { NotificationCenter.default.post(name: name, object: nil) }
-}
-
 struct ChatSettingsView: View {
     @State private var backend = ChatSettings.backend
     @State private var model = ChatSettings.model
@@ -59,7 +54,7 @@ struct ChatSettingsView: View {
                     let v = connectionKind(label)
                     backend = v
                     ChatSettings.backend = v
-                    ChatSettingsChange.post()
+                    NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
                     if v == .hermes { detectHermes() }
                     if v == .cli { detectCLI() }
                 }
@@ -74,11 +69,15 @@ struct ChatSettingsView: View {
                     ThemedTextField(
                         placeholder: "Path (empty: find hermes automatically)", text: $hermesPath, mono: true
                     ) {
-                        ChatSettings.hermesPath = hermesPath; ChatSettingsChange.post(); detectHermes(force: true)
+                        ChatSettings.hermesPath = hermesPath;
+                        NotificationCenter.default.post(name: .chatSettingsChanged, object: nil);
+                        detectHermes(force: true)
                     }
                     .frame(maxWidth: 300)
                     Button("Detect") {
-                        ChatSettings.hermesPath = hermesPath; ChatSettingsChange.post(); detectHermes(force: true)
+                        ChatSettings.hermesPath = hermesPath;
+                        NotificationCenter.default.post(name: .chatSettingsChanged, object: nil);
+                        detectHermes(force: true)
                     }
                     .buttonStyle(PillButtonStyle())
                     .disabled(checkingHermes)
@@ -105,7 +104,8 @@ struct ChatSettingsView: View {
                                         hermesCatalog.current.map { "Default: \(HermesModelOption.shortId($0))" }
                                         ?? "From ~/.hermes/config.yaml"
                                     OptionRow(title: "Hermes default", detail: defDetail, on: hermesModel.isEmpty) {
-                                        ChatSettings.hermesModel = ""; hermesModel = ""; ChatSettingsChange.post()
+                                        ChatSettings.hermesModel = ""; hermesModel = "";
+                                        NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
                                         modelPopover.dismiss()
                                     }
                                     ForEach(filteredHermesModels) { m in
@@ -115,7 +115,7 @@ struct ChatSettingsView: View {
                                             on: hermesModel == m.id
                                         ) {
                                             ChatSettings.hermesModel = m.id; hermesModel = m.id;
-                                            ChatSettingsChange.post()
+                                            NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
                                             modelPopover.dismiss()
                                         }
                                     }
@@ -134,7 +134,7 @@ struct ChatSettingsView: View {
                         ready: "Ready — open the AI panel (⌥⌘A) ▸ Chat",
                         missing: "No key — create one in the Anthropic Console",
                         link: ("Open Console", URL(string: "https://console.anthropic.com/settings/keys")!),
-                        changed: ChatSettingsChange.post)
+                        changed: { NotificationCenter.default.post(name: .chatSettingsChanged, object: nil) })
                 } else {
                     HStack(alignment: .top, spacing: 7) {
                         Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11))
@@ -151,11 +151,13 @@ struct ChatSettingsView: View {
                         ThemedTextField(
                             placeholder: "Path (empty: find claude automatically)", text: $cliPath, mono: true
                         ) {
-                            ChatSettings.cliPath = cliPath; ChatSettingsChange.post(); detectCLI()
+                            ChatSettings.cliPath = cliPath;
+                            NotificationCenter.default.post(name: .chatSettingsChanged, object: nil); detectCLI()
                         }
                         .frame(maxWidth: 300)
                         Button("Detect") {
-                            ChatSettings.cliPath = cliPath; ChatSettingsChange.post(); detectCLI()
+                            ChatSettings.cliPath = cliPath;
+                            NotificationCenter.default.post(name: .chatSettingsChanged, object: nil); detectCLI()
                         }
                         .buttonStyle(PillButtonStyle())
                         .disabled(checkingCLI)
@@ -177,7 +179,8 @@ struct ChatSettingsView: View {
                             SmallCapsLabel("Anthropic Model")
                             ForEach(ChatModel.allCases, id: \.self) { m in
                                 OptionRow(title: m.label, detail: Self.modelDetail(m), on: m == model) {
-                                    ChatSettings.model = m; model = m; ChatSettingsChange.post()
+                                    ChatSettings.model = m; model = m;
+                                    NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
                                     modelPopover.dismiss()
                                 }
                             }
@@ -189,7 +192,8 @@ struct ChatSettingsView: View {
             HStack(alignment: .center, spacing: 8) {
                 Text("Effort").font(UI.small).foregroundStyle(UI.label2).frame(width: 68, alignment: .leading)
                 EffortSlider(selected: effort) { v in
-                    effort = v; ChatSettings.effort = v; ChatSettingsChange.post()
+                    effort = v; ChatSettings.effort = v;
+                    NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
                 }
                 .frame(width: 240)
             }
@@ -214,7 +218,8 @@ struct ChatSettingsView: View {
                         isOn: Binding(
                             get: { web },
                             set: { v in
-                                web = v; ChatSettings.webSearch = v; ChatSettingsChange.post()
+                                web = v; ChatSettings.webSearch = v;
+                                NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
                             }
                         ))
                     Text("Let the AI search the web").font(UI.small).foregroundStyle(UI.text)
@@ -230,7 +235,7 @@ struct ChatSettingsView: View {
             if backend == .hermes { detectHermes() }
             if backend == .cli { detectCLI() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: ChatSettingsChange.name)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: .chatSettingsChanged)) { _ in
             backend = ChatSettings.backend; model = ChatSettings.model
             hermesModel = ChatSettings.hermesModel; effort = ChatSettings.effort
         }

@@ -244,7 +244,7 @@ private struct PanelToggleButton: View {
                     RoundedRectangle(cornerRadius: 4)
                         .fill(hover ? UI.hover : (active ? UI.selected.opacity(0.65) : .clear))
                 )
-                .contentShape(Rectangle())
+                .barHit()
         }
         .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }.help(help)
     }

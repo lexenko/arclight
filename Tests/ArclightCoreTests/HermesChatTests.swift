@@ -459,6 +459,22 @@ import Testing
         }
     }
 
+    @Test func hermesPromptBlocksKeepDistinctPDFPaths() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("hermes-pdfs-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let p1 = dir.appendingPathComponent("first.pdf")
+        let p2 = dir.appendingPathComponent("second.pdf")
+        try Data("%PDF-1.4\n".utf8).write(to: p1)
+        try Data("%PDF-1.4\n".utf8).write(to: p2)
+        let a1 = ChatAttachment(name: "first.pdf", kind: .pdf, path: p1.path, size: 9)
+        let a2 = ChatAttachment(name: "second.pdf", kind: .pdf, path: p2.path, size: 9)
+        let blocks = HermesChatBackend.promptBlocks("compare", attachments: [a1, a2], context: nil, systemPrompt: nil)
+        let texts = blocks.compactMap { $0["text"]?.string }
+        #expect(texts.contains("[Attached PDF file at \(p1.path)]"))
+        #expect(texts.contains("[Attached PDF file at \(p2.path)]"))
+    }
+
     @Test func hermesSettingsAndPresenceDisplayName() {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("hermes-settings-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }

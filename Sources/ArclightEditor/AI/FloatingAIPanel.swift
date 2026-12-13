@@ -7,7 +7,7 @@ struct FloatingAIPanel: View {
     var pill: CGRect = .zero
     @Preference(Pref.aiPanel) private var open = false
     @Preference(Pref.aiFloat) private var raw = ""
-    @Preference("aiPanel.expanded") private var expanded = false
+    @Preference(Pref.aiPanelExpanded) private var expanded = false
     @Preference(Pref.aiFloating) private var floating = true
     @State private var drag: CGSize?
     @State private var resizeStart: CGRect?
