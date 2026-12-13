@@ -8,6 +8,17 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-13
+
+### Fixed
+
+- Hardened project sandbox containment (`PathGuard`) against symlink parent escapes, extended Hermes raw-input path checks, enforced explicit approval cards for Hermes web fetches and outside-project file searches/reads, added percent-decoding and integer overflow/bounds guards in glTF/GLB asset loading, required HTTPS (with a 50 MB download cap) across image providers and endpoints, hardened Keychain storage accessibility (`AfterFirstUnlockThisDeviceOnly`), and protected Keychain and `.env` caches with thread-safe locking.
+- Fixed chat Markdown prose caching across light/dark theme switches, fixed multi-PDF attachment ordering, separated fal-only AI tool gates (Inpaint/Outpaint/Upscale/Depth/3D) from general image-generation credentials so Alibaba Token Plan keys only unlock supported generation, fixed the docked AI status pill unread badge check, restored `--setup ai:` floating panel state, eliminated chat thread row hover layout shifts, and replaced legacy tap gestures with standard accessible controls.
+
+### Changed
+
+- Simplified popover management (`FastPopover`, `PopoverMenu`, `ThemedControls`) by removing `PopoverToggle` state wrappers and window-move observer rebuilds, replaced `TimelineView` animation overhead in the effort slider with a static theme-aware control, unified duplicate JSON-RPC transports, model pickers, thread rows, and floating drag regions across Core and Editor, and decomposed long functions and oversized chat/AI/MCP/audio/3D modules (`functions_80_lines` reduced from 34 to 8, zero non-shader Swift comments).
+
 ## [0.1.6] - 2026-12-13
 
 ### Added
@@ -356,7 +367,8 @@ Found while preparing the release and fixed before it:
 - Requires macOS 14 or later on a Mac with Metal.
 - The project format may still change before 1.0. Old projects will keep loading.
 
-[Unreleased]: https://github.com/xndrpr/arclight/compare/v0.1.6...HEAD
+[Unreleased]: https://github.com/xndrpr/arclight/compare/v0.1.7...HEAD
+[0.1.7]: https://github.com/xndrpr/arclight/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/xndrpr/arclight/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/xndrpr/arclight/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/xndrpr/arclight/compare/v0.1.3...v0.1.4
