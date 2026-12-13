@@ -103,7 +103,7 @@ private struct LayerActions: View {
 private struct AnimateMenu: View {
     let doc: EditorDocument
     let node: Node
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
     @State private var hover = false
 
     var body: some View {
@@ -114,12 +114,12 @@ private struct AnimateMenu: View {
                 Image(systemName: "wand.and.stars").font(.system(size: 10.5))
                 Text("Animate").font(.system(size: 11.5, weight: .medium))
             }
-            .outlinedChip(hover: hover || popover.isPresented, padding: 8, height: 22, cornerRadius: 5)
+            .outlinedChip(hover: hover || popover, padding: 8, height: 22, cornerRadius: 5)
         }
         .buttonStyle(.plain).fixedSize().onHover { hover = $0 }.cursor(.pointingHand)
         .help("Add a ready-made animation at the playhead (exits end at the out point)")
         .padding(.trailing, 4)
-        .fastPopover(isPresented: $popover.presented, edge: .leading, align: .leading) {
+        .fastPopover(isPresented: $popover, edge: .leading, align: .leading) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(AnimationPreset.Group.allCases, id: \.self) { g in
@@ -128,7 +128,7 @@ private struct AnimateMenu: View {
                             PopoverMenuSection(g.rawValue)
                             ForEach(presets) { p in
                                 PopoverMenuRow(title: p.title, trailing: "\(fmt(p.duration)) s") {
-                                    popover.dismiss()
+                                    popover = false
                                     apply(p)
                                 }
                             }

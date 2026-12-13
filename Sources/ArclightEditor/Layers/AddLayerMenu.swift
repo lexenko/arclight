@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 struct AddLayerMenu: View {
     let doc: EditorDocument
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
     @State private var showSymbols = false
     @State private var hover = false
 
@@ -18,17 +18,17 @@ struct AddLayerMenu: View {
                 Image(systemName: "plus").font(.system(size: 10.5, weight: .semibold))
                 Text("Layer").font(UI.small)
             }
-            .outlinedChip(hover: hover || popover.isPresented, padding: 8, height: 22, cornerRadius: 5)
+            .outlinedChip(hover: hover || popover, padding: 8, height: 22, cornerRadius: 5)
         }
         .buttonStyle(.plain).fixedSize().onHover { hover = $0 }.cursor(.pointingHand)
         .help("Add a layer at the playhead: text, shapes, a symbol, an image, a 3D crowd, audio or a template")
-        .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .leading) {
+        .fastPopover(isPresented: $popover, edge: .bottom, align: .leading) {
             if showSymbols {
                 SymbolsPickerPage(
                     doc: doc,
                     back: { showSymbols = false },
                     close: {
-                        popover.dismiss(); showSymbols = false
+                        popover = false; showSymbols = false
                     }
                 )
             } else {
@@ -44,7 +44,7 @@ struct AddLayerMenu: View {
         let pad = JSONValue.number((m / 9).rounded())
         return VStack(alignment: .leading, spacing: 2) {
             PopoverMenuRow(title: "Text", symbol: "textformat") {
-                popover.dismiss()
+                popover = false
                 doc.addNode(
                     "text",
                     props: [
@@ -57,7 +57,7 @@ struct AddLayerMenu: View {
                     ])
             }
             PopoverMenuRow(title: "Counter", symbol: "number") {
-                popover.dismiss()
+                popover = false
                 doc.addNode(
                     "text",
                     props: [
@@ -68,7 +68,7 @@ struct AddLayerMenu: View {
             }
             PopoverMenuDivider()
             PopoverMenuRow(title: "Rectangle", symbol: "rectangle") {
-                popover.dismiss()
+                popover = false
                 doc.addNode(
                     "shape",
                     props: [
@@ -77,7 +77,7 @@ struct AddLayerMenu: View {
                     ])
             }
             PopoverMenuRow(title: "Ellipse", symbol: "circle") {
-                popover.dismiss()
+                popover = false
                 doc.addNode(
                     "shape",
                     props: [
@@ -86,7 +86,7 @@ struct AddLayerMenu: View {
                     ])
             }
             PopoverMenuRow(title: "Line", symbol: "line.diagonal") {
-                popover.dismiss()
+                popover = false
                 doc.addNode(
                     "shape",
                     props: [
@@ -100,17 +100,17 @@ struct AddLayerMenu: View {
                 showSymbols = true
             }
             PopoverMenuRow(title: "Image…", symbol: "photo") {
-                popover.dismiss(); addImage()
+                popover = false; addImage()
             }
             PopoverMenuRow(title: "Group", symbol: "folder") {
-                popover.dismiss(); doc.addNode("group", props: ["x": 0, "y": 0])
+                popover = false; doc.addNode("group", props: ["x": 0, "y": 0])
             }
             PopoverMenuDivider()
             PopoverMenuRow(title: "Repeater (3D crowd)", symbol: "square.grid.3x3") {
-                popover.dismiss(); doc.addRepeater(symbol: "basic/person")
+                popover = false; doc.addRepeater(symbol: "basic/person")
             }
             PopoverMenuRow(title: "Light (3D)", symbol: "light.max") {
-                popover.dismiss()
+                popover = false
                 doc.addNode(
                     "light",
                     props: [
@@ -119,16 +119,16 @@ struct AddLayerMenu: View {
                     ])
             }
             PopoverMenuRow(title: "Box (3D)", symbol: "cube") {
-                popover.dismiss()
+                popover = false
                 doc.addNode(
                     "box",
                     props: ["x": 960, "y": 740, "z": 600, "size": [400, 400, 400], "color": "$fg", "shade": 0.35])
             }
             PopoverMenuRow(title: "Model (3D)…", symbol: "arkit") {
-                popover.dismiss(); addModel()
+                popover = false; addModel()
             }
             PopoverMenuRow(title: "Room (3D)", symbol: "perspective") {
-                popover.dismiss()
+                popover = false
                 doc.addNode(
                     "box",
                     props: [
@@ -138,13 +138,13 @@ struct AddLayerMenu: View {
             }
             PopoverMenuDivider()
             PopoverMenuRow(title: doc.scene.audio == nil ? "Audio…" : "Replace Audio…", symbol: "waveform") {
-                popover.dismiss(); doc.importAudio()
+                popover = false; doc.importAudio()
             }
             PopoverMenuRow(title: "Sound Effect…", symbol: "speaker.wave.2") {
-                popover.dismiss(); doc.importSound()
+                popover = false; doc.importSound()
             }
             PopoverMenuRow(title: "From Template…", symbol: "square.stack.3d.up") {
-                popover.dismiss(); LibrarySheets.templates(doc, mode: .insert)
+                popover = false; LibrarySheets.templates(doc, mode: .insert)
             }
         }
         .padding(6)

@@ -31,7 +31,7 @@ enum FontCatalog {
 struct FontField: View {
     let doc: EditorDocument
     let slot: Slot
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
 
     private var value: String { slot.shown?.string ?? "" }
     private var resolved: String { doc.renderer.evaluator.resolve(.string(value)).string ?? value }
@@ -46,7 +46,7 @@ struct FontField: View {
             }
         }
         .help(value.hasPrefix("$") ? "Theme font \(value) = \(resolved). Click to choose another font" : slot.field.doc)
-        .fastPopover(isPresented: $popover.presented, edge: .leading, align: .leading) {
+        .fastPopover(isPresented: $popover, edge: .leading, align: .leading) {
             FontPicker(doc: doc, current: value, sample: sample) { doc.write(slot, .string($0)) }
         }
     }

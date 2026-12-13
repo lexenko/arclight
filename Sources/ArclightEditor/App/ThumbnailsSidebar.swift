@@ -132,7 +132,7 @@ struct ThumbnailsSidebar: View {
 private struct AddArtboardMenu: View {
     let doc: EditorDocument
     let thumbnail: String
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
     @State private var hover = false
     @State private var pickScene = false
 
@@ -142,14 +142,14 @@ private struct AddArtboardMenu: View {
             popover.toggle()
         } label: {
             Image(systemName: "plus").font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(hover || popover.isPresented ? UI.text : UI.dim)
+                .foregroundStyle(hover || popover ? UI.text : UI.dim)
                 .frame(width: 20, height: 18)
-                .background(RoundedRectangle(cornerRadius: 4).fill(hover || popover.isPresented ? UI.hover : .clear))
+                .background(RoundedRectangle(cornerRadius: 4).fill(hover || popover ? UI.hover : .clear))
                 .hitArea()
         }
         .buttonStyle(.plain).fixedSize().onHover { hover = $0 }
         .help("Add an artboard (thumbnail, Shorts cover, square…)").cursor(.pointingHand)
-        .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .leading) {
+        .fastPopover(isPresented: $popover, edge: .bottom, align: .leading) {
             if pickScene {
                 VStack(alignment: .leading, spacing: 2) {
                     Button {
@@ -165,7 +165,7 @@ private struct AddArtboardMenu: View {
                     PopoverMenuDivider()
                     ForEach(doc.store.orderedScenes, id: \.id) { sc in
                         PopoverMenuRow(title: sc.name ?? sc.id, symbol: "film") {
-                            popover.dismiss()
+                            popover = false
                             doc.snapshotScene(sc.id)
                         }
                     }
@@ -177,12 +177,12 @@ private struct AddArtboardMenu: View {
                     PopoverMenuSection("New artboard")
                     ForEach(ArtboardPresets.all, id: \.self) { p in
                         PopoverMenuRow(title: p.title) {
-                            popover.dismiss()
+                            popover = false
                             doc.addArtboard(preset: p, to: thumbnail)
                         }
                     }
                     PopoverMenuRow(title: "From Template…", symbol: "square.stack.3d.up") {
-                        popover.dismiss()
+                        popover = false
                         if doc.target.thumbnailId != thumbnail { doc.open(thumbnail: thumbnail) }
                         LibrarySheets.templates(doc, mode: .newArtboard)
                     }
@@ -190,18 +190,18 @@ private struct AddArtboardMenu: View {
                         PopoverMenuDivider()
                         PopoverMenuSection("A/B variants of the open artboard")
                         PopoverMenuRow(title: "2 colour variants") {
-                            popover.dismiss(); doc.makeVariants(.color)
+                            popover = false; doc.makeVariants(.color)
                         }
                         PopoverMenuRow(title: "2 zoom variants") {
-                            popover.dismiss(); doc.makeVariants(.zoom)
+                            popover = false; doc.makeVariants(.zoom)
                         }
                         PopoverMenuRow(title: "2 background variants") {
-                            popover.dismiss(); doc.makeVariants(.background)
+                            popover = false; doc.makeVariants(.background)
                         }
                         PopoverMenuDivider()
                         PopoverMenuSection("Background picture")
                         PopoverMenuRow(title: "Best Frame from a Video…", symbol: "film") {
-                            popover.dismiss(); doc.frameFromVideo()
+                            popover = false; doc.frameFromVideo()
                         }
                         if !doc.store.orderedScenes.isEmpty {
                             PopoverMenuRow(title: "Snapshot of a Motion Scene", symbol: "camera", hasSubmenu: true) {
@@ -219,7 +219,7 @@ private struct AddArtboardMenu: View {
 
 private struct NewThumbnailMenu: View {
     let doc: EditorDocument
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
     @State private var hover = false
 
     var body: some View {
@@ -227,21 +227,21 @@ private struct NewThumbnailMenu: View {
             popover.toggle()
         } label: {
             Image(systemName: "plus").font(.system(size: 11, weight: .medium))
-                .foregroundStyle(hover || popover.isPresented ? UI.text : UI.dim)
+                .foregroundStyle(hover || popover ? UI.text : UI.dim)
                 .frame(width: 24, height: 22)
-                .background(RoundedRectangle(cornerRadius: 5).fill(hover || popover.isPresented ? UI.hover : .clear))
+                .background(RoundedRectangle(cornerRadius: 5).fill(hover || popover ? UI.hover : .clear))
                 .hitArea()
         }
         .buttonStyle(.plain).fixedSize().onHover { hover = $0 }
         .help("New thumbnail page (⇧⌘N) or one from a thumbnail template").cursor(.pointingHand)
-        .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .trailing) {
+        .fastPopover(isPresented: $popover, edge: .bottom, align: .trailing) {
             VStack(alignment: .leading, spacing: 2) {
                 PopoverMenuRow(title: "New Thumbnail Page", symbol: "plus", trailing: "⇧⌘N") {
-                    popover.dismiss()
+                    popover = false
                     doc.newThumbnail()
                 }
                 PopoverMenuRow(title: "New from Template…", symbol: "square.stack.3d.up") {
-                    popover.dismiss()
+                    popover = false
                     LibrarySheets.templates(doc, mode: .newArtboard)
                 }
             }

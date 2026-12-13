@@ -4,7 +4,7 @@ import SwiftUI
 struct PresetMenu: View {
     let title: String
     let items: [(String, () -> Void)]
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
     @State private var hover = false
 
     var body: some View {
@@ -15,14 +15,14 @@ struct PresetMenu: View {
                 Text(title).font(.system(size: 11.5, weight: .medium))
                 Image(systemName: "chevron.down").font(.system(size: 7.5, weight: .bold)).foregroundStyle(UI.dim)
             }
-            .outlinedChip(hover: hover || popover.isPresented, padding: 8, height: 22, cornerRadius: 5)
+            .outlinedChip(hover: hover || popover, padding: 8, height: 22, cornerRadius: 5)
         }
         .buttonStyle(.plain).fixedSize().onHover { hover = $0 }.cursor(.pointingHand).padding(.trailing, 4)
-        .fastPopover(isPresented: $popover.presented, edge: .leading, align: .leading) {
+        .fastPopover(isPresented: $popover, edge: .leading, align: .leading) {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, it in
                     PopoverMenuRow(title: it.0) {
-                        popover.dismiss()
+                        popover = false
                         it.1()
                     }
                 }

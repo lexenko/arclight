@@ -5,18 +5,18 @@ struct ChoiceField: View {
     let value: String
     let options: [String]
     let commit: (String) -> Void
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
 
     var body: some View {
         FieldButton(action: { popover.toggle() }) {
             Text(value).font(UI.mono).foregroundStyle(UI.text).lineLimit(1).truncationMode(.tail)
         }
-        .fastPopover(isPresented: $popover.presented, edge: .leading, align: .leading) {
+        .fastPopover(isPresented: $popover, edge: .leading, align: .leading) {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(options, id: \.self) { o in
                     OptionRow(title: o, on: o == value) {
                         commit(o)
-                        popover.dismiss()
+                        popover = false
                     }
                 }
             }
@@ -31,7 +31,7 @@ struct CodeField: View {
     let text: String
     let badge: String
     let apply: (String) -> String?
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
 
     var body: some View {
         Button {
@@ -46,13 +46,13 @@ struct CodeField: View {
             .fieldChrome()
         }
         .buttonStyle(.plain).cursor(.pointingHand).help("Click to edit as JSON")
-        .fastPopover(isPresented: $popover.presented, edge: .leading, align: .leading) {
+        .fastPopover(isPresented: $popover, edge: .leading, align: .leading) {
             JSONPopover(title: title, text: text) { str in
                 let e = apply(str)
-                if e == nil { popover.dismiss() }
+                if e == nil { popover = false }
                 return e
             } cancel: {
-                popover.dismiss()
+                popover = false
             }
         }
     }

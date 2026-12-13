@@ -15,7 +15,7 @@ struct ChatSettingsView: View {
     @State private var cliPath = ChatSettings.cliPath
     @State private var cliFound: String?
     @State private var checkingCLI = false
-    @State private var modelPopover = PopoverToggle()
+    @State private var modelPopover = false
     @State private var modelFilter = ""
 
     private let connectionLabels = ["Anthropic API", "Hermes CLI", "Claude CLI"]
@@ -94,7 +94,7 @@ struct ChatSettingsView: View {
                             .lineLimit(1).truncationMode(.tail)
                     }
                     .frame(maxWidth: 300)
-                    .fastPopover(isPresented: $modelPopover.presented, edge: .bottom, align: .leading) {
+                    .fastPopover(isPresented: $modelPopover, edge: .bottom, align: .leading) {
                         VStack(alignment: .leading, spacing: 8) {
                             SmallCapsLabel("Hermes Model")
                             ThemedTextField(placeholder: "Filter models…", text: $modelFilter)
@@ -106,7 +106,7 @@ struct ChatSettingsView: View {
                                     OptionRow(title: "Hermes default", detail: defDetail, on: hermesModel.isEmpty) {
                                         ChatSettings.hermesModel = ""; hermesModel = "";
                                         NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                                        modelPopover.dismiss()
+                                        modelPopover = false
                                     }
                                     ForEach(filteredHermesModels) { m in
                                         OptionRow(
@@ -116,7 +116,7 @@ struct ChatSettingsView: View {
                                         ) {
                                             ChatSettings.hermesModel = m.id; hermesModel = m.id;
                                             NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                                            modelPopover.dismiss()
+                                            modelPopover = false
                                         }
                                     }
                                 }
@@ -174,14 +174,14 @@ struct ChatSettingsView: View {
                         Text(model.label).font(UI.font).foregroundStyle(UI.text)
                     }
                     .frame(width: 170)
-                    .fastPopover(isPresented: $modelPopover.presented, edge: .bottom, align: .leading) {
+                    .fastPopover(isPresented: $modelPopover, edge: .bottom, align: .leading) {
                         VStack(alignment: .leading, spacing: 4) {
                             SmallCapsLabel("Anthropic Model")
                             ForEach(ChatModel.allCases, id: \.self) { m in
                                 OptionRow(title: m.label, detail: Self.modelDetail(m), on: m == model) {
                                     ChatSettings.model = m; model = m;
                                     NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                                    modelPopover.dismiss()
+                                    modelPopover = false
                                 }
                             }
                         }

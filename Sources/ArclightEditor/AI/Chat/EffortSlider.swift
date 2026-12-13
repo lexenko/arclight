@@ -24,39 +24,51 @@ struct EffortSlider: View {
         VStack(alignment: .leading, spacing: 6) {
             GeometryReader { geo in
                 ForEach(Array(levels.enumerated()), id: \.offset) { i, level in
-                    Text(level.label)
-                        .font(.system(size: 11, weight: level == selected ? .semibold : .regular))
-                        .foregroundStyle(level == selected || hovered == level ? UI.text : UI.label2)
-                        .fixedSize()
-                        .position(x: labelX(i, width: geo.size.width), y: geo.size.height / 2)
-                        .contentShape(.rect.inset(by: -6))
-                        .cursor(.pointingHand)
-                        .onHover { on in hovered = on ? level : (hovered == level ? nil : hovered) }
-                        .onTapGesture { onSelect(level) }
+                    Button {
+                        onSelect(level)
+                    } label: {
+                        Text(level.label)
+                            .font(.system(size: 11, weight: level == selected ? .semibold : .regular))
+                            .foregroundStyle(level == selected || hovered == level ? UI.text : UI.label2)
+                            .fixedSize()
+                            .padding(.horizontal, 4)
+                            .hitArea()
+                    }
+                    .buttonStyle(.plain)
+                    .position(x: labelX(i, width: geo.size.width), y: geo.size.height / 2)
+                    .cursor(.pointingHand)
+                    .onHover { on in hovered = on ? level : (hovered == level ? nil : hovered) }
                 }
             }
-            .frame(height: 14)
+            .frame(height: 16)
 
             GeometryReader { geo in
-                let x = knobX(index(of: selected), width: geo.size.width)
+                let i = index(of: selected)
+                let x = knobX(i, width: geo.size.width)
+                let fillWidth = max(knobWidth + 4, x + knobWidth / 2 + 2)
                 ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(Color.black.opacity(0.6))
-                    SwiftUI.TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
-                        EffortDotField(
-                            knobCenter: x,
-                            time: reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(UI.field)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(UI.ai.opacity(0.24))
+                        .frame(width: fillWidth)
+                        .animation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.16), value: selected)
+                    HStack(spacing: 0) {
+                        ForEach(levels.indices, id: \.self) { idx in
+                            Circle()
+                                .fill(idx <= i ? UI.ai.opacity(0.65) : UI.faint.opacity(0.45))
+                                .frame(width: 4, height: 4)
+                                .frame(maxWidth: .infinity)
+                        }
                     }
-                    .drawingGroup()
-                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .strokeBorder(UI.border, lineWidth: 0.5)
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(.white)
-                        .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                    .padding(.horizontal, 8)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(UI.border, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(UI.accent)
                         .frame(width: knobWidth, height: geo.size.height - 4)
                         .offset(x: x - knobWidth / 2)
-                        .animation(reduceMotion ? nil : .spring(duration: 0.32, bounce: 0.22), value: selected)
+                        .animation(reduceMotion ? nil : .spring(duration: 0.24, bounce: 0.16), value: selected)
                 }
                 .contentShape(.rect)
                 .cursor(.pointingHand)
@@ -66,7 +78,7 @@ struct EffortSlider: View {
                         if level != selected { onSelect(level) }
                     })
             }
-            .frame(height: 28)
+            .frame(height: 24)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Thinking effort")
@@ -99,37 +111,5 @@ struct EffortSlider: View {
     private func nearestLevel(atX x: CGFloat, width: CGFloat) -> ChatEffort {
         levels.indices.min { abs(knobX($0, width: width) - x) < abs(knobX($1, width: width) - x) }
             .map { levels[$0] } ?? selected
-    }
-}
-
-private struct EffortDotField: View {
-    let knobCenter: CGFloat
-    let time: TimeInterval
-
-    var body: some View {
-        Canvas { context, size in
-            let step: CGFloat = 4.5, dot: CGFloat = 2.4
-            let cols = Int(size.width / step), rows = Int(size.height / step)
-            let edge = max(knobCenter - 14, 1)
-            for c in 0..<cols {
-                let x = CGFloat(c) * step + 2
-                for r in 0..<rows {
-                    let y = CGFloat(r) * step + 2.5
-                    let seed = Double(((c &* 73_856_093) ^ (r &* 19_349_663)) & 0xFFFF) / 65_535
-                    let rect = CGRect(x: x, y: y, width: dot, height: dot)
-                    if x < edge {
-                        let t = Double(x / edge)
-                        let density = pow(t, 1.6)
-                        guard seed < density * 0.95 + 0.04 else { continue }
-                        let twinkle = 0.55 + 0.45 * sin(time * (1.4 + seed * 2.2) + seed * 40)
-                        let alpha = (0.18 + 0.82 * density) * twinkle
-                        let color = Color(red: 0.62 + 0.38 * t, green: 0.45 + 0.5 * t * t, blue: 1.0)
-                        context.fill(Path(rect), with: .color(color.opacity(alpha)))
-                    } else {
-                        context.fill(Path(rect), with: .color(.white.opacity(0.05)))
-                    }
-                }
-            }
-        }
     }
 }

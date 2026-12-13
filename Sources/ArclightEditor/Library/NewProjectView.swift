@@ -11,8 +11,8 @@ struct NewProjectView: View {
     @State private var fps: Double = 30
     @State private var start: String?
     @State private var error: String?
-    @State private var presetPopover = PopoverToggle()
-    @State private var fpsPopover = PopoverToggle()
+    @State private var presetPopover = false
+    @State private var fpsPopover = false
 
     var body: some View {
         let p = EditorDocument.presets[preset]
@@ -60,12 +60,12 @@ struct NewProjectView: View {
                     Text(EditorDocument.presets[preset].name).font(UI.font).foregroundStyle(UI.text)
                         .lineLimit(1).truncationMode(.tail)
                 }
-                .fastPopover(isPresented: $presetPopover.presented, edge: .bottom, align: .leading) {
+                .fastPopover(isPresented: $presetPopover, edge: .bottom, align: .leading) {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(Array(EditorDocument.presets.enumerated()), id: \.offset) { i, p in
                             OptionRow(title: p.title, detail: "\(p.subtitle) · \(p.w)×\(p.h)", on: preset == i) {
                                 preset = i
-                                presetPopover.dismiss()
+                                presetPopover = false
                             }
                         }
                     }
@@ -77,12 +77,12 @@ struct NewProjectView: View {
                 FieldButton(spacing: 6, height: 26, action: { fpsPopover.toggle() }) {
                     Text("\(fmt(fps)) fps").font(UI.font).foregroundStyle(UI.text)
                 }
-                .fastPopover(isPresented: $fpsPopover.presented, edge: .bottom, align: .leading) {
+                .fastPopover(isPresented: $fpsPopover, edge: .bottom, align: .leading) {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(EditorDocument.frameRates, id: \.self) { f in
                             OptionRow(title: "\(fmt(f)) fps", on: abs(fps - f) < 0.001) {
                                 fps = f
-                                fpsPopover.dismiss()
+                                fpsPopover = false
                             }
                         }
                     }

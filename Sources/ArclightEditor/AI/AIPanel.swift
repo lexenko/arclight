@@ -236,10 +236,10 @@ struct AIPanelContent: View {
 }
 
 private struct ConnectMorePopover: View {
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
     var body: some View {
         SmallButton(title: "Connect another…", symbol: "plus", help: "Set up another AI agent") { popover.toggle() }
-            .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .leading) {
+            .fastPopover(isPresented: $popover, edge: .bottom, align: .leading) {
                 ConnectGuide(projectPath: nil).padding(14).frame(width: 300)
             }
     }
@@ -280,7 +280,7 @@ private struct AIPanelMoreMenu: View {
     let toggleFloating: () -> Void
     let toggleExpanded: () -> Void
     let toggleCollapsed: () -> Void
-    @State private var menuPopover = PopoverToggle()
+    @State private var menuPopover = false
     @State private var notesOpen = false
     @State private var notesText = ""
     @State private var hasNotes = false
@@ -288,7 +288,7 @@ private struct AIPanelMoreMenu: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
             IconButton(
-                symbol: "ellipsis", help: "Pane options & project notes", active: menuPopover.isPresented || notesOpen
+                symbol: "ellipsis", help: "Pane options & project notes", active: menuPopover || notesOpen
             ) {
                 menuPopover.toggle()
             }
@@ -308,14 +308,14 @@ private struct AIPanelMoreMenu: View {
                 }
         }
         .onAppear { hasNotes = ProjectNotes.read(doc.chat.project) != nil }
-        .fastPopover(isPresented: $menuPopover.presented, edge: .bottom, align: .trailing) {
+        .fastPopover(isPresented: $menuPopover, edge: .bottom, align: .trailing) {
             VStack(alignment: .leading, spacing: 2) {
                 MenuActionRow(
                     symbol: hasNotes ? "note.text" : "note.text.badge.plus",
                     title: "Project notes…",
                     trailing: hasNotes ? "Active" : nil
                 ) {
-                    menuPopover.dismiss()
+                    menuPopover = false
                     notesText = ProjectNotes.read(doc.chat.project) ?? ""
                     DispatchQueue.main.async { notesOpen = true }
                 }
@@ -324,7 +324,7 @@ private struct AIPanelMoreMenu: View {
                     symbol: floating ? "sidebar.right" : "rectangle.inset.filled.and.person.filled",
                     title: floating ? "Dock beside inspector" : "Float over editor"
                 ) {
-                    menuPopover.dismiss()
+                    menuPopover = false
                     toggleFloating()
                 }
                 if floating {
@@ -332,24 +332,24 @@ private struct AIPanelMoreMenu: View {
                         symbol: expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                         title: expanded ? "Restore floating size" : "Expand full size"
                     ) {
-                        menuPopover.dismiss()
+                        menuPopover = false
                         toggleExpanded()
                     }
                     MenuActionRow(
                         symbol: collapsed ? "chevron.down" : "chevron.up",
                         title: collapsed ? "Expand panel" : "Collapse to bar"
                     ) {
-                        menuPopover.dismiss()
+                        menuPopover = false
                         toggleCollapsed()
                     }
                 }
                 MenuActionRow(symbol: "macwindow.on.rectangle", title: "Open chats window", trailing: "⇧⌘A") {
-                    menuPopover.dismiss()
+                    menuPopover = false
                     doc.openChatWindow()
                 }
                 Hairline().padding(.vertical, 3)
                 MenuActionRow(symbol: "gearshape", title: "AI settings…") {
-                    menuPopover.dismiss()
+                    menuPopover = false
                     ChatSettingsLink.open()
                 }
             }

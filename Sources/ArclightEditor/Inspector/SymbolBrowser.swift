@@ -97,7 +97,7 @@ struct SymbolField: View {
     let doc: EditorDocument
     let value: String?
     let commit: (String) -> Void
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
 
     var body: some View {
         Button {
@@ -112,9 +112,9 @@ struct SymbolField: View {
             .fieldChrome(height: 26)
         }
         .buttonStyle(.plain).cursor(.pointingHand)
-        .fastPopover(isPresented: $popover.presented, edge: .leading, align: .leading) {
+        .fastPopover(isPresented: $popover, edge: .leading, align: .leading) {
             SymbolBrowser(project: doc.url, selected: value) {
-                commit($0); popover.dismiss()
+                commit($0); popover = false
             }
         }
     }

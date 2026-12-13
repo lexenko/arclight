@@ -456,7 +456,7 @@ private struct FadeIn: ViewModifier {
 struct ChatModelMenu: View {
     @State private var models = ImageSettings.models
     @State private var hasKey = true
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
     @State private var tab = "Images"
 
     private var hasCustomSelection: Bool {
@@ -464,7 +464,7 @@ struct ChatModelMenu: View {
     }
 
     var body: some View {
-        HeaderChip(active: popover.isPresented, action: { popover.toggle() }) {
+        HeaderChip(active: popover, action: { popover.toggle() }) {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 4) {
                     Image(systemName: "photo.stack").font(.system(size: 10, weight: .medium))
@@ -472,7 +472,7 @@ struct ChatModelMenu: View {
                     Text(short(models.generate)).font(.system(size: 11.5, weight: .medium)).lineLimit(1)
                     Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
                         .foregroundStyle(UI.faint)
-                        .rotationEffect(.degrees(popover.isPresented ? 180 : 0))
+                        .rotationEffect(.degrees(popover ? 180 : 0))
                 }
                 .fixedSize()
                 HStack(spacing: 3) {
@@ -485,13 +485,13 @@ struct ChatModelMenu: View {
                     }
                     Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
                         .foregroundStyle(UI.faint)
-                        .rotationEffect(.degrees(popover.isPresented ? 180 : 0))
+                        .rotationEffect(.degrees(popover ? 180 : 0))
                 }
                 .fixedSize()
             }
         }
         .help("Image model: \(name(models.generate)) · 3D model: \(name(models.model3D))")
-        .fastPopover(isPresented: $popover.presented, edge: .top, align: .leading) {
+        .fastPopover(isPresented: $popover, edge: .top, align: .leading) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     SegmentedChoice(value: tab, options: ["Images", "3D"]) { tab = $0 }
@@ -499,7 +499,7 @@ struct ChatModelMenu: View {
                     Spacer()
                     if !hasKey {
                         Button("Add key…") {
-                            popover.dismiss(); ChatSettingsLink.open()
+                            popover = false; ChatSettingsLink.open()
                         }
                         .buttonStyle(HoverButtonStyle(name: "add image key", height: 22))
                     }
@@ -512,7 +512,7 @@ struct ChatModelMenu: View {
                                 OptionRow(
                                     title: e.label, detail: "\(e.priceNote) · \(e.bestFor)", on: models.generate == e.id
                                 ) {
-                                    models.generate = e.id; ImageSettings.models = models; popover.dismiss()
+                                    models.generate = e.id; ImageSettings.models = models; popover = false
                                 }
                             }
                             SmallCapsLabel("fal.ai").padding(.horizontal, 6).padding(.top, 6)
@@ -520,11 +520,11 @@ struct ChatModelMenu: View {
                                 title: "Auto", detail: "Best fal.ai model for each picture",
                                 on: models.generate == ModelCatalog.auto
                             ) {
-                                models.generate = ModelCatalog.auto; ImageSettings.models = models; popover.dismiss()
+                                models.generate = ModelCatalog.auto; ImageSettings.models = models; popover = false
                             }
                             ForEach(ModelCatalog.images) { e in
                                 OptionRow(title: e.label, detail: detail(e), on: models.generate == e.id) {
-                                    models.generate = e.id; ImageSettings.models = models; popover.dismiss()
+                                    models.generate = e.id; ImageSettings.models = models; popover = false
                                 }
                             }
                         } else {
@@ -532,11 +532,11 @@ struct ChatModelMenu: View {
                                 title: "Auto", detail: "Trellis 2 ($0.30), Trellis ($0.02) for drafts",
                                 on: models.model3D == ModelCatalog.auto
                             ) {
-                                models.model3D = ModelCatalog.auto; ImageSettings.models = models; popover.dismiss()
+                                models.model3D = ModelCatalog.auto; ImageSettings.models = models; popover = false
                             }
                             ForEach(ModelCatalog.models3D) { e in
                                 OptionRow(title: e.label, detail: detail(e), on: models.model3D == e.id) {
-                                    models.model3D = e.id; ImageSettings.models = models; popover.dismiss()
+                                    models.model3D = e.id; ImageSettings.models = models; popover = false
                                 }
                             }
                         }

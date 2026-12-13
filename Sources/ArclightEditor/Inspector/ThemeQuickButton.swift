@@ -3,7 +3,7 @@ import SwiftUI
 
 struct ThemeQuickButton: View {
     let doc: EditorDocument
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
     @State private var hover = false
 
     var body: some View {
@@ -15,7 +15,7 @@ struct ThemeQuickButton: View {
                 Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(UI.dim)
             }
             .padding(.horizontal, 7).frame(height: 26)
-            .background(RoundedRectangle(cornerRadius: 6).fill(hover || popover.isPresented ? UI.hover : .clear))
+            .background(RoundedRectangle(cornerRadius: 6).fill(hover || popover ? UI.hover : .clear))
             .barHit()
         }
         .buttonStyle(.plain).onHover { hover = $0 }.cursor(.pointingHand)
@@ -23,7 +23,7 @@ struct ThemeQuickButton: View {
             "Project theme: colours and fonts of every scene" + (doc.currentThemePreset.map { " (\($0.name))" } ?? "")
         )
         .accessibilityLabel("Project theme")
-        .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .trailing) { ThemePopover(doc: doc) }
+        .fastPopover(isPresented: $popover, edge: .bottom, align: .trailing) { ThemePopover(doc: doc) }
     }
 }
 
@@ -50,7 +50,7 @@ private struct ThemeDots: View {
 
 struct ThemeRow: View {
     let doc: EditorDocument
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
 
     var body: some View {
         NavRowButton(action: { popover.toggle() }) {
@@ -61,6 +61,6 @@ struct ThemeRow: View {
             Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(UI.faint)
         }
         .help("Pick a preset or edit the theme colours and fonts — every scene restyles")
-        .fastPopover(isPresented: $popover.presented, edge: .leading, align: .leading) { ThemePopover(doc: doc) }
+        .fastPopover(isPresented: $popover, edge: .leading, align: .leading) { ThemePopover(doc: doc) }
     }
 }

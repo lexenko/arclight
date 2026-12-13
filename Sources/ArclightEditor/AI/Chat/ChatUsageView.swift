@@ -5,7 +5,7 @@ struct ChatUsageButton: View {
     let chat: ChatController
     let chats: ChatStore
     var compact: Bool = false
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
     @State private var hover = false
 
     var body: some View {
@@ -25,10 +25,10 @@ struct ChatUsageButton: View {
                         Text("\(pct)%").font(.system(size: 10.5, weight: .medium).monospacedDigit())
                     }
                 }
-                .foregroundStyle(hover || popover.isPresented ? UI.text : UI.dim)
+                .foregroundStyle(hover || popover ? UI.text : UI.dim)
                 .frame(width: compact ? 24 : nil, height: 22)
                 .padding(.horizontal, compact ? 0 : 6)
-                .background(RoundedRectangle(cornerRadius: 5).fill(hover || popover.isPresented ? UI.hover : .clear))
+                .background(RoundedRectangle(cornerRadius: 5).fill(hover || popover ? UI.hover : .clear))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }.fixedSize()
@@ -36,7 +36,7 @@ struct ChatUsageButton: View {
                 headline.map { "\($0.label): \(Int(((Self.used($0) ?? 0) * 100).rounded()))% used" }
                     ?? "Usage & context (\(pct)%)"
             )
-            .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .trailing) {
+            .fastPopover(isPresented: $popover, edge: .bottom, align: .trailing) {
                 ChatUsagePopover(chat: chat, limits: limits).frame(width: 290)
             }
         }

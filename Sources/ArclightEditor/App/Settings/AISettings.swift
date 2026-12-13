@@ -74,8 +74,8 @@ struct ImageGenerationSettings: View {
     @State private var enabled = ImageSettings.enabled
     @State private var models = ImageSettings.models
     @State private var showModelIds = false
-    @State private var imagePopover = PopoverToggle()
-    @State private var model3DPopover = PopoverToggle()
+    @State private var imagePopover = false
+    @State private var model3DPopover = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -140,13 +140,13 @@ struct ImageGenerationSettings: View {
                     .font(UI.font).foregroundStyle(UI.text).lineLimit(1).truncationMode(.tail)
             }
             .frame(maxWidth: 320)
-            .fastPopover(isPresented: $imagePopover.presented, edge: .bottom, align: .leading) {
+            .fastPopover(isPresented: $imagePopover, edge: .bottom, align: .leading) {
                 VStack(alignment: .leading, spacing: 4) {
                     SmallCapsLabel("Alibaba Token Plan").padding(.horizontal, 6)
                     ForEach(ModelCatalog.alibabaImages) { e in
                         OptionRow(title: e.label, detail: "\(e.priceNote) · \(e.bestFor)", on: models.generate == e.id)
                         {
-                            models.generate = e.id; ImageSettings.models = models; imagePopover.dismiss()
+                            models.generate = e.id; ImageSettings.models = models; imagePopover = false
                         }
                     }
                     SmallCapsLabel("fal.ai").padding(.horizontal, 6).padding(.top, 6)
@@ -154,7 +154,7 @@ struct ImageGenerationSettings: View {
                         title: "Auto (recommended)", detail: "Best model for each picture",
                         on: models.generate == ModelCatalog.auto
                     ) {
-                        models.generate = ModelCatalog.auto; ImageSettings.models = models; imagePopover.dismiss()
+                        models.generate = ModelCatalog.auto; ImageSettings.models = models; imagePopover = false
                     }
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 2) {
@@ -164,7 +164,7 @@ struct ImageGenerationSettings: View {
                                     detail: "\(e.priceNote) · \(e.bestFor)" + (e.expensive ? " (expensive)" : ""),
                                     on: models.generate == e.id
                                 ) {
-                                    models.generate = e.id; ImageSettings.models = models; imagePopover.dismiss()
+                                    models.generate = e.id; ImageSettings.models = models; imagePopover = false
                                 }
                             }
                         }
@@ -184,14 +184,14 @@ struct ImageGenerationSettings: View {
                     .font(UI.font).foregroundStyle(UI.text).lineLimit(1).truncationMode(.tail)
             }
             .frame(maxWidth: 320)
-            .fastPopover(isPresented: $model3DPopover.presented, edge: .bottom, align: .leading) {
+            .fastPopover(isPresented: $model3DPopover, edge: .bottom, align: .leading) {
                 VStack(alignment: .leading, spacing: 2) {
                     SmallCapsLabel("3D Models (fal.ai)").padding(.horizontal, 6).padding(.bottom, 2)
                     OptionRow(
                         title: "Auto (recommended)", detail: "Trellis 2 ($0.30), Trellis ($0.02) for drafts",
                         on: models.model3D == ModelCatalog.auto
                     ) {
-                        models.model3D = ModelCatalog.auto; ImageSettings.models = models; model3DPopover.dismiss()
+                        models.model3D = ModelCatalog.auto; ImageSettings.models = models; model3DPopover = false
                     }
                     ForEach(ModelCatalog.models3D) { e in
                         OptionRow(
@@ -199,7 +199,7 @@ struct ImageGenerationSettings: View {
                             detail: "\(e.priceNote) · \(e.bestFor)" + (e.expensive ? " (expensive)" : ""),
                             on: models.model3D == e.id
                         ) {
-                            models.model3D = e.id; ImageSettings.models = models; model3DPopover.dismiss()
+                            models.model3D = e.id; ImageSettings.models = models; model3DPopover = false
                         }
                     }
                 }

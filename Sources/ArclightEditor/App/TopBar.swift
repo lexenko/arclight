@@ -136,7 +136,7 @@ private struct SceneNameRename: View {
 private struct CanvasMenu: View {
     let doc: EditorDocument
     var showFPS = true
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
     @State private var hover = false
 
     var body: some View {
@@ -149,12 +149,12 @@ private struct CanvasMenu: View {
                 Text("\(w)×\(h)" + (showFPS ? " · \(fmt(doc.fps)) fps" : "")).font(UI.monoSmall).lineLimit(1)
                 Image(systemName: "chevron.down").font(.system(size: 8))
             }
-            .outlinedChip(hover: hover || popover.isPresented, height: 26, cornerRadius: 6)
+            .outlinedChip(hover: hover || popover, height: 26, cornerRadius: 6)
         }
         .buttonStyle(.plain).fixedSize().cursor(.pointingHand)
         .onHover { hover = $0 }
         .help("Canvas size and frame rate: \(w)×\(h) at \(fmt(doc.fps)) fps")
-        .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .trailing) {
+        .fastPopover(isPresented: $popover, edge: .bottom, align: .trailing) {
             VStack(alignment: .leading, spacing: 2) {
                 PopoverMenuSection("Canvas — whole project")
                 ForEach(EditorDocument.presets, id: \.self) { p in
@@ -165,7 +165,7 @@ private struct CanvasMenu: View {
                         checked: on
                     ) {
                         doc.setProjectCanvas(width: p.w, height: p.h)
-                        popover.dismiss()
+                        popover = false
                     }
                 }
                 PopoverMenuDivider()
@@ -185,7 +185,7 @@ private struct CanvasMenu: View {
                 .padding(.horizontal, 8).padding(.vertical, 4)
                 PopoverMenuDivider()
                 PopoverMenuRow(title: "Custom size, per-scene overrides…", symbol: "slider.horizontal.3") {
-                    popover.dismiss()
+                    popover = false
                     (NSApp.delegate as? AppDelegate)?.showSettings(nil)
                 }
             }

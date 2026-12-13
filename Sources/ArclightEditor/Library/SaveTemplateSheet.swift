@@ -168,7 +168,7 @@ private struct ParamPicker: View {
 private struct CategoryField: View {
     let cats: [String]
     @Binding var category: String
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
     @State private var hover = false
 
     var body: some View {
@@ -178,20 +178,20 @@ private struct CategoryField: View {
                 popover.toggle()
             } label: {
                 Image(systemName: "chevron.down").font(.system(size: 10))
-                    .foregroundStyle(cats.isEmpty ? UI.faint : (hover || popover.isPresented ? UI.text : UI.dim))
+                    .foregroundStyle(cats.isEmpty ? UI.faint : (hover || popover ? UI.text : UI.dim))
                     .frame(width: 24, height: 24)
                     .background(
-                        RoundedRectangle(cornerRadius: 5).fill(hover || popover.isPresented ? UI.hover : .clear)
+                        RoundedRectangle(cornerRadius: 5).fill(hover || popover ? UI.hover : .clear)
                     )
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain).fixedSize().onHover { hover = $0 }.cursor(.pointingHand).disabled(cats.isEmpty)
-            .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .trailing) {
+            .fastPopover(isPresented: $popover, edge: .bottom, align: .trailing) {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(cats, id: \.self) { c in
                         PopoverMenuRow(title: c, checked: category == c) {
                             category = c
-                            popover.dismiss()
+                            popover = false
                         }
                     }
                 }

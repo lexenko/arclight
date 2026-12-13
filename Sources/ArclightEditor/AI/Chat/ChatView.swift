@@ -230,7 +230,7 @@ struct ChatRow: View, Equatable {
     @State private var hover = false
     @State private var editHeight: CGFloat = ChatTextView.minHeight
     @State private var editFocused = false
-    @State private var revertPopover = PopoverToggle()
+    @State private var revertPopover = false
     @State private var copyConfirming = false
 
     init(
@@ -337,7 +337,7 @@ struct ChatRow: View, Equatable {
                                 }
                             }
                     }
-                    let controlsShown = hover || revertPopover.isPresented || copyConfirming
+                    let controlsShown = hover || revertPopover || copyConfirming
                     HStack(spacing: 2) {
                         if let d = item.created {
                             Text(d.formatted(date: .omitted, time: .shortened)).font(
@@ -356,9 +356,9 @@ struct ChatRow: View, Equatable {
                             IconButton(
                                 symbol: "arrow.uturn.backward",
                                 help: "Revert this turn: put scenes back to how they were before it",
-                                active: revertPopover.isPresented
+                                active: revertPopover
                             ) { revertPopover.toggle() }
-                            .fastPopover(isPresented: $revertPopover.presented, edge: .top, align: .trailing) {
+                            .fastPopover(isPresented: $revertPopover, edge: .top, align: .trailing) {
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text("Revert scenes to before this message?")
                                         .font(UI.font.weight(.semibold)).foregroundStyle(UI.text)
@@ -367,10 +367,10 @@ struct ChatRow: View, Equatable {
                                         .fixedSize(horizontal: false, vertical: true)
                                     HStack(spacing: 6) {
                                         Spacer()
-                                        Button("Cancel") { revertPopover.dismiss() }
+                                        Button("Cancel") { revertPopover = false }
                                             .buttonStyle(HoverButtonStyle(name: "cancel revert", height: 28))
                                         Button("Revert") {
-                                            revertPopover.dismiss(); revert()
+                                            revertPopover = false; revert()
                                         }
                                         .buttonStyle(PillButtonStyle(primary: true))
                                     }
@@ -688,7 +688,7 @@ struct ChatThinkingTail: View {
 struct ChatThreadButton: View {
     let doc: EditorDocument
     let chats: ChatStore
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
     @State private var filter = ""
     @State private var renaming: String?
     @State private var name = ""
@@ -705,7 +705,7 @@ struct ChatThreadButton: View {
     }
 
     var body: some View {
-        HeaderChip(active: popover.isPresented, action: { popover.toggle() }) {
+        HeaderChip(active: popover, action: { popover.toggle() }) {
             HStack(spacing: 4) {
                 Text(title).font(.system(size: 11.5, weight: .medium)).lineLimit(1).truncationMode(.tail)
                 Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)).foregroundStyle(UI.dim)
@@ -721,14 +721,14 @@ struct ChatThreadButton: View {
         .onReceive(NotificationCenter.default.publisher(for: .toggleChatSwitcher)) { n in
             if (n.object as? EditorDocument) === doc { popover.toggle() }
         }
-        .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .leading) {
+        .fastPopover(isPresented: $popover, edge: .bottom, align: .leading) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
                     SmallCapsLabel("Threads")
                     Spacer()
                     Button {
                         chats.newChat()
-                        popover.dismiss()
+                        popover = false
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "plus").font(.system(size: 9, weight: .bold))
@@ -754,7 +754,7 @@ struct ChatThreadButton: View {
                                 nameFocused: $nameFocused,
                                 openRow: {
                                     chats.select(c.id)
-                                    popover.dismiss()
+                                    popover = false
                                 },
                                 startRename: {
                                     name = c.title
@@ -880,7 +880,7 @@ enum ChatImageCache {
 
 struct ProjectNotesButton: View {
     let project: URL
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
     @State private var text = ""
     @State private var has = false
 
@@ -888,14 +888,14 @@ struct ProjectNotesButton: View {
         IconButton(
             symbol: has ? "note.text" : "note.text.badge.plus",
             help: "Project notes: the script, rules, models to use — sent to the AI with every message, in every chat",
-            active: has || popover.isPresented
+            active: has || popover
         ) {
             text = ProjectNotes.read(project) ?? ""
             popover.toggle()
         }
         .onAppear { has = ProjectNotes.read(project) != nil }
-        .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .trailing) {
-            ProjectNotesEditor(project: project, text: $text) { popover.dismiss() }
+        .fastPopover(isPresented: $popover, edge: .bottom, align: .trailing) {
+            ProjectNotesEditor(project: project, text: $text) { popover = false }
                 .onDisappear {
                     try? ProjectNotes.write(text, project: project)
                     has = ProjectNotes.read(project) != nil

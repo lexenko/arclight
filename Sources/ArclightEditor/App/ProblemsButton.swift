@@ -5,7 +5,7 @@ import SwiftUI
 struct ProblemsButton: View {
     let doc: EditorDocument
     @State private var problems: [Problem] = []
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
 
     var body: some View {
         let errors = problems.filter { $0.severity == .error }.count
@@ -26,7 +26,7 @@ struct ProblemsButton: View {
                 }
                 .buttonStyle(.plain).cursor(.pointingHand)
                 .help("\(problems.count) problem\(problems.count == 1 ? "" : "s") in this project")
-                .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .trailing) { list }
+                .fastPopover(isPresented: $popover, edge: .bottom, align: .trailing) { list }
             }
         }
         .task(id: CheckKey(scene: doc.scene.id, rev: doc.scene.rev, theme: doc.project.theme)) { await recheck() }
@@ -76,7 +76,7 @@ struct ProblemsButton: View {
     private func jump(_ p: Problem) {
         if p.scene != doc.scene.id { doc.open(scene: p.scene) }
         if let n = p.node { doc.selection = n }
-        popover.dismiss()
+        popover = false
     }
 
     private func recheck() async {

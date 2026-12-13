@@ -468,9 +468,9 @@ struct ChatBrainMenu: View {
     @State private var loadingHermes = false
     @State private var filter = ""
     @State private var providerFilter: String?
-    @State private var modelPopover = PopoverToggle()
+    @State private var modelPopover = false
     @State private var effort = ChatSettings.effort
-    @State private var effortPopover = PopoverToggle()
+    @State private var effortPopover = false
     @Namespace private var providerNS
 
     private var modelDisplayName: String {
@@ -532,7 +532,7 @@ struct ChatBrainMenu: View {
     }
 
     private var modelButton: some View {
-        HeaderChip(active: modelPopover.isPresented, action: { modelPopover.toggle() }) {
+        HeaderChip(active: modelPopover, action: { modelPopover.toggle() }) {
             HStack(spacing: 4) {
                 if backend == .cli || backend == .hermes {
                     Image(systemName: "terminal").font(.system(size: 9.5, weight: .semibold))
@@ -541,13 +541,13 @@ struct ChatBrainMenu: View {
                 Text(modelDisplayName).font(.system(size: 11.5, weight: .medium)).lineLimit(1).truncationMode(.tail)
                 Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
                     .foregroundStyle(UI.faint)
-                    .rotationEffect(.degrees(modelPopover.isPresented ? 180 : 0))
+                    .rotationEffect(.degrees(modelPopover ? 180 : 0))
             }
             .frame(maxWidth: 145, alignment: .leading)
         }
         .frame(minWidth: 52, alignment: .leading)
         .help(backend == .hermes ? "Chat model: \(modelDisplayName) (Hermes)" : "Chat model: \(modelDisplayName)")
-        .fastPopover(isPresented: $modelPopover.presented, edge: .top, align: .leading) {
+        .fastPopover(isPresented: $modelPopover, edge: .top, align: .leading) {
             VStack(alignment: .leading, spacing: 8) {
                 if backend == .hermes {
                     HStack(spacing: 6) {
@@ -587,7 +587,7 @@ struct ChatBrainMenu: View {
                             OptionRow(title: "Hermes default", detail: defDetail, on: hermesModel.isEmpty) {
                                 ChatSettings.hermesModel = ""; hermesModel = ""
                                 NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                                modelPopover.dismiss()
+                                modelPopover = false
                             }
                             ForEach(filteredHermesModels) { m in
                                 OptionRow(
@@ -597,7 +597,7 @@ struct ChatBrainMenu: View {
                                 ) {
                                     ChatSettings.hermesModel = m.id; hermesModel = m.id
                                     NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                                    modelPopover.dismiss()
+                                    modelPopover = false
                                 }
                             }
                             if !loadingHermes, filteredHermesModels.isEmpty {
@@ -614,7 +614,7 @@ struct ChatBrainMenu: View {
                     HStack {
                         Spacer()
                         Button("AI settings…") {
-                            modelPopover.dismiss(); ChatSettingsLink.open()
+                            modelPopover = false; ChatSettingsLink.open()
                         }
                         .buttonStyle(HoverButtonStyle(name: "open ai settings", height: 22))
                     }
@@ -624,7 +624,7 @@ struct ChatBrainMenu: View {
                         OptionRow(title: m.label, detail: Self.detail(m), on: m == model) {
                             ChatSettings.model = m; model = m
                             NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                            modelPopover.dismiss()
+                            modelPopover = false
                         }
                     }
                 }
@@ -645,18 +645,18 @@ struct ChatBrainMenu: View {
     }
 
     private var effortButton: some View {
-        HeaderChip(active: effortPopover.isPresented, action: { effortPopover.toggle() }) {
+        HeaderChip(active: effortPopover, action: { effortPopover.toggle() }) {
             HStack(spacing: 3) {
                 Image(systemName: "gauge.with.dots.needle.33percent").font(.system(size: 9.5, weight: .medium))
                     .foregroundStyle(UI.dim)
                 Text(effort.label).font(.system(size: 11.5, weight: .medium)).lineLimit(1)
                 Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
                     .foregroundStyle(UI.faint)
-                    .rotationEffect(.degrees(effortPopover.isPresented ? 180 : 0))
+                    .rotationEffect(.degrees(effortPopover ? 180 : 0))
             }
         }
         .help("Thinking effort: \(effort.label)")
-        .fastPopover(isPresented: $effortPopover.presented, edge: .top, align: .leading) {
+        .fastPopover(isPresented: $effortPopover, edge: .top, align: .leading) {
             VStack(alignment: .leading, spacing: 6) {
                 SmallCapsLabel("Thinking effort")
                 EffortSlider(selected: effort) { e in

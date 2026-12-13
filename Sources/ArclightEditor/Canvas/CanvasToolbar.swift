@@ -56,7 +56,7 @@ private struct CanvasToolbar: View {
 
 private struct ZoomControl: View {
     let vp: ViewportState
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
     @State private var hover = false
 
     var body: some View {
@@ -68,36 +68,36 @@ private struct ZoomControl: View {
                 Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)).foregroundStyle(UI.dim)
             }
             .padding(.horizontal, 6).frame(minWidth: 44, minHeight: 22)
-            .background(RoundedRectangle(cornerRadius: 4).fill(hover || popover.isPresented ? UI.hover : .clear))
+            .background(RoundedRectangle(cornerRadius: 4).fill(hover || popover ? UI.hover : .clear))
             .barHit()
         }
         .buttonStyle(.plain).fixedSize().onHover { hover = $0 }
         .simultaneousGesture(
             TapGesture(count: 2).onEnded {
-                popover.dismiss(); withMotion(UI.snappy) { vp.fit() }
+                popover = false; withMotion(UI.snappy) { vp.fit() }
             }
         )
         .help("Viewer zoom — pinch or ⌘-scroll at the pointer, scroll or Space-drag to pan, double-click for Fit")
         .cursor(.pointingHand)
-        .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .leading) {
+        .fastPopover(isPresented: $popover, edge: .bottom, align: .leading) {
             VStack(alignment: .leading, spacing: 2) {
                 PopoverMenuRow(title: "Fit", trailing: "2×click", checked: vp.isFit) {
-                    popover.dismiss()
+                    popover = false
                     withMotion(UI.snappy) { vp.fit() }
                 }
                 PopoverMenuDivider()
                 ForEach(ViewZoom.presets, id: \.self) { z in
                     PopoverMenuRow(title: ViewZoom.label(z), checked: !vp.isFit && abs(vp.scale - z) < 0.01) {
-                        popover.dismiss()
+                        popover = false
                         vp.setScale(z)
                     }
                 }
                 PopoverMenuDivider()
                 PopoverMenuRow(title: "Zoom in") {
-                    popover.dismiss(); vp.zoom(by: 1.25, at: nil)
+                    popover = false; vp.zoom(by: 1.25, at: nil)
                 }
                 PopoverMenuRow(title: "Zoom out") {
-                    popover.dismiss(); vp.zoom(by: 0.8, at: nil)
+                    popover = false; vp.zoom(by: 0.8, at: nil)
                 }
             }
             .padding(6)
@@ -114,7 +114,7 @@ private struct GuidesMenu: View {
     @Preference(Pref.thirds) private var thirds = false
     @Preference(Pref.timestampBadge) private var badge = true
     @Preference(Pref.feedThumbnail) private var feed = false
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
     @State private var hover = false
 
     var body: some View {
@@ -123,16 +123,16 @@ private struct GuidesMenu: View {
         } label: {
             Image(systemName: "grid").font(.system(size: 11, weight: .medium))
                 .foregroundStyle(
-                    rulers || center || safe || thirds ? UI.accent : (hover || popover.isPresented ? UI.text : UI.dim)
+                    rulers || center || safe || thirds ? UI.accent : (hover || popover ? UI.text : UI.dim)
                 )
                 .frame(width: 24, height: 22)
-                .background(RoundedRectangle(cornerRadius: 4).fill(hover || popover.isPresented ? UI.hover : .clear))
+                .background(RoundedRectangle(cornerRadius: 4).fill(hover || popover ? UI.hover : .clear))
                 .barHit()
         }
         .buttonStyle(.plain).fixedSize().onHover { hover = $0 }
         .help("Guides: rulers, centre lines, safe areas, rule of thirds · snapping")
         .cursor(.pointingHand)
-        .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .leading) {
+        .fastPopover(isPresented: $popover, edge: .bottom, align: .leading) {
             VStack(alignment: .leading, spacing: 2) {
                 PopoverMenuSection("Guides")
                 PopoverMenuToggle(title: "Rulers", isOn: $rulers)
@@ -172,7 +172,7 @@ private struct AlignButtons: View {
 private struct AlignMenu: View {
     @Bindable var doc: EditorDocument
     let count: Int
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
     @State private var hover = false
 
     var body: some View {
@@ -180,19 +180,19 @@ private struct AlignMenu: View {
             popover.toggle()
         } label: {
             Image(systemName: "align.horizontal.left").font(.system(size: 11, weight: .medium))
-                .foregroundStyle(hover || popover.isPresented ? UI.text : UI.dim)
+                .foregroundStyle(hover || popover ? UI.text : UI.dim)
                 .frame(width: 24, height: 22)
-                .background(RoundedRectangle(cornerRadius: 4).fill(hover || popover.isPresented ? UI.hover : .clear))
+                .background(RoundedRectangle(cornerRadius: 4).fill(hover || popover ? UI.hover : .clear))
                 .barHit()
         }
         .buttonStyle(.plain).fixedSize().onHover { hover = $0 }
         .help(count == 1 ? "Align to the canvas" : "Align and distribute the selected layers")
         .cursor(.pointingHand)
-        .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .leading) {
+        .fastPopover(isPresented: $popover, edge: .bottom, align: .leading) {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(alignModes(count), id: \.self) { m in
                     PopoverMenuRow(title: alignHelp(m, count), symbol: m.symbol) {
-                        popover.dismiss()
+                        popover = false
                         doc.align(m)
                     }
                 }
@@ -207,7 +207,7 @@ private struct ViewerToolbar: View {
     enum Style { case full, menu }
     @Bindable var doc: EditorDocument
     var style: Style = .full
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
     @State private var hover = false
 
     var body: some View {
@@ -230,23 +230,23 @@ private struct ViewerToolbar: View {
                     popover.toggle()
                 } label: {
                     Image(systemName: "ellipsis").font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(doc.viewerOnly ? UI.accent : (hover || popover.isPresented ? UI.text : UI.dim))
+                        .foregroundStyle(doc.viewerOnly ? UI.accent : (hover || popover ? UI.text : UI.dim))
                         .frame(width: 24, height: 22)
                         .background(
-                            RoundedRectangle(cornerRadius: 4).fill(hover || popover.isPresented ? UI.hover : .clear)
+                            RoundedRectangle(cornerRadius: 4).fill(hover || popover ? UI.hover : .clear)
                         )
                         .barHit()
                 }
                 .buttonStyle(.plain).fixedSize().onHover { hover = $0 }
                 .help("Viewer: viewer only, cinema")
                 .cursor(.pointingHand)
-                .fastPopover(isPresented: $popover.presented, edge: .bottom, align: .trailing) {
+                .fastPopover(isPresented: $popover, edge: .bottom, align: .trailing) {
                     VStack(alignment: .leading, spacing: 2) {
                         PopoverMenuToggle(title: "Viewer Only", isOn: $doc.viewerOnly, trailing: "⌘F")
                         PopoverMenuRow(
                             title: "Cinema Viewer", symbol: "arrow.up.left.and.arrow.down.right", trailing: "P"
                         ) {
-                            popover.dismiss()
+                            popover = false
                             doc.onCinemaChange?(true)
                         }
                     }

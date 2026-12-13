@@ -155,7 +155,7 @@ struct ThumbnailToolBar: View {
 
 private struct ArtboardToolMenu: View {
     let doc: EditorDocument
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
     @State private var hover = false
 
     var body: some View {
@@ -163,26 +163,26 @@ private struct ArtboardToolMenu: View {
             popover.toggle()
         } label: {
             Image(systemName: "rectangle.on.rectangle").font(.system(size: 13))
-                .foregroundStyle(hover || popover.isPresented ? UI.text : UI.label2)
+                .foregroundStyle(hover || popover ? UI.text : UI.label2)
                 .frame(width: 28, height: 26)
-                .background(RoundedRectangle(cornerRadius: 6).fill(hover || popover.isPresented ? UI.hover : .clear))
+                .background(RoundedRectangle(cornerRadius: 6).fill(hover || popover ? UI.hover : .clear))
                 .hitArea()
         }
         .buttonStyle(.plain).fixedSize().onHover { hover = $0 }
         .help("Artboards: thumbnail, Shorts cover, square… (A adds one like this)").cursor(.pointingHand)
-        .fastPopover(isPresented: $popover.presented, edge: .trailing, align: .leading) {
+        .fastPopover(isPresented: $popover, edge: .trailing, align: .leading) {
             VStack(alignment: .leading, spacing: 2) {
                 PopoverMenuSection("Add artboard")
                 ForEach(ArtboardPresets.all, id: \.self) { p in
                     PopoverMenuRow(title: p.title) {
-                        popover.dismiss()
+                        popover = false
                         doc.addArtboard(preset: p)
                     }
                 }
                 if let a = doc.target.artboardId, let p = doc.target.thumbnailId {
                     PopoverMenuDivider()
                     PopoverMenuRow(title: "Duplicate as variant", symbol: "plus.square.on.square") {
-                        popover.dismiss()
+                        popover = false
                         doc.duplicateArtboard(a, in: p)
                     }
                 }

@@ -246,7 +246,7 @@ struct MarqueeOverlay: View {
 
 struct ImageModelPicker: View {
     @State private var models = ImageSettings.models
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
     @State private var hover = false
 
     var body: some View {
@@ -257,18 +257,18 @@ struct ImageModelPicker: View {
                 Image(systemName: "cpu").font(.system(size: 10))
                 Text(name(models.generate)).font(UI.small).lineLimit(1)
                 Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
-                    .rotationEffect(.degrees(popover.isPresented ? 180 : 0))
+                    .rotationEffect(.degrees(popover ? 180 : 0))
             }
-            .foregroundStyle(hover || popover.isPresented ? UI.text : UI.dim)
+            .foregroundStyle(hover || popover ? UI.text : UI.dim)
             .padding(.horizontal, 7).frame(height: 24)
-            .background(Capsule().fill(hover || popover.isPresented ? UI.hover : UI.raised))
+            .background(Capsule().fill(hover || popover ? UI.hover : UI.raised))
             .contentShape(Capsule())
             .fixedSize()
         }
         .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }
-        .animation(Motion.snappy, value: popover.isPresented)
+        .animation(Motion.snappy, value: popover)
         .help("Image model (price per picture)")
-        .fastPopover(isPresented: $popover.presented, edge: .top, align: .leading) {
+        .fastPopover(isPresented: $popover, edge: .top, align: .leading) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     row(ModelCatalog.auto, "Auto", "The best model for each picture")
@@ -295,7 +295,7 @@ struct ImageModelPicker: View {
         OptionRow(title: title, detail: detail, on: models.generate == id) {
             models.generate = id
             ImageSettings.models = models
-            popover.dismiss()
+            popover = false
         }
     }
 }

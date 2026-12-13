@@ -83,18 +83,13 @@ private struct FastPopoverAnchor: NSViewRepresentable {
         private var host: FastPopoverHostView?
         private weak var attachedParentWindow: NSWindow?
         private var actualEdge: FastPopoverEdge = .bottom
-        private var monitor: Any?
+        private var monitor: LocalEventMonitor?
         private var observers: [NSObjectProtocol] = []
         private var isShowing = false
         private var dismissToken = 0
         private var lastTargetFrame: NSRect = .zero
 
         init(_ p: FastPopoverAnchor) { parent = p }
-
-        deinit {
-            if let monitor { NSEvent.removeMonitor(monitor) }
-            for o in observers { NotificationCenter.default.removeObserver(o) }
-        }
 
         private func wrappedContent() -> AnyView {
             AnyView(
@@ -134,24 +129,20 @@ private struct FastPopoverAnchor: NSViewRepresentable {
             }
             guard let panel, let host else { return }
             panel.appearance = pw.appearance ?? NSApp?.appearance
-            host.layoutSubtreeIfNeeded()
-            let fit = host.fittingSize
-            let size = NSSize(width: max(24, ceil(fit.width)), height: max(24, ceil(fit.height)))
-
+            let size = measuredSize(host)
             if !isShowing {
                 dismissToken += 1
                 isShowing = true
                 attachedParentWindow = pw
-                let anchorScreen = screenRect(of: anchor, in: pw)
                 let (target, resolvedEdge) = computeFrame(
-                    size: size, anchor: anchorScreen, edge: parent.edge, align: parent.align, gap: parent.gap,
-                    screen: pw.screen ?? NSScreen.main
+                    size: size, anchor: screenRect(of: anchor, in: pw), edge: parent.edge, align: parent.align,
+                    gap: parent.gap, screen: pw.screen ?? NSScreen.main
                 )
                 actualEdge = resolvedEdge
                 lastTargetFrame = target
-                let start = shiftedStartFrame(target, edge: resolvedEdge, offset: 4)
                 panel.alphaValue = Motion.reduce ? 1 : 0
-                panel.setFrame(Motion.reduce ? target : start, display: true)
+                panel.setFrame(
+                    Motion.reduce ? target : shiftedStartFrame(target, edge: resolvedEdge, offset: 4), display: true)
                 pw.addChildWindow(panel, ordered: .above)
                 panel.orderFront(nil)
                 installMonitors(parentWindow: pw)
@@ -164,29 +155,26 @@ private struct FastPopoverAnchor: NSViewRepresentable {
                     }
                 }
             } else {
-                let anchorScreen = screenRect(of: anchor, in: pw)
-                let (target, _) = computeFrame(
-                    size: size, anchor: anchorScreen, edge: actualEdge, align: parent.align, gap: parent.gap,
-                    screen: pw.screen ?? NSScreen.main
-                )
-                if abs(lastTargetFrame.width - target.width) > 0.5 || abs(lastTargetFrame.height - target.height) > 0.5
-                    || abs(lastTargetFrame.minX - target.minX) > 0.5 || abs(lastTargetFrame.minY - target.minY) > 0.5
-                {
-                    lastTargetFrame = target
-                    panel.setFrame(target, display: true)
-                }
+                applyFrame(size: size, anchor: anchor, parentWindow: pw)
             }
         }
 
         private func repositionIfShowing() {
-            guard isShowing, let anchor = anchorView, let pw = anchor.window, let panel, let host else { return }
+            guard isShowing, let anchor = anchorView, let pw = anchor.window, let host else { return }
+            applyFrame(size: measuredSize(host), anchor: anchor, parentWindow: pw)
+        }
+
+        private func measuredSize(_ host: FastPopoverHostView) -> NSSize {
             host.layoutSubtreeIfNeeded()
             let fit = host.fittingSize
-            let size = NSSize(width: max(24, ceil(fit.width)), height: max(24, ceil(fit.height)))
-            let anchorScreen = screenRect(of: anchor, in: pw)
+            return NSSize(width: max(24, ceil(fit.width)), height: max(24, ceil(fit.height)))
+        }
+
+        private func applyFrame(size: NSSize, anchor: AnchorView, parentWindow pw: NSWindow) {
+            guard let panel else { return }
             let (target, _) = computeFrame(
-                size: size, anchor: anchorScreen, edge: actualEdge, align: parent.align, gap: parent.gap,
-                screen: pw.screen ?? NSScreen.main
+                size: size, anchor: screenRect(of: anchor, in: pw), edge: actualEdge, align: parent.align,
+                gap: parent.gap, screen: pw.screen ?? NSScreen.main
             )
             if abs(lastTargetFrame.width - target.width) > 0.5 || abs(lastTargetFrame.height - target.height) > 0.5
                 || abs(lastTargetFrame.minX - target.minX) > 0.5 || abs(lastTargetFrame.minY - target.minY) > 0.5
@@ -205,15 +193,15 @@ private struct FastPopoverAnchor: NSViewRepresentable {
             let token = dismissToken
             let pw = attachedParentWindow
             let wasKey = panel.isKeyWindow
-            func finish() {
-                guard self.dismissToken == token else { return }
+            let finish: @MainActor () -> Void = { [weak self] in
+                guard let self, self.dismissToken == token else { return }
                 pw?.removeChildWindow(panel)
                 panel.orderOut(nil)
                 self.attachedParentWindow = nil
                 self.panel = nil
                 self.host = nil
                 self.lastTargetFrame = .zero
-                if wasKey { pw?.makeKey() }
+                if wasKey, self.anchorView?.window != nil { pw?.makeKey() }
             }
             if Motion.reduce || pw == nil || !(pw?.isVisible ?? false) {
                 finish()
@@ -246,19 +234,16 @@ private struct FastPopoverAnchor: NSViewRepresentable {
 
         private func containsPointInHierarchy(_ window: NSWindow, _ pt: NSPoint) -> Bool {
             if window.frame.contains(pt) { return true }
-            for child in window.childWindows ?? [] {
-                if containsPointInHierarchy(child, pt) { return true }
-            }
-            return false
+            return (window.childWindows ?? []).contains { containsPointInHierarchy($0, pt) }
         }
 
         private func installMonitors(parentWindow: NSWindow) {
             removeMonitors()
-            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) {
-                [weak self] e in
+            let m = LocalEventMonitor([.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] e in
                 guard let self, self.isShowing, let panel = self.panel else { return e }
                 if e.type == .keyDown {
-                    if e.keyCode == 53 {
+                    let editingText = (panel.firstResponder as? NSTextView)?.isEditable == true
+                    if e.keyCode == 53, !editingText {
                         self.closeFromMonitor()
                         return nil
                     }
@@ -277,6 +262,8 @@ private struct FastPopoverAnchor: NSViewRepresentable {
                 self.closeFromMonitor()
                 return onTrigger ? nil : e
             }
+            m.install()
+            monitor = m
             let nc = NotificationCenter.default
             observers.append(
                 nc.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) {
@@ -293,12 +280,6 @@ private struct FastPopoverAnchor: NSViewRepresentable {
                     }
                 }
             )
-            observers.append(
-                nc.addObserver(forName: NSWindow.didMoveNotification, object: parentWindow, queue: .main) {
-                    [weak self] _ in
-                    MainActor.assumeIsolated { self?.showOrUpdate() }
-                }
-            )
         }
 
         private func closeFromMonitor() {
@@ -311,15 +292,14 @@ private struct FastPopoverAnchor: NSViewRepresentable {
         }
 
         private func removeMonitors() {
-            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor?.remove()
             monitor = nil
             for o in observers { NotificationCenter.default.removeObserver(o) }
             observers.removeAll()
         }
 
         private func screenRect(of view: NSView, in window: NSWindow) -> NSRect {
-            let winRect = view.convert(view.bounds, to: nil)
-            return window.convertToScreen(winRect)
+            window.convertToScreen(view.convert(view.bounds, to: nil))
         }
 
         private func computeFrame(
@@ -350,8 +330,8 @@ private struct FastPopoverAnchor: NSViewRepresentable {
                 }
             }
 
-            var x: CGFloat
-            var y: CGFloat
+            let x: CGFloat
+            let y: CGFloat
             switch chosen {
             case .top:
                 y = anchor.maxY + gap
@@ -366,9 +346,9 @@ private struct FastPopoverAnchor: NSViewRepresentable {
                 x = anchor.maxX + gap
                 y = alignedY(size.height, anchor: anchor, align: align)
             }
-            x = min(max(x, bounds.minX), max(bounds.minX, bounds.maxX - size.width))
-            y = min(max(y, bounds.minY), max(bounds.minY, bounds.maxY - size.height))
-            return (NSRect(x: round(x), y: round(y), width: size.width, height: size.height), chosen)
+            let cx = min(max(x, bounds.minX), max(bounds.minX, bounds.maxX - size.width))
+            let cy = min(max(y, bounds.minY), max(bounds.minY, bounds.maxY - size.height))
+            return (NSRect(x: round(cx), y: round(cy), width: size.width, height: size.height), chosen)
         }
 
         private func alignedX(_ width: CGFloat, anchor: NSRect, align: FastPopoverAlign) -> CGFloat {
@@ -395,160 +375,5 @@ private struct FastPopoverAnchor: NSViewRepresentable {
             case .trailing: return target.offsetBy(dx: -offset, dy: 0)
             }
         }
-    }
-}
-
-struct PopoverMenuSection: View {
-    let title: String
-    init(_ title: String) { self.title = title }
-    var body: some View {
-        SmallCapsLabel(title)
-            .padding(.horizontal, 8).padding(.top, 5).padding(.bottom, 2)
-    }
-}
-
-struct PopoverMenuDivider: View {
-    var body: some View { Hairline().padding(.vertical, 3) }
-}
-
-struct PopoverMenuRow: View {
-    let title: String
-    var detail: String? = nil
-    var symbol: String? = nil
-    var image: NSImage? = nil
-    var trailing: String? = nil
-    var checked: Bool = false
-    var destructive: Bool = false
-    var disabled: Bool = false
-    var hasSubmenu: Bool = false
-    let action: () -> Void
-    @State private var hover = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                if let image {
-                    Image(nsImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: 14, height: 14)
-                        .foregroundStyle(UI.label2)
-                } else if let symbol {
-                    Image(systemName: symbol)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(destructive ? UI.danger : checked ? UI.accent : hover ? UI.text : UI.label2)
-                        .frame(width: 14)
-                } else if checked {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .foregroundStyle(UI.accent)
-                        .frame(width: 12)
-                }
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                        .font(UI.small.weight(checked ? .semibold : .regular))
-                        .foregroundStyle(disabled ? UI.faint : destructive ? UI.danger : UI.text)
-                        .lineLimit(1)
-                    if let detail, !detail.isEmpty {
-                        Text(detail)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(UI.dim)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                Spacer(minLength: 6)
-                if let trailing, !trailing.isEmpty {
-                    Text(trailing)
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(UI.faint)
-                }
-                if hasSubmenu {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 8.5, weight: .bold))
-                        .foregroundStyle(UI.faint)
-                }
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, detail == nil ? 5 : 6)
-            .frame(minHeight: detail == nil ? 25 : nil)
-            .background(RoundedRectangle(cornerRadius: 5).fill(hover && !disabled ? UI.hover : .clear))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(disabled)
-        .cursor(disabled ? .arrow : .pointingHand)
-        .onHover { hover = $0 }
-    }
-}
-
-struct PopoverMenuToggle: View {
-    let title: String
-    @Binding var isOn: Bool
-    var trailing: String? = nil
-    @State private var hover = false
-
-    var body: some View {
-        Button {
-            withMotion(Motion.snappy) { isOn.toggle() }
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: isOn ? "checkmark" : "")
-                    .font(.system(size: 9.5, weight: .bold))
-                    .foregroundStyle(UI.accent)
-                    .frame(width: 12)
-                Text(title).font(UI.small).foregroundStyle(UI.text).lineLimit(1)
-                Spacer(minLength: 6)
-                if let trailing, !trailing.isEmpty {
-                    Text(trailing).font(.system(size: 10, design: .monospaced)).foregroundStyle(UI.faint)
-                }
-            }
-            .padding(.horizontal, 8).frame(height: 25)
-            .background(RoundedRectangle(cornerRadius: 5).fill(hover ? UI.hover : .clear))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }
-    }
-}
-
-struct ThemedCheckbox<Label: View>: View {
-    @Binding var isOn: Bool
-    @ViewBuilder let label: Label
-    @State private var hover = false
-
-    init(isOn: Binding<Bool>, @ViewBuilder label: () -> Label) {
-        _isOn = isOn
-        self.label = label()
-    }
-
-    init(_ title: String, isOn: Binding<Bool>) where Label == Text {
-        _isOn = isOn
-        self.label = Text(title).font(UI.font).foregroundStyle(UI.text)
-    }
-
-    var body: some View {
-        Button {
-            withMotion(Motion.snappy) { isOn.toggle() }
-        } label: {
-            HStack(spacing: 7) {
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(isOn ? UI.accent : (hover ? UI.hover : UI.field))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .strokeBorder(isOn ? .clear : UI.fieldBorder, lineWidth: 1)
-                    )
-                    .overlay {
-                        if isOn {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 8.5, weight: .bold))
-                                .foregroundStyle(UI.onAccent)
-                        }
-                    }
-                    .frame(width: 14, height: 14)
-                label
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }
     }
 }

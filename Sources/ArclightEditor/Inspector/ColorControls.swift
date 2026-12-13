@@ -7,7 +7,7 @@ struct ColorField: View {
     let value: String
     var tokens = true
     let commit: (String) -> Void
-    @State private var tokenPopover = PopoverToggle()
+    @State private var tokenPopover = false
     @State private var hover = false
 
     private var tokenKey: String? {
@@ -39,22 +39,22 @@ struct ColorField: View {
                     tokenPopover.toggle()
                 } label: {
                     Image(systemName: "swatchpalette").font(.system(size: 11))
-                        .foregroundStyle(hover || tokenPopover.isPresented ? UI.text : UI.dim)
+                        .foregroundStyle(hover || tokenPopover ? UI.text : UI.dim)
                         .frame(width: 20, height: UI.rowHeight)
                         .background(
                             RoundedRectangle(cornerRadius: 4).fill(
-                                hover || tokenPopover.isPresented ? UI.hover : .clear)
+                                hover || tokenPopover ? UI.hover : .clear)
                         )
                         .hitArea()
                 }
                 .buttonStyle(.plain).frame(width: 20).fixedSize().onHover { hover = $0 }
                 .help("Use a theme colour (follows the project theme)").cursor(.pointingHand)
-                .fastPopover(isPresented: $tokenPopover.presented, edge: .leading, align: .leading) {
+                .fastPopover(isPresented: $tokenPopover, edge: .leading, align: .leading) {
                     VStack(alignment: .leading, spacing: 2) {
                         PopoverMenuSection("Theme colours")
                         ForEach(colorTokens, id: \.self) { t in
                             PopoverMenuRow(title: tokenMenuTitle(t), checked: value == "$" + t) {
-                                tokenPopover.dismiss()
+                                tokenPopover = false
                                 commit("$" + t)
                             }
                         }
@@ -86,7 +86,7 @@ private struct TokenChip: View {
     let key: String
     let unlink: () -> Void
     var use: ((String) -> Void)? = nil
-    @State private var popover = PopoverToggle()
+    @State private var popover = false
     @State private var hover = false
 
     var body: some View {
@@ -99,7 +99,7 @@ private struct TokenChip: View {
                 Image(systemName: "paintpalette").font(.system(size: 9.5)).foregroundStyle(hover ? UI.dim : UI.faint)
             }
             .padding(.horizontal, 8).frame(minWidth: 56).frame(height: UI.rowHeight)
-            .background(RoundedRectangle(cornerRadius: 6).fill(hover || popover.isPresented ? UI.hover : UI.field))
+            .background(RoundedRectangle(cornerRadius: 6).fill(hover || popover ? UI.hover : UI.field))
             .overlay(
                 RoundedRectangle(cornerRadius: 6).stroke(
                     UI.fieldBorder, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
@@ -108,15 +108,15 @@ private struct TokenChip: View {
         }
         .buttonStyle(.plain).onHover { hover = $0 }.cursor(.pointingHand)
         .help("Theme colour $\(key) — click to edit it for every layer that uses it")
-        .fastPopover(isPresented: $popover.presented, edge: .leading, align: .leading) {
+        .fastPopover(isPresented: $popover, edge: .leading, align: .leading) {
             TokenPopover(
                 doc: doc, key: key,
                 unlink: {
-                    unlink(); popover.dismiss()
+                    unlink(); popover = false
                 },
                 use: use.map { u in
                     {
-                        u($0); popover.dismiss()
+                        u($0); popover = false
                     }
                 })
         }
