@@ -109,10 +109,7 @@ enum ChatToolNames {
         return nil
     }
 
-    static func plain(_ tool: String) -> String {
-        guard tool.hasPrefix("mcp__"), let r = tool.range(of: "__", options: .backwards) else { return tool }
-        return String(tool[r.upperBound...])
-    }
+    static func plain(_ tool: String) -> String { ChatToolPrefix.strip(tool) }
 }
 
 extension String {

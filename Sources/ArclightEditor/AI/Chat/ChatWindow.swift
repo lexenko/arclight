@@ -107,11 +107,11 @@ struct ChatSidebar: View {
     @ViewBuilder private func row(_ c: ChatTranscript.Summary, shortcut: Int?) -> some View {
         let front = c.id == chats.activeID
         let status = chats.status(c.id)
-        ChatSidebarRow(
+        ChatThreadRow(
             summary: c, front: front, status: status, renaming: renaming == c.id, name: $name,
-            nameFocused: $nameFocused,
-            open: { chats.select(c.id) },
-            commit: {
+            nameFocused: $nameFocused, titleLines: 2,
+            openRow: { chats.select(c.id) },
+            commitRename: {
                 chats.rename(c.id, to: name)
                 renaming = nil
             }
@@ -129,63 +129,6 @@ struct ChatSidebar: View {
                     .keyboardShortcut(KeyEquivalent(Character("\(shortcut)")), modifiers: .command)
                     .opacity(0).allowsHitTesting(false)
             }
-        }
-    }
-}
-
-private struct ChatSidebarRow: View {
-    let summary: ChatTranscript.Summary
-    let front: Bool
-    let status: ChatController.Status
-    let renaming: Bool
-    @Binding var name: String
-    var nameFocused: FocusState<Bool>.Binding
-    let open: () -> Void
-    let commit: () -> Void
-    @State private var hover = false
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            dot.frame(width: 8).padding(.top, 5)
-            VStack(alignment: .leading, spacing: 2) {
-                if renaming {
-                    TextField("Name", text: $name).textFieldStyle(.plain).font(UI.font).focused(nameFocused)
-                        .onSubmit(commit)
-                } else {
-                    Text(summary.title).font(UI.font).foregroundStyle(front ? UI.text : UI.label2).lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Text(caption).font(.system(size: 10.5)).foregroundStyle(status == .failed ? UI.danger : UI.faint)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 8).padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: 7).fill(front ? UI.selected : (hover ? UI.hover : .clear)))
-        .contentShape(Rectangle())
-        .cursor(.pointingHand)
-        .onClick { _ in open() }
-        .onHover { hover = $0 }
-        .animation(UI.fade, value: front)
-        .animation(UI.fade, value: hover)
-    }
-
-    private var caption: String {
-        switch status {
-        case .running: return "Working…"
-        case .waiting: return "Waiting for your answer"
-        case .failed: return "Stopped on an error"
-        case .idle:
-            return "\(ChatView.date(summary.date)) · \(summary.messages) message\(summary.messages == 1 ? "" : "s")"
-        }
-    }
-
-    @ViewBuilder private var dot: some View {
-        switch status {
-        case .running: StatusDot(color: UI.ai, pulsing: true)
-        case .waiting: StatusDot(color: UI.warning)
-        case .failed: StatusDot(color: UI.danger)
-        case .idle: StatusDot(color: front ? UI.accent : UI.faint.opacity(0.35), size: 5)
         }
     }
 }

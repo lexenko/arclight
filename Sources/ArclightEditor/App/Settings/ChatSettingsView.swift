@@ -16,7 +16,6 @@ struct ChatSettingsView: View {
     @State private var cliFound: String?
     @State private var checkingCLI = false
     @State private var modelPopover = false
-    @State private var modelFilter = ""
 
     private let connectionLabels = ["Anthropic API", "Hermes CLI", "Claude CLI"]
 
@@ -33,16 +32,6 @@ struct ChatSettingsView: View {
         case "Hermes CLI": return .hermes
         case "Claude CLI": return .cli
         default: return .api
-        }
-    }
-
-    private var filteredHermesModels: [HermesModelOption] {
-        let q = modelFilter.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !q.isEmpty else { return hermesCatalog.models }
-        return hermesCatalog.models.filter {
-            $0.shortName.lowercased().contains(q)
-                || $0.provider.lowercased().contains(q)
-                || $0.id.lowercased().contains(q)
         }
     }
 
@@ -65,27 +54,16 @@ struct ChatSettingsView: View {
                     "Uses your local Hermes Agent CLI (hermes acp) with its configured provider, model, and credentials (for example Alibaba Token Plan)."
                 )
                 .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 8) {
-                    ThemedTextField(
-                        placeholder: "Path (empty: find hermes automatically)", text: $hermesPath, mono: true
-                    ) {
-                        ChatSettings.hermesPath = hermesPath;
-                        NotificationCenter.default.post(name: .chatSettingsChanged, object: nil);
-                        detectHermes(force: true)
-                    }
-                    .frame(maxWidth: 300)
-                    Button("Detect") {
-                        ChatSettings.hermesPath = hermesPath;
-                        NotificationCenter.default.post(name: .chatSettingsChanged, object: nil);
-                        detectHermes(force: true)
-                    }
-                    .buttonStyle(PillButtonStyle())
-                    .disabled(checkingHermes)
-                }
-                HStack(spacing: 6) {
-                    StatusDot(color: hermesFound == nil ? UI.faint : UI.success)
-                    Text(checkingHermes ? "Looking…" : hermesFound ?? "Not found — install Hermes or set its path")
-                        .font(UI.small).foregroundStyle(UI.label2).lineLimit(1).truncationMode(.middle)
+                CLIDetectRow(
+                    placeholder: "Path (empty: find hermes automatically)",
+                    notFound: "Not found — install Hermes or set its path",
+                    path: $hermesPath,
+                    found: hermesFound,
+                    checking: checkingHermes
+                ) {
+                    ChatSettings.hermesPath = hermesPath
+                    NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
+                    detectHermes(force: true)
                 }
                 HStack(spacing: 8) {
                     Text("Model").font(UI.small).foregroundStyle(UI.label2).frame(width: 68, alignment: .leading)
@@ -95,36 +73,18 @@ struct ChatSettingsView: View {
                     }
                     .frame(maxWidth: 300)
                     .fastPopover(isPresented: $modelPopover, edge: .bottom, align: .leading) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            SmallCapsLabel("Hermes Model")
-                            ThemedTextField(placeholder: "Filter models…", text: $modelFilter)
-                            ScrollView {
-                                LazyVStack(alignment: .leading, spacing: 2) {
-                                    let defDetail =
-                                        hermesCatalog.current.map { "Default: \(HermesModelOption.shortId($0))" }
-                                        ?? "From ~/.hermes/config.yaml"
-                                    OptionRow(title: "Hermes default", detail: defDetail, on: hermesModel.isEmpty) {
-                                        ChatSettings.hermesModel = ""; hermesModel = "";
-                                        NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                                        modelPopover = false
-                                    }
-                                    ForEach(filteredHermesModels) { m in
-                                        OptionRow(
-                                            title: m.shortName,
-                                            detail: m.provider.isEmpty ? m.id : m.provider,
-                                            on: hermesModel == m.id
-                                        ) {
-                                            ChatSettings.hermesModel = m.id; hermesModel = m.id;
-                                            NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                                            modelPopover = false
-                                        }
-                                    }
-                                }
-                            }
-                            .frame(height: 220)
+                        HermesModelPickerContent(
+                            catalog: hermesCatalog,
+                            selected: hermesModel,
+                            loading: checkingHermes,
+                            onReload: { detectHermes(force: true) }
+                        ) { id in
+                            ChatSettings.hermesModel = id
+                            hermesModel = id
+                            NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
+                            modelPopover = false
                         }
                         .popoverChrome(width: 320)
-                        .onDisappear { modelFilter = "" }
                     }
                 }
             } else {
@@ -147,25 +107,16 @@ struct ChatSettingsView: View {
                     .padding(9)
                     .background(RoundedRectangle(cornerRadius: 6).fill(UI.warning.opacity(0.1)))
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(UI.warning.opacity(0.28), lineWidth: 1))
-                    HStack(spacing: 8) {
-                        ThemedTextField(
-                            placeholder: "Path (empty: find claude automatically)", text: $cliPath, mono: true
-                        ) {
-                            ChatSettings.cliPath = cliPath;
-                            NotificationCenter.default.post(name: .chatSettingsChanged, object: nil); detectCLI()
-                        }
-                        .frame(maxWidth: 300)
-                        Button("Detect") {
-                            ChatSettings.cliPath = cliPath;
-                            NotificationCenter.default.post(name: .chatSettingsChanged, object: nil); detectCLI()
-                        }
-                        .buttonStyle(PillButtonStyle())
-                        .disabled(checkingCLI)
-                    }
-                    HStack(spacing: 6) {
-                        StatusDot(color: cliFound == nil ? UI.faint : UI.success)
-                        Text(checkingCLI ? "Looking…" : cliFound ?? "Not found — install Claude Code or set its path")
-                            .font(UI.small).foregroundStyle(UI.label2).lineLimit(1).truncationMode(.middle)
+                    CLIDetectRow(
+                        placeholder: "Path (empty: find claude automatically)",
+                        notFound: "Not found — install Claude Code or set its path",
+                        path: $cliPath,
+                        found: cliFound,
+                        checking: checkingCLI
+                    ) {
+                        ChatSettings.cliPath = cliPath
+                        NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
+                        detectCLI()
                     }
                 }
                 HStack(spacing: 8) {
@@ -176,13 +127,11 @@ struct ChatSettingsView: View {
                     .frame(width: 170)
                     .fastPopover(isPresented: $modelPopover, edge: .bottom, align: .leading) {
                         VStack(alignment: .leading, spacing: 4) {
-                            SmallCapsLabel("Anthropic Model")
-                            ForEach(ChatModel.allCases, id: \.self) { m in
-                                OptionRow(title: m.label, detail: Self.modelDetail(m), on: m == model) {
-                                    ChatSettings.model = m; model = m;
-                                    NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                                    modelPopover = false
-                                }
+                            AnthropicModelList(selected: model) { m in
+                                ChatSettings.model = m
+                                model = m
+                                NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
+                                modelPopover = false
                             }
                         }
                         .popoverChrome(width: 240)
@@ -247,14 +196,6 @@ struct ChatSettingsView: View {
                 ?? "Hermes default"
         }
         return hermesCatalog.models.first(where: { $0.id == hermesModel })?.name ?? hermesModel
-    }
-
-    private static func modelDetail(_ m: ChatModel) -> String {
-        switch m {
-        case .opus: return "Best results, slower"
-        case .sonnet: return "Fast and capable"
-        case .haiku: return "Fastest, for small edits"
-        }
     }
 
     private func detectHermes(force: Bool = false) {

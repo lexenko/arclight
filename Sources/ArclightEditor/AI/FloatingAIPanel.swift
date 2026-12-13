@@ -12,8 +12,6 @@ struct FloatingAIPanel: View {
     @State private var drag: CGSize?
     @State private var resizeStart: CGRect?
     @State private var live: AIPanelLayout?
-    @State private var window: NSWindow?
-    @State private var region: CGRect?
 
     private var saved: AIPanelLayout { raw.isEmpty ? AIPanelLayout() : AIPanelLayout.decode(raw) ?? AIPanelLayout() }
 
@@ -34,23 +32,10 @@ struct FloatingAIPanel: View {
             }
             .frame(width: c.width, height: c.height, alignment: .topLeading)
             .coordinateSpace(name: "aiFloatContainer")
-            .onChange(of: open ? f.offsetBy(dx: origin.x, dy: origin.y) : .null, initial: true) { _, r in
-                region = r.isNull ? nil : r
-                if let window { FloatingRegions.set(region, for: window) }
-            }
+            .floatingRegion(open ? f.offsetBy(dx: origin.x, dy: origin.y) : nil)
         }
-        .background(
-            WindowObserver { w in
-                if let old = window, old !== w { FloatingRegions.set(nil, for: old) }
-                window = w
-                if let w { FloatingRegions.set(region, for: w) }
-            }
-        )
         .animation(Motion.snappy, value: open)
-        .onAppear {
-            FloatingRegions.installFocusTracking(); _ = AIPanelLayout.load()
-        }
-        .onDisappear { if let window { FloatingRegions.set(nil, for: window) } }
+        .onAppear { _ = AIPanelLayout.load() }
     }
 
     private func frame(_ l: AIPanelLayout, in c: CGSize, sheet: Bool) -> CGRect {

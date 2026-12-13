@@ -27,29 +27,33 @@ public final class MCPStdioClient: @unchecked Sendable {
     public private(set) var tools: [MCPToolInfo] = []
     public private(set) var instructions = ""
 
-    private let transport: MCPTransport
-    private let lock = NSLock()
-    private var nextId = 1
-    private var pending: [Int: CheckedContinuation<JSONValue, Error>] = [:]
-    private var closed = false
+    private let rpc: JSONRPCClient
 
-    public init(transport: MCPTransport) { self.transport = transport }
+    public init(transport: MCPTransport) {
+        rpc = JSONRPCClient(
+            transport: transport,
+            closedError: { MCPClientError.closed },
+            serverError: { MCPClientError.server($0) })
+        rpc.onCancelRequest = { id, client in
+            client.notify(
+                "notifications/cancelled",
+                ["requestId": .number(Double(id)), "reason": "Stopped by the user"])
+        }
+    }
 
-    deinit { transport.close() }
+    deinit { rpc.close() }
 
     public func connect(clientName: String, version: String) async throws {
-        try transport.start(
-            onLine: { [weak self] in self?.received($0) },
-            onClose: { [weak self] in self?.failAll() })
-        let r = try await request(
+        try rpc.start()
+        let r = try await rpc.request(
             "initialize",
             [
                 "protocolVersion": "2025-06-18", "capabilities": [:],
                 "clientInfo": ["name": .string(clientName), "version": .string(version)],
             ])
         instructions = r["instructions"]?.string ?? ""
-        notify("notifications/initialized")
-        let list = try await request("tools/list", [:])
+        rpc.notify("notifications/initialized")
+        let list = try await rpc.request("tools/list", [:])
         tools = (list["tools"]?.array ?? []).compactMap { t in
             guard let name = t["name"]?.string else { return nil }
             return MCPToolInfo(
@@ -63,84 +67,11 @@ public final class MCPStdioClient: @unchecked Sendable {
     ) async throws -> (
         content: [JSONValue], isError: Bool
     ) {
-        let r = try await request("tools/call", ["name": .string(name), "arguments": .object(arguments)])
+        let r = try await rpc.request("tools/call", ["name": .string(name), "arguments": .object(arguments)])
         return (r["content"]?.array ?? [], r["isError"]?.bool ?? false)
     }
 
-    public func close() {
-        transport.close()
-        failAll()
-    }
-
-    private func request(_ method: String, _ params: [String: JSONValue]) async throws -> JSONValue {
-        let id = lock.withLock { () -> Int in
-            nextId += 1
-            return nextId - 1
-        }
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (c: CheckedContinuation<JSONValue, Error>) in
-                lock.lock()
-                if closed {
-                    lock.unlock()
-                    c.resume(throwing: MCPClientError.closed)
-                    return
-                }
-                if Task.isCancelled {
-                    lock.unlock()
-                    c.resume(throwing: CancellationError())
-                    return
-                }
-                pending[id] = c
-                lock.unlock()
-                write([
-                    "jsonrpc": "2.0", "id": .number(Double(id)), "method": .string(method), "params": .object(params),
-                ])
-            }
-        } onCancel: {
-            lock.lock()
-            let c = pending.removeValue(forKey: id)
-            lock.unlock()
-            guard let c else { return }
-            write([
-                "jsonrpc": "2.0", "method": "notifications/cancelled",
-                "params": ["requestId": .number(Double(id)), "reason": "Stopped by the user"],
-            ])
-            c.resume(throwing: CancellationError())
-        }
-    }
-
-    private func notify(_ method: String) {
-        write(["jsonrpc": "2.0", "method": .string(method)])
-    }
-
-    private func write(_ v: JSONValue) {
-        guard let d = try? JSONFormat.wire().encode(v) else { return }
-        transport.send(d)
-    }
-
-    private func received(_ line: Data) {
-        guard let msg = try? JSONDecoder().decode(JSONValue.self, from: line), let id = msg["id"]?.double else {
-            return
-        }
-        lock.lock()
-        let c = pending.removeValue(forKey: Int(id))
-        lock.unlock()
-        guard let c else { return }
-        if let err = msg["error"] {
-            c.resume(throwing: MCPClientError.server(err["message"]?.string ?? "tool server error"))
-        } else {
-            c.resume(returning: msg["result"] ?? .null)
-        }
-    }
-
-    private func failAll() {
-        lock.lock()
-        closed = true
-        let all = pending.values
-        pending.removeAll()
-        lock.unlock()
-        for c in all { c.resume(throwing: MCPClientError.closed) }
-    }
+    public func close() { rpc.close() }
 }
 
 public final class ProcessTransport: MCPTransport, @unchecked Sendable {

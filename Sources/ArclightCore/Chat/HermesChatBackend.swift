@@ -1,91 +1,11 @@
 import Foundation
 
-public struct HermesModelOption: Codable, Equatable, Hashable, Identifiable, Sendable {
-    public var id: String
-    public var name: String
-    public var provider: String
-
-    public init(id: String, name: String, provider: String = "") {
-        self.id = id; self.name = name; self.provider = provider
-    }
-
-    public var shortName: String {
-        if let r = name.range(of: " · ") { return String(name[r.upperBound...]) }
-        return Self.shortId(id)
-    }
-
-    public static func shortId(_ id: String) -> String {
-        if let colon = id.lastIndex(of: ":") {
-            let tail = String(id[id.index(after: colon)...])
-            if !tail.isEmpty, tail != "latest" { return tail }
-        }
-        if let colon = id.firstIndex(of: ":") {
-            let tail = String(id[id.index(after: colon)...])
-            if !tail.isEmpty { return tail }
-        }
-        return id
-    }
-}
-
-public enum HermesModelCatalog {
-    public struct Snapshot: Equatable, Sendable {
-        public var current: String?
-        public var models: [HermesModelOption]
-        public init(current: String? = nil, models: [HermesModelOption] = []) {
-            self.current = current; self.models = models
-        }
-    }
-
-    private static let lock = NSLock()
-    nonisolated(unsafe) private static var cache: [String: Snapshot] = [:]
-
-    public static func cached(for executable: URL) -> Snapshot? {
-        lock.withLock { cache[executable.path] }
-    }
-
-    public static func fetch(executable: URL, force: Bool = false) async -> Snapshot {
-        if !force, let hit = cached(for: executable) { return hit }
-        var env = ProcessInfo.processInfo.environment
-        env["PATH"] = CLILocator.searchPath(env["PATH"])
-        let transport = ProcessTransport(executable: executable, arguments: ["acp"], environment: env)
-        let snap = await probe(transport: transport)
-        if !snap.models.isEmpty {
-            lock.withLock { cache[executable.path] = snap }
-        }
-        return snap
-    }
-
-    static func probe(transport: MCPTransport) async -> Snapshot {
-        let client = HermesChatBackend(
-            transport: transport, model: "", effort: .medium,
-            projectPath: FileManager.default.temporaryDirectory.path, serverCommand: "", session: nil)
-        defer { client.close() }
-        return await client.probeModels()
-    }
-
-    static func parse(_ modelsObj: JSONValue?) -> Snapshot {
-        let current = modelsObj?["currentModelId"]?.string
-        let items: [HermesModelOption] = (modelsObj?["availableModels"]?.array ?? []).compactMap { m in
-            guard let id = m["modelId"]?.string, !id.isEmpty else { return nil }
-            let name = m["name"]?.string ?? id
-            let rawDesc = m["description"]?.string ?? ""
-            let provider =
-                rawDesc
-                .replacingOccurrences(of: "Provider: ", with: "")
-                .replacingOccurrences(of: " • current", with: "")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            return HermesModelOption(id: id, name: name, provider: provider)
-        }
-        return Snapshot(current: current, models: items)
-    }
-}
-
 public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
     public var history: [JSONValue] { [] }
     public private(set) var cliSession: String?
     public private(set) var activeModel: String?
 
-    private let transport: MCPTransport
+    private let rpc: JSONRPCClient
     let model: String
     let effort: ChatEffort
     let projectPath: String
@@ -94,9 +14,6 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
     private let lock = NSLock()
     private var started = false
     private var initialized = false
-    private var closed = false
-    private var nextId = 1
-    private var pending: [Int: CheckedContinuation<JSONValue, Error>] = [:]
     private var approvalRequests: [String: JSONValue] = [:]
 
     private var sentSystemPrompt = false
@@ -120,20 +37,27 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
         transport: MCPTransport, model: String = "", effort: ChatEffort = .medium, projectPath: String,
         serverCommand: String, session: String?
     ) {
-        self.transport = transport
+        self.rpc = JSONRPCClient(
+            transport: transport,
+            closedError: { ChatAPIError.stream("Hermes Agent stopped") },
+            serverError: { ChatAPIError.stream($0) })
         self.model = model
         self.effort = effort
         self.projectPath = projectPath
         self.serverCommand = serverCommand
         self.cliSession = session
+        self.rpc.onNotification = { [weak self] method, params in self?.handleNotification(method, params: params) }
+        self.rpc.onServerRequest = { [weak self] id, method, params in
+            self?.handleServerRequest(id: id, method: method, params: params)
+        }
+        self.rpc.onClose = { [weak self] in
+            self?.lock.withLock { self?.approvalRequests.removeAll() }
+        }
     }
 
     deinit { close() }
 
-    public func close() {
-        transport.close()
-        failAll(ChatAPIError.stream("Hermes Agent stopped"))
-    }
+    public func close() { rpc.close() }
 
     public func send(
         _ text: String, attachments: [ChatAttachment], context: String?,
@@ -165,16 +89,13 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
         }
     }
 
-    private func ensureSession() async throws -> String {
-        if let sid = cliSession, initialized { return sid }
+    private func startAndInitialize() async throws {
         if !started {
-            try transport.start(
-                onLine: { [weak self] in self?.received($0) },
-                onClose: { [weak self] in self?.failAll(ChatAPIError.stream("Hermes Agent stopped")) })
+            try rpc.start()
             started = true
         }
         if !initialized {
-            _ = try await request(
+            _ = try await rpc.request(
                 "initialize",
                 [
                     "protocolVersion": 1,
@@ -183,6 +104,11 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
                 ])
             initialized = true
         }
+    }
+
+    private func ensureSession() async throws -> String {
+        if let sid = cliSession, initialized { return sid }
+        try await startAndInitialize()
         let mcpServers: JSONValue = [
             [
                 "name": "arclight",
@@ -192,20 +118,15 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
             ]
         ]
         let response: JSONValue
-        if let existing = cliSession {
-            if let resumed = try? await request(
+        if let existing = cliSession,
+            let resumed = try? await rpc.request(
                 "session/resume",
                 ["sessionId": .string(existing), "cwd": .string(projectPath), "mcpServers": mcpServers])
-            {
-                response = resumed
-                sentSystemPrompt = true
-            } else {
-                response = try await request(
-                    "session/new", ["cwd": .string(projectPath), "mcpServers": mcpServers])
-                sentSystemPrompt = false
-            }
+        {
+            response = resumed
+            sentSystemPrompt = true
         } else {
-            response = try await request("session/new", ["cwd": .string(projectPath), "mcpServers": mcpServers])
+            response = try await rpc.request("session/new", ["cwd": .string(projectPath), "mcpServers": mcpServers])
             sentSystemPrompt = false
         }
         let sid = response["sessionId"]?.string ?? cliSession ?? UUID().uuidString.lowercased()
@@ -214,12 +135,13 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
             activeModel = m
         }
         if !model.isEmpty, model != activeModel {
-            if (try? await request("session/set_model", ["sessionId": .string(sid), "modelId": .string(model)])) != nil
+            if (try? await rpc.request("session/set_model", ["sessionId": .string(sid), "modelId": .string(model)]))
+                != nil
             {
                 activeModel = model
             }
         }
-        _ = try? await request(
+        _ = try? await rpc.request(
             "session/set_config_option",
             ["sessionId": .string(sid), "configId": "reasoning_effort", "value": .string(effort.rawValue)])
         return sid
@@ -227,19 +149,8 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
 
     func probeModels() async -> HermesModelCatalog.Snapshot {
         do {
-            try transport.start(
-                onLine: { [weak self] in self?.received($0) },
-                onClose: { [weak self] in self?.failAll(ChatAPIError.stream("Hermes Agent stopped")) })
-            started = true
-            _ = try await request(
-                "initialize",
-                [
-                    "protocolVersion": 1,
-                    "clientCapabilities": [:],
-                    "clientInfo": ["name": "arclight", "version": "1.0"],
-                ])
-            initialized = true
-            let response = try await request("session/new", ["cwd": .string(projectPath), "mcpServers": []])
+            try await startAndInitialize()
+            let response = try await rpc.request("session/new", ["cwd": .string(projectPath), "mcpServers": []])
             return HermesModelCatalog.parse(response["models"])
         } catch {
             return HermesModelCatalog.Snapshot()
@@ -248,9 +159,9 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
 
     private func prompt(sessionId: String, blocks: [JSONValue]) async throws -> JSONValue {
         try await withTaskCancellationHandler {
-            try await request("session/prompt", ["sessionId": .string(sessionId), "prompt": .array(blocks)])
+            try await rpc.request("session/prompt", ["sessionId": .string(sessionId), "prompt": .array(blocks)])
         } onCancel: { [weak self] in
-            self?.notify("session/cancel", ["sessionId": .string(sessionId)])
+            self?.rpc.notify("session/cancel", ["sessionId": .string(sessionId)])
         }
     }
 
@@ -331,81 +242,16 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
             scope: .turn, model: model, tokens: delta, modelTime: trackedTime, contextWindow: contextWindow)
     }
 
-    private func request(_ method: String, _ params: [String: JSONValue]) async throws -> JSONValue {
-        let id = lock.withLock { () -> Int in
-            nextId += 1
-            return nextId - 1
+    private func handleNotification(_ method: String, params: JSONValue?) {
+        guard method == "session/update", let update = params?["update"] else { return }
+        let (events, handler): ([ChatEvent], (@Sendable (ChatEvent) -> Void)?) = lock.withLock {
+            guard let h = turnHandler, var p = turnParser else { return ([], nil) }
+            let ev = p.feed(update)
+            turnParser = p
+            return (ev, h)
         }
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (c: CheckedContinuation<JSONValue, Error>) in
-                lock.lock()
-                if closed {
-                    lock.unlock()
-                    c.resume(throwing: ChatAPIError.stream("Hermes Agent stopped"))
-                    return
-                }
-                if Task.isCancelled {
-                    lock.unlock()
-                    c.resume(throwing: CancellationError())
-                    return
-                }
-                pending[id] = c
-                lock.unlock()
-                write([
-                    "jsonrpc": "2.0", "id": .number(Double(id)), "method": .string(method),
-                    "params": .object(params),
-                ])
-            }
-        } onCancel: {
-            lock.lock()
-            let c = pending.removeValue(forKey: id)
-            lock.unlock()
-            c?.resume(throwing: CancellationError())
-        }
-    }
-
-    private func notify(_ method: String, _ params: [String: JSONValue]) {
-        write(["jsonrpc": "2.0", "method": .string(method), "params": .object(params)])
-    }
-
-    private func write(_ v: JSONValue) {
-        guard let d = try? JSONFormat.wire().encode(v) else { return }
-        transport.send(d)
-    }
-
-    private func received(_ line: Data) {
-        guard let msg = try? JSONDecoder().decode(JSONValue.self, from: line) else { return }
-        let method = msg["method"]?.string
-        let id = msg["id"]
-
-        if let method, let id, id != .null {
-            handleServerRequest(id: id, method: method, params: msg["params"])
-            return
-        }
-
-        if let method {
-            if method == "session/update", let update = msg["params"]?["update"] {
-                let (events, handler): ([ChatEvent], (@Sendable (ChatEvent) -> Void)?) = lock.withLock {
-                    guard let h = turnHandler, var p = turnParser else { return ([], nil) }
-                    let ev = p.feed(update)
-                    turnParser = p
-                    return (ev, h)
-                }
-                if let handler {
-                    for e in events { handler(e) }
-                }
-            }
-            return
-        }
-
-        guard let numId = id?.double else { return }
-        let c = lock.withLock { pending.removeValue(forKey: Int(numId)) }
-        guard let c else { return }
-        if let err = msg["error"] {
-            let text = err["message"]?.string ?? "Hermes Agent error"
-            c.resume(throwing: ChatAPIError.stream(text))
-        } else {
-            c.resume(returning: msg["result"] ?? .null)
+        if let handler {
+            for e in events { handler(e) }
         }
     }
 
@@ -414,11 +260,7 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
             permission(id: id, params: params)
             return
         }
-        write([
-            "jsonrpc": "2.0",
-            "id": id,
-            "error": ["code": -32601, "message": .string("Method not supported: \(method)")],
-        ])
+        rpc.respondError(id: id, code: -32601, message: "Method not supported: \(method)")
     }
 
     public func resolveApproval(_ id: String, option: String?) {
@@ -459,17 +301,9 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
 
     private func respondPermission(_ id: JSONValue, optionId: String?) {
         if let optionId {
-            write([
-                "jsonrpc": "2.0",
-                "id": id,
-                "result": ["outcome": ["outcome": "selected", "optionId": .string(optionId)]],
-            ])
+            rpc.respond(id: id, result: ["outcome": ["outcome": "selected", "optionId": .string(optionId)]])
         } else {
-            write([
-                "jsonrpc": "2.0",
-                "id": id,
-                "result": ["outcome": ["outcome": "cancelled"]],
-            ])
+            rpc.respond(id: id, result: ["outcome": ["outcome": "cancelled"]])
         }
     }
 
@@ -517,16 +351,5 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
         let rootURL = URL(fileURLWithPath: root)
         let url = expanded.hasPrefix("/") ? URL(fileURLWithPath: expanded) : rootURL.appendingPathComponent(expanded)
         return PathGuard.isInside(url, root: rootURL)
-    }
-
-    private func failAll(_ error: Error) {
-        let all: [CheckedContinuation<JSONValue, Error>] = lock.withLock {
-            closed = true
-            let values = Array(pending.values)
-            pending.removeAll()
-            approvalRequests.removeAll()
-            return values
-        }
-        for c in all { c.resume(throwing: error) }
     }
 }

@@ -136,41 +136,19 @@ struct ImageGenerationSettings: View {
         HStack(spacing: 6) {
             Text("Images").font(UI.small).foregroundStyle(UI.label2).frame(width: 76, alignment: .leading)
             FieldButton(spacing: 6, height: 26, action: { imagePopover.toggle() }) {
-                Text(displayName(models.generate, in: ModelCatalog.alibabaImages + ModelCatalog.images))
+                Text(ImageModelList.label(models.generate, autoLabel: "Auto (recommended)"))
                     .font(UI.font).foregroundStyle(UI.text).lineLimit(1).truncationMode(.tail)
             }
             .frame(maxWidth: 320)
             .fastPopover(isPresented: $imagePopover, edge: .bottom, align: .leading) {
-                VStack(alignment: .leading, spacing: 4) {
-                    SmallCapsLabel("Alibaba Token Plan").padding(.horizontal, 6)
-                    ForEach(ModelCatalog.alibabaImages) { e in
-                        OptionRow(title: e.label, detail: "\(e.priceNote) · \(e.bestFor)", on: models.generate == e.id)
-                        {
-                            models.generate = e.id; ImageSettings.models = models; imagePopover = false
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ImageModelList(selected: models.generate, autoTitle: "Auto (recommended)") { id in
+                            models.generate = id; ImageSettings.models = models; imagePopover = false
                         }
                     }
-                    SmallCapsLabel("fal.ai").padding(.horizontal, 6).padding(.top, 6)
-                    OptionRow(
-                        title: "Auto (recommended)", detail: "Best model for each picture",
-                        on: models.generate == ModelCatalog.auto
-                    ) {
-                        models.generate = ModelCatalog.auto; ImageSettings.models = models; imagePopover = false
-                    }
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 2) {
-                            ForEach(ModelCatalog.images) { e in
-                                OptionRow(
-                                    title: e.label,
-                                    detail: "\(e.priceNote) · \(e.bestFor)" + (e.expensive ? " (expensive)" : ""),
-                                    on: models.generate == e.id
-                                ) {
-                                    models.generate = e.id; ImageSettings.models = models; imagePopover = false
-                                }
-                            }
-                        }
-                    }
-                    .frame(height: 190)
                 }
+                .frame(height: 310)
                 .popoverChrome(width: 340)
             }
         }
@@ -180,37 +158,20 @@ struct ImageGenerationSettings: View {
         HStack(spacing: 6) {
             Text("3D models").font(UI.small).foregroundStyle(UI.label2).frame(width: 76, alignment: .leading)
             FieldButton(spacing: 6, height: 26, action: { model3DPopover.toggle() }) {
-                Text(displayName(models.model3D, in: ModelCatalog.models3D))
+                Text(ImageModelList.label(models.model3D, autoLabel: "Auto (recommended)"))
                     .font(UI.font).foregroundStyle(UI.text).lineLimit(1).truncationMode(.tail)
             }
             .frame(maxWidth: 320)
             .fastPopover(isPresented: $model3DPopover, edge: .bottom, align: .leading) {
                 VStack(alignment: .leading, spacing: 2) {
                     SmallCapsLabel("3D Models (fal.ai)").padding(.horizontal, 6).padding(.bottom, 2)
-                    OptionRow(
-                        title: "Auto (recommended)", detail: "Trellis 2 ($0.30), Trellis ($0.02) for drafts",
-                        on: models.model3D == ModelCatalog.auto
-                    ) {
-                        models.model3D = ModelCatalog.auto; ImageSettings.models = models; model3DPopover = false
-                    }
-                    ForEach(ModelCatalog.models3D) { e in
-                        OptionRow(
-                            title: e.label,
-                            detail: "\(e.priceNote) · \(e.bestFor)" + (e.expensive ? " (expensive)" : ""),
-                            on: models.model3D == e.id
-                        ) {
-                            models.model3D = e.id; ImageSettings.models = models; model3DPopover = false
-                        }
+                    Model3DList(selected: models.model3D, autoTitle: "Auto (recommended)") { id in
+                        models.model3D = id; ImageSettings.models = models; model3DPopover = false
                     }
                 }
                 .popoverChrome(width: 340)
             }
         }
-    }
-
-    private func displayName(_ id: String, in entries: [ModelCatalog.Entry]) -> String {
-        if id == ModelCatalog.auto { return "Auto (recommended)" }
-        return entries.first(where: { $0.id == id })?.label ?? ModelCatalog.entry(id)?.label ?? id
     }
 
     private func model(_ label: String, _ kp: WritableKeyPath<FalProvider.Models, String>) -> some View {

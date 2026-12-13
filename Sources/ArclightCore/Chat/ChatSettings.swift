@@ -1,0 +1,90 @@
+import Foundation
+
+public enum ChatSettings {
+    struct Stored: Codable {
+        var model: ChatModel?
+        var effort: ChatEffort?
+        var backend: ChatBackendKind?
+        var cliPath: String?
+        var hermesPath: String?
+        var hermesModel: String?
+        var direction: [ChatChoice.Stage]?
+        var web: Bool?
+    }
+
+    @TaskLocal private static var taskURL: URL?
+
+    public static func withOverrideURL<T>(_ url: URL, _ body: () throws -> T) rethrows -> T {
+        try $taskURL.withValue(url, operation: body)
+    }
+
+    nonisolated(unsafe) public static var overrideURL: URL? { didSet { memo = nil } }
+    nonisolated(unsafe) private static var memo: Stored?
+    static var url: URL { taskURL ?? overrideURL ?? AppPaths.support.appendingPathComponent("chat-settings.json") }
+
+    static func read() -> Stored {
+        if taskURL != nil {
+            return JSONFile.read(Stored.self, from: url) ?? Stored()
+        }
+        if let m = memo { return m }
+        let s = JSONFile.read(Stored.self, from: url) ?? Stored()
+        memo = s
+        return s
+    }
+
+    static func update(_ f: (inout Stored) -> Void) {
+        var s = read()
+        f(&s)
+        if taskURL == nil { memo = s }
+        try? JSONFile.write(s, to: url)
+    }
+
+    public static var model: ChatModel {
+        get { read().model ?? .opus }
+        set { update { $0.model = newValue } }
+    }
+
+    public static var effort: ChatEffort {
+        get { read().effort ?? .medium }
+        set { update { $0.effort = newValue } }
+    }
+
+    public static var backend: ChatBackendKind {
+        get { read().backend ?? .api }
+        set { update { $0.backend = newValue } }
+    }
+
+    public static var directionStages: [ChatChoice.Stage] {
+        get { (read().direction ?? ChatChoice.Stage.direction).filter(ChatChoice.Stage.direction.contains) }
+        set { update { $0.direction = ChatChoice.Stage.direction.filter(newValue.contains) } }
+    }
+
+    public static var webSearch: Bool {
+        get { read().web ?? true }
+        set { update { $0.web = newValue } }
+    }
+
+    public static var cliPath: String {
+        get { read().cliPath ?? "" }
+        set { update { $0.cliPath = newValue.isEmpty ? nil : newValue } }
+    }
+
+    public static var hermesPath: String {
+        get { read().hermesPath ?? "" }
+        set { update { $0.hermesPath = newValue.isEmpty ? nil : newValue } }
+    }
+
+    public static var hermesModel: String {
+        get { read().hermesModel ?? "" }
+        set { update { $0.hermesModel = newValue.isEmpty ? nil : newValue } }
+    }
+
+    public static func cliAllowed(
+        defaults: UserDefaults = .standard, environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> Bool {
+        if let v = environment["ARCLIGHT_EXPERIMENTAL_CLI_CHAT"] { return v == "1" || v.lowercased() == "true" }
+        return defaults.bool(forKey: cliFlagKey)
+    }
+
+    public static let cliFlagKey = "experimental.cliChat"
+}

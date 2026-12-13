@@ -466,12 +466,9 @@ struct ChatBrainMenu: View {
     @State private var hermesPath = ChatSettings.hermesPath
     @State private var hermesCatalog = HermesModelCatalog.Snapshot()
     @State private var loadingHermes = false
-    @State private var filter = ""
-    @State private var providerFilter: String?
     @State private var modelPopover = false
     @State private var effort = ChatSettings.effort
     @State private var effortPopover = false
-    @Namespace private var providerNS
 
     private var modelDisplayName: String {
         if backend == .hermes {
@@ -479,36 +476,6 @@ struct ChatBrainMenu: View {
             return active.map(HermesModelOption.shortId) ?? "Hermes"
         }
         return model.label
-    }
-
-    private var providers: [String] {
-        var order: [String] = []
-        for m in hermesCatalog.models {
-            let p = m.provider.isEmpty ? "Other" : m.provider
-            if !order.contains(p) { order.append(p) }
-        }
-        let activeId = hermesModel.isEmpty ? (hermesCatalog.current ?? "") : hermesModel
-        if let activeProvider = hermesCatalog.models.first(where: { $0.id == activeId })?.provider,
-            !activeProvider.isEmpty, let idx = order.firstIndex(of: activeProvider), idx > 0
-        {
-            order.remove(at: idx)
-            order.insert(activeProvider, at: 0)
-        }
-        return order
-    }
-
-    private var filteredHermesModels: [HermesModelOption] {
-        let q = filter.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return hermesCatalog.models.filter { m in
-            if let pf = providerFilter {
-                let p = m.provider.isEmpty ? "Other" : m.provider
-                if p != pf { return false }
-            }
-            guard !q.isEmpty else { return true }
-            return m.shortName.lowercased().contains(q)
-                || m.provider.lowercased().contains(q)
-                || m.id.lowercased().contains(q)
-        }
     }
 
     var body: some View {
@@ -550,98 +517,25 @@ struct ChatBrainMenu: View {
         .fastPopover(isPresented: $modelPopover, edge: .top, align: .leading) {
             VStack(alignment: .leading, spacing: 8) {
                 if backend == .hermes {
-                    HStack(spacing: 6) {
-                        SmallCapsLabel("Hermes Model")
-                        Spacer()
-                        if loadingHermes {
-                            ProgressView().controlSize(.mini)
-                        } else {
-                            IconButton(symbol: "arrow.clockwise", help: "Reload Hermes models") {
-                                loadHermesModels(force: true)
-                            }
-                        }
+                    HermesModelPickerContent(
+                        catalog: hermesCatalog, selected: hermesModel, loading: loadingHermes,
+                        showAISettingsLink: true, onReload: { loadHermesModels(force: true) }
+                    ) { id in
+                        ChatSettings.hermesModel = id; hermesModel = id
+                        NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
+                        modelPopover = false
                     }
-                    ThemedTextField(placeholder: "Filter models…", text: $filter)
-                    if providers.count > 1 {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 4) {
-                                ProviderChip(title: "All", on: providerFilter == nil, namespace: providerNS) {
-                                    providerFilter = nil
-                                }
-                                ForEach(providers, id: \.self) { p in
-                                    ProviderChip(
-                                        title: shortProvider(p), on: providerFilter == p, namespace: providerNS
-                                    ) {
-                                        providerFilter = (providerFilter == p) ? nil : p
-                                    }
-                                }
-                            }
-                            .animation(Motion.snappy, value: providerFilter)
-                        }
-                    }
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 2) {
-                            let defDetail =
-                                hermesCatalog.current.map { "Default: \(HermesModelOption.shortId($0))" }
-                                ?? "From ~/.hermes/config.yaml"
-                            OptionRow(title: "Hermes default", detail: defDetail, on: hermesModel.isEmpty) {
-                                ChatSettings.hermesModel = ""; hermesModel = ""
-                                NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                                modelPopover = false
-                            }
-                            ForEach(filteredHermesModels) { m in
-                                OptionRow(
-                                    title: m.shortName,
-                                    detail: m.provider.isEmpty ? m.id : m.provider,
-                                    on: hermesModel == m.id
-                                ) {
-                                    ChatSettings.hermesModel = m.id; hermesModel = m.id
-                                    NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                                    modelPopover = false
-                                }
-                            }
-                            if !loadingHermes, filteredHermesModels.isEmpty {
-                                Text(
-                                    hermesCatalog.models.isEmpty
-                                        ? "No models found. Check Hermes in Settings ▸ AI."
-                                        : "No matching models."
-                                )
-                                .font(UI.small).foregroundStyle(UI.dim).padding(.vertical, 8).padding(.horizontal, 6)
-                            }
-                        }
-                    }
-                    .frame(height: 220)
-                    HStack {
-                        Spacer()
-                        Button("AI settings…") {
-                            modelPopover = false; ChatSettingsLink.open()
-                        }
-                        .buttonStyle(HoverButtonStyle(name: "open ai settings", height: 22))
-                    }
+                    .onAppear { loadHermesModels() }
                 } else {
-                    SmallCapsLabel("Model")
-                    ForEach(ChatModel.allCases, id: \.self) { m in
-                        OptionRow(title: m.label, detail: Self.detail(m), on: m == model) {
-                            ChatSettings.model = m; model = m
-                            NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                            modelPopover = false
-                        }
+                    AnthropicModelList(selected: model) { m in
+                        ChatSettings.model = m; model = m
+                        NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
+                        modelPopover = false
                     }
                 }
             }
             .popoverChrome(width: backend == .hermes ? 310 : 250)
-            .onAppear {
-                if backend == .hermes { loadHermesModels() }
-                if providerFilter == nil, let active = providers.first, providers.count > 1, filter.isEmpty {
-                    providerFilter = active
-                }
-            }
-            .onDisappear { filter = "" }
         }
-    }
-
-    private func shortProvider(_ p: String) -> String {
-        p.replacingOccurrences(of: " (Token Plan)", with: "")
     }
 
     private var effortButton: some View {
@@ -684,46 +578,5 @@ struct ChatBrainMenu: View {
                 loadingHermes = false
             }
         }
-    }
-
-    private static func detail(_ m: ChatModel) -> String {
-        switch m {
-        case .opus: return "Best results, slower"
-        case .sonnet: return "Fast and capable"
-        case .haiku: return "Fastest, for small edits"
-        }
-    }
-}
-
-private struct ProviderChip: View {
-    let title: String
-    let on: Bool
-    let namespace: Namespace.ID
-    let action: () -> Void
-    @State private var hover = false
-
-    var body: some View {
-        Button {
-            withMotion(Motion.snappy) { action() }
-        } label: {
-            Text(title).font(.system(size: 10.5, weight: on ? .semibold : .regular))
-                .foregroundStyle(on ? UI.onAccent : hover ? UI.text : UI.label2)
-                .padding(.horizontal, 8).frame(height: 21)
-                .background {
-                    if on {
-                        RoundedRectangle(cornerRadius: 5).fill(UI.accent)
-                            .matchedGeometryEffect(id: "prov", in: namespace)
-                    } else {
-                        RoundedRectangle(cornerRadius: 5).fill(hover ? UI.hover : UI.raised)
-                    }
-                }
-                .overlay {
-                    if !on {
-                        RoundedRectangle(cornerRadius: 5).stroke(UI.border, lineWidth: 1)
-                    }
-                }
-                .contentShape(RoundedRectangle(cornerRadius: 5))
-        }
-        .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }
     }
 }

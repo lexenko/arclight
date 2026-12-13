@@ -136,16 +136,7 @@ struct HermesUpdateParser {
 
     static func toolName(from title: String) -> String {
         let base = title.range(of: ": ").map { String(title[..<$0.lowerBound]) } ?? title
-        if base.hasPrefix("mcp__") {
-            let afterMcp = base.dropFirst("mcp__".count)
-            if let sep = afterMcp.range(of: "__") {
-                return String(afterMcp[sep.upperBound...])
-            }
-        }
-        if base.hasPrefix("mcp_arclight_") {
-            return String(base.dropFirst("mcp_arclight_".count))
-        }
-        return base
+        return ChatToolPrefix.strip(base)
     }
 
     private static func firstText(_ blocks: [JSONValue]?) -> String? {

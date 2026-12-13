@@ -23,8 +23,6 @@ enum AIPanelState {
 struct DockedAIPane: View {
     let doc: EditorDocument
     @Preference(Pref.aiFloating) private var floating = false
-    @State private var window: NSWindow?
-    @State private var region: CGRect?
 
     var body: some View {
         AIPanelContent(
@@ -32,25 +30,7 @@ struct DockedAIPane: View {
             close: { withMotion(Motion.snappy) { Pref.store.set(false, forKey: Pref.aiPanel) } }
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(
-            GeometryReader { g in
-                let r = g.frame(in: .global)
-                Color.clear
-                    .onChange(of: r, initial: true) { _, next in
-                        region = next.isNull ? nil : next
-                        if let window { FloatingRegions.set(region, for: window) }
-                    }
-            }
-        )
-        .background(
-            WindowObserver { w in
-                if let old = window, old !== w { FloatingRegions.set(nil, for: old) }
-                window = w
-                if let w { FloatingRegions.set(region, for: w) }
-            }
-        )
-        .onAppear { FloatingRegions.installFocusTracking() }
-        .onDisappear { if let window { FloatingRegions.set(nil, for: window) } }
+        .floatingRegion()
     }
 }
 
@@ -273,6 +253,8 @@ private struct AIStatusText: View {
 }
 
 private struct AIPanelMoreMenu: View {
+    private enum Page { case menu, notes }
+
     let doc: EditorDocument
     let floating: Bool
     let expanded: Bool
@@ -281,108 +263,83 @@ private struct AIPanelMoreMenu: View {
     let toggleExpanded: () -> Void
     let toggleCollapsed: () -> Void
     @State private var menuPopover = false
-    @State private var notesOpen = false
+    @State private var page: Page = .menu
     @State private var notesText = ""
     @State private var hasNotes = false
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
             IconButton(
-                symbol: "ellipsis", help: "Pane options & project notes", active: menuPopover || notesOpen
+                symbol: "ellipsis", help: "Pane options & project notes", active: menuPopover
             ) {
+                page = .menu
                 menuPopover.toggle()
             }
             if hasNotes {
                 Circle().fill(UI.accent).frame(width: 4.5, height: 4.5).offset(x: -3, y: 3)
                     .allowsHitTesting(false)
             }
-            Color.clear.frame(width: 1, height: 1)
-                .fastPopover(isPresented: $notesOpen, edge: .bottom, align: .trailing) {
-                    ProjectNotesEditor(project: doc.chat.project, text: $notesText) {
-                        notesOpen = false
-                    }
-                    .onDisappear {
-                        try? ProjectNotes.write(notesText, project: doc.chat.project)
-                        hasNotes = ProjectNotes.read(doc.chat.project) != nil
-                    }
-                }
         }
         .onAppear { hasNotes = ProjectNotes.read(doc.chat.project) != nil }
         .fastPopover(isPresented: $menuPopover, edge: .bottom, align: .trailing) {
-            VStack(alignment: .leading, spacing: 2) {
-                MenuActionRow(
-                    symbol: hasNotes ? "note.text" : "note.text.badge.plus",
-                    title: "Project notes…",
-                    trailing: hasNotes ? "Active" : nil
-                ) {
-                    menuPopover = false
-                    notesText = ProjectNotes.read(doc.chat.project) ?? ""
-                    DispatchQueue.main.async { notesOpen = true }
-                }
-                Hairline().padding(.vertical, 3)
-                MenuActionRow(
-                    symbol: floating ? "sidebar.right" : "rectangle.inset.filled.and.person.filled",
-                    title: floating ? "Dock beside inspector" : "Float over editor"
-                ) {
-                    menuPopover = false
-                    toggleFloating()
-                }
-                if floating {
-                    MenuActionRow(
-                        symbol: expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                        title: expanded ? "Restore floating size" : "Expand full size"
-                    ) {
+            Group {
+                if page == .notes {
+                    ProjectNotesEditor(project: doc.chat.project, text: $notesText, onSave: { hasNotes = $0 }) {
                         menuPopover = false
-                        toggleExpanded()
                     }
-                    MenuActionRow(
-                        symbol: collapsed ? "chevron.down" : "chevron.up",
-                        title: collapsed ? "Expand panel" : "Collapse to bar"
-                    ) {
-                        menuPopover = false
-                        toggleCollapsed()
+                } else {
+                    VStack(alignment: .leading, spacing: 2) {
+                        PopoverMenuRow(
+                            title: "Project notes…",
+                            symbol: hasNotes ? "note.text" : "note.text.badge.plus",
+                            trailing: hasNotes ? "Active" : nil
+                        ) {
+                            notesText = ProjectNotes.read(doc.chat.project) ?? ""
+                            page = .notes
+                        }
+                        PopoverMenuDivider()
+                        PopoverMenuRow(
+                            title: floating ? "Dock beside inspector" : "Float over editor",
+                            symbol: floating ? "sidebar.right" : "rectangle.inset.filled.and.person.filled"
+                        ) {
+                            menuPopover = false
+                            toggleFloating()
+                        }
+                        if floating {
+                            PopoverMenuRow(
+                                title: expanded ? "Restore floating size" : "Expand full size",
+                                symbol: expanded
+                                    ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
+                            ) {
+                                menuPopover = false
+                                toggleExpanded()
+                            }
+                            PopoverMenuRow(
+                                title: collapsed ? "Expand panel" : "Collapse to bar",
+                                symbol: collapsed ? "chevron.down" : "chevron.up"
+                            ) {
+                                menuPopover = false
+                                toggleCollapsed()
+                            }
+                        }
+                        PopoverMenuRow(
+                            title: "Open chats window", symbol: "macwindow.on.rectangle", trailing: "⇧⌘A"
+                        ) {
+                            menuPopover = false
+                            doc.openChatWindow()
+                        }
+                        PopoverMenuDivider()
+                        PopoverMenuRow(title: "AI settings…", symbol: "gearshape") {
+                            menuPopover = false
+                            ChatSettingsLink.open()
+                        }
                     }
-                }
-                MenuActionRow(symbol: "macwindow.on.rectangle", title: "Open chats window", trailing: "⇧⌘A") {
-                    menuPopover = false
-                    doc.openChatWindow()
-                }
-                Hairline().padding(.vertical, 3)
-                MenuActionRow(symbol: "gearshape", title: "AI settings…") {
-                    menuPopover = false
-                    ChatSettingsLink.open()
+                    .padding(6)
+                    .frame(width: 224)
                 }
             }
-            .padding(6)
-            .frame(width: 224)
-            .background(UI.panel)
+            .onDisappear { page = .menu }
         }
-    }
-}
-
-private struct MenuActionRow: View {
-    let symbol: String
-    let title: String
-    var trailing: String? = nil
-    let action: () -> Void
-    @State private var hover = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: symbol).font(.system(size: 11, weight: .medium)).foregroundStyle(UI.label2)
-                    .frame(width: 14)
-                Text(title).font(UI.small).foregroundStyle(UI.text).lineLimit(1)
-                Spacer(minLength: 8)
-                if let trailing {
-                    Text(trailing).font(.system(size: 10, design: .monospaced)).foregroundStyle(UI.faint)
-                }
-            }
-            .padding(.horizontal, 8).frame(height: 26)
-            .background(RoundedRectangle(cornerRadius: 5).fill(hover ? UI.hover : .clear))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }
     }
 }
 
