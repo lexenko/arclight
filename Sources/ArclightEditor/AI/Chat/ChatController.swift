@@ -9,6 +9,7 @@ import Foundation
         let id = UUID()
         let reference: String
         var note = ""
+        var isExcerpt = false
     }
     var annotations: [Annotation] = []
     func annotate(_ reference: String) {

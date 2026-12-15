@@ -60,11 +60,11 @@ extension ChatController {
         let handoff = needsHandoff || kind.acp != nil ? transcript.handoff(excluding: item) : nil
         let context = [
             needsHandoff ? handoff : nil,
-            transcript.plan.map { "Plan: \($0.goal.prefix(240)) · Next: \($0.current?.title.prefix(200) ?? "done")" },
+            transcript.plan.flatMap { $0.current == nil ? nil : $0 }.map {
+                "Plan: \($0.goal.prefix(240)) · Next: \($0.current?.title.prefix(200) ?? "done")"
+            },
             told, note(), ChatPrompt.projectNote(ProjectNotes.read(project)),
-            "Arclight motion editor · use project MCP only. Match adjacent cuts. No session_search or chat logs. Get consent for paid fal.ai.",
-            style == nil
-                ? "Before new artwork, inspect the project and establish its visual style via style_set." : nil,
+            kind == .gateway ? ChatPrompt.modelGuidance(ChatSettings.gatewayModel, acp: false) : nil,
             ChatPrompt.styleNote(style, project: project, library: style == nil ? StyleLibrary.all() : []),
             ChatPrompt.directionNote(ChatSettings.directionStages),
             ChatPrompt.soundNote(SoundNotes.read(project)),

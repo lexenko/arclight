@@ -26,23 +26,41 @@ struct MediaInventory {
     }
 }
 
-extension EditorDocument {
-    func mediaInventory() -> MediaInventory {
+struct MediaSnapshot: Equatable, Sendable {
+    let scenes: [ArclightCore.Scene]
+    let pages: [String: Thumbnail]
+    let board: ArclightCore.Scene?
+    let project: Project
+    let url: URL
+
+    init(_ doc: EditorDocument) {
+        scenes = doc.scenes
+        pages = doc.store.thumbnails
+        board = doc.isThumbnail ? doc.scene : nil
+        project = doc.project
+        url = doc.url
+    }
+
+    func inventory() -> MediaInventory {
         var inventory = MediaInventory()
         for s in scenes {
             inventory.add(s.nodes)
             if let a = s.audio { inventory.collect(.string(a.src)) }
             for a in s.sounds ?? [] { inventory.collect(.string(a.src)) }
         }
-        for page in store.thumbnails.values {
+        for page in pages.values {
             for board in page.artboards { inventory.add(board.nodes) }
         }
-        if isThumbnail { inventory.add(scene.nodes) }
+        if let board { inventory.add(board.nodes) }
         for value in project.theme.values { inventory.collect(value) }
-        for v in project.languages.values { inventory.used.formUnion(v.images.values) }
-        inventory.used.formUnion(StyleLibrary.readProject(url)?.references ?? [])
+        for v in project.languages.values { for path in v.images.values { inventory.collect(.string(path)) } }
+        for path in StyleLibrary.readProject(url)?.references ?? [] { inventory.collect(.string(path)) }
         return inventory
     }
+}
+
+extension EditorDocument {
+    func mediaInventory() -> MediaInventory { MediaSnapshot(self).inventory() }
 
     func changeLanguages(_ edit: (inout Project) -> Void) throws {
         var p = store.project

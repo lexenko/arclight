@@ -18,36 +18,7 @@ struct ChatInput: View {
                 ChatQueue(chat: chat).transition(.move(edge: .bottom).combined(with: .opacity))
             }
             if !chat.annotations.isEmpty {
-                ScrollViewReader { reader in
-                    ScrollView {
-                        VStack(spacing: 6) {
-                            ForEach($chat.annotations) { $entry in
-                                VStack(alignment: .leading, spacing: 3) {
-                                    HStack {
-                                        Label(entry.reference, systemImage: "quote.opening").lineLimit(1)
-                                            .truncationMode(
-                                                .middle
-                                            ).help(entry.reference)
-                                        Spacer()
-                                        IconButton(symbol: "xmark", help: "Remove note") {
-                                            let id = entry.id
-                                            chat.annotations.removeAll { $0.id == id }
-                                        }
-                                    }.font(UI.small).foregroundStyle(UI.ai)
-                                    TextField("Add a note…", text: $entry.note).textFieldStyle(.plain).font(UI.font)
-                                        .foregroundStyle(UI.text)
-                                }.padding(.horizontal, 9).frame(height: 56).background(
-                                    UI.ai.opacity(0.09), in: RoundedRectangle(cornerRadius: 7)
-                                )
-                                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(UI.ai.opacity(0.32)))
-                                .id(entry.id).transition(Motion.row)
-                            }
-                        }
-                    }.frame(height: CGFloat(min(3, chat.annotations.count) * 62 - 6))
-                        .onChange(of: chat.annotations.last?.id, initial: true) { _, id in
-                            if let id { withMotion(Motion.snappy) { reader.scrollTo(id, anchor: .bottom) } }
-                        }
-                }.transition(Motion.row)
+                CommentAttachments(chat: chat).transition(Motion.row)
             }
             if !chat.pending.isEmpty { pendingStrip }
             composerBox
@@ -278,6 +249,48 @@ private struct ChatQueue: View {
                 .padding(.leading, 8).frame(height: 26)
                 .background(RoundedRectangle(cornerRadius: 7).fill(UI.raised))
             }
+        }
+    }
+}
+
+private struct CommentAttachments: View {
+    let chat: ChatController
+    @Environment(\.notePresenter) private var notes
+
+    var body: some View {
+        ScrollViewReader { reader in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(chat.annotations) { entry in
+                        HStack(spacing: 5) {
+                            Button {
+                                notes?.edit(chat, entry)
+                            } label: {
+                                HStack(spacing: 7) {
+                                    Image(systemName: entry.isExcerpt ? "quote.opening" : "text.bubble.fill")
+                                        .foregroundStyle(UI.ai)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(entry.reference).foregroundStyle(UI.label2)
+                                        Text(entry.note.isEmpty ? "Add a comment…" : entry.note)
+                                            .foregroundStyle(entry.note.isEmpty ? UI.dim : UI.text)
+                                    }.lineLimit(1).frame(maxWidth: 146, alignment: .leading)
+                                }.contentShape(Rectangle())
+                            }.buttonStyle(.plain).cursor(.pointingHand)
+                                .help(entry.reference + "\n" + entry.note + "\nClick to edit")
+                            IconButton(symbol: "xmark", help: "Remove attachment") {
+                                chat.annotations.removeAll { $0.id == entry.id }
+                            }
+                        }.font(UI.small).padding(.leading, 9).padding(.trailing, 4).frame(height: 44)
+                            .background(UI.ai.opacity(0.09), in: RoundedRectangle(cornerRadius: 7))
+                            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(UI.ai.opacity(0.3)))
+                            .id(entry.id).transition(
+                                Motion.reduce ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
+                    }
+                }
+            }.frame(height: 44)
+                .onChange(of: chat.annotations.last?.id, initial: true) { _, id in
+                    if let id { withMotion(Motion.snappy) { reader.scrollTo(id, anchor: .trailing) } }
+                }
         }
     }
 }

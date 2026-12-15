@@ -1,3 +1,4 @@
+import AppKit
 import ArclightCore
 import SwiftUI
 
@@ -6,34 +7,77 @@ struct AssetsPanel: View {
     @Preference(Pref.assetsCollapsed) private var collapsedRaw = ""
 
     @State private var filter = "In use"
+    @State private var query = ""
+    @State private var index = AssetIndex()
+    @State private var refresh = 0
+    @State private var used = Set<String>()
+    @State private var searchCollapsed = Set<String>()
+
     var body: some View {
-        let _ = doc.libraryVersion
-        let used = doc.mediaInventory().used
-        let images = LibraryModel.files(.image, in: doc.url).filter { visible($0, used) }
-        let audio = LibraryModel.files(.audio, in: doc.url).filter { visible($0, used) }
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let searching = !term.isEmpty
+        let matches: (String) -> Bool = { !searching || $0.localizedCaseInsensitiveContains(term) }
+        let images = index.images.filter { visible($0, used) && matches($0.lastPathComponent) }
+        let audio = index.audio.filter { visible($0, used) && matches($0.lastPathComponent) }
+        let fonts = index.fonts.filter { matches($0.lastPathComponent) }
+        let symbols = index.symbols.filter { matches($0.id) || matches($0.name) || matches($0.pack) }
+        let templates = index.templates.filter { matches($0.template.name) }
+        let version = doc.libraryVersion
+        let media = MediaSnapshot(doc)
         VStack(spacing: 0) {
             SectionHeader(
                 title: "Assets",
                 trailing: AnyView(
-                    IconButton(symbol: "square.and.arrow.down", help: "Import files…") { doc.importAssetsWithPanel() }))
+                    HStack(spacing: 4) {
+                        IconButton(symbol: "arrow.clockwise", help: "Refresh assets") { refresh += 1 }
+                        IconButton(symbol: "square.and.arrow.down", help: "Import files…") {
+                            doc.importAssetsWithPanel()
+                        }
+                    }))
             Hairline()
+            EditorSearchField(placeholder: "Search assets", query: $query)
+                .padding(.horizontal, 7).padding(.top, 7)
             AnimatedTabs(options: ["In use", "Unused", "All"], selection: $filter, fill: true) { $0 }
                 .padding(6).help("Filter images and audio. Unused files stay in your project.")
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
+                    if searching && images.isEmpty && audio.isEmpty && fonts.isEmpty && symbols.isEmpty
+                        && templates.isEmpty
+                    {
+                        Text("No matches in this filter. Try All or another name.").font(UI.small).foregroundStyle(
+                            UI.dim
+                        ).padding(12)
+                    }
                     section("Images", count: images.count) { ImagesSection(doc: doc, files: images) }
                     section("Audio", count: audio.count) { AudioSection(doc: doc, files: audio) }
-                    section("Fonts", count: LibraryModel.files(.font, in: doc.url).count) { FontsSection(doc: doc) }
-                    section("Symbols", count: Symbols.all(project: doc.url).count) { SymbolsSection(doc: doc) }
-                    section("Templates", count: LibraryModel.templateFiles(project: doc.url).count) {
-                        TemplatesSection(doc: doc)
-                    }
+                    section("Fonts", count: fonts.count) { FontsSection(files: fonts) }
+                    section("Symbols", count: symbols.count) { SymbolsSection(doc: doc, all: symbols) }
+                    section("Templates", count: templates.count) { TemplatesSection(doc: doc, files: templates) }
                 }
                 .padding(.bottom, 12)
             }
         }
         .background(UI.panel)
-        .onChange(of: doc.assetImportCount) { _, _ in filter = "All" }
+        .task(id: [version, refresh]) {
+            let project = doc.url
+            let updated = await Task.detached(priority: .utility) { AssetIndex(project: project) }.value
+            guard !Task.isCancelled else { return }
+            index = updated
+        }
+        .task(id: UsageKey(media: media, version: version, refresh: refresh)) {
+            // Coalesce a burst of layer edits, including live drags.
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled else { return }
+            let names = await Task.detached(priority: .utility) { media.inventory().used }.value
+            if !Task.isCancelled { used = names }
+        }
+        .onChange(of: query) { _, _ in searchCollapsed.removeAll() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refresh += 1
+        }
+        .onChange(of: doc.assetImportCount) { _, _ in
+            filter = "All"; query = ""; refresh += 1
+        }
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
             for p in providers {
                 _ = p.loadObject(ofClass: URL.self) { u, _ in
@@ -52,23 +96,59 @@ struct AssetsPanel: View {
 
     @ViewBuilder private func section<C: View>(_ title: String, count: Int, @ViewBuilder content: () -> C) -> some View
     {
-        let open = !collapsed.contains(title)
-        Button {
-            var c = collapsed
-            if open { c.insert(title) } else { c.remove(title) }
-            collapsedRaw = c.sorted().joined(separator: ",")
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 8.5, weight: .bold))
-                    .foregroundStyle(UI.faint).frame(width: 10)
-                SmallCapsLabel(title)
-                Spacer()
-                Text("\(count)").font(UI.monoSmall).foregroundStyle(UI.faint)
+        if query.isEmpty || count > 0 {
+            let open = !(query.isEmpty ? collapsed : searchCollapsed).contains(title)
+            Button {
+                var c = query.isEmpty ? collapsed : searchCollapsed
+                if open { c.insert(title) } else { c.remove(title) }
+                if query.isEmpty { collapsedRaw = c.sorted().joined(separator: ",") } else { searchCollapsed = c }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 8.5, weight: .bold))
+                        .foregroundStyle(UI.faint).frame(width: 10)
+                    SmallCapsLabel(title)
+                    Spacer()
+                    Text("\(count)").font(UI.monoSmall).foregroundStyle(UI.faint)
+                }
+                .padding(.horizontal, 12).frame(height: 30).hitArea()
             }
-            .padding(.horizontal, 12).frame(height: 30).hitArea()
+            .buttonStyle(.plain).cursor(.pointingHand)
+            if open { content().padding(.horizontal, 10).padding(.bottom, 10) }
+            Hairline()
         }
-        .buttonStyle(.plain).cursor(.pointingHand)
-        if open { content().padding(.horizontal, 10).padding(.bottom, 10) }
-        Hairline()
+    }
+}
+
+private struct UsageKey: Equatable {
+    let media: MediaSnapshot
+    let version: Int
+    let refresh: Int
+}
+
+private struct AssetIndex {
+    var images: [URL] = []
+    var audio: [URL] = []
+    var fonts: [URL] = []
+    var symbols: [Symbols.Info] = []
+    var templates: [LibraryModel.TemplateFile] = []
+
+    init() {}
+    init(project: URL) {
+        let assets = project.appendingPathComponent(ProjectLayout.assets)
+        let files =
+            (try? FileManager.default.contentsOfDirectory(
+                at: assets, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        for file in files.sorted(by: {
+            $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
+        }) {
+            switch LibraryModel.AssetKind.classify(file) {
+            case .image: images.append(file)
+            case .audio: audio.append(file)
+            default: break
+            }
+        }
+        fonts = LibraryModel.files(.font, in: project)
+        symbols = Symbols.all(project: project)
+        templates = LibraryModel.templateFiles(project: project)
     }
 }

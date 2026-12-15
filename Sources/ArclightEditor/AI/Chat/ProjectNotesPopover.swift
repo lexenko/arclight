@@ -29,33 +29,49 @@ struct ProjectNotesEditor: View {
     var onSave: (Bool) -> Void = { _ in }
     let close: () -> Void
 
-    private func save() {
-        try? ProjectNotes.write(text, project: project)
-        onSave(ProjectNotes.read(project) != nil)
+    @State private var saveError: String?
+    @State private var original: String?
+
+    private func save(dismiss: Bool = true) {
+        guard text.count <= ProjectNotes.maxLength else { return }
+        guard (try? ProjectNotes.load(project)) == (original ?? "") else {
+            saveError = "Notes changed in another window or chat. Copy your edits and reopen to merge them."
+            return
+        }
+        do {
+            try ProjectNotes.write(text, project: project)
+            original = ProjectNotes.read(project)
+            onSave(original != nil)
+            if dismiss { close() }
+        } catch { saveError = error.localizedDescription }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Project notes").font(.system(size: 13, weight: .semibold)).foregroundStyle(UI.text)
             Text(
-                "The AI reads this with every message, in every chat of this project. Put here what you would otherwise paste again: the script, the rules of the piece, which models to use."
+                "Shared across chats and models in this project. Ask the AI to remember a rule, or edit it here. For example, “Hold each title for two seconds.”"
             )
             .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
             TextEditor(text: $text).font(UI.font).foregroundStyle(UI.text).scrollContentBackground(.hidden)
                 .padding(6).frame(height: 260)
                 .background(RoundedRectangle(cornerRadius: 7).fill(UI.field))
                 .overlay(RoundedRectangle(cornerRadius: 7).stroke(UI.fieldBorder))
+            if let saveError {
+                Text(saveError).foregroundStyle(UI.danger).font(UI.small).fixedSize(horizontal: false, vertical: true)
+            }
             HStack {
                 Text("\(text.count) / \(ProjectNotes.maxLength)").font(UI.monoSmall)
                     .foregroundStyle(text.count > ProjectNotes.maxLength ? UI.danger : UI.faint)
                 Spacer()
                 Button("Done") {
-                    save(); close()
+                    save()
                 }
-                .buttonStyle(PillButtonStyle(primary: true)).keyboardShortcut(.defaultAction)
+                .buttonStyle(PillButtonStyle(primary: true)).keyboardShortcut(.defaultAction).disabled(
+                    text.count > ProjectNotes.maxLength)
             }
         }
-        .popoverChrome(width: 440)
-        .onDisappear { save() }
+        .popoverChrome(width: 440).onAppear { original = ProjectNotes.read(project) }
+        .onDisappear { if text != (original ?? "") { save(dismiss: false) } }
     }
 }

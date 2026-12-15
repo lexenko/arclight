@@ -146,8 +146,6 @@ struct ChatWorkGroup: View, Equatable {
 }
 
 struct ChatAssistantRow: View {
-    @Environment(\.notePresenter) var notes
-    @Environment(\.quoteChat) private var quoteChat
     let text: String
     let live: Bool
     var author: Date? = nil
@@ -191,13 +189,6 @@ struct ChatAssistantRow: View {
                         .animation(Motion.animation(UI.fade), value: statsShown)
                 }
                 Spacer(minLength: 0)
-                if !live, let quoteChat {
-                    Button {
-                        notes?.begin(quoteChat, ["“" + text + "”"])
-                    } label: {
-                        Label("Quote", systemImage: "quote.opening").font(UI.small)
-                    }.buttonStyle(PillButtonStyle(compact: true)).fixedSize().help("Quote in reply")
-                }
                 CopyIconButton(help: "Copy message", onCopiedChange: { copyConfirming = $0 }) {
                     ChatRow.copy(text)
                 }
@@ -213,7 +204,6 @@ struct ChatAssistantRow: View {
         .contentShape(Rectangle())
         .onHover { hover = $0 }
         .contextMenu {
-            Button("Quote in reply") { if let quoteChat { notes?.begin(quoteChat, ["“" + text + "”"]) } };
             Button("Copy Message") { ChatRow.copy(text) }
         }
     }

@@ -1,0 +1,90 @@
+import AppKit
+import SwiftUI
+
+/// Read-only TextKit view. AppKit tracks a mouse selection inside mouseDown,
+/// so report the final range once, after tracking has finished.
+final class CommentTextView: NSTextView {
+    var comment: ((String, CGPoint) -> Void)?
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        offerComment()
+    }
+
+    func offerComment() {
+        let range = selectedRange()
+        guard range.length > 0, range.location != NSNotFound, let comment else { return }
+        let excerpt = (string as NSString).substring(with: range)
+        guard !excerpt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let end = (string as NSString).rangeOfComposedCharacterSequence(at: NSMaxRange(range) - 1).location
+        let rect = firstRect(forCharacterRange: NSRange(location: end, length: 1), actualRange: nil)
+        let point = rect.isEmpty ? NSEvent.mouseLocation : CGPoint(x: rect.midX, y: rect.minY)
+        comment(excerpt, point)
+    }
+}
+
+struct CommentText: NSViewRepresentable {
+    let value: NSAttributedString
+    var wraps = true
+    @Environment(\.notePresenter) private var presenter
+    @Environment(\.quoteChat) private var chat
+
+    func makeNSView(context: Context) -> CommentTextView {
+        let view = CommentTextView(frame: .zero)
+        view.isEditable = false
+        view.isSelectable = true
+        view.drawsBackground = false
+        view.textContainerInset = .zero
+        view.textContainer?.lineFragmentPadding = 0
+        view.textContainer?.widthTracksTextView = true
+        view.isVerticallyResizable = false
+        view.isHorizontallyResizable = false
+        return view
+    }
+
+    func updateNSView(_ view: CommentTextView, context: Context) {
+        if view.textStorage?.isEqual(to: value) != true {
+            view.textStorage?.setAttributedString(value)
+            view.invalidateIntrinsicContentSize()
+        }
+        view.linkTextAttributes = [
+            .foregroundColor: NSColor(UI.accent), .underlineStyle: NSUnderlineStyle.single.rawValue,
+        ]
+        view.comment = { [weak presenter, weak chat, weak view] text, point in
+            guard let chat else { return }
+            let original = view?.selectedRange()
+            presenter?.quote(chat, text, at: point) {
+                guard let view, view.selectedRange() == original else { return }
+                view.setSelectedRange(NSRange(location: 0, length: 0))
+            }
+        }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: CommentTextView, context: Context) -> CGSize? {
+        let width = wraps ? proposal.width ?? 100000 : 100000
+        let rect = value.boundingRect(
+            with: NSSize(width: max(1, width), height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading])
+        return CGSize(width: min(width, ceil(rect.width)), height: ceil(rect.height) + 1)
+    }
+}
+
+extension CommentText {
+    static var paragraph: NSParagraphStyle {
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = 3.5
+        return style
+    }
+
+    static func plain(_ text: String, code: Bool = false) -> NSAttributedString {
+        NSAttributedString(
+            string: text,
+            attributes: [
+                .font: code ? NSFont.monospacedSystemFont(ofSize: 11, weight: .regular) : NSFont.systemFont(ofSize: 13),
+                .foregroundColor: NSColor(code ? UI.label2 : UI.text),
+                .paragraphStyle: code ? NSParagraphStyle.default : paragraph,
+            ])
+    }
+}

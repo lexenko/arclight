@@ -78,7 +78,10 @@ public final class ACPChatBackend: ChatBackend, @unchecked Sendable {
                 instructions: ChatPrompt.workflowSummary
                     + "\nUse Arclight MCP in this project. Never use session_search or scrape chat logs. Use one contact sheet for related visuals.",
                 projectPath: projectPath)
-        let notes = [!sentSystemPrompt ? fallbackHandoff : nil, context].compactMap { $0 }.joined(separator: "\n")
+        let notes = [
+            !sentSystemPrompt ? fallbackHandoff : nil, context,
+            ChatPrompt.modelGuidance(activeModel ?? model, acp: true),
+        ].compactMap { $0 }.joined(separator: "\n")
         let blocks = Self.promptBlocks(text, attachments: attachments, context: notes, systemPrompt: sys)
         var parser = HermesUpdateParser(model: activeModel)
         parser.beginTurn()

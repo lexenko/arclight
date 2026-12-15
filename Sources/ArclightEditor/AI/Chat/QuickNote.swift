@@ -4,13 +4,20 @@ import SwiftUI
 @Observable final class NotePresenter {
     @Observable final class Request: Identifiable {
         let id = UUID()
-        let point = NSEvent.mouseLocation
+        let point: CGPoint
+        let editing: Bool
+        var clearSelection: (() -> Void)?
         let chat: ChatController
         var entries: [ChatController.Annotation]
 
-        init(chat: ChatController, references: [String]) {
+        init(
+            chat: ChatController, entries: [ChatController.Annotation], point: CGPoint = NSEvent.mouseLocation,
+            editing: Bool = false
+        ) {
             self.chat = chat
-            entries = references.map { .init(reference: $0) }
+            self.entries = entries
+            self.point = point
+            self.editing = editing
         }
     }
 
@@ -18,14 +25,31 @@ import SwiftUI
     func begin(_ chat: ChatController, _ references: [String]) {
         guard !references.isEmpty else { return }
         dismiss()
-        request = Request(chat: chat, references: references)
+        request = Request(chat: chat, entries: references.map { .init(reference: $0) })
+    }
+
+    func quote(_ chat: ChatController, _ excerpt: String, at point: CGPoint, clearSelection: (() -> Void)? = nil) {
+        dismiss()
+        request = Request(chat: chat, entries: [.init(reference: "“" + excerpt + "”", isExcerpt: true)], point: point)
+        request?.clearSelection = clearSelection
+    }
+
+    func edit(_ chat: ChatController, _ entry: ChatController.Annotation) {
+        dismiss()
+        request = Request(chat: chat, entries: [entry], editing: true)
     }
 
     func dismiss(save: Bool? = nil) {
         guard let current = request else { return }
         request = nil
-        // Keep work on click-away, but don't collect empty notes by accident.
-        if save ?? current.entries.contains(where: { !$0.note.isEmpty }) {
+        current.clearSelection?()
+        // Selecting text to copy should never add an attachment.
+        if current.editing {
+            guard save == true, let entry = current.entries.first,
+                let index = current.chat.annotations.firstIndex(where: { $0.id == entry.id })
+            else { return }
+            current.chat.annotations[index] = entry
+        } else if save ?? current.entries.contains(where: { !$0.isExcerpt && !$0.note.isEmpty }) {
             withMotion(Motion.snappy) { current.chat.annotations += current.entries }
         }
     }
@@ -50,9 +74,19 @@ struct QuickNoteHost: ViewModifier {
                     }), align: .center, gap: 10, cursor: request?.point
             ) {
                 if let request {
-                    QuickNoteEditor(request: request) { save in
-                        if presenter.request === request { presenter.dismiss(save: save); if save { onAdded() } }
+                    let finish: (Bool) -> Void = { save in
+                        guard presenter.request === request else { return }
+                        presenter.dismiss(save: save)
+                        if save { onAdded() }
+                    }
+                    Group {
+                        if request.editing || request.entries.first?.isExcerpt == true {
+                            CommentEditor(request: request, finish: finish)
+                        } else {
+                            QuickNoteEditor(request: request, finish: finish)
+                        }
                     }.id(request.id)
+                        .onReceive(NotificationCenter.default.publisher(for: .escapeInTextField)) { _ in finish(false) }
                 }
             }
     }
@@ -113,5 +147,48 @@ struct QuickNoteEditor: View {
                     focus = request.entries.first?.id
                     if !(window.firstResponder is NSTextView) { window.selectNextKeyView(nil) }
                 })
+    }
+}
+
+struct CommentEditor: View {
+    @Bindable var request: NotePresenter.Request
+    let finish: (Bool) -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Image(systemName: "quote.opening").foregroundStyle(UI.ai)
+                Text(request.entries[0].reference).lineLimit(1).truncationMode(.middle)
+                    .help(request.entries[0].reference)
+                Spacer(minLength: 0)
+                IconButton(symbol: "xmark", help: "Cancel (Esc)") { finish(false) }
+            }.font(UI.small).foregroundStyle(UI.label2)
+            HStack(spacing: 8) {
+                TextField("Add a comment…", text: $request.entries[0].note)
+                    .font(UI.font).textFieldStyle(.plain).foregroundStyle(UI.text)
+                    .focused($focused).onSubmit { finish(true) }.onExitCommand { finish(false) }
+                    .onKeyPress(keys: ["c"]) { key in
+                        guard key.modifiers == .command, request.entries[0].note.isEmpty,
+                            request.entries[0].isExcerpt
+                        else { return .ignored }
+                        ChatRow.copy(String(request.entries[0].reference.dropFirst().dropLast()))
+                        finish(false)
+                        return .handled
+                    }
+                Button(request.editing ? "Save" : "Add") { finish(true) }
+                    .buttonStyle(PillButtonStyle(primary: true, compact: true))
+            }.padding(6).padding(.leading, 3)
+                .background(UI.field, in: RoundedRectangle(cornerRadius: 7))
+                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(focused ? UI.ai.opacity(0.65) : UI.fieldBorder))
+                .animation(Motion.animation(UI.fade), value: focused)
+        }
+        .padding(10).frame(width: 310)
+        .background(
+            WindowObserver { window in
+                guard let window, !focused else { return }
+                focused = true
+                if !(window.firstResponder is NSTextView) { window.selectNextKeyView(nil) }
+            })
     }
 }

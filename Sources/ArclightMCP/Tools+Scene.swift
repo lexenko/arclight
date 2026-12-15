@@ -84,6 +84,7 @@ extension MCPServer {
                         + (missing.isEmpty ? "" : "\nnot found: \(missing.joined(separator: ", "))"))
             }
             var out = Outline.scene(scene, project: s.project)
+            for hint in SceneContinuity.hints(for: scene, in: s) { out += "\n" + hint }
             if !scene.isDraft {
                 let imageSrcs = Array(
                     Set(scene.nodes.filter { $0.type == "image" }.compactMap { $0.props["src"]?.json.string })

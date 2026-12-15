@@ -188,8 +188,16 @@ steps are in the app under **Help ▸ Install & Security Guide…**.
 
 ## Chat in the editor
 
-The AI panel (**⌥⌘A**) has a **Chat** tab: ask for a scene or a change and watch it happen, without setting up
-another app. Choose the connection in **Settings ▸ Chat & AI**:
+Enable chat in Appearance and open **AI Chat** at the bottom of the left sidebar with **⌥⌘A**.
+Select a passage in a reply, type a comment and click **Add**. Select more passages or use the speech
+bubble on a selected layer. Click an attachment to edit it or use × to remove it. Send once to share all
+the remaining excerpts and comments as text with the selected model.
+
+Ask the assistant to remember a project preference or enter it in **Project notes**. Notes travel with
+the project and are shared with each chat provider. Keep secrets out of them. The
+[beta review plan](docs/beta-review.md) covers provider switches, continuity and feedback.
+
+Choose a connection in **Settings ▸ Chat & AI**.
 
 - **Anthropic API**: add your key (it stays in your Keychain; usage is billed to your API account) and pick the
   model and effort.

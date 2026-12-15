@@ -2,11 +2,11 @@ import ArclightCore
 
 enum Guide {
     static let instructions = """
-        Arclight renders motion graphics from JSON scenes in *.arclight folders.
-        Fast workflow: editor_state → guide("quickstart") (or "quickstart,motion" / "quickstart,space" / "quickstart,sound") ONCE per session → \
+        You work inside the open Arclight motion editor. Answer questions directly. For edits use project MCP, never session_search or shell discovery. Read project_decision for lasting user preferences, and guide("patterns") for reusable visual ideas.
+        For a new scene: editor_state → guide("quickstart") (or "quickstart,motion" / "quickstart,space" / "quickstart,sound") ONCE per session → \
         if extending an existing scene or style, visually inspect it first with render_frames / style_get → \
         scene_create with ALL layers in one call → fix any critic errors reported in checks via scene_apply → \
-        one render_frames contact sheet (scale 0.25) across beat boundaries → export.
+        one render_frames contact sheet (scale 0.25) across beat boundaries → export only if requested. For edits: scene_get ids → scene_apply → inspect checks and cut hints → preview.
         Read scenes with scene_get (outline); use $fg/$accent/$display theme tokens. User notes live in editor_state (reply with note_resolve).
         Style memory: style_get / style_set keep illustration & look rules across chats (style_save / style_apply across projects).
         Thumbnails: thumbnail_create → thumbnail_render (feed:true) → thumbnail_apply → export {thumbnail, format:"youtube"} — see guide("thumbnails").
@@ -19,7 +19,7 @@ enum Guide {
 
     static var topicNames: [String] {
         ["quickstart", "overview", "motion", "animation", "common"] + Schema.nodes.map(\.type) + [
-            "scene", "symbols", "ops", "export", "sound", "direction", "space", "thumbnails", "recipes",
+            "scene", "symbols", "ops", "export", "sound", "direction", "space", "thumbnails", "recipes", "patterns",
         ]
     }
 
@@ -82,6 +82,7 @@ enum Guide {
         case "export": return export
         case "sound": return sound
         case "recipes": return recipes
+        case "patterns": return patterns
         case "direction": return direction
         case "space": return space
         case "thumbnails": return thumbnails
@@ -403,6 +404,18 @@ enum Guide {
         5. Words. Narration and titles are 2D text layers over the 3D (crisp, no "3d"); text on a wall or object is a 3D text layer on its plane.
         Check with render_frames along the camera path: the camera never leaves the room unless that's the shot, nothing floats above the floor \
         or sinks into it, models face the camera, the subject stays framed, and text over the image stays legible.
+        """
+
+    static let patterns = """
+        # Patterns — adapt timing to the script and project look. Pick one, then preview at the cut.
+        • Match cut: carry a hero at the same normalized x/y, scale and screen velocity into the next scene. Overlap its motion by 4 frames, change only the surroundings.
+        • Depth wipe: pass a near object across the lens in 8–12 frames. Cut at maximum coverage. Continue its direction on the other side, settling the distant plane last.
+        • Illustrated parallax: split paper, subject, contact shadow and foreground. During a 3 s push, drift planes 1%, 3% and 7%. Keep the shadow attached and leave overscan.
+        • Editorial reveal: align a short heading and image on one grid. Reveal with a moving mask over 10 frames, stagger the supporting line by 4, leave a reading hold, clear before the next beat.
+        • Diagram: establish the whole, highlight one relationship at a time, trace the path before revealing the destination. Preserve the same anchors when returning to the overview.
+        • Product focus: frame the silhouette in negative space. Ease the camera into a detail while a separate light sweep follows the contour, settle before the spoken keyword.
+        • Vertical reframe: keep the subject on the middle third, move labels away from top and bottom UI, reflow translated text, check every language at actual delivery size.
+        • Quiet bridge: carry one texture, horizon or sound bed across the cut. Start the new action on the next accent. Avoid introducing a second competing focal point.
         """
 
     static let recipes = """

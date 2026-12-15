@@ -61,6 +61,7 @@ extension MCPServer {
                 return "revert \(a["scene"]?.string ?? "") to rev \(SafeNumber.describe(r))"
             }
             return "list history"
+        case "project_decision": return "accessed project decisions"
         case "editor_state": return "read what you have open"
         case "template_list": return "list templates"
         case "symbol_list": return "list symbols"

@@ -16,7 +16,11 @@ Beta for macOS. Quick Start lets you enable the optional Thumbnails workspace. Y
 - Describe a look in your own words or use Ask AI to draft a style request. Detailed controls remain available.
 - Resize docked and floating chat live. Long conversations lay out visible messages on demand.
 - Choose built-in chat, external agent activity, scripts and thumbnails independently in Quick Start or Appearance.
-- Add notes to several layers and quote multiple messages in one draft. Arclight tools and skills have distinct icons.
+- Select text in chat to add a comment. Edit or remove individual attachments and send several alongside layer notes.
+- Ask the assistant to remember a project rule. Review and edit saved decisions in Project notes.
+- Agents receive cut timings and hints about differences between adjacent scenes. The patterns guide includes eight approaches to motion and composition.
+- Search assets across media, fonts, symbols and templates. The library loads in the background.
+- Copy app details in Settings → About when reporting a problem. Arclight tools and skills have distinct icons.
 - Filter images and audio by use. History stays available from the clock next to Assets.
 - Switch text and illustration variants under Project → Languages without duplicating scenes.
 

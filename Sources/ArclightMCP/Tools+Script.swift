@@ -5,6 +5,30 @@ extension MCPServer {
     func scriptTools() -> [Tool] {
         [
             Tool(
+                name: "project_decision",
+                description:
+                    "Read project notes, or append one explicit lasting user preference with remember. Never store guesses, transcript content or credentials. Style belongs in style_set.",
+                schema: schema(["remember": prop("string", "User-approved project rule, at most 240 characters")])
+            ) { [unowned self] args in
+                let project = try requireStore().url
+                guard let rule = args["remember"]?.string else {
+                    return text(ProjectNotes.read(project) ?? "No project notes")
+                }
+                let existing = try ProjectNotes.load(project)
+                let clean = rule.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+                guard !clean.isEmpty, clean.count <= 240 else {
+                    throw ToolError("Use one short rule of 1–240 characters")
+                }
+                let line = "- " + clean
+                if existing.components(separatedBy: .newlines).contains(line) { return text("Already remembered") }
+                let next = existing.isEmpty ? line : existing + "\n" + line
+                guard next.count <= ProjectNotes.maxLength else {
+                    throw ToolError("Project notes full. Ask the user to review them.")
+                }
+                try ProjectNotes.write(next, project: project)
+                return text("Remembered in Project notes")
+            },
+            Tool(
                 name: "script_get", description: "Read project script by character offset, up to 12000 characters.",
                 schema: schema(["offset": prop("integer"), "limit": prop("integer")]), readOnly: true
             ) { [unowned self] a in

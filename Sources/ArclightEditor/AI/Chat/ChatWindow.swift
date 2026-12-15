@@ -31,7 +31,6 @@ extension EditorDocument {
 }
 
 struct ChatWindowView: View {
-    @State private var notes = NotePresenter()
     let doc: EditorDocument
     let chats: ChatStore
 
@@ -59,7 +58,7 @@ struct ChatWindowView: View {
                     .frame(height: AIPanelLayout.headerHeight)
                     .background(UI.panel)
                     Hairline()
-                    ChatView(doc: doc, chat: chats.active).id(chats.activeID).modifier(QuickNoteHost(presenter: notes))
+                    ChatView(doc: doc, chat: chats.active).id(chats.activeID)
                 }
                 .transition(.opacity)
             }

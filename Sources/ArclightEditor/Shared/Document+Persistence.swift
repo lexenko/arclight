@@ -112,6 +112,7 @@ extension EditorDocument {
         guard now != stamps else { return }
         stamps = now
         guard (try? store.reload()) != nil else { return }
+        libraryVersion += 1
         project = effectiveProject()
         switch target {
         case .none:

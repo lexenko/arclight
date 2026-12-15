@@ -136,9 +136,8 @@ private struct AudioRow: View {
 }
 
 struct FontsSection: View {
-    let doc: EditorDocument
+    let files: [URL]
     var body: some View {
-        let files = LibraryModel.files(.font, in: doc.url)
         if files.isEmpty {
             EmptyNote(text: "Fonts in the project's fonts/ folder travel with it and render the same on any Mac.")
         }
@@ -170,12 +169,9 @@ struct FontsSection: View {
 
 struct SymbolsSection: View {
     let doc: EditorDocument
-    @State private var query = ""
+    let all: [Symbols.Info]
 
     var body: some View {
-        let all = Symbols.all(project: doc.url).filter {
-            query.isEmpty || $0.id.localizedCaseInsensitiveContains(query)
-        }
         let packs = all.uniqued(by: \.pack).map(\.pack)
         VStack(alignment: .leading, spacing: 8) {
             Text(
@@ -185,7 +181,6 @@ struct SymbolsSection: View {
                     ?? "Click a symbol to add it as a layer. Right-click for a crowd (repeater) of it."
             )
             .font(.system(size: 10.5)).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
-            FieldBox { TextField("Search symbols", text: $query) }
             ForEach(packs, id: \.self) { pack in
                 Text(pack.uppercased()).font(.system(size: 9.5, weight: .semibold)).tracking(0.7).foregroundStyle(
                     UI.faint
@@ -229,8 +224,8 @@ private struct SymbolCell: View {
 
 struct TemplatesSection: View {
     let doc: EditorDocument
+    let files: [LibraryModel.TemplateFile]
     var body: some View {
-        let files = LibraryModel.templateFiles(project: doc.url)
         VStack(alignment: .leading, spacing: 2) {
             if files.isEmpty {
                 EmptyNote(text: "Right-click a scene → Save as template… to reuse it here and in other projects.")

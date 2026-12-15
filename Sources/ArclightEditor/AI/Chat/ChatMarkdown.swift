@@ -75,8 +75,8 @@ struct ChatMarkdown: View {
         return out
     }
 
-    private static let proseCache: NSCache<NSString, Boxed<AttributedString>> = {
-        let c = NSCache<NSString, Boxed<AttributedString>>()
+    private static let proseCache: NSCache<NSString, Boxed<NSAttributedString>> = {
+        let c = NSCache<NSString, Boxed<NSAttributedString>>()
         c.countLimit = 800
         return c
     }()
@@ -132,9 +132,7 @@ struct ChatMarkdown: View {
                 switch seg {
                 case .prose(let run):
                     let attr = Self.proseAttributedString(run, live: live && i == segs.count - 1)
-                    Text(attr)
-                        .lineSpacing(3.5)
-                        .textSelection(.enabled)
+                    CommentText(value: attr)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 case .code(let s):
@@ -145,7 +143,7 @@ struct ChatMarkdown: View {
         }
     }
 
-    private static func proseAttributedString(_ blocks: [Block], live: Bool) -> AttributedString {
+    private static func proseAttributedString(_ blocks: [Block], live: Bool) -> NSAttributedString {
         if !live {
             let key = ([AppTheme.current.rawValue] + blocks.map(\.cacheKey)).joined(separator: "\u{1E}") as NSString
             if let hit = proseCache.object(forKey: key) { return hit.value }
@@ -156,15 +154,13 @@ struct ChatMarkdown: View {
         return buildProse(blocks, liveLast: true)
     }
 
-    private static func buildProse(_ blocks: [Block], liveLast: Bool) -> AttributedString {
-        var out = AttributedString()
+    private static func buildProse(_ blocks: [Block], liveLast: Bool) -> NSAttributedString {
+        let out = NSMutableAttributedString()
         for (i, b) in blocks.enumerated() {
             let isLast = liveLast && i == blocks.count - 1
             if i > 0 {
                 let sep = (isListItem(blocks[i - 1]) && isListItem(b)) ? "\n" : "\n\n"
-                var gap = AttributedString(sep)
-                gap.font = .system(size: 13)
-                out.append(gap)
+                out.append(CommentText.plain(sep))
             }
             switch b {
             case .paragraph(let s):
@@ -173,21 +169,25 @@ struct ChatMarkdown: View {
                 let sz: CGFloat = level <= 1 ? 15 : level == 2 ? 14 : 13
                 out.append(styledMarkdown(s, size: sz, weight: .semibold, color: UI.text, live: isLast))
             case .bullet(let s, let indent):
-                var prefix = AttributedString(String(repeating: "  ", count: indent) + "• ")
-                prefix.font = .system(size: 13)
-                prefix.foregroundColor = UI.dim
-                out.append(prefix)
+                out.append(
+                    NSAttributedString(
+                        string: String(repeating: "  ", count: indent) + "• ",
+                        attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor(UI.dim)]))
                 out.append(styledMarkdown(s, size: 13, weight: .regular, color: UI.text, live: isLast))
             case .numbered(let s, let n):
-                var prefix = AttributedString("\(n). ")
-                prefix.font = .system(size: 13).monospacedDigit()
-                prefix.foregroundColor = UI.dim
-                out.append(prefix)
+                out.append(
+                    NSAttributedString(
+                        string: "\(n). ",
+                        attributes: [
+                            .font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular),
+                            .foregroundColor: NSColor(UI.dim),
+                        ]))
                 out.append(styledMarkdown(s, size: 13, weight: .regular, color: UI.text, live: isLast))
             case .code:
                 break
             }
         }
+        out.addAttribute(.paragraphStyle, value: CommentText.paragraph, range: NSRange(location: 0, length: out.length))
         return out
     }
 
@@ -199,33 +199,35 @@ struct ChatMarkdown: View {
     }
 
     private static func styledMarkdown(
-        _ s: String, size: CGFloat, weight: Font.Weight, color: Color, live: Bool
-    ) -> AttributedString {
-        var a = live ? ChatRow.liveMarkdown(s) : ChatRow.markdown(s)
+        _ s: String, size: CGFloat, weight: NSFont.Weight, color: Color, live: Bool
+    ) -> NSAttributedString {
+        let a = live ? ChatRow.liveMarkdown(s) : ChatRow.markdown(s)
+        let result = NSMutableAttributedString()
         for run in a.runs {
-            let r = run.range
             let intent = run.inlinePresentationIntent ?? []
-            let isLink = run.link != nil
+            var attrs: [NSAttributedString.Key: Any] = [:]
+            if let link = run.link { attrs[.link] = link }
             if intent.contains(.code) {
-                a[r].font = .system(size: max(11, size - 1), design: .monospaced)
-                a[r].foregroundColor = UI.label2
-                a[r].backgroundColor = UI.raised
+                attrs[.font] = NSFont.monospacedSystemFont(ofSize: max(11, size - 1), weight: .regular)
+                attrs[.foregroundColor] = NSColor(UI.label2)
+                attrs[.backgroundColor] = NSColor(UI.raised)
             } else {
-                let effectiveWeight: Font.Weight = intent.contains(.stronglyEmphasized) ? .semibold : weight
-                var f = Font.system(size: size, weight: effectiveWeight)
-                if intent.contains(.emphasized) { f = f.italic() }
-                a[r].font = f
-                if a[r].foregroundColor == nil {
-                    a[r].foregroundColor = isLink ? UI.accent : color
-                }
+                let font = NSFont.systemFont(
+                    ofSize: size, weight: intent.contains(.stronglyEmphasized) ? .semibold : weight)
+                attrs[.font] =
+                    intent.contains(.emphasized)
+                    ? NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) : font
+                attrs[.foregroundColor] = NSColor(run.link == nil ? color : UI.accent)
             }
+            if intent.contains(.strikethrough) { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+            result.append(NSAttributedString(string: String(a[run.range].characters), attributes: attrs))
         }
-        return a
+        return result
     }
 
     private func codeBlock(_ s: String) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            Text(s).font(UI.monoSmall).foregroundStyle(UI.label2).textSelection(.enabled).padding(9)
+            CommentText(value: CommentText.plain(s, code: true), wraps: false).fixedSize().padding(9)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 6).fill(UI.raised))

@@ -3,8 +3,6 @@ import ArclightCore
 import SwiftUI
 
 struct ChatRow: View, Equatable {
-    @Environment(\.notePresenter) var notes
-    @Environment(\.quoteChat) private var quoteChat
     let item: ChatItem
     var live = false
     var author = false
@@ -143,14 +141,12 @@ struct ChatRow: View, Equatable {
     }
 
     private var userBubble: some View {
-        Text(item.text).font(Self.body).foregroundStyle(UI.text).textSelection(.enabled)
-            .lineSpacing(3.5)
+        CommentText(value: CommentText.plain(item.text))
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 13).padding(.vertical, 9)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(UI.raised))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(UI.border, lineWidth: 1))
             .contextMenu {
-                Button("Quote in reply") { if let quoteChat { notes?.begin(quoteChat, ["“" + item.text + "”"]) } }
                 Button("Copy Message") { Self.copy(item.text) }
                 if canGoBack {
                     Button("Edit Message", action: editFrom)
@@ -207,8 +203,6 @@ struct ChatRow: View, Equatable {
         }
         .popoverChrome(width: 260)
     }
-
-    static let body = Font.system(size: 13)
 
     static func copy(_ s: String) { NSPasteboard.general.copyText(s) }
 

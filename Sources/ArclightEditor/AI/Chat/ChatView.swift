@@ -4,7 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ChatView: View {
-    @Environment(\.notePresenter) var notes
+    @State private var notes = NotePresenter()
     let doc: EditorDocument
     let chat: ChatController
     @State private var dropping = false
@@ -33,7 +33,7 @@ struct ChatView: View {
                     Label(doc.selectedLayerIds.sorted().joined(separator: ", "), systemImage: "scope")
                         .lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Button("Add note") { notes?.begin(chat, doc.layerNoteReferences()) }.buttonStyle(
+                    Button("Add note") { notes.begin(chat, doc.layerNoteReferences()) }.buttonStyle(
                         PillButtonStyle(compact: true))
                     Button {
                         doc.selection = nil
@@ -48,6 +48,7 @@ struct ChatView: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .environment(\.chatProject, chat.project)
         .environment(\.quoteChat, chat)
+        .modifier(QuickNoteHost(presenter: notes))
         .onDrop(of: [.fileURL, .image], isTargeted: $dropping) { providers in
             guard chat.hasCredentials else { return false }
             Self.load(providers) { urls, images in

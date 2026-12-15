@@ -32,6 +32,7 @@ extension MCPServer {
                 "warning: font(s) not installed, using fallback: \(missing.sorted().joined(separator: ", ")) — see font_list"
             )
         }
+        lines += SceneContinuity.hints(for: scene, in: s)
         let criticIssues = SceneCritic.analyze(
             scene, project: s.project, expr: (try? renderer().evaluator.expr) ?? ExprEngine())
         if !criticIssues.isEmpty {

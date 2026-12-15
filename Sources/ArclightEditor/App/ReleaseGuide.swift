@@ -32,6 +32,19 @@ struct FeedbackButtons: View {
 }
 
 struct AboutSettings: View {
+    @State private var copied = false
+    private var report: String {
+        let build = Bundle.main.object(forInfoDictionaryKey: "ArclightRevision") as? String ?? "local"
+        return [
+            "Arclight " + ArclightVersion.display + " (" + build + ")",
+            "macOS " + ProcessInfo.processInfo.operatingSystemVersionString,
+            "Appearance: " + AppTheme.current.rawValue,
+            "AI Chat: " + (Pref.chatEnabled ? ChatSettings.backend.title : "off"),
+            "External activity: " + (Pref.agentsEnabled ? "on" : "off"),
+            "Script: " + (Pref.scriptEnabled ? "on" : "off"),
+        ].joined(separator: "\n")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
@@ -51,6 +64,14 @@ struct AboutSettings: View {
             Text("Report a bug or suggest a feature on GitHub, or send private feedback by email.").font(UI.font)
                 .foregroundStyle(UI.label2)
             FeedbackButtons()
+            Button(copied ? "Copied" : "Copy app details") {
+                NSPasteboard.general.copyText(report)
+                withMotion(Motion.snappy) { copied = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
+            }.buttonStyle(PillButtonStyle(compact: true)).help(report)
+            Text("Includes version, macOS, theme and enabled features. No project files, conversations or keys.").font(
+                UI.small
+            ).foregroundStyle(UI.dim)
         }.padding(.vertical, 8)
     }
 }
@@ -70,7 +91,7 @@ struct ReleaseGuide: View {
         ),
         (
             "bubble.left.and.bubble.right", "Chat", "Working with AI is optional",
-            "Open AI Chat at the bottom of the left sidebar (⌥⌘A). Use a signed-in app or API key. To work from another app instead, connect it through MCP under External agents. Neither is required."
+            "Open AI Chat with ⌥⌘A. Select words in a reply, type a comment and click Add. Collect several before sending. For other apps, connect MCP under External agents."
         ),
         (
             "paintpalette", "Style", "Give your project a look",
@@ -165,7 +186,9 @@ struct ReleaseGuide: View {
             let source = try? String(contentsOf: url, encoding: .utf8),
             let start = source.range(of: "## [\(ArclightVersion.number)]")
         {
-            return String(source[start.lowerBound...]).replacingOccurrences(of: "### ", with: "").replacingOccurrences(
+            let section = source[start.lowerBound...]
+            let end = section.range(of: "\n## [")?.lowerBound ?? section.endIndex
+            return String(section[..<end]).replacingOccurrences(of: "### ", with: "").replacingOccurrences(
                 of: "## ", with: "")
         }
         return
