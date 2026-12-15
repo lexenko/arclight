@@ -67,7 +67,6 @@ struct TopBar: View {
     private var right: some View {
         HStack(spacing: 8) {
             if !doc.viewerOnly { PanelToggles(doc: doc) }
-            if Pref.panelEnabled { AIStatusPill(doc: doc, compact: density == .compact) }
             ProblemsButton(doc: doc)
             if let b = doc.busy {
                 let exporting = doc.exportJob.running

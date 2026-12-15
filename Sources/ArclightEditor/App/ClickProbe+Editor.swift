@@ -102,7 +102,7 @@ extension ClickProbe {
         }
         var bad = 0
         for (label, x, yTop) in [
-            ("top bar: AI pill", 760.0, 19.0), ("top bar: Performance", 1170, 19), ("top bar: gear", 1300, 19),
+            ("sidebar: AI launcher", 95.0, H - 25), ("top bar: Performance", 1170, 19), ("top bar: gear", 1300, 19),
             ("top bar: Export", 1360, 19), ("top bar: top edge right", 1300, 4), ("tabs: History", 110, 58),
             ("tabs: Assets", 180, 50), ("inspector: search", 1200, 62), ("transport: zoom", 900, 520),
         ] {

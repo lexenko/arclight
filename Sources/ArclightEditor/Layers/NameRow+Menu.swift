@@ -6,13 +6,8 @@ extension NameRow {
         let ids = doc.targets(id)
         let many = ids.count > 1
         if Pref.chatEnabled {
-            Button(many ? "Add layers to chat…" : "Add layer to chat…") {
-                doc.pinSelectionToChat(Array(ids).sorted())
-                if !AIPanelState.isOpen
-                    || (Pref.agentsEnabled && Pref.store.string(forKey: Pref.aiPanelTab) == "activity")
-                {
-                    doc.openChatWindow()
-                }
+            Button(many ? "Add notes to layers…" : "Add note…") {
+                notes?.begin(doc.chat, doc.layerNoteReferences(ids.sorted()))
             }
         }
         Button("Rename") { beginRename() }.disabled(many)

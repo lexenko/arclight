@@ -16,6 +16,7 @@ struct EditorView: View {
     @State private var liveChatWidth: Double?
     @State private var showExport = false
     @State private var showShortcuts = false
+    @State private var notes = NotePresenter()
     @State private var pill: CGRect = .zero
 
     var body: some View {
@@ -48,7 +49,11 @@ struct EditorView: View {
                 }
             }
         }
-        .ignoresSafeArea(.container, edges: .top)
+        .modifier(
+            QuickNoteHost(presenter: notes) {
+                if !aiOpen { doc.flash("Added to AI Chat draft · ⌥⌘A") }
+            }
+        ).ignoresSafeArea(.container, edges: .top)
         .onChange(of: Pref.chatEnabled) { _, enabled in
             if !enabled {
                 doc.chatWindow?.close()
@@ -89,13 +94,19 @@ struct EditorView: View {
     private func panels(_ w: PanelWidths) -> some View {
         HStack(spacing: 0) {
             if w.left > 0 {
-                VSplit(
-                    collapsed: !doc.isThumbnail || doc.isEmptyWorkspace,
-                    top: { LeftSidebar(doc: doc) },
-                    bottom: {
-                        if doc.isThumbnail && !doc.isEmptyWorkspace { ThumbnailLayersPanel(doc: doc) }
+                VStack(spacing: 0) {
+                    VSplit(
+                        collapsed: !doc.isThumbnail || doc.isEmptyWorkspace,
+                        top: { LeftSidebar(doc: doc) },
+                        bottom: {
+                            if doc.isThumbnail && !doc.isEmptyWorkspace { ThumbnailLayersPanel(doc: doc) }
+                        }
+                    )
+                    if Pref.panelEnabled {
+                        Hairline()
+                        AILauncher(doc: doc).padding(9).background(UI.panel)
                     }
-                )
+                }
                 .frame(width: w.left)
                 .clipped()
                 .transition(.move(edge: .leading).combined(with: .opacity))
@@ -113,7 +124,7 @@ struct EditorView: View {
                 let showTimeline = !doc.isThumbnail && !doc.isEmptyWorkspace && timelineVisible
                 if showTimeline { ResizeHandle(height: $timelineH) }
                 if !doc.isEmptyWorkspace {
-                    Parked(parked: !showTimeline) { TimelineView(doc: doc) }
+                    Parked(parked: !showTimeline) { TimelineView(doc: doc).environment(\.notePresenter, notes) }
                         .frame(height: showTimeline ? timelineH : 0)
                         .opacity(showTimeline ? 1 : 0)
                         .allowsHitTesting(showTimeline)

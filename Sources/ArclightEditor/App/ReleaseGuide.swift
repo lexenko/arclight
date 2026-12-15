@@ -70,7 +70,7 @@ struct ReleaseGuide: View {
         ),
         (
             "bubble.left.and.bubble.right", "Chat", "Working with AI is optional",
-            "Use built-in chat with a signed-in app or API key. To work from another app instead, connect it through MCP under External agents. Neither is required."
+            "Open AI Chat at the bottom of the left sidebar (⌥⌘A). Use a signed-in app or API key. To work from another app instead, connect it through MCP under External agents. Neither is required."
         ),
         (
             "paintpalette", "Style", "Give your project a look",

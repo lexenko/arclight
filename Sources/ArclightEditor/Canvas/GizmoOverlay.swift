@@ -2,6 +2,7 @@ import ArclightCore
 import SwiftUI
 
 struct GizmoOverlay: View {
+    @Environment(\.notePresenter) var notes
     let doc: EditorDocument
     let vp: ViewportState
     let scale: CGFloat
@@ -37,6 +38,17 @@ struct GizmoOverlay: View {
                         })
             if let q = layout.box, let id = editingText, id == doc.selection { textEditor(q, id: id) }
             SelectionBoxView(layout: layout, label: label(layout))
+            if Pref.chatEnabled, let q = layout.box, !pressed, editingText == nil, !doc.playing {
+                Button {
+                    notes?.begin(doc.chat, doc.layerNoteReferences())
+                } label: {
+                    Image(systemName: "text.bubble.fill").font(UI.font).foregroundStyle(UI.ai)
+                        .frame(width: 26, height: 24).background(UI.panel, in: RoundedRectangle(cornerRadius: 6))
+                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(UI.ai.opacity(0.45)))
+                }.buttonStyle(.plain).cursor(.pointingHand).help("Add a note to AI Chat")
+                    .position(x: (q.map(\.x).max() ?? 0) + 18, y: (q.map(\.y).min() ?? 0) - 16)
+                    .transition(.scale.combined(with: .opacity))
+            }
             if let s = nodes.first(where: { $0.node.id == doc.selection }), s.is3D { marker3D(s) }
             SnapFeedback(session: session, scale: scale, canvas: doc.canvasSize)
         }

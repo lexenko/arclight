@@ -58,11 +58,13 @@ struct VisualStyleEditor: View {
                     case .details: details
                     }
                 }.padding(.vertical, 2).frame(maxWidth: .infinity, alignment: .leading)
-            }.id(page).frame(height: page == .style ? (style.references.isEmpty ? 156 : 196) : 272)
+            }.id(page)
             if let statusMessage { Text(statusMessage).font(UI.small).foregroundStyle(UI.label2) }
             Hairline()
             footer
         }
+        // Keep the tab strip anchored even when the popover opens above its button.
+        .frame(height: 308, alignment: .top)
         .popoverChrome(width: 400)
         .onAppear { load() }
         .onDisappear { saveProjectStyle() }
@@ -73,7 +75,7 @@ struct VisualStyleEditor: View {
             Text("How should this project look?").font(UI.font.weight(.medium)).foregroundStyle(UI.text)
             TextEditor(text: $style.summary)
                 .scrollContentBackground(.hidden).font(UI.font).foregroundStyle(UI.text)
-                .focused($focused).padding(6).frame(height: 80)
+                .focused($focused).padding(6).frame(height: style.references.isEmpty ? 128 : 88)
                 .background(UI.field, in: RoundedRectangle(cornerRadius: 7))
                 .overlay(alignment: .topLeading) {
                     if style.summary.isEmpty {

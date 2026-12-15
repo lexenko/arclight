@@ -3,6 +3,7 @@ import ArclightCore
 import SwiftUI
 
 struct NameRow: View {
+    @Environment(\.notePresenter) var notes
     let doc: EditorDocument
     let ui: LayerUIState
     let row: TLRow
@@ -260,6 +261,11 @@ struct NameRow: View {
 
     private func toggles(all: Bool, soloed: Bool, locked: Bool, lockedByParent: Bool, hidden: Bool) -> some View {
         HStack(spacing: 0) {
+            if all && Pref.chatEnabled {
+                toggle("text.bubble.fill", active: true, help: "Add a note to AI Chat") {
+                    notes?.begin(doc.chat, doc.layerNoteReferences(doc.targets(id).sorted()))
+                }
+            }
             if all || soloed {
                 toggle(
                     soloed ? "s.circle.fill" : "s.circle", active: soloed,

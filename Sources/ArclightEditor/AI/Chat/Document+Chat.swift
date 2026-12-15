@@ -30,15 +30,17 @@ extension EditorDocument {
 
     func pinSelectionToChat(_ layers: [String]? = nil) {
         guard Pref.chatEnabled else { return }
+        layerNoteReferences(layers).forEach { chat.annotate($0) }
+    }
+
+    func layerNoteReferences(_ layers: [String]? = nil) -> [String] {
         let scope: String
         if case .artboard(let page, let board) = target {
             scope = "thumbnail \(page) · \(board)"
         } else {
             scope = "\(scene.id) · \(String(format: "%.2f", viewTime))s"
         }
-        for id in layers ?? selectedLayerIds.sorted() {
-            chat.annotate("[\(scope) · @\(id)]")
-        }
+        return (layers ?? selectedLayerIds.sorted()).map { "[\(scope) · @\($0)]" }
     }
 
     func chatCheckpoint() -> [String: Int] {

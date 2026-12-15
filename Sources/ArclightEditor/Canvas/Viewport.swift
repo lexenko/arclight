@@ -6,6 +6,7 @@ struct ViewportView: View {
     @State private var vp = ViewportState()
     @State private var hint = true
     @State private var dropTarget = false
+    @Preference(Pref.leftVisible) private var leftVisible = true
     @Preference(Pref.rulers) private var rulers = false
     @Preference(Pref.feedThumbnail) private var feedThumbnail = false
 
@@ -17,6 +18,12 @@ struct ViewportView: View {
             .onDrop(of: [.fileURL], isTargeted: $dropTarget) { providers, location in drop(providers, at: location) }
             .overlay(alignment: .top) { topOverlays }
             .overlay(alignment: .bottom) { bottomOverlays }
+            .overlay(alignment: .bottomLeading) {
+                if Pref.panelEnabled && !doc.cinema && (doc.viewerOnly || !leftVisible) {
+                    AILauncher(doc: doc, compact: true).padding(10)
+                        .padding(.leading, rulers ? CanvasRulers.thickness : 0)
+                }
+            }
             .overlay(alignment: .bottomTrailing) {
                 if doc.isThumbnail && feedThumbnail && !doc.cinema && !doc.isEmptyWorkspace {
                     FeedThumbnail(doc: doc).padding(.trailing, 12).padding(.bottom, 60)

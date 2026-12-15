@@ -4,6 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ChatView: View {
+    @Environment(\.notePresenter) var notes
     let doc: EditorDocument
     let chat: ChatController
     @State private var dropping = false
@@ -32,7 +33,8 @@ struct ChatView: View {
                     Label(doc.selectedLayerIds.sorted().joined(separator: ", "), systemImage: "scope")
                         .lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Button("Add note") { doc.pinSelectionToChat() }.buttonStyle(PillButtonStyle(compact: true))
+                    Button("Add note") { notes?.begin(chat, doc.layerNoteReferences()) }.buttonStyle(
+                        PillButtonStyle(compact: true))
                     Button {
                         doc.selection = nil
                     } label: {

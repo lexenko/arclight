@@ -294,3 +294,83 @@ extension ChromeTests {
     variant.text["Hello"] = "Hallo"
     #expect(first != LibraryThumbs.sceneKey(scene, url, 192, variant))
 }
+
+extension ChromeTests {
+    @MainActor @Test(.requiresMetal) func styleTabsKeepPopoverSize() throws {
+        let (doc, project) = try makeScrubDoc()
+        defer { project.remove() }
+        let w = Offscreen.window(NSSize(width: 400, height: 340))
+        defer { w.orderOut(nil) }
+        let host = Offscreen.host(VisualStyleEditor(doc: doc, close: {}), in: w)
+        w.orderFrontRegardless()
+        Offscreen.pump(0.15)
+        let initial = host.fittingSize
+        w.setContentSize(initial)
+        Offscreen.pump(0.1)
+        let mouse = SyntheticMouse(w)
+        for x in [200, 320, 78, 200, 78] {
+            let tab = NSPoint(x: CGFloat(x), y: initial.height - 29)
+            mouse.send(.leftMouseDown, tab, after: 0.02, clickCount: 1)
+            mouse.send(.leftMouseUp, tab, after: 0.03, clickCount: 1)
+            Offscreen.pump(0.08)
+            #expect(host.fittingSize == initial)
+        }
+    }
+}
+
+extension ChromeTests {
+    @MainActor @Test(.requiresMetal) func quickNotesFocusAndCollectOneDraft() throws {
+        let (doc, project) = try makeScrubDoc()
+        let w = Offscreen.window(NSSize(width: 328, height: 220), style: [.titled])
+        defer { w.orderOut(nil); project.remove() }
+        let notes = NotePresenter()
+        notes.begin(doc.chat, doc.layerNoteReferences(["title", "photo"]))
+        let request = try #require(notes.request)
+        Offscreen.host(QuickNoteEditor(request: request) { notes.dismiss(save: $0) }, in: w)
+        w.makeKeyAndOrderFront(nil)
+        Offscreen.pump(0.25)
+        let editor = try #require(w.firstResponder as? NSTextView)
+        editor.insertText("Bigger", replacementRange: editor.selectedRange())
+        Offscreen.pump(0.06)
+        #expect(request.entries.first?.note == "Bigger")
+        notes.dismiss()
+        notes.begin(doc.chat, ["“An AI reply”"])
+        notes.request?.entries[0].note = "Explain this"
+        notes.dismiss(save: true)
+        notes.begin(doc.chat, ["Discard"])
+        notes.request?.entries[0].note = "Cancel"
+        notes.dismiss(save: false)
+        #expect(doc.chat.annotations.count == 3)
+        #expect(doc.chat.composedText.contains("@title] — Bigger"))
+        #expect(doc.chat.composedText.contains("“An AI reply” — Explain this"))
+    }
+
+    @MainActor @Test(.requiresMetal) func sidebarLauncherTogglesPanel() throws {
+        let (doc, project) = try makeScrubDoc()
+        let w = Offscreen.window(NSSize(width: 1400, height: 900))
+        let keys = [Pref.aiPanel, Pref.leftVisible, Pref.agentsFeature, Pref.chatFeature, Pref.aiFloating]
+        let saved = keys.map { Pref.store.object(forKey: $0) }
+        defer {
+            w.orderOut(nil)
+            for (key, value) in zip(keys, saved) { PrefChanges.shared.write(key, value) }
+            project.remove()
+        }
+        PrefChanges.shared.write(Pref.aiPanel, false)
+        PrefChanges.shared.write(Pref.leftVisible, true)
+        PrefChanges.shared.write(Pref.agentsFeature, false)
+        PrefChanges.shared.write(Pref.aiFloating, false)
+        PrefChanges.shared.write(Pref.chatFeature, true)
+        Offscreen.host(EditorView(doc: doc), in: w)
+        w.orderFrontRegardless()
+        Offscreen.pump(0.25)
+        let mouse = SyntheticMouse(w)
+        let point = NSPoint(x: 80, y: 25)
+        for expected in [true, false] {
+            mouse.send(.leftMouseDown, point, after: 0.02, clickCount: 1)
+            mouse.send(.leftMouseUp, point, after: 0.03, clickCount: 1)
+            Offscreen.pump(0.32)
+            #expect(AIPanelState.isOpen == expected)
+        }
+        #expect(doc.existingChats != nil)
+    }
+}

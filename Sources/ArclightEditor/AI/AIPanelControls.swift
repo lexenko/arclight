@@ -151,7 +151,7 @@ struct AIPanelMoreMenu: View {
     }
 }
 
-struct AIStatusPill: View {
+struct AILauncher: View {
     let doc: EditorDocument
     var compact = false
     @ObservedObject private var monitor = AgentMonitor.shared
@@ -168,42 +168,44 @@ struct AIStatusPill: View {
     }
 
     var body: some View {
-        SwiftUI.TimelineView(SecondsWhile(on: !monitor.agents.isEmpty)) { ctx in
-            let s = AIStatus.compute(for: doc, agents: Pref.agentsEnabled ? monitor.agents : [], now: ctx.date)
-            let busy = s.isBusy
-            let badge = unseen > 0 && (!open || collapsed)
+        SwiftUI.TimelineView(SecondsWhile(on: Pref.agentsEnabled && !monitor.agents.isEmpty)) { ctx in
+            let status = AIStatus.compute(for: doc, agents: Pref.agentsEnabled ? monitor.agents : [], now: ctx.date)
+            let busy = status.isBusy || (Pref.chatEnabled && (doc.existingChats?.runningCount ?? 0) > 0)
+            let count = open && !collapsed ? 0 : unseen
+            let title = Pref.chatEnabled ? "AI Chat" : "AI Activity"
+            let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
             Button {
                 withMotion(Motion.snappy) { open.toggle() }
             } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "sparkles").font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(busy || open ? UI.ai : UI.label2)
-                    StatusDot(color: s.dotColor, pulsing: busy)
+                HStack(spacing: 7) {
+                    Image(systemName: "sparkles").font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [UI.ai, UI.ai.opacity(0.65)], startPoint: .topLeading, endPoint: .bottomTrailing
+                            ))
                     if !compact {
-                        Text(!Pref.agentsEnabled || (s.kind == .none && Pref.chatEnabled) ? "Chat" : s.text).font(
-                            UI.small
-                        ).foregroundStyle(s.kind == .none ? UI.dim : UI.text).lineLimit(1)
-                            .id(s.text).transition(.opacity)
+                        Text(title).font(UI.font.weight(.medium)).foregroundStyle(UI.text).lineLimit(1)
+                        Spacer(minLength: 0)
                     }
-                    if badge {
-                        Text("\(min(unseen, 99))").font(.system(size: 9.5, weight: .bold)).foregroundStyle(UI.onAccent)
-                            .padding(.horizontal, 5).frame(height: 15).background(Capsule().fill(UI.accent))
-                            .transition(.scale.combined(with: .opacity))
+                    if count > 0 {
+                        Text("\(min(count, 99))").font(UI.monoSmall).foregroundStyle(UI.text)
+                            .padding(.horizontal, 4).background(UI.selected, in: RoundedRectangle(cornerRadius: 4))
+                    } else if busy || status.kind == .connected {
+                        StatusDot(color: busy ? UI.ai : UI.success, pulsing: busy, size: 6)
+                    } else if !compact {
+                        Text("⌥⌘A").font(UI.monoSmall).foregroundStyle(UI.dim)
                     }
                 }
-                .padding(.horizontal, 10).frame(height: 26)
-                .background(Capsule().fill(open ? UI.selected : hover ? UI.hover : UI.raised))
-                .overlay(Capsule().stroke(busy ? UI.ai.opacity(0.6) : UI.border))
-                .barHit()
-                .animation(UI.fade, value: s)
-                .animation(UI.fade, value: unseen)
+                .padding(.horizontal, 9).frame(height: 32)
+                .background(UI.ai.opacity(open ? 0.14 : hover ? 0.10 : 0.045), in: shape)
+                .background(UI.panel, in: shape)
+                .overlay { shape.strokeBorder(UI.ai.opacity(open || busy ? 0.55 : hover ? 0.4 : 0.2)) }
+                .contentShape(shape)
             }
-            .buttonStyle(.plain).onHover { hover = $0 }.cursor(.pointingHand)
-            .help(
-                (Pref.agentsEnabled ? s.help : "Open or close chat")
-                    + (unseen > 0 ? "\n\(unseen) new AI change\(unseen == 1 ? "" : "s") since you last looked." : "")
-            )
-            .fixedSize()
+            .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }
+            .accessibilityLabel(title)
+            .help((open ? "Close " : "Open ") + title + " (⌥⌘A)" + (status.kind == .none ? "" : "\n" + status.text))
+            .animation(UI.fade, value: hover)
         }
         .background(
             GeometryReader { g in Color.clear.preference(key: AIPillFrameKey.self, value: g.frame(in: .global)) })

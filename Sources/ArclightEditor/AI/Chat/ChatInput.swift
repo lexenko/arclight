@@ -18,31 +18,41 @@ struct ChatInput: View {
                 ChatQueue(chat: chat).transition(.move(edge: .bottom).combined(with: .opacity))
             }
             if !chat.annotations.isEmpty {
-                ScrollView {
-                    VStack(spacing: 6) {
-                        ForEach($chat.annotations) { $entry in
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack {
-                                    Label(entry.reference, systemImage: "quote.opening").lineLimit(1).truncationMode(
-                                        .middle
-                                    ).help(entry.reference)
-                                    Spacer()
-                                    IconButton(symbol: "xmark", help: "Remove note") {
-                                        let id = entry.id
-                                        chat.annotations.removeAll { $0.id == id }
-                                    }
-                                }.font(UI.small).foregroundStyle(UI.label2)
-                                TextField("Add a note…", text: $entry.note).textFieldStyle(.plain).font(UI.font)
-                                    .foregroundStyle(UI.text)
-                            }.padding(.horizontal, 9).frame(height: 56).background(
-                                UI.raised, in: RoundedRectangle(cornerRadius: 7))
+                ScrollViewReader { reader in
+                    ScrollView {
+                        VStack(spacing: 6) {
+                            ForEach($chat.annotations) { $entry in
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack {
+                                        Label(entry.reference, systemImage: "quote.opening").lineLimit(1)
+                                            .truncationMode(
+                                                .middle
+                                            ).help(entry.reference)
+                                        Spacer()
+                                        IconButton(symbol: "xmark", help: "Remove note") {
+                                            let id = entry.id
+                                            chat.annotations.removeAll { $0.id == id }
+                                        }
+                                    }.font(UI.small).foregroundStyle(UI.ai)
+                                    TextField("Add a note…", text: $entry.note).textFieldStyle(.plain).font(UI.font)
+                                        .foregroundStyle(UI.text)
+                                }.padding(.horizontal, 9).frame(height: 56).background(
+                                    UI.ai.opacity(0.09), in: RoundedRectangle(cornerRadius: 7)
+                                )
+                                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(UI.ai.opacity(0.32)))
+                                .id(entry.id).transition(Motion.row)
+                            }
                         }
-                    }
-                }.frame(height: CGFloat(min(3, chat.annotations.count) * 62 - 6))
+                    }.frame(height: CGFloat(min(3, chat.annotations.count) * 62 - 6))
+                        .onChange(of: chat.annotations.last?.id, initial: true) { _, id in
+                            if let id { withMotion(Motion.snappy) { reader.scrollTo(id, anchor: .bottom) } }
+                        }
+                }.transition(Motion.row)
             }
             if !chat.pending.isEmpty { pendingStrip }
             composerBox
         }
+        .animation(Motion.animation(UI.snappy), value: chat.annotations.map(\.id))
         .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 12)
     }
 

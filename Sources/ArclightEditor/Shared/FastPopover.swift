@@ -9,12 +9,13 @@ extension View {
         isPresented: Binding<Bool>,
         edge: FastPopoverEdge = .bottom,
         align: FastPopoverAlign = .leading,
-        gap: CGFloat = 6,
+        gap: CGFloat = 6, cursor: CGPoint? = nil,
         @ViewBuilder content: @escaping () -> Content
     ) -> some View {
         background(
             FastPopoverAnchor(
-                isPresented: isPresented, edge: edge, align: align, gap: gap, content: { AnyView(content()) }
+                isPresented: isPresented, edge: edge, align: align, gap: gap, cursor: cursor,
+                content: { AnyView(content()) }
             )
         )
     }
@@ -47,6 +48,7 @@ private struct FastPopoverAnchor: NSViewRepresentable {
     let edge: FastPopoverEdge
     let align: FastPopoverAlign
     let gap: CGFloat
+    let cursor: CGPoint?
     let content: () -> AnyView
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -145,6 +147,7 @@ private struct FastPopoverAnchor: NSViewRepresentable {
                     Motion.reduce ? target : shiftedStartFrame(target, edge: resolvedEdge, offset: 4), display: true)
                 pw.addChildWindow(panel, ordered: .above)
                 panel.orderFront(nil)
+                if parent.cursor != nil { panel.makeKey() }
                 installMonitors(parentWindow: pw)
                 if !Motion.reduce {
                     NSAnimationContext.runAnimationGroup { ctx in
@@ -285,9 +288,8 @@ private struct FastPopoverAnchor: NSViewRepresentable {
         private func closeFromMonitor() {
             hide()
             if parent.isPresented {
-                DispatchQueue.main.async { [weak self] in
-                    self?.parent.isPresented = false
-                }
+                let binding = parent.$isPresented
+                DispatchQueue.main.async { binding.wrappedValue = false }
             }
         }
 
@@ -299,7 +301,8 @@ private struct FastPopoverAnchor: NSViewRepresentable {
         }
 
         private func screenRect(of view: NSView, in window: NSWindow) -> NSRect {
-            window.convertToScreen(view.convert(view.bounds, to: nil))
+            if let cursor = parent.cursor { return NSRect(origin: cursor, size: NSSize(width: 1, height: 1)) }
+            return window.convertToScreen(view.convert(view.bounds, to: nil))
         }
 
         private func computeFrame(
