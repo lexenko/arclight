@@ -13,15 +13,20 @@ struct ChatUsageButton: View {
         let headline = limits?.headline
         let context = chat.transcript.context
         if limits != nil || context != nil || !chat.transcript.totalTokens.isEmpty {
-            let fraction = headline.flatMap(Self.used) ?? context?.fraction ?? 0
+            let measured = headline.flatMap(Self.used) ?? context?.fraction
+            let fraction = measured ?? 0
             let pct = Int((fraction * 100).rounded())
             Button {
                 popover.toggle()
             } label: {
                 HStack(spacing: 5) {
-                    UsageRing(fraction: fraction, tint: Self.tint(fraction, headline?.status ?? limits?.status))
-                        .frame(width: 13, height: 13)
-                    if !compact {
+                    if measured != nil {
+                        UsageRing(fraction: fraction, tint: Self.tint(fraction, headline?.status ?? limits?.status))
+                            .frame(width: 13, height: 13)
+                    } else {
+                        Image(systemName: "chart.bar").font(UI.small)
+                    }
+                    if !compact && measured != nil {
                         Text("\(pct)%").font(.system(size: 10.5, weight: .medium).monospacedDigit())
                     }
                 }
@@ -34,7 +39,7 @@ struct ChatUsageButton: View {
             .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }.fixedSize()
             .help(
                 headline.map { "\($0.label): \(Int(((Self.used($0) ?? 0) * 100).rounded()))% used" }
-                    ?? "Usage & context (\(pct)%)"
+                    ?? (measured == nil ? "Token usage · context unavailable" : "Context used (\(pct)%)")
             )
             .fastPopover(isPresented: $popover, edge: .bottom, align: .trailing) {
                 ChatUsagePopover(chat: chat, limits: limits).frame(width: 290)
@@ -90,12 +95,29 @@ private struct ChatUsagePopover: View {
                             + (c.window.map { " of \(ChatTurnFooter.tokens($0))" } ?? ""),
                         c.fraction, detail: c.model, status: nil)
                 }
+            } else if !chat.transcript.totalTokens.isEmpty {
+                Text("The provider hasn’t reported the current context size.").font(UI.small).foregroundStyle(UI.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let turn = chat.transcript.turns.last, turn.backend == .codex {
+                section("Last Codex turn") {
+                    if turn.requests > 0 { row("Model requests", "\(turn.requests)") }
+                    if turn.tools > 0 || turn.codexCustomCalls != nil {
+                        row("Reported calls", "\(max(turn.tools, turn.codexCustomCalls ?? 0))")
+                    }
+                    if let n = turn.reasoningTokens { row("Reasoning tokens", "\(n)") }
+                    Text("Only reasoning summaries shared by Codex can appear in chat.")
+                        .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
+                }
             }
             let t = chat.transcript.totalTokens
             if !t.isEmpty {
-                section("This chat") {
-                    row("Tokens", ChatTurnFooter.tokens(t.total))
+                section("Cumulative usage") {
+                    row("Total processed", ChatTurnFooter.tokens(t.total))
                     row("Read · written", "\(ChatTurnFooter.tokens(t.prompt)) · \(ChatTurnFooter.tokens(t.output))")
+                    if t.cacheRead > 0 { row("Cached input", ChatTurnFooter.tokens(t.cacheRead)) }
+                    Text("Repeated input counts on each model request. This total can exceed the context window.")
+                        .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
                     if let c = chat.transcript.totalCost { row("Cost", ChatTurnFooter.money(c)) }
                     row("Turns", "\(chat.transcript.turns.count)")
                 }

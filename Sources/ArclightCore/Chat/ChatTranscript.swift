@@ -174,7 +174,9 @@ public struct ChatTranscript: Codable, Equatable, Sendable {
     }
 
     public var context: ChatContext? {
-        guard let t = turns.last(where: { $0.context != nil }), let used = t.context else { return nil }
+        guard let t = turns.last(where: { !$0.running || $0.context != nil }), let used = t.context,
+            t.backend == turns.last?.backend, t.model == turns.last?.model
+        else { return nil }
         let window =
             t.contextWindow
             ?? turns.last(where: { $0.model == t.model && $0.backend == t.backend && $0.contextWindow != nil })?

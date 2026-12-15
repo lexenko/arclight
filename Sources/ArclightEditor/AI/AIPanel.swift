@@ -147,6 +147,7 @@ struct AIPanelContent: View {
             Spacer(minLength: 2)
             HStack(spacing: 2) {
                 if tab == "chat", !collapsed {
+                    ChatConnectionButton(chat: doc.chat)
                     ChatUsageButton(chat: doc.chat, chats: doc.chats, compact: true)
                     IconButton(symbol: "square.and.pencil", help: "New chat (⌘N)") {
                         doc.chats.newChat()

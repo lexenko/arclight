@@ -53,8 +53,12 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         return out
     }
 
+    public static func editorArguments(projectPath: String) -> [String] {
+        ["mcp", "--project", projectPath, "--chat", "--native-image-gen"]
+    }
+
     func arguments(resume: String?, images: [String] = [], approveMCP: Bool = true) -> [String] {
-        let mcpArgs = ["mcp", "--project", projectPath, "--chat", "--native-image-gen"].map(Self.tomlString)
+        let mcpArgs = Self.editorArguments(projectPath: projectPath).map(Self.tomlString)
             .joined(separator: ",")
         var a = [
             "exec", "--json", "--skip-git-repo-check",
@@ -63,6 +67,7 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
             "-c", "mcp_servers.arclight.command=\(Self.tomlString(serverCommand))",
             "-c", "mcp_servers.arclight.args=[\(mcpArgs)]",
             "-c", "mcp_servers.arclight.enabled=true",
+            "-c", "mcp_servers.arclight.required=true",
         ]
         if approveMCP {
             a += ["-c", "mcp_servers.arclight.default_tools_approval_mode=\"approve\""]

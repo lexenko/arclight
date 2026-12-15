@@ -75,7 +75,7 @@ public enum CodexModelCatalog {
         return fallbackModels.first { id == $0.id || id.hasPrefix($0.id) }?.contextWindow
     }
 
-    private static func resolveHome(codexHome: URL?, environment: [String: String]) -> URL {
+    static func resolveHome(codexHome: URL?, environment: [String: String]) -> URL {
         if let codexHome { return codexHome }
         if let raw = environment["CODEX_HOME"]?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty {
             return URL(fileURLWithPath: (raw as NSString).expandingTildeInPath)

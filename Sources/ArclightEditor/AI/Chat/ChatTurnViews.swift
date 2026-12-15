@@ -179,6 +179,13 @@ struct ChatAssistantRow: View {
                 }
                 .padding(.bottom, 2)
             }
+            if showsAuthor, let turn, let calls = turn.codexCustomCalls, calls > 0, turn.tools == 0 {
+                Label("\(calls) Codex tool call\(calls == 1 ? "" : "s")", systemImage: "terminal")
+                    .font(UI.small).foregroundStyle(UI.dim)
+                    .help(
+                        "Codex recorded these calls without streaming their details. They may be general tools outside Arclight."
+                    )
+            }
             ChatMarkdown(text: text, live: live)
             HStack(spacing: 6) {
                 if let turn {

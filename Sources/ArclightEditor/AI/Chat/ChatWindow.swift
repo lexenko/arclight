@@ -47,6 +47,7 @@ struct ChatWindowView: View {
                     HStack(spacing: 6) {
                         ChatThreadButton(doc: doc, chats: chats)
                         Spacer(minLength: 4)
+                        ChatConnectionButton(chat: chats.active)
                         ChatUsageButton(chat: chats.active, chats: chats)
                         IconButton(symbol: "square.and.pencil", help: "New chat (⌘N)") { chats.newChat() }
                             .disabled(chats.active.transcript.items.isEmpty)

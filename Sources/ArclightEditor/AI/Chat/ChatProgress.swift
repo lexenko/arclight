@@ -3,6 +3,7 @@ import SwiftUI
 
 enum ChatToolNames {
     static let names: [String: (doing: String, done: String)] = [
+        "exec": ("Running a Codex tool", "Ran a Codex tool"),
         "web_search": ("Searching the web", "Searched the web"),
         "web_fetch": ("Reading a web page", "Read a web page"),
         "code_execution": ("Sorting the search results", "Sorted the search results"),
@@ -109,10 +110,10 @@ enum ChatToolNames {
             }
         }
         if plain(raw) != raw { return .editor }
-        if ["script_get", "script_set", "script_import"].contains(tool) { return .editor }
+        if ["project_decision", "script_get", "script_set", "script_import"].contains(tool) { return .editor }
         guard names[tool] != nil else { return .other }
         switch tool {
-        case "web_search", "web_fetch", "code_execution", "update_plan", "ask_choice", "tool_describe", "todo",
+        case "exec", "web_search", "web_fetch", "code_execution", "update_plan", "ask_choice", "tool_describe", "todo",
             "terminal", "read_file", "write_file", "patch", "search_files", "vision_analyze", "skill_manage",
             "skill_view", "execute_code", "web_extract", "memory", "session_search", "delegate_task":
             return .other

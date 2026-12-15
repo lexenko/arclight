@@ -70,7 +70,7 @@ public final class MCPServer {
     }
 
     public func run() {
-        startPresence()
+        if ProcessInfo.processInfo.environment["ARCLIGHT_CONNECTION_CHECK"] != "1" { startPresence() }
         while let line = readLine(strippingNewline: true) {
             if line.trimmingCharacters(in: .whitespaces).isEmpty { continue }
             handle(line)
@@ -95,6 +95,10 @@ public final class MCPServer {
 
         switch method {
         case "initialize":
+            if chat && store == nil {
+                error(-32603, "Arclight could not open the chat project. Check its location and permissions.")
+                return
+            }
             if let info = params["clientInfo"]?.object {
                 presence.client = info["name"]?.string
                 presence.clientVersion = info["version"]?.string

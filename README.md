@@ -197,6 +197,11 @@ Ask the assistant to remember a project preference or enter it in **Project note
 the project and are shared with each chat provider. Keep secrets out of them. The
 [beta review plan](docs/beta-review.md) covers provider switches, continuity and feedback.
 
+Click **MCP** in the chat header to check the local project tools and see the last reply status.
+A local check does not contact the model. The neighboring usage control separates context occupancy
+from cumulative processing, including repeated cached input. For Codex, Arclight reads usage and tool
+counts from the matching local session when available. It does not send that log to the provider.
+
 Choose a connection in **Settings ▸ Chat & AI**.
 
 - **Anthropic API**: add your key (it stays in your Keychain; usage is billed to your API account) and pick the

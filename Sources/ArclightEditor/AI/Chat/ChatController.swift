@@ -76,6 +76,29 @@ import Foundation
     private(set) var kind = ChatSettings.backend
     private(set) var hasCredentials = false
 
+    @MainActor func loadCodexMetrics() async {
+        guard let turn = transcript.turns.last, turn.backend == .codex, turn.outcome == .done,
+            turn.codexCustomCalls == nil, let session = transcript.cliSession
+        else { return }
+        let url = project
+        let metrics = await Task.detached(priority: .utility) {
+            CodexTurnMetrics.read(session: session, project: url, turn: turn)
+        }.value
+        guard !Task.isCancelled, let metrics, transcript.cliSession == session,
+            let i = transcript.turns.indices.last, transcript.turns[i].id == turn.id
+        else { return }
+        var updated = transcript.turns[i]
+        if let context = metrics.context, let window = metrics.window {
+            updated.context = context
+            updated.contextWindow = window
+            updated.requests = metrics.requests
+            updated.reasoningTokens = metrics.reasoning
+        }
+        updated.codexCustomCalls = metrics.customCalls
+        transcript.turns[i] = updated
+        revision += 1
+    }
+
     func settingsChanged() {
         kind = ChatSettings.backend
         switch kind {

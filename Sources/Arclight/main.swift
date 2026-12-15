@@ -44,7 +44,7 @@ struct Args {
     var positional: [String] = []
     var options: [String: [String]] = [:]
     var flags: Set<String> = []
-    static let flagNames: Set<String> = ["transparent", "chat", "join", "strict"]
+    static let flagNames: Set<String> = ["transparent", "chat", "native-image-gen", "join", "strict"]
 
     init(_ argv: [String]) {
         var i = 0

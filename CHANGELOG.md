@@ -26,6 +26,7 @@ Beta for macOS. Quick Start lets you enable the optional Thumbnails workspace. Y
 
 ### Added
 
+- Check local project tools with the MCP button in chat. Usage distinguishes context occupancy from cumulative processed tokens.
 - Switch connections in chat, including experimental Antigravity, OpenCode and Gemini CLI support.
 - Set Visual Style, save references and import a script for all chats in the project.
 - Pin selected layers to a message and open project asset previews in tool details.

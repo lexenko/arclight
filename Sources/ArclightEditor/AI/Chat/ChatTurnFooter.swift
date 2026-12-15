@@ -135,7 +135,7 @@ struct ChatTurnFooter: View {
     private var parts: [String] {
         var p: [String] = []
         if let d = turn.duration { p.append(ChatWorkGroup.duration(max(1, d))) }
-        if !turn.tokens.isEmpty { p.append(Self.tokens(turn.tokens.total) + " tokens") }
+        if !turn.tokens.isEmpty { p.append(Self.tokens(turn.tokens.total) + " processed") }
         if let s = turn.tokensPerSecond { p.append((turn.tokens.output == 0 ? "≈" : "") + Self.speed(s)) }
         if let c = turn.cost { p.append(Self.money(c)) }
         return p

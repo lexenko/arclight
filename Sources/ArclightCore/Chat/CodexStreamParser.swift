@@ -7,6 +7,7 @@ struct CodexStreamParser {
     var contextWindow: Int?
     private(set) var lastSessionTokens: ChatTokens
     private(set) var started = false
+    private var lastMessageID: String?
     private var textSeen: [String: String] = [:]
     private var thinkingSeen: [String: String] = [:]
     private var openTools: Set<String> = []
@@ -38,6 +39,7 @@ struct CodexStreamParser {
             if let tid = v["thread_id"]?.string, !tid.isEmpty { sessionId = tid }
             return []
         case "turn.started":
+            lastMessageID = nil
             if seenTurn, !idScope.isEmpty { idScope = UUID().uuidString }
             seenTurn = true
             modelPhaseStart = now
@@ -121,6 +123,14 @@ struct CodexStreamParser {
             return feedReasoning(item, id: id, completed: completed, now: now)
         case "mcp_tool_call":
             return feedMCPTool(item, id: id, completed: completed, now: now)
+        case "custom_tool_call", "function_call", "tool_call", "dynamic_tool_call", "code_mode":
+            let name = item["tool"]?.string ?? item["name"]?.string ?? itemType
+            let status = item["status"]?.string
+            return emitSimpleTool(
+                id: id, name: ChatToolPrefix.strip(name), input: "",
+                finished: completed || status == "failed" || status == "completed",
+                ok: status != "failed" && item["error"]?.string == nil && item["error"]?.object == nil,
+                summary: item["error"]?["message"]?.string ?? item["error"]?.string ?? "", now: now)
         case "command_execution":
             return feedCommand(item, id: id, completed: completed, now: now)
         case "web_search":
@@ -180,11 +190,14 @@ struct CodexStreamParser {
         if completed { textSeen.removeValue(forKey: id) } else { textSeen[id] = text }
         guard !delta.isEmpty else { return [] }
         if openTools.isEmpty { resumeModelTime(now: now) }
-        return [.text(delta)]
+        let separate = lastMessageID != nil && lastMessageID != id
+        lastMessageID = id
+        return [.text((separate ? "\n\n" : "") + delta)]
     }
 
     private mutating func feedReasoning(_ item: JSONValue, id: String, completed: Bool, now: Date) -> [ChatEvent] {
-        let text = item["text"]?.string ?? ""
+        let summary = item["summary"]?.array?.compactMap { $0["text"]?.string }.joined(separator: "\n")
+        let text = item["text"]?.string ?? item["summary"]?.string ?? summary ?? ""
         let seen = thinkingSeen[id]
         let delta: String
         if let seen {
@@ -197,7 +210,7 @@ struct CodexStreamParser {
             if openTools.isEmpty { resumeModelTime(now: now) }
             return [.thinking(delta)]
         }
-        if !completed, seen == nil {
+        if seen == nil {
             if openTools.isEmpty { resumeModelTime(now: now) }
             return [.thinking("")]
         }

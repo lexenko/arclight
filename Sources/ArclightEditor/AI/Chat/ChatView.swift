@@ -49,6 +49,9 @@ struct ChatView: View {
         .environment(\.chatProject, chat.project)
         .environment(\.quoteChat, chat)
         .modifier(QuickNoteHost(presenter: notes))
+        .task(id: chat.transcript.turns.last?.finished) {
+            await chat.loadCodexMetrics()
+        }
         .onDrop(of: [.fileURL, .image], isTargeted: $dropping) { providers in
             guard chat.hasCredentials else { return false }
             Self.load(providers) { urls, images in
