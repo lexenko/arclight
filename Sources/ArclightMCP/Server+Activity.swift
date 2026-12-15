@@ -46,6 +46,12 @@ extension MCPServer {
             return "export \(sc) as \(a["format"]?.string ?? "mp4")"
         case "theme_set": return "theme " + (a["tokens"]?.object?.keys.sorted().joined(separator: ", ") ?? "")
         case "theme_apply": return "apply theme " + (a["preset"]?.string ?? "")
+        case "style_get": return "read project visual style"
+        case "style_set": return "update visual style " + (a["name"]?.string ?? "")
+        case "style_presets": return "list saved visual styles"
+        case "style_apply": return "apply visual style " + (a["style"]?.string ?? "")
+        case "style_save": return "save visual style to library"
+        case "style_delete": return "delete saved visual style " + (a["style"]?.string ?? "")
         case "project_update": return "project " + a.keys.sorted().joined(separator: ", ")
         case "project_open", "project_create":
             return (tool == "project_open" ? "open " : "create ")

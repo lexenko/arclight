@@ -45,8 +45,16 @@ extension MCPServer {
     }
 
     func generateProvider(model: String?) throws -> ImageProvider {
-        let model = model?.trimmingCharacters(in: .whitespaces).lowercased()
-        if let model, !model.isEmpty, model != ModelCatalog.auto,
+        let requested = model?.trimmingCharacters(in: .whitespaces).lowercased()
+        let active = (requested?.isEmpty == false ? requested : nil) ?? ImageSettings.models.generate.lowercased()
+        if active == ModelCatalog.codexBuiltin {
+            throw ToolError(
+                hasNativeImageGen
+                    ? "Image generation is set to Codex built-in — use your native image_gen tool and save into assets/ with asset_write or asset_import instead of image_generate."
+                    : "Image model is set to Codex built-in; pick an Alibaba or fal.ai model in the image menu or Settings ▸ AI."
+            )
+        }
+        if let model = requested, !model.isEmpty, model != ModelCatalog.auto,
             !ModelCatalog.isAlibabaModel(model), !FalProvider.isModelID(model)
         {
             throw ToolError(
@@ -55,7 +63,7 @@ extension MCPServer {
         }
         if let p = imageProviderOverride { return p }
         guard ImageSettings.enabled else { throw ToolError("\(ImageAIError.noKey)") }
-        if let model, !model.isEmpty, ModelCatalog.isAlibabaModel(model) {
+        if let model = requested, !model.isEmpty, ModelCatalog.isAlibabaModel(model) {
             guard let p = KeychainStore.alibabaProvider(model: model) else {
                 throw ToolError(
                     "Alibaba Token Plan key not found (set ALIBABA_TOKEN_PLAN_API_KEY in ~/.hermes/.env or Settings ▸ AI)."
@@ -63,7 +71,7 @@ extension MCPServer {
             }
             return p
         }
-        guard let p = KeychainStore.imageProvider(model: model) else {
+        guard let p = KeychainStore.imageProvider(model: requested) else {
             throw ToolError("\(ImageAIError.noKey)")
         }
         return p
@@ -101,7 +109,21 @@ extension MCPServer {
             let fal = imageProviderOverride != nil || (ImageSettings.enabled && KeychainStore.falKey() != nil)
             let alibaba = ImageSettings.enabled && KeychainStore.alibabaKey() != nil
             let m = ImageSettings.models
-            var lines = [
+            var lines: [String] = []
+            if hasNativeImageGen {
+                lines.append(
+                    "built-in (Codex subscription): Codex's native image_gen tool is available and included in the subscription — ALWAYS prefer it over paid fal.ai (supports reference images & transparent backgrounds), then save into assets/ with asset_write {name, base64} or asset_import {path}."
+                )
+            }
+            if m.generate == ModelCatalog.codexBuiltin {
+                lines.append("image generation preference: Codex built-in (do not call paid fal.ai unless asked)")
+            }
+            if chat && ImageSettings.confirmPaidGeneration {
+                lines.append(
+                    "paid fal.ai policy: confirmation required — ask the user before calling fal.ai tools (then pass confirm_paid:true). Free/on-device, Codex built-in image_gen, and Alibaba Token Plan tools run without confirmation."
+                )
+            }
+            lines += [
                 "on-device (Apple Vision): image_remove_bg, image_select_subject — always available",
                 "free asset library (Poly Haven, CC0, no key): library_search / library_import — ready-made 3D models and tiling textures; try it before paying to generate",
                 "sound, free: sound_search / sound_import (Openverse: CC sound effects and music), sound_synth (motion effects made on the device), voice_generate engine local (system voices), audio_analyze (beats, hits, phrases → markers)",
@@ -139,12 +161,16 @@ extension MCPServer {
                 MCPServer.with([
                     "layer": prop("string"),
                     "engine": prop("string", nil, extra: ["enum": ["local", "fal"]]),
+                    "confirm_paid": prop("boolean", "Set true only after user approved paying via fal.ai"),
                 ]), required: ["layer"])
         ) { [unowned self] a in
             let s = try requireStore()
             let h = try layerHost(a, store: s)
             let engine = ImageAI.CutoutEngine(rawValue: a["engine"]?.string ?? "local") ?? .local
             let fal = engine == .fal ? try falProvider() : nil
+            if fal is FalProvider {
+                try requirePaidConfirmation(tool: "image_remove_bg", detail: "fal.ai background removal", args: a)
+            }
             let layer = try a.str("layer")
             let scene = h.scene
             let r = try blocking {
@@ -191,12 +217,29 @@ extension MCPServer {
                         extra: ["enum": .array(ModelCatalog.Purpose.allCases.map { .string($0.rawValue) })]),
                     "transparent": prop("boolean"),
                     "quality": prop("string", "low|medium|high"),
+                    "confirm_paid": prop("boolean", "Set true only after user approved paying via fal.ai"),
                     "options": prop("object"),
                 ]), required: ["prompt"])
         ) { [unowned self] a in
             let s = try requireStore()
             let provider = try generateProvider(model: a["model"]?.string)
             let place = a["scene"] != nil || a["thumbnail"] != nil
+            let options = GenerateOptions(
+                transparent: a["transparent"]?.bool ?? false, quality: a["quality"]?.string,
+                purpose: a["purpose"]?.string.flatMap(ModelCatalog.Purpose.init(rawValue:)),
+                extra: a["options"]?.object ?? [:])
+            if provider is FalProvider {
+                let rawModel = a["model"]?.string?.trimmingCharacters(in: .whitespaces).lowercased()
+                let configured = rawModel?.isEmpty == false ? rawModel! : ImageSettings.models.generate
+                let modelId =
+                    configured == ModelCatalog.auto
+                    ? ModelCatalog.pick(options.purpose, transparent: options.transparent)
+                    : configured
+                let entry = ModelCatalog.entry(modelId)
+                let detail = entry.map { "\($0.label), \($0.priceNote)" } ?? modelId
+                try requirePaidConfirmation(
+                    tool: "image_generate", detail: detail, args: a, allowNativeImageHint: true)
+            }
             let h = place ? try layerHost(a, store: s) : nil
             let w = try SafeNumber.int(a["width"]?.double ?? 1280, "width", in: 64...4096)
             let hh = try SafeNumber.int(a["height"]?.double ?? 720, "height", in: 64...4096)
@@ -204,10 +247,6 @@ extension MCPServer {
             let prompt = try a.str("prompt")
             let seed = a["seed"]?.double.map { Int($0) }
             let scene = h?.scene, project = h?.project
-            let options = GenerateOptions(
-                transparent: a["transparent"]?.bool ?? false, quality: a["quality"]?.string,
-                purpose: a["purpose"]?.string.flatMap(ModelCatalog.Purpose.init(rawValue:)),
-                extra: a["options"]?.object ?? [:])
             let r = try blocking {
                 try await ImageAI.generate(
                     prompt: prompt, width: w, height: hh, in: scene, project: project, store: s, provider: provider,
@@ -228,11 +267,15 @@ extension MCPServer {
                     "rect": prop("array", "[x,y,w,h]", extra: ["items": ["type": "number"]]),
                     "area_layer": prop("string"),
                     "above": prop("string"),
+                    "confirm_paid": prop("boolean", "Set true only after user approved paying via fal.ai"),
                 ]), required: ["prompt"])
         ) { [unowned self] a in
             let s = try requireStore()
             let h = try layerHost(a, store: s)
             let provider = try falProvider()
+            if provider is FalProvider {
+                try requirePaidConfirmation(tool: "image_fill", detail: "fal.ai generative fill", args: a)
+            }
             let r = try renderer()
             var rect: CGRect
             if let v = a["rect"]?.doubles, v.count == 4 {
@@ -272,11 +315,15 @@ extension MCPServer {
                     "left": prop("integer", "px"), "top": prop("integer", "px"),
                     "right": prop("integer", "px"), "bottom": prop("integer", "px"),
                     "prompt": prop("string"),
+                    "confirm_paid": prop("boolean", "Set true only after user approved paying via fal.ai"),
                 ]), required: ["layer"])
         ) { [unowned self] a in
             let s = try requireStore()
             let h = try layerHost(a, store: s)
             let provider = try falProvider()
+            if provider is FalProvider {
+                try requirePaidConfirmation(tool: "image_expand", detail: "fal.ai outpaint", args: a)
+            }
             func side(_ k: String) throws -> Int { try SafeNumber.int(a[k]?.double ?? 0, k, in: 0...4096) }
             let (l, t, rr, b) = (try side("left"), try side("top"), try side("right"), try side("bottom"))
             let layer = try a.str("layer"), prompt = a["prompt"]?.string ?? "", scene = h.scene
@@ -296,11 +343,15 @@ extension MCPServer {
             schema: schema(
                 MCPServer.with([
                     "layer": prop("string"), "factor": prop("integer", "2–4"),
+                    "confirm_paid": prop("boolean", "Set true only after user approved paying via fal.ai"),
                 ]), required: ["layer"])
         ) { [unowned self] a in
             let s = try requireStore()
             let h = try layerHost(a, store: s)
             let provider = try falProvider()
+            if provider is FalProvider {
+                try requirePaidConfirmation(tool: "image_upscale", detail: "fal.ai upscale", args: a)
+            }
             let f = try SafeNumber.int(a["factor"]?.double ?? 2, "factor", in: 2...4)
             let layer = try a.str("layer"), scene = h.scene
             let r = try blocking {
@@ -318,11 +369,15 @@ extension MCPServer {
                 MCPServer.with([
                     "layer": prop("string"),
                     "amount": prop("number", "Depth px"),
+                    "confirm_paid": prop("boolean", "Set true only after user approved paying via fal.ai"),
                 ]), required: ["layer"])
         ) { [unowned self] a in
             let s = try requireStore()
             let h = try layerHost(a, store: s)
             let provider = try falProvider()
+            if provider is FalProvider {
+                try requirePaidConfirmation(tool: "image_depth", detail: "fal.ai depth map", args: a)
+            }
             let amount = a["amount"]?.double
             if let amount, !(amount.isFinite && amount >= 0 && amount <= 100_000) {
                 throw ToolError("amount must be 0–100000 px")

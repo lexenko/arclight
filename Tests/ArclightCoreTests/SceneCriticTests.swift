@@ -158,5 +158,35 @@ import Testing
         let rendered = ChatPrompt.system(instructions: "", projectPath: "/tmp/p.arclight")
         #expect(rendered.contains(ChatPrompt.workflowSummary))
         #expect(!rendered.hasSuffix("Arclight's own notes for agents:\n"))
+
+        let motionGuide = try #require(Guide.topic("motion"))
+        #expect(motionGuide.contains("# Motion craft") && motionGuide.contains("Separate planes"))
+    }
+
+    @Test func detectsMostlyStaticPlatesAndAbruptSlideshowCuts() {
+        let project = Project(name: "Slides", size: [1920, 1080], fps: 30)
+        var scene = Scene(id: "slide", duration: 6)
+        scene.background = .value("#000000")
+
+        var g1 = Node(id: "g1", type: "group")
+        g1.start = 0; g1.end = 2
+        g1.props["scale"] = .keys([Keyframe(t: 0, v: 1), Keyframe(t: 2, v: 1.05)])
+
+        var g2 = Node(id: "g2", type: "group")
+        g2.start = 2; g2.end = 4
+        g2.props["x"] = .keys([Keyframe(t: 0, v: 0), Keyframe(t: 2, v: 20)])
+
+        var g3 = Node(id: "g3", type: "group")
+        g3.start = 4; g3.end = 6
+
+        let p1 = Node(id: "p1", type: "image", parent: "g1", props: ["src": .value("a.png")])
+        let p2 = Node(id: "p2", type: "image", parent: "g2", props: ["src": .value("b.png")])
+        let p3 = Node(id: "p3", type: "image", parent: "g3", props: ["src": .value("c.png")])
+        let p4 = Node(id: "p4", type: "shape", parent: "g3", props: ["shape": .value("rect")])
+
+        scene.nodes = [g1, p1, g2, p2, g3, p3, p4]
+        let issues = SceneCritic.analyze(scene, project: project)
+        #expect(issues.contains { $0.category == .motion && $0.message.contains("visual layers animate independently") })
+        #expect(issues.contains { $0.category == .motion && $0.message.contains("abrupt slideshow cuts") })
     }
 }

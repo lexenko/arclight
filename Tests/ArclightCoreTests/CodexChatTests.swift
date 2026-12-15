@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 
@@ -122,6 +123,7 @@ import Testing
         #expect(first.prefix(3) == ["exec", "--json", "--skip-git-repo-check"])
         #expect(first.contains("sandbox_mode=\"read-only\""))
         #expect(first.contains("model_reasoning_effort=\"high\""))
+        #expect(first.contains { $0.contains("\"--native-image-gen\"") })
         #expect(first.contains("mcp_servers.arclight.enabled=true"))
         #expect(first.contains("mcp_servers.arclight.default_tools_approval_mode=\"approve\""))
         #expect(first.contains { $0.contains("My \\\"Spot\\\" Project.arclight") })
@@ -727,6 +729,135 @@ import Testing
 
             ctrl.transcript.clearAnswer("c-brief")
             #expect(ctrl.transcript.pendingChoice?.id == "c-brief")
+        }
+    }
+
+    private final class MockImageURLProtocol: URLProtocol, @unchecked Sendable {
+        nonisolated(unsafe) static var pngData: Data = Data()
+
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func stopLoading() {}
+
+        override func startLoading() {
+            let url = request.url!
+            let s = url.absoluteString
+            func reply(_ code: Int, _ body: Data, _ type: String = "application/json") {
+                client?.urlProtocol(
+                    self,
+                    didReceive: HTTPURLResponse(
+                        url: url, statusCode: code, httpVersion: nil, headerFields: ["Content-Type": type])!,
+                    cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: body)
+                client?.urlProtocolDidFinishLoading(self)
+            }
+            if s.hasSuffix("/status") {
+                reply(200, Data(#"{"status":"COMPLETED"}"#.utf8))
+            } else if s.hasSuffix("/r1") {
+                reply(200, Data(#"{"images":[{"url":"https://cdn.test/img.png","content_type":"image/png"}]}"#.utf8))
+            } else if s.hasSuffix("img.png") {
+                reply(200, Self.pngData, "image/png")
+            } else if s.contains("generation") {
+                reply(
+                    200,
+                    Data(
+                        #"{"output":{"choices":[{"message":{"content":[{"image":"https://cdn.test/img.png"}]}}]}}"#
+                            .utf8))
+            } else {
+                reply(
+                    200,
+                    Data(
+                        #"{"request_id":"r1","status_url":"https://queue.test/fal/requests/r1/status","response_url":"https://queue.test/fal/requests/r1"}"#
+                            .utf8))
+            }
+        }
+    }
+
+    @Test func streamParserTranslatesNativeCodexImageGenerationEvents() {
+        var p = CodexStreamParser(idScope: "")
+        let ext = p.feed(
+            Data(
+                #"{"type":"item.completed","item":{"id":"ext1","type":"Extension","kind":"image_gen.generation","status":"completed","revisedPrompt":"Dark woodcut","savedPath":"/tmp/gen/woodcut.png"}}"#
+                    .utf8))
+        #expect(
+            ext == [
+                .toolStart(id: "ext1", name: "image_generate", input: #"{"prompt":"Dark woodcut"}"#),
+                .toolEnd(id: "ext1", ok: true, summary: "Codex image_gen → woodcut.png", image: nil),
+            ])
+
+        let direct = p.feed(
+            Data(
+                #"{"type":"item.completed","item":{"id":"ig1","type":"image_generation_call","status":"completed","revised_prompt":"Engraved skull"}}"#
+                    .utf8))
+        #expect(
+            direct == [
+                .toolStart(id: "ig1", name: "image_generate", input: #"{"prompt":"Engraved skull"}"#),
+                .toolEnd(id: "ig1", ok: true, summary: "Codex image_gen", image: nil),
+            ])
+    }
+
+    @Test func paidFalConfirmationGateAndCodexBuiltinPreference() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("codex-gate-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let proj = dir.appendingPathComponent("gate.arclight")
+        _ = try ProjectStore.create(at: proj, name: "gate")
+
+        let ctx = ImageData.context(16, 16)!
+        ctx.setFillColor(CGColor(srgbRed: 0.2, green: 0.6, blue: 0.9, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: 16, height: 16))
+        MockImageURLProtocol.pngData = ImageData.png(ctx.makeImage()!)!
+
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.protocolClasses = [MockImageURLProtocol.self]
+        let session = URLSession(configuration: cfg)
+
+        try ImageSettings.withOverrideURL(dir.appendingPathComponent("img.json")) {
+            #expect(ImageSettings.confirmPaidGeneration)
+            ImageSettings.confirmPaidGeneration = false
+            #expect(!ImageSettings.confirmPaidGeneration)
+            ImageSettings.confirmPaidGeneration = true
+
+            #expect(ImageModelList.label(ModelCatalog.codexBuiltin) == "Codex built-in")
+            #expect(KeychainStore.imageProvider(model: ModelCatalog.codexBuiltin) == nil)
+
+            let server = MCPServer(projectPath: proj.path, chat: true, nativeImageGen: true)
+            func run(_ name: String, _ args: [String: JSONValue]) throws -> String {
+                let tool = try #require(server.tools.first { $0.name == name })
+                return try tool.run(args).compactMap { $0.object?["text"]?.string }.joined(separator: "\n")
+            }
+
+            let status = try run("image_status", [:])
+            #expect(status.contains("Codex's native image_gen tool"))
+            #expect(status.contains("paid fal.ai policy: confirmation required"))
+
+            var fal = FalProvider(
+                key: "k-test", session: session, base: URL(string: "https://queue.test")!)
+            fal.poll = 0.01
+            server.imageProviderOverride = fal
+
+            #expect(throws: (any Error).self) {
+                try run("image_generate", ["prompt": "woodcut portrait"])
+            }
+            let confirmed = try run("image_generate", ["prompt": "woodcut portrait", "confirm_paid": true])
+            #expect(confirmed.contains("asset gen-woodcut-portrait.png"))
+
+            ImageSettings.confirmPaidGeneration = false
+            let unlocked = try run("image_generate", ["prompt": "second portrait"])
+            #expect(unlocked.contains("asset "))
+
+            ImageSettings.confirmPaidGeneration = true
+            server.imageProviderOverride = AlibabaImageProvider(
+                key: "ali-k", baseURL: "https://ali.test", session: session)
+            let ali = try run("image_generate", ["prompt": "alibaba ink"])
+            #expect(ali.contains("asset gen-alibaba-ink.png"))
+
+            var m = ImageSettings.models
+            m.generate = ModelCatalog.codexBuiltin
+            ImageSettings.models = m
+            #expect(throws: (any Error).self) {
+                try run("image_generate", ["prompt": "blocked by builtin pref"])
+            }
         }
     }
 }

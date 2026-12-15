@@ -26,12 +26,34 @@ public final class MCPServer {
     var lastCallFailed = false
 
     let chat: Bool
+    let nativeImageGen: Bool
 
-    public init(projectPath: String?, chat: Bool = false) {
+    public init(projectPath: String?, chat: Bool = false, nativeImageGen: Bool = false) {
         self.chat = chat
+        self.nativeImageGen = nativeImageGen
         if let p = projectPath { store = try? ProjectStore(url: URL(expandingPath: p)) }
-        tools = makeTools() + libraryTools() + themeTools() + (chat ? [chatChoiceTool(), chatPlanTool()] : [])
+        tools =
+            makeTools() + libraryTools() + themeTools() + styleTools()
+            + (chat ? [chatChoiceTool(), chatPlanTool()] : [])
         if chat { tools.removeAll { $0.name == "project_create" || $0.name == "project_open" } }
+    }
+
+    var hasNativeImageGen: Bool {
+        nativeImageGen || (presence.client?.lowercased().contains("codex") == true)
+    }
+
+    func requirePaidConfirmation(
+        tool: String, detail: String, args: [String: JSONValue], allowNativeImageHint: Bool = false
+    ) throws {
+        guard chat, ImageSettings.confirmPaidGeneration, args["confirm_paid"]?.bool != true else { return }
+        if allowNativeImageHint, hasNativeImageGen {
+            throw ToolError(
+                "Paid fal.ai generation (\(detail)) requires user confirmation. You have Codex's built-in image_gen tool included in the user's subscription (supports reference images & transparent backgrounds) — use it instead and import the result with asset_write or asset_import. Only retry \(tool) with confirm_paid:true after the user explicitly approves paying via fal.ai."
+            )
+        }
+        throw ToolError(
+            "Paid fal.ai tool '\(tool)' (\(detail)) requires user confirmation before billing. Ask the user in chat first, then retry with confirm_paid:true (or they can turn off 'Ask before paid fal.ai generation' in Settings ▸ AI)."
+        )
     }
 
     func renderer() throws -> Renderer {

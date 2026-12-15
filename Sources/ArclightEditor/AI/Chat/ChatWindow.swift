@@ -50,6 +50,7 @@ struct ChatWindowView: View {
                         IconButton(symbol: "square.and.pencil", help: "New chat (⌘N)") { chats.newChat() }
                             .disabled(chats.active.transcript.items.isEmpty)
                         ProjectNotesButton(project: chats.project)
+                        VisualStyleButton(doc: doc)
                         IconButton(symbol: "gearshape", help: "AI settings") { ChatSettingsLink.open() }
                     }
                     .padding(.leading, 8).padding(.trailing, 6)

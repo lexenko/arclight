@@ -39,7 +39,7 @@ struct AIStatusText: View {
 }
 
 struct AIPanelMoreMenu: View {
-    private enum Page { case menu, notes }
+    private enum Page { case menu, notes, style }
 
     let doc: EditorDocument
     let floating: Bool
@@ -52,25 +52,35 @@ struct AIPanelMoreMenu: View {
     @State private var page: Page = .menu
     @State private var notesText = ""
     @State private var hasNotes = false
+    @State private var activeStyleName: String?
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
             IconButton(
-                symbol: "ellipsis", help: "Pane options & project notes", active: menuPopover
+                symbol: "ellipsis", help: "Pane options, project notes & visual style", active: menuPopover
             ) {
+                hasNotes = ProjectNotes.read(doc.chat.project) != nil
+                activeStyleName = StyleLibrary.readProject(doc.chat.project).map { $0.name.isEmpty ? "Active" : $0.name }
                 page = .menu
                 menuPopover.toggle()
             }
-            if hasNotes {
+            if hasNotes || activeStyleName != nil {
                 Circle().fill(UI.accent).frame(width: 4.5, height: 4.5).offset(x: -3, y: 3)
                     .allowsHitTesting(false)
             }
         }
-        .onAppear { hasNotes = ProjectNotes.read(doc.chat.project) != nil }
+        .onAppear {
+            hasNotes = ProjectNotes.read(doc.chat.project) != nil
+            activeStyleName = StyleLibrary.readProject(doc.chat.project).map { $0.name.isEmpty ? "Active" : $0.name }
+        }
         .fastPopover(isPresented: $menuPopover, edge: .bottom, align: .trailing) {
             Group {
                 if page == .notes {
                     ProjectNotesEditor(project: doc.chat.project, text: $notesText, onSave: { hasNotes = $0 }) {
+                        menuPopover = false
+                    }
+                } else if page == .style {
+                    VisualStyleEditor(doc: doc, onSave: { activeStyleName = $0 }) {
                         menuPopover = false
                     }
                 } else {
@@ -82,6 +92,13 @@ struct AIPanelMoreMenu: View {
                         ) {
                             notesText = ProjectNotes.read(doc.chat.project) ?? ""
                             page = .notes
+                        }
+                        PopoverMenuRow(
+                            title: "Visual style…",
+                            symbol: "paintpalette",
+                            trailing: activeStyleName
+                        ) {
+                            page = .style
                         }
                         PopoverMenuDivider()
                         PopoverMenuRow(

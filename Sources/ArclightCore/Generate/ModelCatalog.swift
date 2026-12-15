@@ -27,6 +27,7 @@ public enum ModelCatalog {
     }
 
     public static let auto = "auto"
+    public static let codexBuiltin = "codex-builtin"
 
     static let flexibleSize = Sizing.pixels(multiple: 16, area: 65_536...4_194_304)
 

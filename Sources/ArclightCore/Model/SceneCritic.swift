@@ -326,6 +326,51 @@ public enum SceneCritic {
                     severity: .warning, category: .motion, node: nil, time: 0,
                     message: "\(staticStartZero.count) layers appear statically at t=0 — stagger entrances or split into timed beats"))
         }
+        if scene.duration >= 3, scene.camera?.isAnimated != true {
+            let maskIds = Set(scene.nodes.compactMap { $0.props["mask"]?.json["node"]?.string })
+            let visual = scene.nodes.filter {
+                !["group", "light"].contains($0.type)
+                    && $0.props["inside"] != .value(.bool(true))
+                    && !maskIds.contains($0.id)
+            }
+            if visual.count >= 4 {
+                let ownAnimated = visual.filter { isNodeAnimated($0) }.count
+                if anyNodeAnimated, Double(ownAnimated) / Double(visual.count) <= 0.25 {
+                    out.append(
+                        SceneIssue(
+                            severity: .warning, category: .motion, node: nil,
+                            message:
+                                "only \(ownAnimated)/\(visual.count) visual layers animate independently — animate foreground, midground, shadows, lighting, or masks instead of only zooming static plates"
+                        ))
+                }
+            }
+            let groups = scene.nodes.filter {
+                $0.type == "group" && $0.parent == nil
+                    && (($0.start ?? 0) > 0.01 || ($0.end ?? scene.duration) < scene.duration - 0.05)
+            }.sorted { ($0.start ?? 0) < ($1.start ?? 0) }
+            var abruptCuts = 0
+            if groups.count >= 2 {
+                for i in 0..<(groups.count - 1) {
+                    let cut = groups[i].end ?? scene.duration
+                    let nextStart = groups[i + 1].start ?? 0
+                    guard abs(cut - nextStart) <= 0.05 else { continue }
+                    let bridged = scene.nodes.contains { n in
+                        guard n.type != "group" else { return false }
+                        let s = n.start ?? 0, e = n.end ?? scene.duration
+                        return s < cut - 0.15 && e > cut + 0.15 && isNodeAnimated(n)
+                    }
+                    if !bridged { abruptCuts += 1 }
+                }
+            }
+            if abruptCuts >= 2 {
+                out.append(
+                    SceneIssue(
+                        severity: .warning, category: .motion, node: nil,
+                        message:
+                            "abrupt slideshow cuts between beat groups — bridge beats with overlapping masks/wipes, crossfades, camera motion, or shared moving layers"
+                    ))
+            }
+        }
         let d = scene.duration
         for (T, nodes) in samples where T >= 0.2 * d && T <= 0.9 * d {
             let visible = nodes.filter {

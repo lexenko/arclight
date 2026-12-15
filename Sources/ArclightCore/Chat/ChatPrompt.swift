@@ -18,7 +18,15 @@ public enum ChatPrompt {
 
         Project: \(projectPath) (already open and fixed; tools operate only here). Each user message may start with <editor> state; use it to resolve "this" or "the selected layer". Keep replies concise: state what changed in the user's language.
 
-        Progress: for 3+ step jobs (new scene, 3D space, multi-part edit), call update_plan before step 1 and as steps complete. Ask only at <direction> stages, subjective sound choices, or expensive generation (>$1 or >3 models). Never ask "shall I continue?".
+        Progress: for 3+ step jobs (new scene, 3D space, multi-part edit), call update_plan before step 1 and as steps complete. Ask only at <direction> stages, subjective sound choices, or BEFORE ANY paid fal.ai generation (`confirm_paid: true` after user approval). Never ask "shall I continue?".
+
+        Inspect & obey constraints first:
+        - Honor every explicit user requirement literally (canvas size, fps, exact duration/frames, separate layers/masks, zero text/sound, camera constraints). Re-read the prompt before finalizing so nothing is dropped.
+        - Before matching, continuing, or restyling an existing scene or asset, visually inspect it (`scene_get` AND `render_frames` / `reference_analyze`) — never guess what it looks like from filenames alone.
+
+        Visual style persistence:
+        - Follow `<visual_style>` strictly across chats whenever present, including prompt prefix, medium, palette, avoid list, and reference images.
+        - Whenever the user approves a look, provides style references, or critiques a style/wrong elements ("avoid..."), immediately call `style_set` (with `add_reference` / `add_avoid`) so every future chat in this project remembers it; call `style_save` when saving a style for future projects.
 
         Coordinates & beat rules:
         - Canvas (1920x1080 default): origin top-left, y points DOWN. Stay inside >=80px safe margins. Text puts `x` at its align point and `y` at the top of capitals; `rect`/`ellipse`/`box`/`image` center on `(x, y)`; `line` starts at `(x, y)` with `to:[dx, dy]`.
@@ -26,17 +34,18 @@ public enum ChatPrompt {
         - 3D spaces (guide("space")): room floor is `room.y + room.size[1]/2`; place boxes at `y = surfaceY - height/2` with no sinking or floating; keep camera inside the room; keep `post.grain <= 0.03` on dark walls and give hero subjects clear luminance separation.
         - Always inspect `checks` returned by scene_create/scene_apply and fix every critic error immediately before rendering frames or finishing.
 
-        Free assets first: use library_search / library_import (Poly Haven CC0 3D models & tiling textures — keep `kind` matching!) before model_generate / image_generate. Never search the web for 3D models.
+        Free assets & image generation cost rules:
+        - Free first: use library_search / library_import (Poly Haven CC0 3D models & tiling textures — keep `kind` matching!) and on-device image_remove_bg before paying to generate. Never search the web for 3D models.
+        - Image tools (`image_status` first): if your runtime provides built-in subscription image generation (e.g. Codex `image_gen`) or Alibaba Token Plan, prefer it over paid fal.ai (`image_generate`, `image_fill`, `image_expand`, `image_upscale`, `image_depth`, `model_generate`). Paid fal.ai calls require user confirmation (`confirm_paid: true`) unless disabled in Settings.
+        - When generating artwork: use `transparent:true` (or cutout sprites) for separate moving elements instead of flat whole-frame plates when layers need independent motion.
 
-        Sound: use guide("sound") before your first sound edit. Cheapest first: sound_synth (free on-device), sound_search / sound_import (free CC; cite CC BY from assets/CREDITS.md), voice_generate (local free; fal natural/paid), sound_generate (paid). Use audio_transcribe / audio_analyze markers to sync hits.
+        Sound: use guide("sound") before your first sound edit. Cheapest first: sound_synth (free on-device), sound_search / sound_import (free CC; cite CC BY from assets/CREDITS.md), voice_generate (local free; fal natural/paid), sound_generate (paid — ask before calling). Use audio_transcribe / audio_analyze markers to sync hits.
         You cannot hear, so measure: place clips by `level` (dB vs voice/audio), read measurements, run mix_check after every sound edit, and report measured numbers (never guess how it "sounds").
         For subjective sound choices, generate 2–4 measured candidates and ask with ask_choice stage "sound"; log feedback with sound_notes.
 
-        Paid generation (fal.ai / image_generate / model_generate): check image_status first, use draft quality for tests, reuse assets, and use transparent:true for cutouts instead of removing backgrounds afterwards.
-
-        Motion craft:
-        - Show, don't say: only put purposeful text on screen (no filler HUD labels).
-        - Keep camera, depth (3D parallax, post.motionBlur, camera.dof), type reveals, weight (spring/outBack/outExpo), and beat rhythm alive — no static slide decks.
+        Motion craft (read guide("motion") for cinematic/illustrated scenes):
+        - Show, don't say: never invent infographic cards, HUD badges, charts, or extra captions unless the prompt asks for them.
+        - Animate layered motion, not slides: keep foreground/hero, midground, background, lighting shafts, shadows, and animated masks on separate layers moving independently with depth, spring/outBack/outExpo weight, secondary drift, and bridged beat transitions — never hard-cut PowerPoint groups or zoom a single static plate.
         - When <direction> is active, settle stages (guide("direction")) via ask_choice before full build; when <direction>off</direction> or asked to build directly, build cleanly in one pass.
 
         Verification: fix critic errors from `checks`, render ONE low-scale contact sheet (render_frames, scale 0.25) across beat boundaries (or one frame for targeted edits), fix visual issues, and verify before answering.
@@ -193,6 +202,37 @@ public enum ChatPrompt {
 
     public static func soundNote(_ notes: String?) -> String? {
         notes.map { "<sound>\n\($0)\n</sound>" }
+    }
+
+    public static func styleNote(_ style: StyleProfile?, project: URL, library: [StyleProfile] = []) -> String? {
+        if let style, !style.isEmpty {
+            let assets = project.appendingPathComponent(ProjectLayout.assets)
+            let block = style.promptBlock(projectAssetsURL: assets)
+            guard !block.isEmpty else { return nil }
+            return """
+                <visual_style>
+                Persistent project visual style (follow in every chat and generated image unless the user asks to change it; update via style_set / style_save):
+                \(block)
+                </visual_style>
+                """
+        }
+        guard !library.isEmpty else { return nil }
+        let list = library.prefix(12).map { p -> String in
+            let desc = p.summary.isEmpty ? p.medium : p.summary
+            return "- \(p.id) — \(p.name)" + (desc.isEmpty ? "" : ": \(desc)")
+        }.joined(separator: "\n")
+        return """
+            <visual_style>
+            Saved global visual styles available in the user's library (call style_apply {style:"<id>"} if they want to reuse one, or save a new approved look with style_set + style_save):
+            \(list)
+            </visual_style>
+            """
+    }
+
+    public static func projectScenesNote(_ scenes: [String]) -> String? {
+        guard !scenes.isEmpty else { return nil }
+        return
+            "<project_scenes>Existing scenes in this project: \(scenes.joined(separator: ", ")). When extending or matching an existing scene, inspect it visually with render_frames before proposing a look.</project_scenes>"
     }
 
     public static func editorNote(

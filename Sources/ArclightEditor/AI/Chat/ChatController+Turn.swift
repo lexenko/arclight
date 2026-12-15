@@ -49,8 +49,11 @@ extension ChatController {
         revision += 1
         let told = aside
         aside = nil
+        let existingScenes = (try? ProjectStore(url: project).orderedScenes.map(\.id)) ?? []
         let context = [
             told, note(), ChatPrompt.projectNote(ProjectNotes.read(project)),
+            ChatPrompt.styleNote(StyleLibrary.readProject(project), project: project, library: StyleLibrary.all()),
+            ChatPrompt.projectScenesNote(existingScenes),
             ChatPrompt.directionNote(ChatSettings.directionStages),
             ChatPrompt.soundNote(SoundNotes.read(project)),
         ].compactMap { $0 }

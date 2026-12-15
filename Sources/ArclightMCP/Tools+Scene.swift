@@ -83,7 +83,17 @@ extension MCPServer {
                     "rev \(scene.rev)\n" + nodes.map(compactJSON).joined(separator: "\n")
                         + (missing.isEmpty ? "" : "\nnot found: \(missing.joined(separator: ", "))"))
             }
-            return text(Outline.scene(scene, project: s.project))
+            var out = Outline.scene(scene, project: s.project)
+            if !scene.isDraft {
+                let imageSrcs = Array(
+                    Set(scene.nodes.filter { $0.type == "image" }.compactMap { $0.props["src"]?.json.string })
+                ).sorted()
+                if !imageSrcs.isEmpty {
+                    out +=
+                        "\n(image assets in scene: \(imageSrcs.joined(separator: ", ")) — call render_frames to visually inspect the actual look before matching or extending this style)"
+                }
+            }
+            return text(out)
         }
     }
 

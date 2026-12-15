@@ -151,6 +151,7 @@ public enum KeychainStore {
         let chosen =
             (requestedModel?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
             ?? models.generate
+        if chosen == ModelCatalog.codexBuiltin { return nil }
         if ModelCatalog.isAlibabaModel(chosen) {
             return alibabaProvider(model: chosen)
         }

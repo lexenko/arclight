@@ -135,9 +135,32 @@ struct CodexStreamParser {
                 return [.notice(msg)]
             }
             return []
+        case "image_generation", "image_generation_call":
+            return feedNativeImageGen(item, id: id, completed: completed, now: now)
+        case _ where itemType.lowercased() == "extension" && item["kind"]?.string?.lowercased().contains("image_gen") == true:
+            return feedNativeImageGen(item, id: id, completed: completed, now: now)
         default:
             return []
         }
+    }
+
+    private mutating func feedNativeImageGen(
+        _ item: JSONValue, id: String, completed: Bool, now: Date
+    ) -> [ChatEvent] {
+        let prompt =
+            item["revisedPrompt"]?.string ?? item["revised_prompt"]?.string
+            ?? item["prompt"]?.string ?? ""
+        let saved = item["savedPath"]?.string ?? item["saved_path"]?.string
+        let failure = item["failure"]?.string
+        let status = item["status"]?.string
+        let finished = completed || status == "completed" || status == "failed"
+        let ok = status != "failed" && failure == nil
+        let summary =
+            failure
+            ?? (saved.map { "Codex image_gen → \(URL(fileURLWithPath: $0).lastPathComponent)" } ?? "Codex image_gen")
+        let input = ChatPrompt.compact(["prompt": .string(String(prompt.prefix(160)))])
+        return emitSimpleTool(
+            id: id, name: "image_generate", input: input, finished: finished, ok: ok, summary: summary, now: now)
     }
 
     private mutating func feedText(_ item: JSONValue, id: String, completed: Bool, now: Date) -> [ChatEvent] {

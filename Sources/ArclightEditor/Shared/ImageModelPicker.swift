@@ -9,6 +9,7 @@ struct ImageModelList: View {
 
     static func label(_ id: String, autoLabel: String = "Auto") -> String {
         if id == ModelCatalog.auto { return autoLabel }
+        if id == ModelCatalog.codexBuiltin { return "Codex built-in" }
         return ModelCatalog.entry(id)?.label ?? id
     }
 
@@ -17,7 +18,15 @@ struct ImageModelList: View {
     }
 
     var body: some View {
-        SmallCapsLabel("Alibaba Token Plan").padding(.horizontal, 6).padding(.top, 2)
+        SmallCapsLabel("Built-in (Codex)").padding(.horizontal, 6).padding(.top, 2)
+        OptionRow(
+            title: "Codex built-in",
+            detail: "Included in Codex subscription (uses Codex image_gen, no fal charge)",
+            on: selected == ModelCatalog.codexBuiltin
+        ) {
+            onSelect(ModelCatalog.codexBuiltin)
+        }
+        SmallCapsLabel("Alibaba Token Plan").padding(.horizontal, 6).padding(.top, 6)
         ForEach(ModelCatalog.alibabaImages) { e in
             OptionRow(title: e.label, detail: "\(e.priceNote) · \(e.bestFor)", on: selected == e.id) {
                 onSelect(e.id)

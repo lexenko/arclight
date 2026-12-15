@@ -3,25 +3,30 @@ import ArclightCore
 enum Guide {
     static let instructions = """
         Arclight renders motion graphics from JSON scenes in *.arclight folders.
-        Fast workflow: editor_state → guide("quickstart") (or "quickstart,space" / "quickstart,sound") ONCE per session → \
+        Fast workflow: editor_state → guide("quickstart") (or "quickstart,motion" / "quickstart,space" / "quickstart,sound") ONCE per session → \
+        if extending an existing scene or style, visually inspect it first with render_frames / style_get → \
         scene_create with ALL layers in one call → fix any critic errors reported in checks via scene_apply → \
         one render_frames contact sheet (scale 0.25) across beat boundaries → export.
         Read scenes with scene_get (outline); use $fg/$accent/$display theme tokens. User notes live in editor_state (reply with note_resolve).
+        Style memory: style_get / style_set keep illustration & look rules across chats (style_save / style_apply across projects).
         Thumbnails: thumbnail_create → thumbnail_render (feed:true) → thumbnail_apply → export {thumbnail, format:"youtube"} — see guide("thumbnails").
         Direction: settle brief → look → storyboard → motion feel via ask_choice unless <direction> turns stages off — see guide("direction").
+        Paid AI: prefer on-device, free library, Alibaba Token Plan, or host native generation (Codex image_gen); always ask before paid fal.ai tools.
         3D spaces: box room (inside:true), furniture/props/models, light, fog, continuous camera — see guide("space").
         Sound: sound_synth (free, on-device), sound_search/sound_import (free CC), voice_generate (local free; fal paid), sound_generate (paid). \
         You cannot hear: place by level (dB), read measurements, run mix_check after every sound edit, and see guide("sound").
         """
 
     static var topicNames: [String] {
-        ["quickstart", "overview", "animation", "common"] + Schema.nodes.map(\.type) + [
+        ["quickstart", "overview", "motion", "animation", "common"] + Schema.nodes.map(\.type) + [
             "scene", "symbols", "ops", "export", "sound", "direction", "space", "thumbnails", "recipes",
         ]
     }
 
     static let aliases: [String: [String]] = [
         "nodes": ["common", "text", "shape", "symbol", "image", "group"],
+        "choreography": ["motion"],
+        "cinematic": ["motion"],
         "3d": ["space", "box", "model", "repeater", "light", "scene"],
         "spaces": ["space"],
         "room": ["space", "box"],
@@ -71,6 +76,7 @@ enum Guide {
         switch name {
         case "quickstart": return quickstart
         case "overview": return overview
+        case "motion": return motion
         case "animation": return animation
         case "ops": return ops
         case "export": return export
@@ -118,6 +124,10 @@ enum Guide {
           Whole-object keyframes (camera, fog, post): pass ONLY {"k":[[0,{"position":[760,500,80],"target":[960,670,1380],"fov":42}],[6,{"position":[1020,580,580],"target":[960,670,1380],"fov":42},"inOutSine"]]} — put dof inside each keyframe and NEVER mix "k" with sibling keys or nest "k" inside camera.position.
           Light pool {"type":"light","x":x,"y":surfaceY,"z":z,"pool":{"radius":240,"color":"#FFC890","intensity":2,"blend":"light"}} sits ON the lit surface.
           2D types placed in 3D need "3d":true; leave it off for crisp 2D title overlays. Keep post.grain <= 0.03 on dark 3D walls and give heroes clear light contrast.
+
+        ## Inspect, style & motion craft
+        Before changing or extending an existing scene, inspect its outline (`scene_get`) AND see how it actually looks (`render_frames`).
+        Follow `<visual_style>` across turns and update it with `style_set` when looks are approved or critiqued; see `guide("motion")` for multi-layer choreography (avoid static Ken Burns zoom slides and unrequested infographic cards).
 
         ## Free library, sound & verification loop
         Free 3D/textures (Poly Haven): library_search {query, kind:"model"|"texture"} → library_import {id, kind:"model"|"texture", scene?, size?} (kind MUST match!).
@@ -329,24 +339,20 @@ enum Guide {
         Drafts are hidden from the editor's scene list on purpose: in the chat the user sees them only on the ask_choice card \
         (they can open each option large there), so never export files or make normal scenes just to show options.
 
-        1. Brief (stage "brief"): 3 short lines on how you read the idea: mood and references, structure (beats), length and format. \
+        1. Brief (stage "brief"): 3 short lines on how you read the idea: mood and references, structure (beats), exact length/fps/layers/exclusions. \
+           If `<visual_style>` is set or an existing scene is referenced, inspect it with `render_frames` / `reference_analyze` BEFORE calling `ask_choice`. \
            ask_choice with no options: the user confirms it or writes what to change.
-        2. Look (stage "look"): 3 style frames (2 for a tight brief, 4 at most): the key moment of the scene as ONE still, each a clearly \
-           different direction (palette, type, composition, texture; not three shades of one idea). Each is a draft scene: \
-           scene_create {id:"look-a", draft:true, duration:1, theme:{bg,fg,muted,accent,display,body…}, nodes} with at most ~10 layers and \
-           no animation; style everything through tokens so the chosen theme carries over. theme_presets lists ready palettes to start from. \
-           Render all of them in one render_frames call per draft (times:[0.5], scale 0.25) to check them yourself, fix what's broken, \
-           then ask_choice with one option per draft: visual {scene:"look-a", time:0.5}, a 2–4 word title and a one-line note on the idea.
-        3. Storyboard (stage "storyboard"): in the chosen look, 3–6 beats of the scene in order as ONE draft scene ("board") where each beat \
-           holds still for 1 s (a group per beat with "in":n-1, "out":n). Real layout and only the copy the brief calls for (no captions explaining the action, no invented HUD or flavour text: show it instead), no motion yet. \
-           ask_choice with one option: visual {scene:"board", times:[0.5, 1.5, …]}, title "Storyboard", note listing the beats. \
-           If the user comments, change the board and ask again.
-        4. Motion feel (stage "motion"): the hero element of the board animating in, 2–3 ways that differ in timing and character: \
-           snappy (fast ease-out, ~0.35 s, slight overshoot), smooth (ease-in-out, ~0.8 s), playful (spring/bounce, staggered) — or what fits the brief. \
-           Draft scenes "motion-a"… of 1.5–2 s with only that element. ask_choice with visual {scene:"motion-a", loop:true} per option.
-        Then build: theme_set the chosen look's tokens on the project (so every scene shares them), scene_create the real scene with \
-        copy_from "board" (drafts and their tokens are dropped from the copy) and animate the beats in the chosen motion style; \
-        render_frames to check; finally scene_delete {drafts:true}.
+        2. Look (stage "look"): 2–3 style frames (when `<visual_style>` is already established, stay strictly inside its medium/palette/avoid rules and \
+           focus options on shot composition/framing rather than reinventing the look). Each is a draft scene (`look-a`, …) with at most ~10 layers; \
+           style with tokens, call `render_frames` (times:[0.5], scale 0.25) to visually verify before asking, then `ask_choice` with visual {scene:"look-a", time:0.5}. \
+           As soon as the user approves a look or critiques style, call `style_set` (`add_reference` / `add_avoid`) immediately so future chats keep it!
+        3. Storyboard (stage "storyboard"): in the chosen look, 3–6 beats of the scene in order as ONE still draft ("board", 1s per beat for layout inspection only) \
+           with no invented HUD/infographic labels; ask_choice with one option visual {scene:"board", times:[0.5, 1.5, …]}.
+        4. Motion feel (stage "motion"): the hero element animating in 2–3 ways differing in timing and physics (`snappy`, `smooth`, `playful` or brief-specific). \
+           Draft scenes "motion-a"… of 1.5–2 s. ask_choice with visual {scene:"motion-a", loop:true} per option.
+        Then build: `theme_set` the chosen tokens + update `style_set`, call `guide("motion")`, and build the real animated scene (`scene_create`): \
+        decompose each shot into independent moving foreground/midground/background/light/shadow/mask layers with bridged transitions \
+        (never leave a static Ken Burns slideshow); verify with `render_frames`, then `scene_delete {drafts:true}`.
         Keep the stages fast: drafts are small and still, one render call per draft, no export.
         In the in-app chat, show the whole job with update_plan before stage 1 (the stages you will ask, then the build steps: \
         assets, models, animation, check) and update it as each stage is answered, so the user always sees where they are and what is left.
@@ -441,13 +447,8 @@ enum Guide {
         # AI pixels (image_status says what's available)
         - image_remove_bg {layer} — on-device and free: cut a person/object out of a photo, then add effects.outline for the sticker look.
         - image_select_subject {layer} — the subject's box in canvas px (place text beside it, or use it as an image_fill rect).
-        - With the user's fal.ai key: image_generate {prompt, purpose?, transparent?, quality?, options?} (a new picture; no words in it — use text layers). \
-          The model is the user's choice; on auto, purpose picks it: photo (Seedream 5.5, $0.03), draft (Z-Image Turbo, $0.005), graphic \
-          (GPT Image 2.6, ~$0.05), illustration (Recraft), background (FLUX.2 pro). transparent:true makes a real cut-out (no image_remove_bg, no halo). \
-          Sizes are fitted to each model automatically and a rejected request falls back to another model; the result names the model and price. \
-          Pass model only when the user asks for one by name (image_status lists ids and prices). image_fill {rect|area_layer, prompt}
-          (repaint an area: remove or add things; result is a new layer), image_expand {layer, left/top/right/bottom} (outpaint a tight photo to 16:9),
-          image_upscale {layer, factor}. If they return "image generation is off", tell the user they can add a key in Settings ▸ AI.
+        - If running inside Codex, prefer your native subscription `image_gen` tool (then save with `asset_write` / `asset_import`) or Alibaba Token Plan before calling paid `fal.ai` tools. Paid `fal.ai` calls (`image_generate`, `image_fill`, `image_expand`, `image_upscale`, `image_depth`, `model_generate`) require user confirmation (`confirm_paid:true` after asking in chat).
+        - `image_generate` (Alibaba Token Plan or fal.ai): no words in generated art unless requested; pass `transparent:true` for separate moving sprites/cut-outs. Pass `model` only when needed. Also available: `image_fill`, `image_expand`, `image_upscale` (paid fal.ai).
         - All take scene, or thumbnail + artboard. Results are new assets plus normal layer edits (revertible via history).
 
         # Layer effects (text, shape, symbol and image layers — in thumbnails and motion scenes alike)
@@ -458,5 +459,19 @@ enum Guide {
           Outline is the cut-out sticker look for people and objects on thumbnails; widths and blurs are in canvas px.
         - "adjust": {"brightness":0,"contrast":1,"saturation":1,"hue":0,"temperature":0}
         - Images: "fit":"cover"|"contain" with both width and height; "crop":[x,y,w,h] as fractions of the picture.
+        """
+
+    static let motion = """
+        # Motion craft (not static slideshows or generic infographics)
+        Treat Arclight as an animation studio — never turn illustrated, filmic, or narrative prompts into static slide decks, \
+        Ken Burns single-image zooms, or unrequested infographic labels/charts.
+        1. Separate planes so things actually move: keep background, midground props, foreground hero/subjects, shadow plates, \
+           light shafts/vignettes, and animated matte masks on separate layers (use `transparent:true` cutouts or `image_remove_bg`) \
+           and animate each plane at its own depth speed (parallax) and timing.
+        2. Living atmosphere & secondary motion: keep subtle motion alive through holds (slow `wiggle`/`noise`, drifting dust/light, \
+           `effects.blur` focus pulls, `trim` reveals on strokes, `adjust.brightness`/contrast pulses, breathing scale/rotation) so a frame never freezes dead.
+        3. Motivated transitions between beats: avoid hard-cut `group` slides (`in`/`out` snapping cleanly with nothing in between). \
+           Bridge beats with sweeping light beams, animated `mask` shapes, overlapping crossfades, directional pushes, or continuous 3D camera moves.
+        4. Restrained visuals: only show screen text, cards, counters, or diagrams when the prompt explicitly asks for them.
         """
 }

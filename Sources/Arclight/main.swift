@@ -173,7 +173,10 @@ case "export":
     } catch { fail("\(error)") }
 
 case "mcp":
-    MCPServer(projectPath: args.one("project"), chat: args.flags.contains("chat")).run()
+    MCPServer(
+        projectPath: args.one("project"), chat: args.flags.contains("chat"),
+        nativeImageGen: args.flags.contains("native-image-gen")
+    ).run()
 
 case "validate":
     let store = openStore(args.positional.first)

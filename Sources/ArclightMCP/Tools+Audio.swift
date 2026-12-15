@@ -293,6 +293,7 @@ extension MCPServer {
                     "instrumental": prop("boolean"),
                     "model": prop("string"),
                     "name": prop("string"),
+                    "confirm_paid": prop("boolean", "Set true only after user approved paying via fal.ai"),
                 ]), required: ["prompt"])
         ) { [unowned self] a in
             let s = try requireStore()
@@ -310,6 +311,9 @@ extension MCPServer {
                 r.model = m
             }
             let provider = try audioProvider()
+            if provider is FalProvider {
+                try requirePaidConfirmation(tool: "sound_generate", detail: "fal.ai audio", args: a)
+            }
             let req = r, name = a["name"]?.string
             let res = try blocking { try await AudioAI.generate(req, name: name, store: s, provider: provider) }
             var lines = [
@@ -335,6 +339,7 @@ extension MCPServer {
                     "language": prop("string", "ISO code"),
                     "list": prop("boolean", "List local voices"),
                     "name": prop("string"),
+                    "confirm_paid": prop("boolean", "Set true only after user approved paying via fal.ai"),
                 ]))
         ) { [unowned self] a in
             if a["list"]?.bool == true {
@@ -355,6 +360,9 @@ extension MCPServer {
                 r.speed = a["speed"]?.double
                 r.language = a["language"]?.string
                 let provider = try audioProvider()
+                if provider is FalProvider {
+                    try requirePaidConfirmation(tool: "voice_generate", detail: "fal.ai voice", args: a)
+                }
                 let req = r, name = a["name"]?.string
                 let res = try blocking { try await AudioAI.generate(req, name: name, store: s, provider: provider) }
                 asset = res.asset
