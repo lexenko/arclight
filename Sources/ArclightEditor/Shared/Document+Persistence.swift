@@ -102,24 +102,7 @@ extension EditorDocument {
 
     func notedProjectWrite() { nextScan = .distantPast }
 
-    func refreshActivity(force: Bool = false) {
-        let f = ActivityLog.url(url)
-        let stamp = (try? FileManager.default.attributesOfItem(atPath: f.path)[.modificationDate]) as? Date
-        guard force || stamp != activityStamp else { return }
-        activityStamp = stamp
-        if !force, activityOffset > 0, let more = ActivityLog.read(project: url, after: activityOffset) {
-            activityOffset = more.offset
-            guard !more.entries.isEmpty else { return }
-            let known = Set(activity.suffix(64).map(\.id))
-            let fresh = more.entries.filter { !known.contains($0.id) }
-            guard !fresh.isEmpty else { return }
-            activity = Array((activity + fresh).suffix(400))
-            return
-        }
-        let size = ActivityLog.size(project: url)
-        activity = ActivityLog.read(project: url, limit: 400)
-        activityOffset = size
-    }
+    func refreshActivity(force: Bool = false) { activityMonitor.refresh(project: url, force: force) }
 
     func poll(scheduled: Bool = false) {
         refreshActivity()

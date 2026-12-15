@@ -38,7 +38,7 @@ browser, AirDrop, a zip or a chat message.
 
 ## Build and install it yourself
 
-You need the Command Line Tools (`xcode-select --install`); Xcode isn't required.
+Install full Xcode for the SwiftUI macros. If your active toolchain is the standalone Command Line Tools, set `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` in your shell before building.
 
 ```bash
 git clone https://github.com/xndrpr/arclight.git && cd arclight

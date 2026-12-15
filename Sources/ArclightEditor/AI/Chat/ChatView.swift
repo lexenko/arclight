@@ -22,6 +22,14 @@ struct ChatView: View {
                 )
                 .equatable()
             }
+            if let failure = chat.persistence.failure {
+                HStack {
+                    Label("Chat changes haven’t been saved", systemImage: "exclamationmark.triangle").font(UI.small)
+                        .foregroundStyle(UI.warning).help(failure)
+                    Spacer()
+                    Button("Retry") { chat.persistence.retryAndFlush() }.buttonStyle(PillButtonStyle(compact: true))
+                }.padding(8)
+            }
             if chat.limitedBackend == chat.kind {
                 HStack {
                     Text("Usage limit reached").font(UI.small).foregroundStyle(UI.warning)

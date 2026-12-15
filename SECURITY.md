@@ -2,11 +2,11 @@
 
 ## Supported versions
 
-Arclight is alpha software. Only the latest release receives fixes.
+Arclight is beta software. Only the latest release receives fixes.
 
 | Version | Supported |
 |---|---|
-| 0.1.x (alpha) | Yes, latest release only |
+| 0.1.x (beta) | Yes, latest release only |
 | Older builds and pre-release snapshots | No |
 
 ## Reporting a vulnerability
@@ -27,6 +27,20 @@ Please include:
 What to expect: an acknowledgement within a week, and a fix or a decision within 90 days. Arclight is maintained by
 volunteers, so these are aims, not guarantees. If a report turns out not to be a vulnerability we'll say why, and
 you're welcome to open a public issue then.
+
+## Sharing and agent permissions
+
+Use **File → Export Clean Project** to review the files in a new copy. Sending the original folder can expose
+chat transcripts, attachments, activity, scripts, private notes and previous versions. The export keeps visible scene
+content, languages, detected media, fonts and symbol packs. Check the list, media metadata and licensing before
+sharing. Open the copy to verify assets, especially if expressions construct paths dynamically.
+
+Arclight asks for one-time approval for paid fal.ai submissions through its MCP tools. Each fallback or additional
+job requires its own approval. Cancel, timeout and unavailable prompts deny the request. External asset imports,
+explicit replacement, scene and thumbnail deletion and requested external export locations also require approval.
+Editor chat cannot export outside the project. These controls apply to specific Arclight tools. The MCP process
+retains your OS permissions, and other tools available to a CLI agent have their own permission controls.
+Only open projects and connect agents you trust. Restricted project preview is still planned.
 
 ## Scope
 

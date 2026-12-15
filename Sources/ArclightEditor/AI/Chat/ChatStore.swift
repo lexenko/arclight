@@ -2,6 +2,7 @@ import ArclightCore
 import Foundation
 
 @Observable final class ChatStore {
+    let persistence = ChatPersistence()
     let project: URL
     private(set) var list: [ChatTranscript.Summary] = []
     private(set) var activeID: String = ""
@@ -26,12 +27,22 @@ import Foundation
 
     func controller(_ id: String) -> ChatController {
         if let c = open[id] { return c }
-        var t = ChatTranscript.load(id, project: project) ?? ChatTranscript()
-        t.id = id
+        let loaded = ChatTranscript.load(id, project: project)
+        var t = loaded ?? ChatTranscript()
+        if loaded == nil && index.chats.contains(where: { $0.id == id }) {
+            t.items = [
+                ChatItem(
+                    kind: .notice,
+                    text: "Couldn’t read the saved conversation. A new chat opened to protect the original file.")
+            ]
+        } else {
+            t.id = id
+        }
         return adopt(ChatController(project: project, transcript: t))
     }
 
     @discardableResult private func adopt(_ c: ChatController) -> ChatController {
+        c.persistence = persistence
         c.note = { [weak self] in self?.note() }
         c.checkpoint = { [weak self] in self?.checkpoint() ?? [:] }
         c.revert = { [weak self] in self?.revert($0) ?? [] }
@@ -95,11 +106,11 @@ import Foundation
     func rename(_ id: String, to name: String) { controller(id).rename(name) }
 
     func delete(_ id: String) {
-        if let c = open[id] { c.stop(); c.onChange = {} }
+        if let c = open[id] { c.deleted = true; c.stop(); c.onChange = {} }
         open[id] = nil
         index.chats.removeAll { $0.id == id }
         let p = project
-        ChatController.saver.async { ChatTranscript.delete(id, project: p) }
+        persistence.submit(id) { try ChatTranscript.delete(id, project: p) }
         if id == activeID {
             activeID = ""
             select(index.chats.first?.id ?? adopt(ChatController(project: project)).id)
@@ -117,6 +128,6 @@ import Foundation
 
     private func saveIndex() {
         let i = index, p = project
-        ChatController.saver.async { i.save(project: p) }
+        persistence.submit(".index") { try i.save(project: p) }
     }
 }

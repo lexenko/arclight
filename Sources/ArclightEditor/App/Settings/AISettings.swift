@@ -29,7 +29,6 @@ struct AISettings: View {
 
 struct ImageGenerationSettings: View {
     @State private var enabled = ImageSettings.enabled
-    @State private var confirmPaid = ImageSettings.confirmPaidGeneration
     @State private var models = ImageSettings.models
     @State private var showModelIds = false
     @State private var imagePopover = false
@@ -47,22 +46,10 @@ struct ImageGenerationSettings: View {
                     ))
                 Text("Enable AI image generation").font(UI.small).foregroundStyle(UI.text)
             }
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    ThemedSwitch(
-                        isOn: Binding(
-                            get: { confirmPaid },
-                            set: { v in
-                                confirmPaid = v; ImageSettings.confirmPaidGeneration = v
-                            }
-                        ))
-                    Text("Ask before paid fal.ai generation").font(UI.small).foregroundStyle(UI.text)
-                }
-                Text(
-                    "Blocks paid fal.ai calls in chat until you approve; on-device tools, Codex built-in image_gen, and Alibaba Token Plan run freely."
-                )
-                .font(.system(size: 10.5)).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
-            }
+            Text(
+                "Chat and external agents need your approval for each paid fal.ai request. Choose Allow Once in the macOS prompt to continue."
+            )
+            .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
                 let hasAlibaba = KeychainStore.alibabaKey() != nil
                 StatusDot(color: hasAlibaba && enabled ? UI.success : UI.faint)

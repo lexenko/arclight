@@ -125,11 +125,25 @@ Argument parsing and the commands: `open`, `render`, `export`, `mcp`, `validate`
   child `arclight mcp --project <path>` and talks to it with `MCPStdioClient`, so its calls are logged, revertible and
   shown in presence like any outside agent's ("Arclight Chat"), and the editor still never links `ArclightMCP`. Turns
   go to the Messages API with the user's key (Keychain), or, behind the `experimental.cliChat` flag, through the
-  user's own installed command-line agent with the same server attached. The transcript is `.arclight/chat.json`;
-  files the user attaches are copied to `.arclight/chat-files/` (`ChatAttachment`) and sent as image, document or
+  user's own installed command-line agent with the same server attached. Transcripts live in `.arclight/chats/`. The editor migrates the legacy `.arclight/chat.json` on load.
+  Files the user attaches are copied to `.arclight/chat-files/` (`ChatAttachment`) and sent as image, document or
   text blocks, with their paths so the AI can `asset_import` them.
 - **Notes.** Notes the user leaves for the agent are stored in `.arclight/notes.json`, pinned to a layer and a time;
   the agent reads them with `editor_state` / `note_list` and answers with `note_resolve`.
+
+## Ownership and error handling
+
+- The editor, CLI and MCP use `ProjectStore` for scene and thumbnail mutations. A directory lock coordinates
+  cooperating processes. Keep the revision check and commit together. Propagate write errors to the caller and
+  preserve the draft. Rebuildable indexes and caches may fall back to their source data.
+- `ActivityMonitor` owns the activity cursor and recent entries. `EditorDocument` coordinates refreshes.
+  `ChatPersistence` queues writes in order and retains the latest failed operation per file until retry or discard.
+- `AuthorizationPolicy` owns MCP decisions. Only the running stdio server enables native prompts. Tests inject
+  decisions. Bind the policy before passing a provider into asynchronous work. Each billable submission checks
+  permission immediately before sending, including fallback models. Agent arguments never grant approval.
+- `CleanProject` builds an allowlist from the typed project records and shared `MediaInventory`. Export rechecks
+  the reviewed manifest under a read lock and installs a staged folder without overwriting a destination.
+  Scene data and embedded metadata are still user content. The export does not redact them.
 
 ## Where to add X
 

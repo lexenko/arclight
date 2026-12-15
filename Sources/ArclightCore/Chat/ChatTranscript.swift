@@ -90,16 +90,26 @@ public struct ChatTranscript: Codable, Equatable, Sendable {
     }
 
     public static func load(_ id: String, project: URL) -> ChatTranscript? {
-        JSONFile.read(ChatTranscript.self, from: file(id, project: project))
+        guard (try? validate(id)) != nil else { return nil }
+        return JSONFile.read(ChatTranscript.self, from: file(id, project: project))
     }
 
-    public func save(project: URL) {
+    public func save(project: URL) throws {
         guard !items.isEmpty else { return }
-        try? JSONFile.write(self, to: Self.file(id, project: project), encoder: JSONEncoder())
+        try Self.validate(id)
+        try JSONFile.write(self, to: Self.file(id, project: project), encoder: JSONEncoder())
     }
 
-    public static func delete(_ id: String, project: URL) {
-        try? FileManager.default.removeItem(at: file(id, project: project))
+    fileprivate static func validate(_ id: String) throws {
+        try SafeName.component(id, what: "chat id")
+        guard id.lowercased() != "index" else { throw ModelError.invalid("Reserved chat id") }
+    }
+
+    public static func delete(_ id: String, project: URL) throws {
+        try validate(id)
+        do { try FileManager.default.removeItem(at: file(id, project: project)) } catch let error as CocoaError
+            where error.code == .fileNoSuchFile
+        { return }
     }
 
     public mutating func apply(_ e: ChatEvent, now: Date = Date()) {
@@ -245,12 +255,17 @@ public struct ChatIndex: Codable, Equatable, Sendable {
         var index = JSONFile.read(ChatIndex.self, from: url(project)) ?? ChatIndex()
         let legacy = ChatTranscript.legacyURL(project)
         if let t = JSONFile.read(ChatTranscript.self, from: legacy) {
-            if !t.items.isEmpty, !fm.fileExists(atPath: ChatTranscript.file(t.id, project: project).path) {
-                t.save(project: project)
-                index.active = t.id
-            }
-            if t.items.isEmpty || fm.fileExists(atPath: ChatTranscript.file(t.id, project: project).path) {
+            if t.items.isEmpty {
                 try? fm.removeItem(at: legacy)
+            } else if (try? ChatTranscript.validate(t.id)) != nil {
+                let file = ChatTranscript.file(t.id, project: project)
+                if !fm.fileExists(atPath: file.path) {
+                    // Keep the original for another attempt if storage is unavailable.
+                    do { try t.save(project: project); index.active = t.id } catch { return index }
+                }
+                if ChatTranscript.load(t.id, project: project) == t {
+                    try? fm.removeItem(at: legacy)
+                }
             }
         }
         let files =
@@ -265,11 +280,11 @@ public struct ChatIndex: Codable, Equatable, Sendable {
         }
         index.chats.sort { $0.date > $1.date }
         if let a = index.active, !ids.contains(a) { index.active = nil }
-        if index != before { index.save(project: project) }
+        if index != before { try? index.save(project: project) }  // Rebuildable from the transcripts.
         return index
     }
 
-    public func save(project: URL) { try? JSONFile.write(self, to: Self.url(project), encoder: JSONEncoder()) }
+    public func save(project: URL) throws { try JSONFile.write(self, to: Self.url(project), encoder: JSONEncoder()) }
 
     public mutating func note(_ s: ChatTranscript.Summary) {
         chats.removeAll { $0.id == s.id }

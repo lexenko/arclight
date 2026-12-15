@@ -277,16 +277,16 @@ private final class Events: @unchecked Sendable {
         defer { try? FileManager.default.removeItem(at: dir) }
         var t = ChatTranscript()
         t.items = [ChatItem(kind: .user, text: "Make a caterpillar scene\nwith 16 copies")]
-        t.save(project: dir)
+        try t.save(project: dir)
         var second = ChatTranscript()
         second.items = [ChatItem(kind: .user, text: "Louder"), ChatItem(kind: .user, text: "Still louder")]
         second.name = "Sound pass"
         second.updated = Date().addingTimeInterval(60)
-        second.save(project: dir)
+        try second.save(project: dir)
         let list = ChatIndex.load(project: dir).chats
         #expect(list.map(\.title) == ["Sound pass", "Make a caterpillar scene"] && list.map(\.messages) == [2, 1])
         #expect(ChatTranscript.load(t.id, project: dir)?.items.first?.text.hasPrefix("Make") == true)
-        ChatTranscript.delete(t.id, project: dir)
+        try ChatTranscript.delete(t.id, project: dir)
         #expect(ChatIndex.load(project: dir).chats.map(\.id) == [second.id])
     }
 

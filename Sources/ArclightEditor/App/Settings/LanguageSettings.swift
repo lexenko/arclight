@@ -3,29 +3,6 @@ import ArclightCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-struct MediaInventory {
-    var used = Set<String>()
-    var texts = Set<String>()
-    var images = Set<String>()
-
-    mutating func collect(_ value: JSONValue) {
-        switch value {
-        case .string(let path): used.insert((path as NSString).lastPathComponent)
-        case .array(let values): for v in values { collect(v) }
-        case .object(let values): for v in values.values { collect(v) }
-        default: break
-        }
-    }
-
-    mutating func add(_ nodes: [Node]) {
-        for n in nodes {
-            for (key, prop) in n.props where key != "text" { collect(prop.json) }
-            if n.type == "text", let key = n.props["text"]?.json.string, !key.isEmpty { texts.insert(key) }
-            if n.type == "image", let key = n.props["src"]?.json.string, !key.isEmpty { images.insert(key) }
-        }
-    }
-}
-
 struct MediaSnapshot: Equatable, Sendable {
     let scenes: [ArclightCore.Scene]
     let pages: [String: Thumbnail]
@@ -43,17 +20,12 @@ struct MediaSnapshot: Equatable, Sendable {
 
     func inventory() -> MediaInventory {
         var inventory = MediaInventory()
-        for s in scenes {
-            inventory.add(s.nodes)
-            if let a = s.audio { inventory.collect(.string(a.src)) }
-            for a in s.sounds ?? [] { inventory.collect(.string(a.src)) }
-        }
+        for s in scenes { inventory.add(s) }
         for page in pages.values {
             for board in page.artboards { inventory.add(board.nodes) }
         }
         if let board { inventory.add(board.nodes) }
-        for value in project.theme.values { inventory.collect(value) }
-        for v in project.languages.values { for path in v.images.values { inventory.collect(.string(path)) } }
+        inventory.add(project)
         for path in StyleLibrary.readProject(url)?.references ?? [] { inventory.collect(.string(path)) }
         return inventory
     }

@@ -87,7 +87,7 @@ extension MCPServer {
             o.transparent = a["transparent"]?.bool
             let dir =
                 try a["out_dir"]?.string.map { try outputURL($0, in: s) }
-                ?? s.url.appendingPathComponent(ProjectLayout.exports)
+                ?? outputURL(s.url.appendingPathComponent(ProjectLayout.exports).path, in: s)
             let exporter = Exporter(renderer: try renderer())
             var lines: [String] = []
             if let t = a["frame"]?.double {
@@ -148,6 +148,14 @@ extension MCPServer {
                 throw ToolError("no file at \(src.path)")
             }
             var name = try a["name"]?.string.map { try SafeName.fileName($0) }
+            src = try authorization.externalFile(src, in: s)
+            if a["replace"]?.bool == true {
+                let destination = name ?? src.lastPathComponent
+                try authorization.authorize(
+                    .init(
+                        capability: .replace, operation: "Replace asset", detail: destination,
+                        project: s.url.lastPathComponent))
+            }
             var file = src
             if src.pathExtension.lowercased() == "blend" {
                 let base =
@@ -197,7 +205,7 @@ extension MCPServer {
         let userScale = try a["scale"]?.double.map { try SafeNumber.positive($0, "scale", max: SafeNumber.maxScale) }
         let dir =
             try a["out_dir"]?.string.map { try outputURL($0, in: s) }
-            ?? s.url.appendingPathComponent(ProjectLayout.exports)
+            ?? outputURL(s.url.appendingPathComponent(ProjectLayout.exports).path, in: s)
         let ex = StillExporter(renderer: try renderer())
         var lines: [String] = []
         for aid in ids {

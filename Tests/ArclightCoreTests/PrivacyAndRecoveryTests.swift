@@ -1,0 +1,143 @@
+import Foundation
+import Testing
+import os
+
+@testable import ArclightCore
+@testable import ArclightEditor
+@testable import ArclightMCP
+
+struct PrivacyAndRecoveryTests {
+    let fm = FileManager.default
+
+    @Test func shareOnlyReviewedFiles() throws {
+        var scene = Scene(id: "intro", duration: 3)
+        scene.nodes = [
+            Node(id: "pic", type: "image", props: ["src": .value("hero.png")]),
+            Node(id: "caption", type: "text", props: ["text": .value("private.png")]),
+        ]
+        var draft = Scene(id: "draft", duration: 2)
+        draft.draft = true
+        let box = try TempProject(scenes: [scene, draft])
+        let dest = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".arclight")
+        defer { box.remove(); try? fm.removeItem(at: dest) }
+        for name in ["hero.png", "private.png"] {
+            try Data([1]).write(to: box.store.assetsURL.appendingPathComponent(name))
+        }
+        var t = ChatTranscript()
+        t.items = [ChatItem(kind: .user, text: "personal")]
+        try t.save(project: box.url)
+        try Data([2]).write(to: box.url.appendingPathComponent("notes.txt"))
+        let plan = try CleanProject(project: box.url)
+        #expect(plan.files == ["assets/hero.png", "project.json", "scenes/intro.json"])
+        try plan.write(to: dest)
+        #expect(try ProjectStore(url: dest).scene("intro").rev == 0)
+        #expect(!fm.fileExists(atPath: dest.appendingPathComponent(".arclight").path))
+        #expect(!fm.fileExists(atPath: dest.appendingPathComponent(".history").path))
+        #expect(throws: (any Error).self) { try plan.write(to: dest) }
+        #expect(try Data(contentsOf: dest.appendingPathComponent("assets/hero.png")) == Data([1]))
+        #expect(ChatTranscript.load(t.id, project: box.url) != nil)
+    }
+
+    @Test func changedProjectAndLinkedMediaRefuseExport() throws {
+        let box = try TempProject(scenes: [Scene(id: "s", duration: 4)])
+        defer { box.remove() }
+        let plan = try CleanProject(project: box.url)
+        var scene = try box.store.scene("s")
+        scene.nodes = [Node(id: "i", type: "image", props: ["src": .value("link.png")])]
+        try box.store.save(scene: scene)
+        let dest = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".arclight")
+        #expect(throws: ModelError.self) { try plan.write(to: dest) }
+        #expect(!fm.fileExists(atPath: dest.path))
+        try fm.createSymbolicLink(
+            at: box.store.assetsURL.appendingPathComponent("link.png"),
+            withDestinationURL: box.url.appendingPathComponent("project.json"))
+        #expect(throws: ModelError.self) { try CleanProject(project: box.url) }
+    }
+
+    @Test func failedChatSavesRetainLatestVersion() throws {
+        let box = try TempProject()
+        defer { box.remove() }
+        let hidden = box.url.appendingPathComponent(".arclight")
+        try Data().write(to: hidden)
+        let chat = ChatController(project: box.url)
+        chat.transcript.items = [ChatItem(kind: .user, text: "first")]
+        chat.persist()
+        #expect(!chat.persistence.retryAndFlush())
+        chat.transcript.items.append(ChatItem(kind: .user, text: "second"))
+        chat.persist()
+        #expect(!chat.persistence.retryAndFlush())
+        try fm.removeItem(at: hidden)
+        #expect(chat.persistence.retryAndFlush())
+        #expect(ChatTranscript.load(chat.id, project: box.url)?.items.map(\.text) == ["first", "second"])
+    }
+
+    @Test func unreadableTranscriptCannotBeOverwrittenByNewMessages() throws {
+        let box = try TempProject()
+        defer { box.remove() }
+        var t = ChatTranscript()
+        t.items = [ChatItem(kind: .user, text: "original")]
+        try t.save(project: box.url)
+        var index = ChatIndex()
+        index.note(t.summary)
+        try index.save(project: box.url)
+        let file = ChatTranscript.file(t.id, project: box.url)
+        let damaged = Data("{".utf8)
+        try damaged.write(to: file)
+        let store = ChatStore(project: box.url)
+        #expect(store.active.id != t.id)
+        store.active.transcript.items.append(ChatItem(kind: .user, text: "new"))
+        store.active.persist()
+        #expect(store.persistence.retryAndFlush())
+        #expect(try Data(contentsOf: file) == damaged)
+    }
+
+    @Test func modelChangesKeepApprovalChecks() throws {
+        let box = try TempProject()
+        defer { box.remove() }
+        let server = MCPServer(projectPath: box.url.path)
+        let provider = try server.authorized(FalProvider(key: "test"), operation: "model_generate")
+        let changed = provider.generating(with: "image").modelling(with: "3d")
+        #expect(throws: ToolError.self) { try changed.authorizeSubmission?("image") }
+        #expect(throws: ToolError.self) { try changed.authorizeSubmission?("3d") }
+    }
+
+    @Test func permissionsArePerCallAndFailClosed() throws {
+        let box = try TempProject(scenes: [Scene(id: "s", duration: 2)])
+        defer { box.remove() }
+        let external = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
+        try Data([1]).write(to: external)
+        defer { try? fm.removeItem(at: external) }
+        let server = MCPServer(projectPath: box.url.path)
+        #expect(throws: ToolError.self) {
+            try server.authorized(FalProvider(key: "test"), operation: "audio_transcribe").authorizeSubmission?(
+                "scribe")
+        }
+        let tool = try #require(server.tools.first { $0.name == "asset_import" })
+        let args: [String: JSONValue] = ["path": .string(external.path), "confirm_paid": true]
+        #expect(throws: ToolError.self) { try tool.run(args) }
+        #expect(throws: ToolError.self) { try server.outputURL(external.path, in: box.store) }
+        let delete = try #require(server.tools.first { $0.name == "scene_delete" })
+        #expect(throws: ToolError.self) { try delete.run(["scene": "s"]) }
+        let decisions = OSAllocatedUnfairLock(initialState: [AuthorizationPolicy.Request]())
+        server.authorization.approve = { request in
+            decisions.withLock {
+                $0.append(request); return $0.count == 1 && request.capability == .read
+            }
+        }
+        _ = try tool.run(args)
+        #expect(throws: ToolError.self) { try tool.run(args) }
+        #expect(decisions.withLock { $0.count } == 2)
+        #expect(try ProjectStore(url: box.url).scene("s").duration == 2)
+    }
+
+    @Test func activityRefreshDoesNotDuplicateEntries() throws {
+        let box = try TempProject()
+        defer { box.remove() }
+        let monitor = ActivityMonitor()
+        let entry = ActivityEntry(source: .editor, tool: "edit", summary: "ok", write: true)
+        ActivityLog.append(entry, project: box.url)
+        monitor.refresh(project: box.url)
+        monitor.refresh(project: box.url, force: true)
+        #expect(monitor.entries == [entry])
+    }
+}

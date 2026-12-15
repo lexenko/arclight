@@ -35,7 +35,7 @@ extension Dictionary where Key == String, Value == JSONValue {
 extension MCPServer {
     func outputURL(_ path: String, in s: ProjectStore) throws -> URL {
         let url = URL(expandingPath: path)
-        guard chat else { return url }
+        guard chat else { return try authorization.externalFile(url, in: s, writing: true) }
         let root = PathGuard.resolvedPath(s.url)
         guard PathGuard.isInside(url, root: s.url) else {
             throw ToolError("in the editor's chat, files are only written inside the project: \(root)")

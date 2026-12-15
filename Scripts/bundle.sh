@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds Arclight.app (release) into ./dist, ad-hoc signed. No Xcode needed.
+# Builds Arclight.app (release) into ./dist, ad-hoc signed. Use full Xcode for SwiftUI macros.
 # The same binary inside the bundle also serves the CLI and MCP:
 #   dist/Arclight.app/Contents/MacOS/arclight mcp
 set -euo pipefail
@@ -80,6 +80,7 @@ if [[ -n "${DEVELOPER_ID:-}" ]]; then
     ditto -c -k --keepParent "$APP" dist/Arclight-notarize.zip
     xcrun notarytool submit dist/Arclight-notarize.zip --keychain-profile "$NOTARY_PROFILE" --wait
     xcrun stapler staple "$APP"
+    xcrun stapler validate "$APP"
     rm dist/Arclight-notarize.zip
   fi
 else

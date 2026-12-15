@@ -56,7 +56,8 @@ import QuartzCore
     let exportJob = ExportJob()
     @ObservationIgnored var onCinemaChange: ((Bool) -> Void)?
 
-    var activity: [ActivityEntry] = []
+    let activityMonitor = ActivityMonitor()
+    var activity: [ActivityEntry] { activityMonitor.entries }
     var flashIds: Set<String> = []
     var multiSelection: Set<String> = []
     var soloIds: Set<String> = []
@@ -98,8 +99,6 @@ import QuartzCore
     @ObservationIgnored var savePending: DispatchWorkItem?
     @ObservationIgnored var stamps: [String: Date] = [:]
     @ObservationIgnored var stateWork: DispatchWorkItem?
-    @ObservationIgnored var activityStamp: Date?
-    @ObservationIgnored var activityOffset: UInt64 = 0
     @ObservationIgnored var zoomTween: Timer?
     @ObservationIgnored var lastScrubPublish: CFTimeInterval = 0
     @ObservationIgnored var scrubPublish: DispatchWorkItem?

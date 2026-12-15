@@ -45,6 +45,7 @@ enum MainMenu {
             item("Rename Project…", #selector(W.renameProject(_:)), ""),
             item("Save", #selector(W.saveDocument(_:)), "s"),
             item("Export…", #selector(W.exportDocument(_:)), "e"),
+            item("Export Clean Project…", #selector(W.exportCleanProject(_:))),
             item("Show in Finder", #selector(W.revealProject(_:)), "r", [.command, .shift]),
             .separator(),
             item("Close", #selector(NSWindow.performClose(_:)), "w"),

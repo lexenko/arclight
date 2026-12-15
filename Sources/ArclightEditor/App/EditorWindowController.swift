@@ -42,7 +42,19 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func windowShouldClose(_ sender: NSWindow) -> Bool { doc.saveNow().succeeded }
+    func windowShouldClose(_ sender: NSWindow) -> Bool { canLeaveProject() }
+
+    func canLeaveProject() -> Bool {
+        guard doc.saveNow().succeeded else { return false }
+        guard doc.existingChats?.persistence.retryAndFlush() == false else { return true }
+        let alert = NSAlert()
+        alert.messageText = "Chat changes haven’t been saved"
+        alert.informativeText =
+            "Check the project folder’s permissions and free space. Closing now will discard unsaved chat changes."
+        alert.addButton(withTitle: "Keep Open")
+        alert.addButton(withTitle: "Discard Chat Changes").hasDestructiveAction = true
+        return alert.runModal() == .alertSecondButtonReturn
+    }
 
     func windowWillClose(_ notification: Notification) {
         doc.chatWindow?.close()

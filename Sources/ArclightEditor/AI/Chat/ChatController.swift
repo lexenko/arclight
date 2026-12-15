@@ -244,5 +244,6 @@ import Foundation
         }
     }
 
-    static let saver = DispatchQueue(label: "arclight.chat.save", qos: .utility)
+    var persistence = ChatPersistence()
+    @ObservationIgnored var deleted = false
 }

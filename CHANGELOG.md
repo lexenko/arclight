@@ -12,6 +12,9 @@ project format; older projects keep loading.
 
 Beta for macOS. Quick Start lets you enable the optional Thumbnails workspace. You can change it later under Settings → Appearance.
 
+- Review files with File → Export Clean Project before sharing. The copy leaves out chats, private notes, history and editor state.
+- Approve paid fal.ai jobs in a native prompt. External imports, asset replacement, scene and thumbnail deletion and exports outside the project also ask for approval through Arclight’s agent tools.
+- Retry failed chat saves. Pending changes stay in memory while the project is open.
 - Conflicting saves keep your draft open. Save a copy to preserve both versions. Failed reloads keep the last working project visible.
 - Importing another file with the same name keeps both files by default. Agents can request replacement explicitly.
 - Docked chat floats when space is tight and returns to the dock when the window grows.
@@ -51,7 +54,7 @@ Beta for macOS. Quick Start lets you enable the optional Thumbnails workspace. Y
 ### Added
 
 - Persistent visual style memory (`StyleProfile`, `StyleLibrary`) stored per project in `.arclight/style.json` and globally across projects in `library/styles/<id>/` (including reference assets and theme tokens), managed via `style_get`, `style_set`, `style_presets`, `style_apply`, `style_save`, and `style_delete` MCP tools, `<visual_style>` / `<project_scenes>` chat context injection, and a Visual Style popover editor in the AI panel.
-- Codex built-in `image_gen` preference (`--native-image-gen`, `"Codex built-in"` catalog option, and `CodexStreamParser` support for native Codex image generation events) plus a `confirm_paid: true` confirmation gate before paid `fal.ai` generation calls (configurable via "Ask before paid fal.ai generation" in Settings ▸ AI ▸ Image & 3D).
+- Codex built-in `image_gen` preference (`--native-image-gen`, `"Codex built-in"` catalog option, and `CodexStreamParser` support for native Codex image generation events).
 - Dedicated `guide("motion")` craft guide and `SceneCritic` non-blocking motion diagnostics flagging mostly-static visual plates and abrupt unbridged slideshow cuts.
 
 ### Changed

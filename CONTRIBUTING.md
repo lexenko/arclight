@@ -8,10 +8,10 @@ Please read the [code of conduct](CODE_OF_CONDUCT.md) first. Report security pro
 
 ## Setup
 
-You need macOS 14 or later and the Swift 6.1 toolchain. The Command Line Tools are enough; Xcode is not needed.
+You need macOS 14 or later and full Xcode for the editor’s SwiftUI macros. CI uses Xcode 16.4 with Swift 6.1. This beta was also built locally with Xcode 27.2.
 
 ```bash
-xcode-select --install            # Command Line Tools
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer  # Adjust to your Xcode installation
 git clone https://github.com/xndrpr/arclight.git && cd arclight
 swift build                       # debug build
 swift test                        # unit, render and editor-model tests

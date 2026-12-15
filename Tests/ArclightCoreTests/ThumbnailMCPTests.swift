@@ -153,6 +153,7 @@ import Testing
         #expect(try ProjectStore(url: tp.url).thumbnail("ep12").theme == .project)
 
         #expect(text(try run(s, "thumbnail_list", [:])).contains("ep12"))
+        s.authorization.approve = { $0.capability == .delete }
         _ = try run(s, "thumbnail_delete", ["thumbnail": "ep12"])
         #expect(try ProjectStore(url: tp.url).thumbnails.isEmpty)
     }

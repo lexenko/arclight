@@ -216,7 +216,7 @@ extension MCPServer {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw ToolError("reference asset path is empty") }
         if trimmed.contains("/") {
-            return try s.importAsset(from: URL(expandingPath: trimmed))
+            return try s.importAsset(from: authorization.externalFile(URL(expandingPath: trimmed), in: s))
         }
         let name = try SafeName.fileName(trimmed, what: "reference asset")
         let asset = s.assetsURL.appendingPathComponent(name)

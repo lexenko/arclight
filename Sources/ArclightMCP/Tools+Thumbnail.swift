@@ -225,6 +225,8 @@ extension MCPServer {
             let s = try requireStore()
             let id = try a.str("thumbnail")
             _ = try s.thumbnail(id)
+            try authorization.authorize(
+                .init(capability: .delete, operation: "Delete thumbnail", detail: id, project: s.url.lastPathComponent))
             try s.deleteThumbnail(id)
             return text("deleted thumbnail \(id)")
         }

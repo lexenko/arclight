@@ -140,7 +140,7 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
             Codex image generation:
             - You have Codex's built-in `image_gen` tool included in the user's Codex subscription (supports reference images and transparent backgrounds).
             - For illustrations, plates, textures, sprites, and look exploration on Codex, ALWAYS prefer your native `image_gen` tool (then save into the project with `asset_write` base64 or `asset_import` path) instead of Arclight's paid `fal.ai` `image_generate`.
-            - Never invoke paid `fal.ai` tools without explicitly asking the user first and passing `confirm_paid: true`.
+            - Never invoke paid `fal.ai` tools without explicitly asking the user first and receiving native approval.
             """
         let sys =
             cliSession == nil

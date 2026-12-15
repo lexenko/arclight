@@ -33,6 +33,8 @@ public struct FalProvider: ImageProvider {
     let models: Models
     let session: URLSession
     let base: URL
+    /// Called immediately before each billable submission, including fallback models.
+    public var authorizeSubmission: (@Sendable (String) throws -> Void)?
     var poll: TimeInterval = 0.8
     var timeout: TimeInterval = 180
 
@@ -88,7 +90,7 @@ public struct FalProvider: ImageProvider {
         var m = models
         m.generate = model
         var p = FalProvider(key: key, models: m, session: session, base: base)
-        p.poll = poll; p.timeout = timeout
+        p.poll = poll; p.timeout = timeout; p.authorizeSubmission = authorizeSubmission
         return p
     }
 
@@ -96,7 +98,7 @@ public struct FalProvider: ImageProvider {
         var m = models
         m.model3D = model
         var p = FalProvider(key: key, models: m, session: session, base: base)
-        p.poll = poll; p.timeout = timeout
+        p.poll = poll; p.timeout = timeout; p.authorizeSubmission = authorizeSubmission
         return p
     }
 
@@ -210,6 +212,9 @@ public struct FalProvider: ImageProvider {
     }
 
     func result(_ model: String, _ input: [String: JSONValue]) async throws -> JSONValue {
+        try Task.checkCancellation()
+        try authorizeSubmission?(model)
+        try Task.checkCancellation()
         let submitURL = base.appendingPathComponent(model)
         let submitted = try await json(
             request(submitURL, method: "POST", body: try JSONEncoder().encode(JSONValue.object(input))))

@@ -53,9 +53,10 @@ extension ChatController {
     }
 
     func persist() {
+        guard !deleted else { return }
         transcript.updated = Date()
         let t = transcript, p = project
-        Self.saver.async { t.save(project: p) }
+        persistence.submit(t.id) { try t.save(project: p) }
         onChange()
     }
 }

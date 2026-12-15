@@ -2,6 +2,7 @@ import CoreText
 import Darwin
 import Foundation
 import Observation
+import os
 
 @Observable public final class ProjectStore {
     public let url: URL
@@ -21,16 +22,16 @@ import Observation
     }
 
     @ObservationIgnored var diskIndex: Project?
-    private static let fontLock = NSLock()
-    private static var registeredFonts = Set<String>()
+    private static let fontLock = OSAllocatedUnfairLock(initialState: Set<String>())
     public static func registerFonts(in project: URL) {
-        fontLock.lock(); defer { fontLock.unlock() }
-        let dir = project.appendingPathComponent("fonts")
-        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
-        for f in files
-        where ["ttf", "otf", "ttc"].contains(f.pathExtension.lowercased()) && !registeredFonts.contains(f.path) {
-            CTFontManagerRegisterFontsForURL(f as CFURL, .process, nil)
-            registeredFonts.insert(f.path)
+        fontLock.withLock { registeredFonts in
+            let dir = project.appendingPathComponent("fonts")
+            let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+            for f in files
+            where ["ttf", "otf", "ttc"].contains(f.pathExtension.lowercased()) && !registeredFonts.contains(f.path) {
+                CTFontManagerRegisterFontsForURL(f as CFURL, .process, nil)
+                registeredFonts.insert(f.path)
+            }
         }
     }
 

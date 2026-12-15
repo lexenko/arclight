@@ -32,6 +32,7 @@ import Testing
         let intro = try ProjectStore(url: tp.url).scene("intro")
         #expect(!intro.isDraft && intro.theme == nil && intro.nodes.count == 1)
 
+        server.authorization.approve = { $0.capability == .delete }
         #expect(try run(server, "scene_delete", ["drafts": true]) == "deleted drafts: look-a")
         let after = try ProjectStore(url: tp.url)
         #expect(after.draftScenes.isEmpty && after.orderedScenes.map(\.id) == ["main", "intro"])

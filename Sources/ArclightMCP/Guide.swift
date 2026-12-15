@@ -379,7 +379,7 @@ enum Guide {
         model for objects and figures. First library_search {query} — free realistic CC0 models (furniture, props, plants, food, \
         tools, lamps) and textures (wood, stone, fabric for box faces) — then library_import {id, scene, x, y, z, size}. Only when nothing fits: \
         model_generate {prompt, scene, x, y, z, size, material, quality} makes one object per call (1–2 min, paid: reuse a \
-        model across scenes and instance it for crowds, and get user approval before each paid fal.ai call and pass confirm_paid:true). quality "draft" (Trellis, $0.02) for things seen small or \
+        model across scenes and instance it for crowds, and get user approval before each paid fal.ai call). quality "draft" (Trellis, $0.02) for things seen small or \
         far; "standard" (Trellis 2, $0.30, clean shape and textures) for anything the camera gets close to — draft models look rough in close-ups. Describe only the object and its material; for people use faceless figures, e.g. \
         "faceless matte white mannequin sitting, hands on knees" or "faceless clay hand, palm open". pivot "bottom" with y = floor y stands it on the floor; \
         turn it with rotationY. Generated and library models are still; a model the user brings (.glb/.gltf exported with \
@@ -463,7 +463,7 @@ enum Guide {
         # AI pixels (image_status says what's available)
         - image_remove_bg {layer} — on-device and free: cut a person/object out of a photo, then add effects.outline for the sticker look.
         - image_select_subject {layer} — the subject's box in canvas px (place text beside it, or use it as an image_fill rect).
-        - If running inside Codex, prefer your native subscription `image_gen` tool (then save with `asset_write` / `asset_import`) or Alibaba Token Plan before calling paid `fal.ai` tools. Paid `fal.ai` calls (`image_generate`, `image_fill`, `image_expand`, `image_upscale`, `image_depth`, `model_generate`) require user confirmation (`confirm_paid:true` after asking in chat).
+        - If running inside Codex, prefer your native subscription `image_gen` tool (then save with `asset_write` / `asset_import`) or Alibaba Token Plan before calling paid `fal.ai` tools. Paid `fal.ai` calls (`image_generate`, `image_fill`, `image_expand`, `image_upscale`, `image_depth`, `model_generate`) require user confirmation in Arclight’s native dialog.
         - `image_generate` (Alibaba Token Plan or fal.ai): no words in generated art unless requested; pass `transparent:true` for separate moving sprites/cut-outs. Pass `model` only when needed. Also available: `image_fill`, `image_expand`, `image_upscale` (paid fal.ai).
         - All take scene, or thumbnail + artboard. Results are new assets plus normal layer edits (revertible via history).
 

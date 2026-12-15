@@ -42,18 +42,23 @@ public final class MCPServer {
         nativeImageGen || (presence.client?.lowercased().contains("codex") == true)
     }
 
-    func requirePaidConfirmation(
-        tool: String, detail: String, args: [String: JSONValue], allowNativeImageHint: Bool = false
-    ) throws {
-        guard chat, ImageSettings.confirmPaidGeneration, args["confirm_paid"]?.bool != true else { return }
-        if allowNativeImageHint, hasNativeImageGen {
-            throw ToolError(
-                "Paid fal.ai generation (\(detail)) requires user confirmation. You have Codex's built-in image_gen tool included in the user's subscription (supports reference images & transparent backgrounds) — use it instead and import the result with asset_write or asset_import. Only retry \(tool) with confirm_paid:true after the user explicitly approves paying via fal.ai."
-            )
+    var authorization = AuthorizationPolicy()
+
+    func authorized<T>(_ provider: T, operation: String) throws -> T {
+        guard var fal = provider as? FalProvider else { return provider }
+        guard let project = store?.url.lastPathComponent else {
+            throw ToolError("Open a project before requesting paid generation.")
         }
-        throw ToolError(
-            "Paid fal.ai tool '\(tool)' (\(detail)) requires user confirmation before billing. Ask the user in chat first, then retry with confirm_paid:true (or they can turn off 'Ask before paid fal.ai generation' in Settings ▸ AI)."
-        )
+        let policy = authorization
+        fal.authorizeSubmission = { model in
+            let detail =
+                ModelCatalog.entry(model).map { "\($0.label), \($0.priceNote)" }
+                ?? AudioCatalog.entry(model).map { "\($0.label), \($0.note)" }
+                ?? "\(model) · Price unavailable"
+            try policy.authorize(.init(capability: .paid, operation: operation, detail: detail, project: project))
+        }
+        guard let secured = fal as? T else { throw ToolError("Could not configure paid approval.") }
+        return secured
     }
 
     func renderer() throws -> Renderer {
@@ -70,6 +75,7 @@ public final class MCPServer {
     }
 
     public func run() {
+        authorization = .interactive
         if ProcessInfo.processInfo.environment["ARCLIGHT_CONNECTION_CHECK"] != "1" { startPresence() }
         while let line = readLine(strippingNewline: true) {
             if line.trimmingCharacters(in: .whitespaces).isEmpty { continue }

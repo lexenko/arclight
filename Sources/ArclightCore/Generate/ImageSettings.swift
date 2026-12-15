@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 public enum ImageSettings {
     @TaskLocal private static var taskURL: URL?
@@ -9,31 +10,29 @@ public enum ImageSettings {
 
     static var url: URL { taskURL ?? AppPaths.support.appendingPathComponent("image-settings.json") }
 
-    struct Stored: Codable, Equatable {
+    struct Stored: Codable, Equatable, Sendable {
         var models: FalProvider.Models?
         var enabled: Bool?
-        var confirmPaidGeneration: Bool?
     }
 
-    private static let lock = NSLock()
-    nonisolated(unsafe) private static var memo: (path: String, mtime: Date?, stored: Stored)?
+    private static let memo = OSAllocatedUnfairLock<(path: String, mtime: Date?, stored: Stored)?>(initialState: nil)
 
     static func read() -> Stored {
         let u = url
         let mtime = (try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-        if let m = lock.withLock({ memo }), m.path == u.path, m.mtime == mtime {
+        if let m = memo.withLock({ $0 }), m.path == u.path, m.mtime == mtime {
             return m.stored
         }
         let s = JSONFile.read(Stored.self, from: u) ?? Stored()
-        lock.withLock { memo = (u.path, mtime, s) }
+        memo.withLock { $0 = (u.path, mtime, s) }
         return s
     }
 
     static func write(_ s: Stored) {
         let u = url
-        try? JSONFile.write(s, to: u, encoder: JSONEncoder())
+        do { try JSONFile.write(s, to: u, encoder: JSONEncoder()) } catch { return }
         let mtime = (try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-        lock.withLock { memo = (u.path, mtime, s) }
+        memo.withLock { $0 = (u.path, mtime, s) }
     }
 
     public static var models: FalProvider.Models {
@@ -46,8 +45,4 @@ public enum ImageSettings {
         set { var s = read(); s.enabled = newValue; write(s) }
     }
 
-    public static var confirmPaidGeneration: Bool {
-        get { read().confirmPaidGeneration ?? true }
-        set { var s = read(); s.confirmPaidGeneration = newValue; write(s) }
-    }
 }

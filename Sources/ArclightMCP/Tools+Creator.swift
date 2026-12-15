@@ -77,7 +77,8 @@ extension MCPServer {
                 }
             } else {
                 let v = try a.str("video")
-                let url = v.contains("/") ? URL(expandingPath: v) : s.assetsURL.appendingPathComponent(v)
+                let url = try authorization.externalFile(
+                    v.contains("/") ? URL(expandingPath: v) : s.assetsURL.appendingPathComponent(v), in: s)
                 guard FileManager.default.fileExists(atPath: url.path) else {
                     throw ToolError("no video at \(url.path)")
                 }
@@ -135,7 +136,7 @@ extension MCPServer {
                 let data = try blocking { try await ReferenceAnalyzer.fetchYouTubeThumbnail(yt) }
                 name = try AssetWriter.writeImage(data, name: "ref-\(yt).jpg", to: s).src
             } else if src.contains("/") {
-                name = try s.importAsset(from: URL(expandingPath: src))
+                name = try s.importAsset(from: authorization.externalFile(URL(expandingPath: src), in: s))
             } else {
                 guard FileManager.default.fileExists(atPath: s.assetsURL.appendingPathComponent(src).path) else {
                     throw ToolError("no asset \(src)")
@@ -160,7 +161,8 @@ extension MCPServer {
         ) { [unowned self] a in
             let s = try requireStore()
             let v = try a.str("asset")
-            let url = v.contains("/") ? URL(expandingPath: v) : s.assetsURL.appendingPathComponent(v)
+            let url = try authorization.externalFile(
+                v.contains("/") ? URL(expandingPath: v) : s.assetsURL.appendingPathComponent(v), in: s)
             let img = try ImageData.load(url)
             let r = ReferenceAnalyzer.analyze(img)
             var blocks: [JSONValue] = []

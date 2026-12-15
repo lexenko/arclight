@@ -135,7 +135,7 @@ extension MCPServer {
         if let c = Transcript.cached(file, store: s) {
             (t, fresh) = (c, false)
         } else {
-            let provider = try transcriptProvider()
+            let provider = try authorized(transcriptProvider(), operation: "audio_transcribe")
             (t, fresh) = try blocking {
                 try await Transcript.of(file, language: language, store: s, provider: provider)
             }

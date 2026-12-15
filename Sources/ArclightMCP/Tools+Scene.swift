@@ -137,11 +137,19 @@ extension MCPServer {
             let s = try requireStore()
             if a["drafts"]?.bool == true {
                 let ids = s.draftScenes.map(\.id)
+                if !ids.isEmpty {
+                    try authorization.authorize(
+                        .init(
+                            capability: .delete, operation: "Delete all draft scenes (\(ids.count))",
+                            detail: ids.joined(separator: ", "), project: s.url.lastPathComponent))
+                }
                 for id in ids { try s.deleteScene(id) }
                 return text(ids.isEmpty ? "no drafts" : "deleted drafts: \(ids.joined(separator: ", "))")
             }
             let id = try a.str("scene")
             _ = try s.scene(id)
+            try authorization.authorize(
+                .init(capability: .delete, operation: "Delete scene", detail: id, project: s.url.lastPathComponent))
             try s.deleteScene(id)
             return text("deleted \(id)")
         }

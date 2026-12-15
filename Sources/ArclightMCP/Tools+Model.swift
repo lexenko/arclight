@@ -26,11 +26,10 @@ extension MCPServer {
                         "size": prop("number", "Max px (400)"),
                         "material": prop(
                             "string", nil, extra: ["enum": ["matte", "glossy", "clay"]]),
-                        "confirm_paid": prop("boolean", "Set true only after user approved paying via fal.ai"),
                     ])
             ) { [unowned self] a in
                 let s = try requireStore()
-                var provider = try falProvider()
+                var provider = try falProvider("model_generate")
                 var chosen3D = ImageSettings.models.model3D
                 if let m = a["model"]?.string?.trimmingCharacters(in: .whitespaces).lowercased(), !m.isEmpty,
                     m != ModelCatalog.auto
@@ -44,9 +43,6 @@ extension MCPServer {
                 if let fal = provider as? FalProvider { provider = fal.modelling(with: chosen3D) }
                 let model3DProvider = provider
                 let made3D = ModelCatalog.entry(chosen3D).map { "\($0.label), \($0.priceNote)" } ?? chosen3D
-                if model3DProvider is FalProvider {
-                    try requirePaidConfirmation(tool: "model_generate", detail: made3D, args: a)
-                }
                 let prompt = a["prompt"]?.string, source = a["source"]?.string, name = a["name"]?.string
                 guard prompt?.isEmpty == false || source?.isEmpty == false else {
                     throw ToolError("give a prompt or a source picture")

@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import Testing
+import os
 
 @testable import ArclightCore
 @testable import ArclightEditor
@@ -846,10 +847,6 @@ import Testing
         let session = URLSession(configuration: cfg)
 
         try ImageSettings.withOverrideURL(dir.appendingPathComponent("img.json")) {
-            #expect(ImageSettings.confirmPaidGeneration)
-            ImageSettings.confirmPaidGeneration = false
-            #expect(!ImageSettings.confirmPaidGeneration)
-            ImageSettings.confirmPaidGeneration = true
 
             #expect(ImageModelList.label(ModelCatalog.codexBuiltin) == "Codex built-in")
             #expect(KeychainStore.imageProvider(model: ModelCatalog.codexBuiltin) == nil)
@@ -868,6 +865,16 @@ import Testing
                 key: "k-test", session: session, base: URL(string: "https://queue.test")!)
             fal.poll = 0.01
             server.imageProviderOverride = fal
+            let approvals = OSAllocatedUnfairLock(initialState: 0)
+            server.authorization.approve = { request in
+                #expect(request.operation == "image_generate")
+                return approvals.withLock {
+                    $0 += 1; return $0 == 3
+                }
+            }
+            #expect(throws: (any Error).self) {
+                try run("image_generate", ["prompt": "test", "confirm_paid": true])
+            }
 
             #expect(throws: (any Error).self) {
                 try run("image_generate", ["prompt": "woodcut portrait"])
@@ -875,11 +882,11 @@ import Testing
             let confirmed = try run("image_generate", ["prompt": "woodcut portrait", "confirm_paid": true])
             #expect(confirmed.contains("asset gen-woodcut-portrait.png"))
 
-            ImageSettings.confirmPaidGeneration = false
-            let unlocked = try run("image_generate", ["prompt": "second portrait"])
-            #expect(unlocked.contains("asset "))
+            #expect(throws: (any Error).self) {
+                try run("image_generate", ["prompt": "second portrait"])
+            }
+            #expect(approvals.withLock { $0 } == 4)
 
-            ImageSettings.confirmPaidGeneration = true
             server.imageProviderOverride = AlibabaImageProvider(
                 key: "ali-k", baseURL: "https://ali.test", session: session)
             let ali = try run("image_generate", ["prompt": "alibaba ink"])

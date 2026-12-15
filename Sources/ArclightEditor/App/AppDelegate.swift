@@ -60,7 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        for w in windows where !w.doc.saveNow().succeeded {
+        for w in windows where !w.canLeaveProject() {
             w.showWindow(nil)
             return .terminateCancel
         }
@@ -105,7 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func goHome(from wc: EditorWindowController) {
-        guard wc.doc.saveNow().succeeded else { return }
+        guard wc.canLeaveProject() else { return }
         wc.close()
         showWelcome()
     }
