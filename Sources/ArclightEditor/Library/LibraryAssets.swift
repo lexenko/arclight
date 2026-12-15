@@ -44,14 +44,8 @@ extension LibraryModel {
         else {
             throw ModelError.invalid("\(src.lastPathComponent): unsupported file type")
         }
-        let fm = FileManager.default
         let dir = project.appendingPathComponent(kind.folder)
-        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        let dest = dir.appendingPathComponent(src.lastPathComponent)
-        if dest.standardizedFileURL != src.standardizedFileURL {
-            if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
-            try fm.copyItem(at: src, to: dest)
-        }
+        let dest = dir.appendingPathComponent(try ProjectStore.installAsset(from: src, in: dir))
         if kind == .font { ProjectStore.registerFonts(in: project) }
         return (kind, dest)
     }

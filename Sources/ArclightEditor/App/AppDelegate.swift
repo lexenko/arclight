@@ -59,8 +59,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        for w in windows where !w.doc.saveNow().succeeded {
+            w.showWindow(nil)
+            return .terminateCancel
+        }
+        return .terminateNow
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
-        for w in windows { w.doc.saveNow() }
         Self.presenceQueue.sync { Presence.write(EditorPresence(pid: getpid(), projects: [])) }
     }
 
@@ -98,7 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func goHome(from wc: EditorWindowController) {
-        wc.doc.saveNow()
+        guard wc.doc.saveNow().succeeded else { return }
         wc.close()
         showWelcome()
     }

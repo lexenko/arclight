@@ -70,7 +70,7 @@ private struct TimingSection: View {
                     doc.apply([["op": "set", "id": .string(node.id), "out": v.map { .number($0) } ?? .null]])
                 }
                 Text("Seconds in the scene where the layer appears and disappears. Empty = whole scene.")
-                    .font(UI.small).foregroundStyle(UI.faint).fixedSize(horizontal: false, vertical: true)
+                    .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -185,7 +185,7 @@ private struct CustomSection: View {
                         Text(
                             "Your own data on this layer (for expressions or tools). Start the name with _ so it isn't flagged as a typo."
                         )
-                        .font(UI.small).foregroundStyle(UI.faint).frame(maxWidth: .infinity, alignment: .leading)
+                        .font(UI.small).foregroundStyle(UI.dim).frame(maxWidth: .infinity, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
                     }
                 }

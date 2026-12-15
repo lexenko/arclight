@@ -12,6 +12,9 @@ project format; older projects keep loading.
 
 Beta for macOS. Quick Start lets you enable the optional Thumbnails workspace. You can change it later under Settings → Appearance.
 
+- Conflicting saves keep your draft open. Save a copy to preserve both versions. Failed reloads keep the last working project visible.
+- Importing another file with the same name keeps both files by default. Agents can request replacement explicitly.
+- Docked chat floats when space is tight and returns to the dock when the window grows.
 - Switch editor colors without losing the current settings page. Panels, dialogs and buttons follow the active palette.
 - Describe a look in your own words or use Ask AI to draft a style request. Detailed controls remain available.
 - Resize docked and floating chat live. Long conversations lay out visible messages on demand.

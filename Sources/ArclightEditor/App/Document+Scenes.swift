@@ -9,7 +9,7 @@ extension EditorDocument {
     }
 
     func open(scene id: String) {
-        saveNow()
+        guard saveNow().succeeded else { return }
         guard let s = store.scenes[id] else { return }
         switchTo(s)
     }
@@ -17,7 +17,7 @@ extension EditorDocument {
     func switchTo(_ s: Scene) {
         savePending?.cancel(); savePending = nil
         if !s.id.contains("~") { target = .scene(s.id) }
-        scene = s; baseRev = s.rev
+        scene = s; syncedScene = s; baseRev = s.rev
         undoStack.removeAll(); redoStack.removeAll()
         selection = nil; multiSelection = []; soloIds = []; workArea = nil; flashIds = []
         playing = false; time = 0
@@ -25,32 +25,35 @@ extension EditorDocument {
     }
 
     func newScene() {
-        saveNow()
+        guard saveNow().succeeded else { return }
         if workspace != .motion { workspace = .motion }
         var k = store.scenes.count + 1
         while store.scenes["scene-\(k)"] != nil { k += 1 }
         var s = Scene(id: "scene-\(k)", duration: 5)
         s.name = "Scene \(k)"
         s.background = .value("$bg")
-        if let saved = try? store.save(scene: s, summary: "create", source: .editor) {
+        do {
+            let saved = try store.save(scene: s, summary: "create", source: .editor)
             refreshProject(); open(scene: saved.id)
-        }
+        } catch { flash(String(describing: error)) }
     }
 
     func duplicateScene(_ id: String) {
-        saveNow()
+        guard saveNow().succeeded else { return }
         guard var s = store.scenes[id] else { return }
         var k = 2
         while store.scenes["\(id)-\(k)"] != nil { k += 1 }
         s.id = "\(id)-\(k)"; s.rev = 0; s.name = (s.name ?? id) + " copy"
-        if let saved = try? store.save(scene: s, summary: "duplicate", source: .editor) {
+        do {
+            let saved = try store.save(scene: s, summary: "duplicate", source: .editor)
             refreshProject(); open(scene: saved.id)
-        }
+        } catch { flash(String(describing: error)) }
     }
 
     func deleteScene(_ id: String) {
         guard store.scenes.count > 1 else { flash("A project needs at least one scene"); return }
-        try? store.deleteScene(id)
+        guard saveNow().succeeded else { return }
+        do { try store.deleteScene(id) } catch { flash(String(describing: error)); return }
         refreshProject()
         if id == scene.id, let first = store.orderedScenes.first { switchTo(first) }
     }
@@ -68,11 +71,11 @@ extension EditorDocument {
             guard let sc = store.scenes[sid], !sc.isDraft else { return sid }
             return next.next() ?? sid
         }
-        try? store.update(project: p)
+        do { try store.update(project: p) } catch { flash(String(describing: error)); return }
         refreshProject()
     }
 
-    func refreshProject() { project = effectiveProject(); stamps = fileStamps() }
+    func refreshProject() { project = effectiveProject(); nextScan = .distantPast }
 
     struct CanvasPreset: Hashable { let name: String; let w: Int; let h: Int }
     static let presets = [
@@ -90,7 +93,7 @@ extension EditorDocument {
         guard width >= 16, height >= 16 else { return }
         var p = store.project
         p.size = [width, height]
-        try? store.update(project: p)
+        do { try store.update(project: p) } catch { flash(String(describing: error)); return }
         refreshProject()
         flash("Canvas \(width)×\(height)")
     }
@@ -99,7 +102,7 @@ extension EditorDocument {
         guard f > 0 else { return }
         var p = store.project
         p.fps = f
-        try? store.update(project: p)
+        do { try store.update(project: p) } catch { flash(String(describing: error)); return }
         refreshProject()
     }
 
@@ -111,7 +114,7 @@ extension EditorDocument {
         guard !n.isEmpty, n != project.name else { return }
         var p = store.project
         p.name = n
-        try? store.update(project: p)
+        do { try store.update(project: p) } catch { flash(String(describing: error)); return }
         refreshProject()
     }
 
@@ -119,7 +122,9 @@ extension EditorDocument {
         if id == scene.id { edit { $0.name = name.isEmpty ? nil : name }; saveNow(); return }
         guard var s = store.scenes[id] else { return }
         s.name = name.isEmpty ? nil : name
-        _ = try? store.save(scene: s, summary: "rename", source: .editor)
+        do { try store.save(scene: s, summary: "rename", source: .editor) } catch {
+            flash(String(describing: error)); return
+        }
         refreshProject()
     }
 }

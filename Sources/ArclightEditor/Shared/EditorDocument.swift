@@ -88,6 +88,12 @@ import QuartzCore
     var libraryVersion = 0
     var assetImportCount = 0
     @ObservationIgnored var inGesture = false
+    var saveFailure: String?
+    var reloadFailure: String?
+    @ObservationIgnored var syncedScene: Scene
+    @ObservationIgnored var nextScan = Date.distantPast
+    @ObservationIgnored var retryReload = Date.distantPast
+    @ObservationIgnored var directoryStamps: [Date?] = []
     @ObservationIgnored var baseRev: Int
     @ObservationIgnored var savePending: DispatchWorkItem?
     @ObservationIgnored var stamps: [String: Date] = [:]
@@ -128,6 +134,7 @@ import QuartzCore
         project = st.project
         workspace = ws
         let (first, tgt, rev) = EditorDocument.initialTarget(ws, store: st)
+        syncedScene = first
         scene = first
         target = tgt
         baseRev = rev
@@ -135,7 +142,9 @@ import QuartzCore
         stamps = fileStamps()
         tlVisible = fitSpan()
         refreshActivity(force: true)
-        pollTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.poll() }
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            self?.poll(scheduled: true)
+        }
         if EditorDocument.recordRecents { Recents.add(url) }
     }
 

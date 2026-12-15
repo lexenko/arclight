@@ -180,7 +180,7 @@ struct ExportSheet: View {
     }
 
     private func still(_ dir: URL) {
-        doc.saveNow()
+        guard doc.saveNow().succeeded else { return }
         let scene = doc.scene, project = doc.project, assets = doc.assets, t = doc.viewTime, sc = scale,
             alpha = transparent && format != .mp4
         job.error = nil
@@ -199,7 +199,7 @@ struct ExportSheet: View {
     }
 
     private func run(_ dir: URL) {
-        doc.saveNow()
+        guard doc.saveNow().succeeded else { return }
         let scenes = allScenes ? doc.scenes : [doc.scene]
         let project = doc.project, assets = doc.assets, joined = which == .joined && scenes.count > 1
         let joinedName = Exporter.joinedName(project.name)

@@ -1,4 +1,5 @@
 import CoreText
+import Darwin
 import Foundation
 import Observation
 
@@ -19,8 +20,11 @@ import Observation
         try reload()
     }
 
+    @ObservationIgnored var diskIndex: Project?
+    private static let fontLock = NSLock()
     private static var registeredFonts = Set<String>()
     public static func registerFonts(in project: URL) {
+        fontLock.lock(); defer { fontLock.unlock() }
         let dir = project.appendingPathComponent("fonts")
         let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
         for f in files
@@ -30,64 +34,87 @@ import Observation
         }
     }
 
-    @ObservationIgnored private var decodedScenes: [String: (date: Date?, size: Int, scene: Scene)] = [:]
-    @ObservationIgnored private var decodedThumbnails: [String: (date: Date?, size: Int, page: Thumbnail)] = [:]
+    @ObservationIgnored private var decodedScenes: [String: (date: Date?, inode: UInt64, size: Int, scene: Scene)] = [:]
+    @ObservationIgnored private var decodedThumbnails:
+        [String: (date: Date?, inode: UInt64, size: Int, page: Thumbnail)] = [:]
 
-    private static func fileState(_ f: URL) -> (date: Date?, size: Int) {
+    private static func fileState(_ f: URL) -> (date: Date?, inode: UInt64, size: Int) {
         let a = try? FileManager.default.attributesOfItem(atPath: f.path)
-        return (a?[.modificationDate] as? Date, (a?[.size] as? NSNumber)?.intValue ?? -1)
+        return (
+            a?[.modificationDate] as? Date, (a?[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0,
+            (a?[.size] as? NSNumber)?.intValue ?? -1
+        )
     }
 
     public func reload() throws {
         ProjectStore.registerFonts(in: url)
-        let pdata = try Data(contentsOf: url.appendingPathComponent(ProjectLayout.projectFile))
-        project = try JSONDecoder().decode(Project.self, from: pdata)
-        scenes = [:]
-        let fm = FileManager.default
-        let files = (try? fm.contentsOfDirectory(at: scenesURL, includingPropertiesForKeys: nil)) ?? []
-        for f in files where f.pathExtension == "json" {
-            do {
-                let st = ProjectStore.fileState(f)
-                if let c = decodedScenes[f.path], c.date == st.date, c.size == st.size, st.date != nil {
-                    scenes[c.scene.id] = c.scene
-                    continue
-                }
-                let s = try JSONDecoder().decode(Scene.self, from: Data(contentsOf: f))
-                scenes[s.id] = s
-                decodedScenes[f.path] = (st.date, st.size, s)
-            } catch {
-                throw ModelError.invalid("\(f.lastPathComponent): \(error)")
+        try coordinated(reading: true) {
+            let original = try readIndex()
+            var project = original
+            var scenes: [String: Scene] = [:]
+            var thumbnails: [String: Thumbnail] = [:]
+            var decodedScenes = self.decodedScenes
+            var decodedThumbnails = self.decodedThumbnails
+            func listing(_ directory: URL, optional: Bool) throws -> [URL] {
+                do {
+                    return try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+                } catch let error as CocoaError where optional && error.code == .fileReadNoSuchFile { return [] }
             }
-        }
-        let known = Set(scenes.keys)
-        project.scenes = project.scenes.filter(known.contains) + known.subtracting(project.scenes).sorted()
-        thumbnails = [:]
-        for f in (try? fm.contentsOfDirectory(at: thumbnailsURL, includingPropertiesForKeys: nil)) ?? []
-        where f.pathExtension == "json" {
-            do {
-                let st = ProjectStore.fileState(f)
-                if let c = decodedThumbnails[f.path], c.date == st.date, c.size == st.size, st.date != nil {
-                    thumbnails[c.page.id] = c.page
-                    continue
+            let files = try listing(scenesURL, optional: original.scenes.isEmpty)
+            for f in files where f.pathExtension == "json" {
+                do {
+                    let st = ProjectStore.fileState(f)
+                    if let c = decodedScenes[f.path], c.date == st.date, c.inode == st.inode, c.size == st.size,
+                        st.date != nil
+                    {
+                        scenes[c.scene.id] = c.scene
+                        continue
+                    }
+                    let s = try JSONDecoder().decode(Scene.self, from: Data(contentsOf: f))
+                    scenes[s.id] = s
+                    decodedScenes[f.path] = (st.date, st.inode, st.size, s)
+                } catch {
+                    throw ModelError.invalid("\(f.lastPathComponent): \(error)")
                 }
-                let p = try JSONDecoder().decode(Thumbnail.self, from: Data(contentsOf: f))
-                thumbnails[p.id] = p
-                decodedThumbnails[f.path] = (st.date, st.size, p)
-            } catch {
-                throw ModelError.invalid("thumbnails/\(f.lastPathComponent): \(error)")
             }
+            let known = Set(scenes.keys)
+            project.scenes = project.scenes.filter(known.contains) + known.subtracting(project.scenes).sorted()
+            for f in try listing(thumbnailsURL, optional: original.thumbnails.isEmpty)
+            where f.pathExtension == "json" {
+                do {
+                    let st = ProjectStore.fileState(f)
+                    if let c = decodedThumbnails[f.path], c.date == st.date, c.inode == st.inode, c.size == st.size,
+                        st.date != nil
+                    {
+                        thumbnails[c.page.id] = c.page
+                        continue
+                    }
+                    let p = try JSONDecoder().decode(Thumbnail.self, from: Data(contentsOf: f))
+                    thumbnails[p.id] = p
+                    decodedThumbnails[f.path] = (st.date, st.inode, st.size, p)
+                } catch {
+                    throw ModelError.invalid("thumbnails/\(f.lastPathComponent): \(error)")
+                }
+            }
+            let knownThumbnails = Set(thumbnails.keys)
+            project.thumbnails =
+                project.thumbnails.filter(knownThumbnails.contains)
+                + knownThumbnails.subtracting(project.thumbnails).sorted()
+            self.diskIndex = original
+            self.project = project
+            self.scenes = scenes
+            self.thumbnails = thumbnails
+            self.decodedScenes = decodedScenes.filter { scenes[$0.value.scene.id] != nil }
+            self.decodedThumbnails = decodedThumbnails.filter { thumbnails[$0.value.page.id] != nil }
         }
-        let knownThumbnails = Set(thumbnails.keys)
-        project.thumbnails =
-            project.thumbnails.filter(knownThumbnails.contains)
-            + knownThumbnails.subtracting(project.thumbnails).sorted()
     }
 
     public static func create(at url: URL, name: String) throws -> ProjectStore {
         let fm = FileManager.default
         try fm.createDirectory(at: url.appendingPathComponent(ProjectLayout.scenes), withIntermediateDirectories: true)
         try fm.createDirectory(at: url.appendingPathComponent(ProjectLayout.assets), withIntermediateDirectories: true)
-        try ProjectStore.write(Project(name: name), to: url.appendingPathComponent(ProjectLayout.projectFile))
+        try JSONFormat.pretty().encode(Project(name: name)).write(
+            to: url.appendingPathComponent(ProjectLayout.projectFile), options: .withoutOverwriting)
         return try ProjectStore(url: url)
     }
 
@@ -106,22 +133,27 @@ import Observation
         scene: Scene, expectedRev: Int? = nil, summary: String = "edit", source: ChangeSource = .cli
     ) throws -> Scene {
         try SafeName.component(scene.id, what: "scene id")
-        let current = scenes[scene.id]
-        if let expectedRev, let cur = current, cur.rev != expectedRev {
-            throw ModelError.invalid(
-                "scene '\(scene.id)' changed (rev \(cur.rev), expected \(expectedRev)); re-read it")
+        return try coordinated {
+            let file = scenesURL.appendingPathComponent("\(scene.id).json")
+            let current = try diskRecord(file, cached: scenes[scene.id], expected: expectedRev, revision: \.rev)
+            if let cur = current, !FileManager.default.fileExists(atPath: historyFile(cur.id, cur.rev).path) {
+                try recordHistory(
+                    cur, key: cur.id, rev: cur.rev, summary: "before", source: source.rawValue, changed: nil)
+            }
+            var s = scene
+            s.rev = try nextRevision(scene.id, current: current?.rev, initial: scene.rev)
+            let commit = { try self.installRecord(s, file: file, key: s.id, rev: s.rev) }
+            if current == nil {
+                try changeIndex(\.scenes, id: s.id, adding: true, commit: commit)
+            } else {
+                try commit()
+            }
+            scenes[s.id] = s
+            appendHistory(
+                key: s.id, rev: s.rev, summary: summary, source: source.rawValue,
+                changed: SceneDiff.diff(current, s).all)
+            return s
         }
-        if let cur = current, !FileManager.default.fileExists(atPath: historyFile(cur.id, cur.rev).path) {
-            snapshot(cur, summary: "before", source: source.rawValue, changed: nil)
-        }
-        var s = scene
-        s.rev = (current?.rev ?? scene.rev) + 1
-        try ProjectStore.write(s, to: scenesURL.appendingPathComponent("\(s.id).json"))
-        let diff = SceneDiff.diff(current, s)
-        scenes[s.id] = s
-        snapshot(s, summary: summary, source: source.rawValue, changed: diff.all)
-        if !project.scenes.contains(s.id) { project.scenes.append(s.id); try saveProject() }
-        return s
     }
 
     public struct HistoryEntry: Codable, Sendable, Identifiable {
@@ -145,16 +177,16 @@ import Observation
     }
     func historyFile(_ id: String, _ rev: Int) -> URL { historyDir(id).appendingPathComponent("\(rev).json") }
 
-    func snapshot(_ s: Scene, summary: String, source: String? = nil, changed: [String]? = nil) {
-        recordHistory(s, key: s.id, rev: s.rev, summary: summary, source: source, changed: changed)
-    }
-
     func recordHistory<T: Encodable>(
         _ value: T, key: String, rev: Int, summary: String, source: String?, changed: [String]?
-    ) {
+    ) throws {
+        try FileManager.default.createDirectory(at: historyDir(key), withIntermediateDirectories: true)
+        try ProjectStore.write(value, to: historyFile(key, rev))
+        appendHistory(key: key, rev: rev, summary: summary, source: source, changed: changed)
+    }
+
+    func appendHistory(key: String, rev: Int, summary: String, source: String?, changed: [String]?) {
         let dir = historyDir(key)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        try? ProjectStore.write(value, to: historyFile(key, rev))
         let e = HistoryEntry(
             rev: rev, time: ISO8601DateFormatter().string(from: Date()), summary: summary,
             source: source, changed: changed?.isEmpty == true ? nil : changed)
@@ -189,16 +221,39 @@ import Observation
         return try save(scene: old, summary: "revert to \(rev)", source: source)
     }
 
-    public func importAsset(from src: URL, name: String? = nil) throws -> String {
-        try FileManager.default.createDirectory(at: assetsURL, withIntermediateDirectories: true)
+    public func importAsset(from src: URL, name: String? = nil, replace: Bool = false) throws -> String {
+        try Self.installAsset(from: src, in: assetsURL, name: name, replace: replace)
+    }
+
+    public static func installAsset(
+        from src: URL, in assetsURL: URL, name: String? = nil, replace: Bool = false
+    ) throws -> String {
+        let fm = FileManager.default
+        try fm.createDirectory(at: assetsURL, withIntermediateDirectories: true)
         let n = try SafeName.component(name ?? src.lastPathComponent, what: "asset name")
         let dest = assetsURL.appendingPathComponent(n)
-        if FileManager.default.fileExists(atPath: dest.path) {
-            if ProjectStore.sameFile(src, dest) { return n }
-            try FileManager.default.removeItem(at: dest)
+        let source = src.resolvingSymlinksInPath()
+        guard try source.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+            throw ModelError.invalid("Choose a regular asset file")
         }
-        try FileManager.default.copyItem(at: src.resolvingSymlinksInPath(), to: dest)
-        return n
+        if Self.sameFile(source, dest) { return n }
+        let stage = assetsURL.appendingPathComponent(".import-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: stage) }
+        try fm.copyItem(at: source, to: stage)
+        return try coordinated(at: assetsURL.deletingLastPathComponent()) {
+            var target = dest
+            var suffix = 2
+            while !replace && fm.fileExists(atPath: target.path) {
+                let ext = dest.pathExtension
+                let base = dest.deletingPathExtension().lastPathComponent
+                target = assetsURL.appendingPathComponent("\(base)-\(suffix)" + (ext.isEmpty ? "" : ".\(ext)"))
+                suffix += 1
+            }
+            let result =
+                replace ? rename(stage.path, target.path) : renamex_np(stage.path, target.path, UInt32(RENAME_EXCL))
+            guard result == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            return target.lastPathComponent
+        }
     }
 
     static func sameFile(_ a: URL, _ b: URL) -> Bool {
@@ -214,19 +269,25 @@ import Observation
 
     public func deleteScene(_ id: String) throws {
         try SafeName.component(id, what: "scene id")
-        try? FileManager.default.removeItem(at: scenesURL.appendingPathComponent("\(id).json"))
-        scenes[id] = nil
-        project.scenes.removeAll { $0 == id }
-        try saveProject()
+        try coordinated {
+            let file = scenesURL.appendingPathComponent("\(id).json")
+            guard try diskRecord(file, cached: scenes[id], expected: nil, revision: \.rev) != nil else {
+                throw ModelError.notFound(id)
+            }
+            try changeIndex(\.scenes, id: id, adding: false) { try FileManager.default.removeItem(at: file) }
+            scenes[id] = nil
+        }
     }
 
     public func update(project p: Project) throws {
-        try ProjectStore.write(p, to: url.appendingPathComponent(ProjectLayout.projectFile))
-        project = p
-    }
-
-    func saveProject() throws {
-        try ProjectStore.write(project, to: url.appendingPathComponent(ProjectLayout.projectFile))
+        try coordinated {
+            guard try readIndex() == diskIndex else {
+                throw ModelError.invalid("Project settings changed. Reload before editing.")
+            }
+            try Self.write(p, to: indexURL)
+            diskIndex = p
+            project = p
+        }
     }
 
     static func write<T: Encodable>(_ value: T, to url: URL) throws {

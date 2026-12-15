@@ -19,7 +19,7 @@ extension EditorDocument {
         _ label: String, _ work: @escaping @Sendable (Scene, Project, ProjectStore) async throws -> ImageAI.Result
     ) {
         guard busy == nil else { flash("Still working on the last one…"); return }
-        saveNow()
+        guard saveNow().succeeded else { return }
         let s = scene, p = project, st = store
         busy = label
         Task.detached {
@@ -31,7 +31,7 @@ extension EditorDocument {
                     guard !r.ops.isEmpty else { self.flash("Saved \(r.asset) to assets"); return }
                     self.apply(r.ops)
                     if !r.layer.isEmpty { self.selection = r.layer }
-                    self.saveNow()
+                    guard self.saveNow().succeeded else { return }
                     self.flash(r.summary.prefix(1).uppercased() + r.summary.dropFirst())
                 }
             } catch {

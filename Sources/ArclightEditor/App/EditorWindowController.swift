@@ -42,10 +42,11 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    func windowShouldClose(_ sender: NSWindow) -> Bool { doc.saveNow().succeeded }
+
     func windowWillClose(_ notification: Notification) {
         doc.chatWindow?.close()
         doc.chatWindow = nil
-        doc.saveNow()
         onClose(self)
     }
 
@@ -57,7 +58,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     @objc func duplicateLayer(_ sender: Any?) { doc.duplicateSelection() }
     @objc func clearKeyframes(_ sender: Any?) { if let id = doc.selection { doc.clearAllAnimation(id) } }
     @objc func newScene(_ sender: Any?) { if doc.isThumbnail { doc.newThumbnail() } else { doc.newScene() } }
-    @objc func saveDocument(_ sender: Any?) { doc.saveNow(); doc.flash("Saved") }
+    @objc func saveDocument(_ sender: Any?) { if doc.saveNow().succeeded { doc.flash("Saved") } }
     @objc func toggleAIPanel(_ sender: Any?) { AIPanelState.toggle() }
     @objc func toggleLeftSidebar(_ sender: Any?) {
         let on = Pref.store.object(forKey: Pref.leftVisible) as? Bool ?? true

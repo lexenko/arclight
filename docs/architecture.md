@@ -110,8 +110,10 @@ Argument parsing and the commands: `open`, `render`, `export`, `mcp`, `validate`
 
 - **One model, three front ends.** The editor, the MCP server and the CLI all edit scenes through `SceneOps` and save
   through `ProjectStore`. A save bumps the scene's `rev`, writes a snapshot to `.history/`, and is refused if it was
-  based on an older revision, so the agent and the editor can't silently overwrite each other.
-- **Live reload.** `EditorDocument` polls the project folder. When a scene changes on disk it diffs the change,
+  based on an older revision. Cooperating processes lock the project directory and compare the stored record
+  with the version on disk before committing. External programs can ignore this advisory lock. A failed save
+  leaves the editor draft open for retry or recovery as a separate copy.
+- **Live reload.** `EditorDocument` checks directory timestamps every 0.5 seconds and scans files at least every five seconds while idle. When a scene changes on disk it diffs the change,
   pushes the old version onto the undo stack, flashes the changed layers and says who made the change.
 - **Activity.** The MCP server logs every tool call to `.arclight/activity.jsonl` with the revision before and after;
   the editor logs its own saves there too. The AI panel's activity feed shows both, and "revert" restores the

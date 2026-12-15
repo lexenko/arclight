@@ -17,38 +17,45 @@ extension ProjectStore {
         thumbnail: Thumbnail, expectedRev: Int? = nil, summary: String = "edit", source: ChangeSource = .cli
     ) throws -> Thumbnail {
         try SafeName.component(thumbnail.id, what: "thumbnail id")
-        let current = thumbnails[thumbnail.id]
-        if let expectedRev, let cur = current, cur.rev != expectedRev {
-            throw ModelError.invalid(
-                "thumbnail '\(thumbnail.id)' changed (rev \(cur.rev), expected \(expectedRev)); re-read it")
-        }
         var ids = Set<String>()
         for a in thumbnail.artboards {
             try SafeName.component(a.id, what: "artboard id")
             guard ids.insert(a.id).inserted else { throw ModelError.invalid("duplicate artboard id '\(a.id)'") }
         }
-        let key = ProjectStore.thumbnailHistoryKey(thumbnail.id)
-        if let cur = current, !FileManager.default.fileExists(atPath: historyFile(key, cur.rev).path) {
-            recordHistory(cur, key: key, rev: cur.rev, summary: "before", source: source.rawValue, changed: nil)
+        return try coordinated {
+            let file = thumbnailsURL.appendingPathComponent("\(thumbnail.id).json")
+            let current = try diskRecord(file, cached: thumbnails[thumbnail.id], expected: expectedRev, revision: \.rev)
+            let key = ProjectStore.thumbnailHistoryKey(thumbnail.id)
+            if let cur = current, !FileManager.default.fileExists(atPath: historyFile(key, cur.rev).path) {
+                try recordHistory(cur, key: key, rev: cur.rev, summary: "before", source: source.rawValue, changed: nil)
+            }
+            var p = thumbnail
+            p.rev = try nextRevision(key, current: current?.rev, initial: thumbnail.rev)
+            try FileManager.default.createDirectory(at: thumbnailsURL, withIntermediateDirectories: true)
+            let commit = { try self.installRecord(p, file: file, key: key, rev: p.rev) }
+            if current == nil {
+                try changeIndex(\.thumbnails, id: p.id, adding: true, commit: commit)
+            } else {
+                try commit()
+            }
+            thumbnails[p.id] = p
+            appendHistory(
+                key: key, rev: p.rev, summary: summary, source: source.rawValue,
+                changed: ThumbnailDiff.changed(current, p))
+            return p
         }
-        var p = thumbnail
-        p.rev = (current?.rev ?? thumbnail.rev) + 1
-        try FileManager.default.createDirectory(at: thumbnailsURL, withIntermediateDirectories: true)
-        try ProjectStore.write(p, to: thumbnailsURL.appendingPathComponent("\(p.id).json"))
-        thumbnails[p.id] = p
-        recordHistory(
-            p, key: key, rev: p.rev, summary: summary, source: source.rawValue,
-            changed: ThumbnailDiff.changed(current, p))
-        if !project.thumbnails.contains(p.id) { project.thumbnails.append(p.id); try saveProject() }
-        return p
     }
 
     public func deleteThumbnail(_ id: String) throws {
         try SafeName.component(id, what: "thumbnail id")
-        try? FileManager.default.removeItem(at: thumbnailsURL.appendingPathComponent("\(id).json"))
-        thumbnails[id] = nil
-        project.thumbnails.removeAll { $0 == id }
-        try saveProject()
+        try coordinated {
+            let file = thumbnailsURL.appendingPathComponent("\(id).json")
+            guard try diskRecord(file, cached: thumbnails[id], expected: nil, revision: \.rev) != nil else {
+                throw ModelError.notFound(id)
+            }
+            try changeIndex(\.thumbnails, id: id, adding: false) { try FileManager.default.removeItem(at: file) }
+            thumbnails[id] = nil
+        }
     }
 
     public func thumbnailHistory(_ id: String) -> [HistoryEntry] { history(key: ProjectStore.thumbnailHistoryKey(id)) }

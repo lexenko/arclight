@@ -108,7 +108,7 @@ struct StillExportSheet: View {
     }
 
     private func run(_ dir: URL) {
-        doc.saveNow()
+        guard doc.saveNow().succeeded else { return }
         guard let page = doc.openThumbnail else { return }
         let boards = exported(page)
         let project = doc.store.project, assets = doc.assets, kind = kind, alpha = transparent

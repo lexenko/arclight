@@ -169,3 +169,14 @@ $0.09`, details on hover), and a usage ring in the header that opens into the pl
 their reset times, the context window, and this chat's totals. Tool calls and thinking fold into one line per turn
 ("Worked for 21m · 18 steps: …"), replies carry an author line, days are divided, and the composer is a card.
 Every clickable shows the pointer.
+
+## Idle project scans in 0.1.10 beta
+
+A local microbenchmark measured 40 repeated directory listings with modification dates for synthetic JSON files.
+The mean time per scan was 0.062 ms for 10 files, 0.298 ms for 100 and 1.464 ms for 500.
+A directory timestamp lookup took about 0.001 ms. These measurements exclude decoding, rendering and remote volumes.
+
+The editor checks project.json and the scene and thumbnail directory timestamps every half second.
+A changed timestamp triggers a file scan. A five-second fallback catches in-place file edits that leave directory
+timestamps unchanged. This reduces idle listings without a persistent filesystem event stream. Reconsider native
+events if profiling large working projects shows material idle cost or the fallback delay disrupts editing.

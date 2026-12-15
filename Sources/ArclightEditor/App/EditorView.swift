@@ -64,6 +64,32 @@ struct EditorView: View {
         .onChange(of: Pref.panelEnabled) { _, enabled in if !enabled { aiOpen = false } }
         .onPreferenceChange(AIPillFrameKey.self) { pill = $0 }
         .background(UI.bg)
+        .overlay(alignment: .top) {
+            if let reason = doc.saveFailure ?? doc.reloadFailure {
+                HStack(spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(UI.warning)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(
+                            doc.saveFailure == nil
+                                ? "Couldn’t reload · showing the previous version"
+                                : "Unsaved changes · your draft is still open"
+                        )
+                        .font(UI.font.weight(.semibold)).foregroundStyle(UI.text)
+                        Text(reason).font(UI.small).foregroundStyle(UI.label2).lineLimit(2).help(reason)
+                    }
+                    Spacer()
+                    Button("Retry") {
+                        if doc.saveFailure != nil { doc.saveNow() } else { doc.poll() }
+                    }.buttonStyle(PillButtonStyle(compact: true))
+                    if doc.saveFailure != nil {
+                        Button("Save a copy") { doc.saveDraftCopy() }.buttonStyle(
+                            PillButtonStyle(primary: true, compact: true))
+                    }
+                }.padding(12).frame(maxWidth: 640).background(UI.panel, in: RoundedRectangle(cornerRadius: 9))
+                    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(UI.warning.opacity(0.6))).shadow(radius: 8)
+                    .padding(.top, 52)
+            }
+        }
         .themedRoot()
         .sheet(isPresented: $showExport) {
             if doc.isThumbnail {
@@ -165,7 +191,7 @@ struct EditorView: View {
                 left: leftVisible, right: rightVisible, timeline: timelineVisible, ai: aiOpen && !aiFloating)
         )
         .overlay {
-            if aiFloating { FloatingAIPanel(doc: doc, pill: pill) }
+            if aiFloating || w.autoFloat { FloatingAIPanel(doc: doc, pill: pill) }
         }
         .overlay {
             if let ws = doc.switching { WorkspaceCurtain(workspace: ws).transition(.opacity) }
@@ -177,6 +203,7 @@ struct EditorView: View {
 struct PanelWidths: Equatable {
     var left: Double, right: Double, ai: Double = 0
     var aiMaximum: Double = 720
+    var autoFloat = false
 
     static let minCenter: Double = 440
     static let handle: Double = 7
@@ -187,6 +214,11 @@ struct PanelWidths: Equatable {
         let handles = (left > 0 ? handle : 0) + (right > 0 ? handle : 0) + (ai > 0 ? handle : 0)
         if ai > 0 {
             let reserved = minCenter + handles + (left > 0 ? mins.left : 0) + (right > 0 ? mins.right : 0)
+            if total < reserved + mins.ai {
+                var fallback = fit(total: total, left: left, right: right)
+                fallback.autoFloat = true
+                return fallback
+            }
             w.aiMaximum = max(mins.ai, min(720, total - reserved))
         }
         var over = w.left + w.right + w.ai + minCenter + handles - total

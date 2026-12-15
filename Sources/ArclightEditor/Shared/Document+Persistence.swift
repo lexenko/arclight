@@ -10,64 +10,80 @@ extension EditorDocument {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: w)
     }
 
-    func saveNow() {
-        savePending?.cancel(); savePending = nil
-        switch target {
-        case .none: return
-        case .artboard(let pid, let aid): saveArtboard(pid, aid); return
-        case .scene: break
-        }
-        guard scene != store.scenes[scene.id] || scene.rev != baseRev else { return }
-        if let disk = store.scenes[scene.id], disk == scene { return }
-        do {
-            let prev = store.scenes[scene.id]
-            let diff = SceneDiff.diff(prev, scene)
-            let saved = try store.save(scene: scene, expectedRev: baseRev, summary: diff.summary, source: .editor)
-            ActivityLog.append(
-                ActivityEntry(
-                    source: .editor, tool: "edit", scene: scene.id, summary: diff.summary,
-                    changed: diff.all.isEmpty ? nil : diff.all, revBefore: prev?.rev, revAfter: saved.rev,
-                    write: true), project: url)
-            baseRev = saved.rev
-            var s = scene; s.rev = saved.rev
-            if s != scene { scene = s }
-            stamps = fileStamps()
-        } catch {
-            try? store.reload()
-            if let disk = store.scenes[scene.id] {
-                undoStack.append(scene)
-                scene = disk; baseRev = disk.rev
-                flash("Scene changed outside the editor — reloaded (⌘Z restores your edit)")
-            }
+    enum SaveOutcome: Equatable {
+        case unchanged, saved, failed(String)
+        var succeeded: Bool {
+            if case .failed = self { return false }
+            return true
         }
     }
 
-    private func saveArtboard(_ pid: String, _ aid: String) {
-        guard let disk = store.thumbnails[pid], let ab = disk.artboard(aid) else { return }
-        let stored = ab.asScene(thumbnail: pid, rev: disk.rev)
-        guard scene != stored else { return }
+    @discardableResult func saveNow() -> SaveOutcome {
+        savePending?.cancel(); savePending = nil
+        if scene == syncedScene || target == .none {
+            saveFailure = nil
+            return .unchanged
+        }
         do {
-            let diff = SceneDiff.diff(stored, scene)
-            let saved = try store.save(
-                artboardScene: scene, thumbnail: pid, artboard: aid, expectedRev: baseRev, summary: diff.summary,
-                source: .editor)
+            let diff = SceneDiff.diff(syncedScene, scene)
+            let revision: Int
+            switch target {
+            case .none: return .unchanged
+            case .scene:
+                revision = try store.save(scene: scene, expectedRev: baseRev, summary: diff.summary, source: .editor)
+                    .rev
+            case .artboard(let pid, let aid):
+                revision = try store.save(
+                    artboardScene: scene, thumbnail: pid, artboard: aid, expectedRev: baseRev, summary: diff.summary,
+                    source: .editor
+                ).rev
+            }
             ActivityLog.append(
                 ActivityEntry(
                     source: .editor, tool: "edit", scene: scene.id, summary: diff.summary,
-                    changed: diff.all.isEmpty ? nil : diff.all, revBefore: disk.rev, revAfter: saved.rev,
-                    write: true), project: url)
-            baseRev = saved.rev
-            var s = scene; s.rev = saved.rev
-            if s != scene { scene = s }
-            stamps = fileStamps()
+                    changed: diff.all.isEmpty ? nil : diff.all, revBefore: baseRev, revAfter: revision, write: true),
+                project: url)
+            baseRev = revision
+            scene.rev = revision
+            syncedScene = scene
+            saveFailure = nil
+            nextScan = .distantPast
+            return .saved
         } catch {
-            try? store.reload()
-            if let p = store.thumbnails[pid], let a = p.artboard(aid) {
-                undoStack.append(scene)
-                scene = a.asScene(thumbnail: pid, rev: p.rev); baseRev = p.rev
-                flash("Thumbnail changed outside the editor — reloaded (⌘Z restores your edit)")
-            }
+            let message = String(describing: error)
+            saveFailure = message
+            return .failed(message)
         }
+    }
+
+    /// Save the in-memory draft separately, without replacing the other writer's work.
+    @discardableResult func saveDraftCopy() -> Bool {
+        do {
+            let id = "recovered-" + UUID().uuidString.lowercased()
+            switch target {
+            case .none: return false
+            case .scene:
+                var copy = scene
+                copy.id = id; copy.rev = 0; copy.name = (scene.name ?? scene.id) + " copy"
+                let saved = try store.save(scene: copy, summary: "Save a copy", source: .editor)
+                switchTo(saved)
+            case .artboard(let pid, let aid):
+                var copy = try store.thumbnail(pid)
+                let i = try copy.index(of: aid)
+                copy.artboards[i].update(from: scene)
+                copy.id = id; copy.rev = 0; copy.name = (copy.name ?? pid) + " copy"
+                let saved = try store.save(thumbnail: copy, summary: "Save a copy", source: .editor)
+                open(
+                    saved.artboards[i].asScene(thumbnail: id, rev: saved.rev),
+                    target: .artboard(thumbnail: id, artboard: aid), rev: saved.rev)
+            }
+            saveFailure = nil
+            project = effectiveProject()
+            stamps.removeAll()
+            poll()
+            flash("Saved a separate copy")
+            return true
+        } catch { saveFailure = String(describing: error); return false }
     }
 
     func fileStamps() -> [String: Date] {
@@ -84,7 +100,7 @@ extension EditorDocument {
         try? f.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
     }
 
-    func notedProjectWrite() { stamps["project.json"] = Self.modified(url.appendingPathComponent("project.json")) }
+    func notedProjectWrite() { nextScan = .distantPast }
 
     func refreshActivity(force: Bool = false) {
         let f = ActivityLog.url(url)
@@ -105,13 +121,25 @@ extension EditorDocument {
         activityOffset = size
     }
 
-    func poll() {
+    func poll(scheduled: Bool = false) {
         refreshActivity()
-        guard savePending == nil, !inGesture else { return }
+        guard savePending == nil, !inGesture, saveFailure == nil else { return }
+        let time = Date()
+        if scheduled && time < retryReload { return }
+        let dirs = ["project.json", "scenes", "thumbnails"].map { Self.modified(url.appendingPathComponent($0)) }
+        if scheduled && dirs == directoryStamps && time < nextScan && reloadFailure == nil { return }
+        nextScan = time.addingTimeInterval(5)
         let now = fileStamps()
-        guard now != stamps else { return }
+        guard now != stamps || reloadFailure != nil else { directoryStamps = dirs; return }
+        do { try store.reload() } catch {
+            reloadFailure = String(describing: error)
+            retryReload = time.addingTimeInterval(2)
+            return
+        }
+        reloadFailure = nil
+        retryReload = .distantPast
+        directoryStamps = dirs
         stamps = now
-        guard (try? store.reload()) != nil else { return }
         libraryVersion += 1
         project = effectiveProject()
         switch target {
@@ -125,10 +153,10 @@ extension EditorDocument {
         case .scene: break
         }
         if let disk = store.scenes[scene.id] {
-            if disk.rev != baseRev {
+            if disk.rev != baseRev || disk != syncedScene {
                 let diff = SceneDiff.diff(scene, disk)
                 undoStack.append(scene)
-                scene = disk; baseRev = disk.rev
+                scene = disk; syncedScene = disk; baseRev = disk.rev
                 if let sel = selection, !sel.hasPrefix("@"), disk.node(sel) == nil { selection = nil }
                 multiSelection = multiSelection.filter { disk.node($0) != nil }
                 flashLayers(Set(diff.added + diff.modified))
@@ -148,13 +176,13 @@ extension EditorDocument {
             open(s, target: t, rev: rev)
             return
         }
-        guard p.rev != baseRev else { return }
         guard let a = p.artboard(aid) else { open(thumbnail: pid); return }
         let disk = a.asScene(thumbnail: pid, rev: p.rev)
+        guard p.rev != baseRev || disk != syncedScene else { return }
         let diff = SceneDiff.diff(scene, disk)
-        if diff.isEmpty { baseRev = p.rev; scene = disk; return }
+        if diff.isEmpty { baseRev = p.rev; scene = disk; syncedScene = disk; return }
         undoStack.append(scene)
-        scene = disk; baseRev = p.rev
+        scene = disk; syncedScene = disk; baseRev = p.rev
         if let sel = selection, !sel.hasPrefix("@"), disk.node(sel) == nil { selection = nil }
         multiSelection = multiSelection.filter { disk.node($0) != nil }
         flashLayers(Set(diff.added + diff.modified))
@@ -192,7 +220,7 @@ extension EditorDocument {
         edit { s in
             let r = s.rev; s = old; s.rev = r
         }
-        saveNow()
+        guard saveNow().succeeded else { return }
         flash("Restored revision \(rev)")
     }
 

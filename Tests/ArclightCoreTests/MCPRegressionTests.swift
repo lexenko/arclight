@@ -162,7 +162,7 @@ private enum MCPChild {
         }
         let other = box.parent.appendingPathComponent("a.png")
         try Data([1]).write(to: other)
-        _ = try box.store.importAsset(from: other)
+        _ = try box.store.importAsset(from: other, replace: true)
         #expect((try? Data(contentsOf: file)) == Data([1]))
     }
 

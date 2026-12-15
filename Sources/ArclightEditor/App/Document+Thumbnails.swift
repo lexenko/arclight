@@ -71,15 +71,15 @@ extension EditorDocument {
 
     func setWorkspace(_ ws: Workspace) {
         guard ws != workspace else { return }
-        saveNow()
+        guard saveNow().succeeded else { return }
         lastTargets[workspace] = target
         var t = Transaction()
         t.disablesAnimations = true
         withTransaction(t) {
-            workspace = ws
             var p = store.project
             p.workspace = ws.rawValue
-            try? store.update(project: p)
+            do { try store.update(project: p) } catch { flash(String(describing: error)); return }
+            workspace = ws
             notedProjectWrite()
             let (s, target, rev) = returnTarget(ws)
             open(s, target: target, rev: rev)
@@ -108,12 +108,13 @@ extension EditorDocument {
     }
 
     func open(thumbnail id: String, artboard: String? = nil) {
-        saveNow()
+        guard saveNow().succeeded else { return }
         guard let p = store.thumbnails[id], let a = p.artboard(artboard) ?? p.artboards.first else { return }
         open(a.asScene(thumbnail: p.id, rev: p.rev), target: .artboard(thumbnail: p.id, artboard: a.id), rev: p.rev)
     }
 
     func open(sceneOrArtboard id: String) -> Bool {
+        guard saveNow().succeeded else { return false }
         if let r = id.range(of: "~") {
             let p = String(id[..<r.lowerBound]), a = String(id[r.upperBound...])
             guard store.thumbnails[p]?.artboard(a) != nil else { return false }
@@ -128,20 +129,21 @@ extension EditorDocument {
     }
 
     func newThumbnail() {
-        saveNow()
+        guard saveNow().succeeded else { return }
         var k = store.thumbnails.count + 1
         while store.thumbnails["thumbnail-\(k)"] != nil { k += 1 }
         let p = EditorDocument.starterThumbnail(id: "thumbnail-\(k)", name: "Thumbnail \(k)")
-        if let saved = try? store.save(thumbnail: p, summary: "create", source: .editor) {
+        do {
+            let saved = try store.save(thumbnail: p, summary: "create", source: .editor)
             refreshProject()
             if workspace != .thumbnail { workspace = .thumbnail }
             open(thumbnail: saved.id)
-        }
+        } catch { flash(String(describing: error)) }
     }
 
     @discardableResult
     func applyPage(_ id: String, _ ops: [JSONValue], summary: String? = nil, reopen: String? = nil) -> Bool {
-        saveNow()
+        guard saveNow().succeeded else { return false }
         guard let p = store.thumbnails[id] else { return false }
         do {
             let r = try ThumbnailOps.apply(ops, to: p)
@@ -208,18 +210,20 @@ extension EditorDocument {
     }
 
     func duplicateThumbnail(_ pid: String) {
-        saveNow()
+        guard saveNow().succeeded else { return }
         guard var p = store.thumbnails[pid] else { return }
         var k = 2
         while store.thumbnails["\(pid)-\(k)"] != nil { k += 1 }
         p.id = "\(pid)-\(k)"; p.rev = 0; p.name = (p.name ?? pid) + " copy"
-        if let saved = try? store.save(thumbnail: p, summary: "duplicate", source: .editor) {
+        do {
+            let saved = try store.save(thumbnail: p, summary: "duplicate", source: .editor)
             refreshProject(); open(thumbnail: saved.id)
-        }
+        } catch { flash(String(describing: error)) }
     }
 
     func deleteThumbnail(_ pid: String) {
-        try? store.deleteThumbnail(pid)
+        guard saveNow().succeeded else { return }
+        do { try store.deleteThumbnail(pid) } catch { flash(String(describing: error)); return }
         refreshProject()
         if target.thumbnailId == pid {
             let (s, t, rev) = EditorDocument.initialTarget(.thumbnail, store: store)
@@ -249,7 +253,7 @@ extension EditorDocument {
     }
 
     func newArtboard(from t: Template, params: [String: JSONValue]) {
-        saveNow()
+        guard saveNow().succeeded else { return }
         do {
             addTokens(for: t)
             var p: ArclightCore.Thumbnail
@@ -274,7 +278,7 @@ extension EditorDocument {
     }
 
     func makeVariants(_ axis: ThumbnailVariants.Axis, count: Int = 2) {
-        saveNow()
+        guard saveNow().succeeded else { return }
         guard let p = openThumbnail, let aid = target.artboardId else { return }
         do {
             let (np, ids) = try ThumbnailVariants.makeAuto(axis, count: count, of: aid, in: p)

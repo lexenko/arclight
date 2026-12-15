@@ -4,6 +4,7 @@ import SwiftUI
 
 struct ScenesSidebar: View {
     let doc: EditorDocument
+    @State private var compact = false
     @State private var agentScene: String?
     @State private var hover: String?
     @State private var renaming: String?
@@ -52,12 +53,17 @@ struct ScenesSidebar: View {
                     Text(
                         "A video can have several scenes. Add one with + (⇧⌘N); double-click a scene to rename it, drag it to change the order."
                     )
-                    .font(UI.small).foregroundStyle(UI.faint).fixedSize(horizontal: false, vertical: true)
+                    .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 14).padding(.top, 10)
                 }
             }
         }
         .background(UI.panel)
+        .onGeometryChange(for: Bool.self) {
+            $0.size.width < 202
+        } action: {
+            compact = $0
+        }
     }
 
     @ViewBuilder private func row(_ s: Scene, index i: Int, count: Int) -> some View {
@@ -65,8 +71,10 @@ struct ScenesSidebar: View {
         Group {
             if renaming == s.id {
                 HStack(spacing: 8) {
-                    SceneThumb(doc: doc, scene: s)
-                        .frame(width: 56, height: 56 * CGFloat(canvasRatio(s)))
+                    if !compact {
+                        SceneThumb(doc: doc, scene: s)
+                            .frame(width: 56, height: 56 * CGFloat(canvasRatio(s)))
+                    }
                     VStack(alignment: .leading, spacing: 2) {
                         RenameField(initial: s.name ?? s.id, placeholder: "Scene name") { n in
                             renaming = nil
@@ -80,7 +88,7 @@ struct ScenesSidebar: View {
             } else {
                 SceneRowLabel(
                     doc: doc, scene: s, rev: s.rev, name: s.name ?? s.id, duration: s.duration, layers: s.nodes.count,
-                    ratio: canvasRatio(s), selected: selected
+                    ratio: canvasRatio(s), selected: selected, compact: compact
                 )
                 .equatable()
             }
@@ -213,17 +221,20 @@ private struct SceneRowLabel: View, Equatable {
     let layers: Int
     let ratio: Double
     let selected: Bool
+    let compact: Bool
 
     static func == (a: Self, b: Self) -> Bool {
         a.scene.id == b.scene.id && a.rev == b.rev && a.name == b.name && a.duration == b.duration
-            && a.layers == b.layers && a.ratio == b.ratio && a.selected == b.selected
+            && a.layers == b.layers && a.ratio == b.ratio && a.selected == b.selected && a.compact == b.compact
     }
 
     var body: some View {
         HStack(spacing: 8) {
-            SceneThumb(doc: doc, scene: scene)
-                .frame(width: 56, height: 56 * CGFloat(ratio))
-                .opacity(selected ? 1 : 0.85)
+            if !compact {
+                SceneThumb(doc: doc, scene: scene)
+                    .frame(width: 56, height: 56 * CGFloat(ratio))
+                    .opacity(selected ? 1 : 0.85)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(UI.font).foregroundStyle(UI.text).lineLimit(1)
                 Text("\(fmt(duration))s · \(layers) layers").font(UI.monoSmall).foregroundStyle(UI.dim)

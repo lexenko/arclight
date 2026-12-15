@@ -73,7 +73,7 @@ struct NameRow: View {
                     if is3D(n) { badge("3D") }
                 }
                 if detailed {
-                    Text(summary(n)).font(.system(size: 10.5)).foregroundStyle(selected ? UI.dim : UI.faint).lineLimit(
+                    Text(summary(n)).font(.system(size: 10.5)).foregroundStyle(selected ? UI.label2 : UI.dim).lineLimit(
                         1)
                 }
             }

@@ -45,9 +45,15 @@ struct AIPanelTests {
         #expect(tight.left + tight.right + PanelWidths.minCenter + 2 * PanelWidths.handle <= 950)
         let hiddenBoth = PanelWidths.fit(total: 900, left: 0, right: 0, ai: 420)
         #expect(hiddenBoth == PanelWidths(left: 0, right: 0, ai: 420, aiMaximum: 453))
-        #expect(
-            PanelWidths.fit(total: 800, left: 0, right: 320, ai: 420)
-                == PanelWidths(left: 0, right: 300, ai: 320, aiMaximum: 320))
+        let floating = PanelWidths.fit(total: 800, left: 0, right: 320, ai: 420)
+        #expect(floating.autoFloat && floating.ai == 0 && floating.right == 320)
+        for width: CGFloat in [1100, 1240, 1241, 1400] {
+            let fit = PanelWidths.fit(total: width, left: 210, right: 360, ai: 420)
+            #expect(fit.autoFloat == (width < 1241))
+            #expect(fit.ai == 0 || fit.ai >= 320)
+            let handles: CGFloat = fit.autoFloat ? 2 : 3
+            #expect(fit.left + fit.right + fit.ai + handles * PanelWidths.handle + PanelWidths.minCenter <= width)
+        }
     }
 
     @Test func shortModelFormatsReadableLabel() {

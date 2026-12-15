@@ -257,6 +257,7 @@ if want snapshot; then
   for size in 1400x900 1100x700; do
     for theme in dark light gruvboxLight; do SNAP[editor-$size-$theme]="--size $size --theme $theme --time 3"; done
   done
+  SNAP[narrow-chat]="--theme dark --tab ai --size 1100x700"
   SNAP[panel-settings]="--theme dark --panel settings --size 900x640"
   SNAP[panel-shortcuts]="--theme dark --panel shortcuts --size 900x700"
   SNAP[panel-inspector]="--theme dark --panel inspector --size 340x1000 --select counter --time 3"

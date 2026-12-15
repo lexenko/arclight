@@ -33,3 +33,12 @@ Score each brief as pass, partial or fail. Compare the last frame of intro with 
 Settings → About → Copy app details puts the build revision and configuration on the clipboard. Review before sharing. Include steps, expected behavior and what happened. Remove private content from screenshots. Use [GitHub Issues](https://github.com/xndrpr/arclight/issues) or email axndrpr@gmail.com.
 
 Before public distribution, complete the editor and model passes, check the release workflow and review signing and notarization. Local ad-hoc builds may show a macOS warning. See the [install guide](install.md).
+
+### Collaborative editing and recovery
+
+Use a disposable project for these checks.
+
+- Open the same scene in two writers. Save different edits from the same base revision. Confirm only one advances history. In the editor, use **Save a copy** and reopen both versions. Repeat with a thumbnail artboard.
+- Temporarily break a scene JSON file. Check that the previous scene stays visible, then repair the file and verify the warning clears.
+- Import two different images with the same name. Verify the original stays intact. Try an explicit replacement from a missing source and check the original again.
+- With both sidebars visible, open docked chat at 1100 × 700. Check the composer and close button, widen to 1400 and check that chat docks again. Repeat in light mode.

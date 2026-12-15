@@ -15,7 +15,7 @@ extension EditorDocument {
     var projectCanvas: (Int, Int) { (project.size.first ?? 1920, project.size.count > 1 ? project.size[1] : 1080) }
 
     func newScene(from t: Template, params: [String: JSONValue]) {
-        saveNow()
+        guard saveNow().succeeded else { return }
         let id = Naming.unique(LibraryModel.prefix(for: t)) { store.scenes[$0] != nil }
         do {
             addTokens(for: t)
@@ -142,7 +142,7 @@ extension EditorDocument {
         from s: Scene, id: String, name: String, description: String?, category: String?,
         scope: Templates.Scope, picks: [LibraryModel.ParamCandidate]
     ) -> Bool {
-        if s.id == scene.id { saveNow() }
+        if s.id == scene.id && !saveNow().succeeded { return false }
         do {
             let t = try LibraryModel.makeTemplate(
                 from: s, id: id, name: name, description: description, category: category, picks: picks)

@@ -129,7 +129,11 @@ extension MCPServer {
             description:
                 "Copy an image, audio, or 3D model (.glb/.gltf/.blend via Blender) into assets/. Reports audio loudness or model clips.",
             schema: schema(
-                ["path": prop("string"), "name": prop("string")],
+                [
+                    "path": prop("string"), "name": prop("string"),
+                    "replace": prop(
+                        "boolean", "Replace an existing file only when explicitly requested. Default keeps both."),
+                ],
                 required: ["path"])
         ) { [unowned self] a in
             let s = try requireStore()
@@ -155,11 +159,11 @@ extension MCPServer {
                 defer { try? FileManager.default.removeItem(at: tmp) }
                 file = try BlendConverter.convert(src, to: tmp.appendingPathComponent("\(base).glb"))
                 name = try SafeName.fileName("\(base).glb")
-                let n = try s.importAsset(from: file, name: name)
+                let n = try s.importAsset(from: file, name: name, replace: a["replace"]?.bool == true)
                 let info = (try? Mesh.load(s.assetsURL.appendingPathComponent(n)))?.summary ?? ""
                 return text("src: \(n) (exported from \(src.lastPathComponent) with Blender)\n\(info)")
             }
-            let n = try s.importAsset(from: file, name: name)
+            let n = try s.importAsset(from: file, name: name, replace: a["replace"]?.bool == true)
             if AudioFiles.readable.contains(src.pathExtension.lowercased()),
                 let d = try? AudioDescriptors.measure(s.assetsURL.appendingPathComponent(n))
             {

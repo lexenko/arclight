@@ -44,13 +44,13 @@ extension EditorDocument {
     }
 
     func chatCheckpoint() -> [String: Int] {
-        saveNow()
+        guard saveNow().succeeded else { return [:] }
         _ = try? store.reload()
         return store.scenes.mapValues(\.rev)
     }
 
     @discardableResult func revertChat(to checkpoint: [String: Int]) -> [String] {
-        saveNow()
+        guard saveNow().succeeded else { return [] }
         _ = try? store.reload()
         var done: [String] = []
         for (id, rev) in checkpoint.sorted(by: { $0.key < $1.key }) {
