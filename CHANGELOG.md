@@ -8,6 +8,18 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-15
+
+### Added
+
+- Persistent visual style memory (`StyleProfile`, `StyleLibrary`) stored per project in `.arclight/style.json` and globally across projects in `library/styles/<id>/` (including reference assets and theme tokens), managed via `style_get`, `style_set`, `style_presets`, `style_apply`, `style_save`, and `style_delete` MCP tools, `<visual_style>` / `<project_scenes>` chat context injection, and a Visual Style popover editor in the AI panel.
+- Codex built-in `image_gen` preference (`--native-image-gen`, `"Codex built-in"` catalog option, and `CodexStreamParser` support for native Codex image generation events) plus a `confirm_paid: true` confirmation gate before paid `fal.ai` generation calls (configurable via "Ask before paid fal.ai generation" in Settings ▸ AI ▸ Image & 3D).
+- Dedicated `guide("motion")` craft guide and `SceneCritic` non-blocking motion diagnostics flagging mostly-static visual plates and abrupt unbridged slideshow cuts.
+
+### Changed
+
+- Strengthened prompt instructions and `scene_get` responses (asset visual inspection reminders) so assistants inspect existing scenes/assets before matching styles, follow all explicit user constraints, and build layered motion choreography instead of static infographic slides.
+
 ## [0.1.8] - 2026-12-15
 
 ### Added
@@ -389,7 +401,8 @@ Found while preparing the release and fixed before it:
 - Requires macOS 14 or later on a Mac with Metal.
 - The project format may still change before 1.0. Old projects will keep loading.
 
-[Unreleased]: https://github.com/xndrpr/arclight/compare/v0.1.8...HEAD
+[Unreleased]: https://github.com/xndrpr/arclight/compare/v0.1.9...HEAD
+[0.1.9]: https://github.com/xndrpr/arclight/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/xndrpr/arclight/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/xndrpr/arclight/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/xndrpr/arclight/compare/v0.1.5...v0.1.6
