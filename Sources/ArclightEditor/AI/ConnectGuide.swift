@@ -3,12 +3,17 @@ import ArclightCore
 import SwiftUI
 
 enum MCPHarness: String, CaseIterable, Identifiable, Sendable {
-    case claudeCode, codexCLI, hermes, cursor, vsCode, claudeDesktop, codexToml, other
+    case antigravity, opencode, gemini, windsurf, zed, claudeCode, codexCLI, hermes, cursor, vsCode, claudeDesktop, codexToml, other
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .antigravity: return "Antigravity CLI"
+        case .opencode: return "OpenCode"
+        case .gemini: return "Gemini CLI"
+        case .windsurf: return "Windsurf"
+        case .zed: return "Zed"
         case .claudeCode: return "Claude Code"
         case .codexCLI: return "Codex CLI"
         case .hermes: return "Hermes Agent"
@@ -22,6 +27,10 @@ enum MCPHarness: String, CaseIterable, Identifiable, Sendable {
 
     var detail: String {
         switch self {
+        case .antigravity, .gemini: return "Terminal command"
+        case .opencode: return "JSON · opencode.json"
+        case .zed: return "JSON · settings.json"
+        case .windsurf: return "JSON · mcp_config.json"
         case .claudeCode: return "Terminal command · ~/.claude.json"
         case .codexCLI: return "Terminal command · ~/.codex/config.toml"
         case .hermes: return "Terminal command · ~/.hermes/config.yaml"
@@ -35,6 +44,8 @@ enum MCPHarness: String, CaseIterable, Identifiable, Sendable {
 
     var hint: String {
         switch self {
+        case .antigravity, .gemini: return "Run in Terminal and restart the CLI."
+        case .opencode, .zed, .windsurf: return "Merge into your MCP settings (\(detail))."
         case .claudeCode: return "Run in Terminal, then start a new Claude Code session."
         case .codexCLI: return "Run in Terminal, then start a new Codex session."
         case .hermes: return "Run in Terminal, then restart Hermes Agent."
@@ -48,8 +59,8 @@ enum MCPHarness: String, CaseIterable, Identifiable, Sendable {
 
     var isCommand: Bool {
         switch self {
-        case .claudeCode, .codexCLI, .hermes: return true
-        case .cursor, .vsCode, .claudeDesktop, .codexToml, .other: return false
+        case .antigravity, .gemini, .claudeCode, .codexCLI, .hermes: return true
+        case .opencode, .windsurf, .zed, .cursor, .vsCode, .claudeDesktop, .codexToml, .other: return false
         }
     }
 
@@ -66,7 +77,11 @@ enum MCPHarness: String, CaseIterable, Identifiable, Sendable {
             return "codex mcp add arclight -- \"\(sh)\" mcp"
         case .hermes:
             return "hermes mcp add arclight -- \"\(sh)\" mcp"
-        case .cursor, .claudeDesktop, .other:
+        case .antigravity: return "agy mcp add arclight -- \"\(sh)\" mcp"
+        case .gemini: return "gemini mcp add -s user arclight \"\(sh)\" mcp"
+        case .zed: return #"{"context_servers":{"arclight":{"command":"\#(esc)","args":["mcp"]}}}"#
+        case .opencode: return #"{"mcp":{"servers":{"arclight":{"type":"local","command":["\#(esc)","mcp"]}}}}"#
+        case .windsurf, .cursor, .claudeDesktop, .other:
             return """
                 {
                   "mcpServers": {
@@ -100,6 +115,9 @@ enum MCPHarness: String, CaseIterable, Identifiable, Sendable {
 
     static func defaultFor(backend: ChatBackendKind) -> MCPHarness {
         switch backend {
+        case .antigravity: return .antigravity
+        case .gemini: return .gemini
+        case .opencode: return .opencode
         case .codex: return .codexCLI
         case .hermes: return .hermes
         case .api, .gateway, .cli: return .claudeCode

@@ -15,9 +15,20 @@ struct ChatLine: Identifiable {
         var out: [ChatLine] = []
         var used: Set<String> = []
         var lastDay: DateComponents?
+        var start = 0
         var open: ChatTurn?
         func close() {
-            if let t = open, !t.running, !out.isEmpty { out[out.count - 1].turn = t }
+            if let t = open, !t.running, start < out.count {
+                for index in start..<out.count {
+                    switch out[index].block {
+                    case .work: out[index].turn = t
+                    case .item(let item) where item.kind == .assistant || item.kind == .choice: out[index].turn = t
+                    default: break
+                    }
+                }
+                if !out[start...].contains(where: { $0.turn != nil }) { out[out.count - 1].turn = t }
+            }
+            start = out.count
             open = nil
         }
         for block in ChatBlock.group(items) {
@@ -130,7 +141,7 @@ struct ChatTurnFooter: View {
         var p: [String] = []
         if let d = turn.duration { p.append(ChatWorkGroup.duration(max(1, d))) }
         if !turn.tokens.isEmpty { p.append(Self.tokens(turn.tokens.total) + " tokens") }
-        if let s = turn.tokensPerSecond { p.append(Self.speed(s)) }
+        if let s = turn.tokensPerSecond { p.append((turn.tokens.output == 0 ? "≈" : "") + Self.speed(s)) }
         if let c = turn.cost { p.append(Self.money(c)) }
         return p
     }
@@ -145,7 +156,7 @@ struct ChatTurnFooter: View {
                     + "\(Self.tokens(t.cacheRead)) from the cache, \(Self.tokens(t.cacheWrite)) cached")
         }
         if let s = turn.tokensPerSecond {
-            lines.append("Speed: \(Self.speed(s)) (\(Self.tokens(t.output)) out)")
+            lines.append(turn.tokens.output == 0 ? "Estimated speed: \(Self.speed(s))" : "Speed: \(Self.speed(s)) (\(Self.tokens(t.output)) out)")
         }
         if turn.requests > 0 { lines.append("Model requests: \(turn.requests)") }
         if turn.tools > 0 { lines.append("Tool calls: \(turn.tools)") }

@@ -21,9 +21,16 @@ struct ChatView: View {
                 )
                 .equatable()
             }
+            if chat.limitedBackend == chat.kind {
+                HStack {
+                    Text("Usage limit reached").font(UI.small).foregroundStyle(UI.warning)
+                    HarnessMenu(selected: chat.kind)
+                }.padding(6)
+            }
             ChatInput(chat: chat)
         }
         .frame(maxHeight: .infinity, alignment: .top)
+        .environment(\.chatProject, chat.project)
         .onDrop(of: [.fileURL, .image], isTargeted: $dropping) { providers in
             guard chat.hasCredentials else { return false }
             Self.load(providers) { urls, images in
@@ -93,6 +100,7 @@ private struct ChatMessageList: View, Equatable {
     let turns: [ChatTurn]
     @State private var pinned = true
     @State private var scrollCtrl = ChatScrollController()
+    @State private var hoveredLine: String?
     @State private var jumpHover = false
     @State private var editingItemID: String?
     @State private var editDraft = ""
@@ -182,7 +190,14 @@ private struct ChatMessageList: View, Equatable {
                 ChatWorkGroup(steps: steps, live: running && steps.last?.id == lastId, liveSpeed: liveSpeed)
                     .equatable()
             }
-            if let t = line.turn, !line.isReply { HoverTurnFooter(turn: t) }
+            if let t = line.turn, !line.isReply {
+                Group { if hoveredLine == line.id { ChatTurnFooter(turn: t) } else { Color.clear } }
+                    .frame(height: 16)
+            }
+        }
+        .contentShape(Rectangle())
+        .onHover { inside in
+            if inside { hoveredLine = line.id } else if hoveredLine == line.id { hoveredLine = nil }
         }
     }
 

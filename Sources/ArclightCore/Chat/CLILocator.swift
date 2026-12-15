@@ -8,7 +8,7 @@ public enum CLILocator {
     static func searchPath(_ existing: String?) -> String {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let extra = [
-            "\(home)/.local/bin", "\(home)/.claude/local", "\(home)/.npm-global/bin",
+            "\(home)/.opencode/bin", "\(home)/.local/bin", "\(home)/.claude/local", "\(home)/.npm-global/bin",
             "\(home)/.bun/bin", "\(home)/.volta/bin", "/opt/homebrew/bin", "/usr/local/bin",
         ]
         return (extra + (existing ?? "/usr/bin:/bin").split(separator: ":").map(String.init)).joined(separator: ":")

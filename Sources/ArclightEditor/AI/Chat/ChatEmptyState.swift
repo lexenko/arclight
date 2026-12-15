@@ -23,20 +23,21 @@ struct ChatEmptyState: View {
                 Text(
                     chat.hasCredentials
                         ? "Ask for a scene, a thumbnail or a change. Every edit shows live and can be undone in Activity."
-                        : "To chat here, add an API key (Anthropic or Vercel AI Gateway) or select Codex CLI or Hermes CLI in Settings."
+                        : "To chat here, add an API key (Anthropic or Vercel AI Gateway) or choose a local CLI below."
                 )
                 .font(UI.small).foregroundStyle(UI.dim).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 300)
             }
+            HarnessMenu(selected: chat.kind)
             if chat.kind == .cli, CLILocator.locate(custom: ChatSettings.cliPath) == nil {
                 Label(
                     "Claude CLI wasn't found. Set its path in Settings ▸ AI, or switch connection there.",
                     systemImage: "exclamationmark.triangle.fill"
                 )
                 .font(UI.small).foregroundStyle(UI.warning).fixedSize(horizontal: false, vertical: true)
-            } else if chat.kind == .hermes, CLILocator.locateHermes(custom: ChatSettings.hermesPath) == nil {
+            } else if let provider = chat.kind.acp, CLILocator.locate(name: provider.command, custom: ChatSettings.hermesPath) == nil {
                 Label(
-                    "Hermes CLI wasn't found. Set its path in Settings ▸ AI, or switch connection there.",
+                    "\(chat.kind.title) wasn't found. Set its path in Settings ▸ AI, or switch connection there.",
                     systemImage: "exclamationmark.triangle.fill"
                 )
                 .font(UI.small).foregroundStyle(UI.warning).fixedSize(horizontal: false, vertical: true)

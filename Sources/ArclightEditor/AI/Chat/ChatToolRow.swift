@@ -1,7 +1,12 @@
 import ArclightCore
 import SwiftUI
 
+extension EnvironmentValues {
+    @Entry var chatProject: URL? = nil
+}
+
 struct ChatToolRow: View {
+    @Environment(\.chatProject) private var project
     let item: ChatItem
     @State private var open = false
 
@@ -45,6 +50,21 @@ struct ChatToolRow: View {
             }
             if open {
                 VStack(alignment: .leading, spacing: 6) {
+                    if let project, img == nil {
+                        ForEach(Self.previews(item, project: project), id: \.self) { url in
+                            if let preview = NSImage(contentsOf: url) {
+                                Button { NSWorkspace.shared.open(url) } label: {
+                                    Image(nsImage: preview).resizable().scaledToFit().frame(maxHeight: 180)
+                                }.buttonStyle(.plain).help(url.lastPathComponent)
+                                .contextMenu {
+                                    Button("Copy filename") {
+                                        NSPasteboard.general.clearContents()
+                                        NSPasteboard.general.setString(url.lastPathComponent, forType: .string)
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if let tool = item.tool, !tool.isEmpty {
                         Text(tool).font(UI.monoSmall).foregroundStyle(UI.faint)
                     }
@@ -66,6 +86,22 @@ struct ChatToolRow: View {
                 .padding(.leading, 18).transition(.opacity)
             }
         }
+    }
+
+    static func previews(_ item: ChatItem, project: URL) -> [URL] {
+        let body = (item.text + "\n" + (item.input ?? "")).replacingOccurrences(of: "\\/", with: "/")
+        let assets = project.appendingPathComponent("assets")
+        var urls = [URL]()
+        for match in body.matches(of: #/(?i)(?:assets\/|MEDIA:\s*|savedPath["':\s]+|["'])([^"\n'<>]+?\.(?:png|jpe?g|webp|heic))/#) {
+            let path = String(match.1)
+            let url = (path.hasPrefix("/") ? URL(fileURLWithPath: path) :
+                (path.hasPrefix("assets/") ? project : assets).appendingPathComponent(path)).resolvingSymlinksInPath()
+            guard PathGuard.isInside(url, root: assets), FileManager.default.isReadableFile(atPath: url.path),
+                !urls.contains(url) else { continue }
+            urls.append(url)
+            if urls.count == 6 { break }
+        }
+        return urls
     }
 
     @ViewBuilder private var status: some View {

@@ -143,7 +143,7 @@ struct HermesUpdateParser {
             return [
                 .usage(
                     ChatUsage(
-                        scope: .request, model: model, tokens: ChatTokens(input: used),
+                        scope: .occupancy, model: model, tokens: ChatTokens(input: used),
                         contextWindow: contextWindow))
             ]
         }

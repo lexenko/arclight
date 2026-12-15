@@ -18,9 +18,9 @@ struct ChatBrainMenu: View {
     @State private var effortPopover = false
 
     private var modelDisplayName: String {
-        if backend == .hermes {
+        if backend.acp != nil {
             let active = hermesModel.isEmpty ? hermesCatalog.current : hermesModel
-            return active.map(HermesModelOption.shortId) ?? "Hermes"
+            return active.map(HermesModelOption.shortId) ?? backend.title
         }
         if backend == .codex {
             let active = codexModel.isEmpty ? (codexCatalog.current ?? "") : codexModel
@@ -42,12 +42,13 @@ struct ChatBrainMenu: View {
                 .layoutPriority(2)
         }
         .onAppear {
-            if backend == .hermes { loadHermesModels() }
+            if backend.acp != nil { loadHermesModels() }
             if backend == .codex { codexCatalog = CodexModelCatalog.load() }
             if backend == .gateway { loadGatewayModels() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .chatSettingsChanged)) { _ in
             let backendChanged = backend != ChatSettings.backend || hermesPath != ChatSettings.hermesPath
+            if backendChanged { hermesCatalog = .init() }
             backend = ChatSettings.backend
             model = ChatSettings.model
             hermesModel = ChatSettings.hermesModel
@@ -55,7 +56,7 @@ struct ChatBrainMenu: View {
             gatewayModel = ChatSettings.gatewayModel
             codexModel = ChatSettings.codexModel
             effort = ChatSettings.effort
-            if backend == .hermes, backendChanged || hermesCatalog.models.isEmpty { loadHermesModels() }
+            if backend.acp != nil, backendChanged || hermesCatalog.models.isEmpty { loadHermesModels() }
             if backend == .codex { codexCatalog = CodexModelCatalog.load() }
             if backend == .gateway, backendChanged || gatewayCatalog.count <= VercelGatewayCatalog.fallbackModels.count {
                 loadGatewayModels()
@@ -66,7 +67,7 @@ struct ChatBrainMenu: View {
     private var modelButton: some View {
         HeaderChip(active: modelPopover, action: { modelPopover.toggle() }) {
             HStack(spacing: 4) {
-                if backend == .cli || backend == .hermes || backend == .codex {
+                if backend == .cli || backend.acp != nil || backend == .codex {
                     Image(systemName: "terminal").font(.system(size: 9.5, weight: .semibold))
                         .foregroundStyle(UI.dim)
                 } else if backend == .gateway {
@@ -84,8 +85,10 @@ struct ChatBrainMenu: View {
         .help(modelHelpText)
         .fastPopover(isPresented: $modelPopover, edge: .top, align: .leading) {
             VStack(alignment: .leading, spacing: 8) {
+                HarnessMenu(selected: backend)
+                Divider()
                 switch backend {
-                case .hermes:
+                case .hermes, .antigravity, .opencode, .gemini:
                     HermesModelPickerContent(
                         catalog: hermesCatalog, selected: hermesModel, loading: loadingHermes,
                         showAISettingsLink: true, onReload: { loadHermesModels(force: true) }
@@ -124,13 +127,13 @@ struct ChatBrainMenu: View {
                 }
             }
             .popoverChrome(
-                width: (backend == .hermes || backend == .codex) ? 310 : backend == .gateway ? 340 : 250)
+                width: (backend.acp != nil || backend == .codex) ? 310 : backend == .gateway ? 340 : 250)
         }
     }
 
     private var modelHelpText: String {
         switch backend {
-        case .hermes: return "Chat model: \(modelDisplayName) (Hermes)"
+        case .hermes, .antigravity, .opencode, .gemini: return "Chat model: \(modelDisplayName) (\(backend.title))"
         case .codex: return "Chat model: \(modelDisplayName) (Codex CLI)"
         case .gateway: return "Chat model: \(modelDisplayName) (Vercel AI Gateway)"
         case .api, .cli: return "Chat model: \(modelDisplayName)"
@@ -175,19 +178,40 @@ struct ChatBrainMenu: View {
     }
 
     private func loadHermesModels(force: Bool = false) {
+        guard let provider = backend.acp else { return }
         let custom = ChatSettings.hermesPath
         Task.detached {
-            guard let exe = CLILocator.locateHermes(custom: custom) else { return }
+            guard let exe = CLILocator.locate(name: provider.command, custom: custom) else { return }
             if !force, let cached = HermesModelCatalog.cached(for: exe) {
                 await MainActor.run { hermesCatalog = cached }
                 return
             }
             await MainActor.run { loadingHermes = true }
-            let snap = await HermesModelCatalog.fetch(executable: exe, force: force)
+            let snap = await HermesModelCatalog.fetch(executable: exe, provider: provider, force: force)
             await MainActor.run {
+                guard backend.acp == provider else { return }
                 hermesCatalog = snap
                 loadingHermes = false
             }
+        }
+    }
+}
+
+struct HarnessMenu: View {
+    let selected: ChatBackendKind
+    @State private var show = false
+
+    var body: some View {
+        Button { show.toggle() } label: {
+            Label(selected.title + " · Switch", systemImage: "arrow.triangle.2.circlepath")
+                .font(UI.small).foregroundStyle(UI.accent)
+        }.buttonStyle(.plain)
+        .fastPopover(isPresented: $show, edge: .top, align: .leading) {
+            ConnectionPickerContent(selected: selected) { kind in
+                ChatSettings.backend = kind
+                NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
+                show = false
+            }.popoverChrome(width: 340)
         }
     }
 }

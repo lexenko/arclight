@@ -163,12 +163,12 @@ struct HermesModelPickerContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                SmallCapsLabel("Hermes Model")
+                SmallCapsLabel("Model")
                 Spacer()
                 if loading {
                     ProgressView().controlSize(.mini)
                 } else if let onReload {
-                    IconButton(symbol: "arrow.clockwise", help: "Reload Hermes models", action: onReload)
+                    IconButton(symbol: "arrow.clockwise", help: "Reload models", action: onReload)
                 }
             }
             ThemedTextField(placeholder: "Filter models…", text: $filter)
@@ -195,7 +195,7 @@ struct HermesModelPickerContent: View {
                     let defDetail =
                         catalog.current.map { "Default: \(HermesModelOption.shortId($0))" }
                         ?? "From ~/.hermes/config.yaml"
-                    OptionRow(title: "Hermes default", detail: defDetail, on: selected.isEmpty) {
+                    OptionRow(title: "CLI default", detail: defDetail, on: selected.isEmpty) {
                         onSelect("")
                     }
                     ForEach(filtered) { m in
@@ -210,7 +210,7 @@ struct HermesModelPickerContent: View {
                     if !loading, filtered.isEmpty {
                         Text(
                             catalog.models.isEmpty
-                                ? "No models found. Check Hermes in Settings ▸ AI."
+                                ? "No models found. Check connection in Settings ▸ AI."
                                 : "No matching models."
                         )
                         .font(UI.small).foregroundStyle(UI.dim).padding(.vertical, 8).padding(.horizontal, 6)

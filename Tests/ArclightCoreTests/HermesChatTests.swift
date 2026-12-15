@@ -81,7 +81,7 @@ import Testing
             p.feed(usage) == [
                 .usage(
                     ChatUsage(
-                        scope: .request, model: "deepseek-v4.1-flash-1017", tokens: ChatTokens(input: 4200),
+                        scope: .occupancy, model: "deepseek-v4.1-flash-1017", tokens: ChatTokens(input: 4200),
                         contextWindow: 128000))
             ])
         #expect(p.contextWindow == 128000)
@@ -644,4 +644,47 @@ private final class EventCollector: @unchecked Sendable {
     func add(_ e: ChatEvent) { lock.withLock { items.append(e) } }
     func clear() { lock.withLock { items.removeAll() } }
     var events: [ChatEvent] { lock.withLock { items } }
+}
+
+extension HermesChatTests {
+    @Test func handoffAndOccupancy() throws {
+        var t = ChatTranscript()
+        t.items = [ChatItem(kind: .user, text: "Original brief"),
+                   ChatItem(kind: .thinking, text: "private"),
+                   ChatItem(kind: .assistant, text: String(repeating: "x", count: 20000)),
+                   ChatItem(id: "new", kind: .user, text: "continue")]
+        let packet = try #require(t.handoff(excluding: "new"))
+        #expect(packet.contains("Original brief"))
+        #expect(!packet.contains("private"))
+        #expect(!packet.contains("continue"))
+        #expect(packet.count < 5700)
+        for used in [100, 200, 180] {
+            t.apply(.usage(ChatUsage(scope: .occupancy, tokens: ChatTokens(input: used))))
+        }
+        #expect(t.turns.last?.context == 180)
+        #expect(t.totalTokens.isEmpty)
+    }
+
+    @Test func cancelAllowsFinalResponse() async throws {
+        let transport = FakeACPTransport()
+        let client = ACPChatBackend(transport: transport, projectPath: "/tmp", serverCommand: "editor", session: nil)
+        let (ready, signal) = AsyncStream<Void>.makeStream()
+        transport.onSend = { msg, pipe in
+            switch msg["method"]?.string {
+            case "session/prompt": signal.finish()
+            case "session/cancel":
+                if let id = pipe.sentMessages.last(where: { $0["method"]?.string == "session/prompt" })?["id"] {
+                    pipe.push(["id": id, "result": ["stopReason": "cancelled", "usage": ["outputTokens": 42]]])
+                }
+            default:
+                if let id = msg["id"] { pipe.push(["id": id, "result": ["sessionId": "session"]]) }
+            }
+        }
+        let task = Task { try await client.send("test", attachments: [], context: nil) { _ in } }
+        for await _ in ready {}
+        task.cancel()
+        do { try await task.value; Issue.record("Expected cancellation") } catch is CancellationError {}
+        #expect(transport.sentMessages.last?["method"]?.string == "session/cancel")
+        client.close()
+    }
 }

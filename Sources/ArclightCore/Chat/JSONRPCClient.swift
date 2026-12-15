@@ -6,6 +6,7 @@ final class JSONRPCClient: @unchecked Sendable {
     private var nextId = 1
     private var pending: [Int: CheckedContinuation<JSONValue, Error>] = [:]
     private var closed = false
+    var isClosed: Bool { lock.withLock { closed } }
     private let makeClosedError: @Sendable () -> Error
     private let makeServerError: @Sendable (String) -> Error
 
@@ -37,7 +38,7 @@ final class JSONRPCClient: @unchecked Sendable {
         failAll()
     }
 
-    func request(_ method: String, _ params: [String: JSONValue]) async throws -> JSONValue {
+    func request(_ method: String, _ params: [String: JSONValue], cancelSession: String? = nil) async throws -> JSONValue {
         let id = lock.withLock { () -> Int in
             nextId += 1
             return nextId - 1
@@ -62,6 +63,15 @@ final class JSONRPCClient: @unchecked Sendable {
                 ])
             }
         } onCancel: {
+            if let cancelSession {
+                notify("session/cancel", ["sessionId": .string(cancelSession)])
+                DispatchQueue.global().asyncAfter(deadline: .now() + 1.8) { [weak self] in
+                    guard let self, let c = self.lock.withLock({ self.pending.removeValue(forKey: id) }) else { return }
+                    c.resume(throwing: CancellationError())
+                    self.close()
+                }
+                return
+            }
             lock.lock()
             let c = pending.removeValue(forKey: id)
             lock.unlock()

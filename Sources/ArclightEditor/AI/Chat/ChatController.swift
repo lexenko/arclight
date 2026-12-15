@@ -8,6 +8,7 @@ import Foundation
     private(set) var pending: [ChatAttachment] = []
     var revision = 0
     var limits: ChatLimits?
+    var limitedBackend: ChatBackendKind?
     var liveTokensPerSecond: Double?
     @ObservationIgnored var streamChars = 0
     @ObservationIgnored var streamActiveTime: Double = 0
@@ -66,7 +67,7 @@ import Foundation
         switch kind {
         case .api: hasCredentials = KeychainStore.chatKey() != nil
         case .gateway: hasCredentials = KeychainStore.vercelGatewayKey() != nil
-        case .cli, .hermes, .codex: hasCredentials = true
+        case .cli, .hermes, .codex, .antigravity, .opencode, .gemini: hasCredentials = true
         }
     }
 

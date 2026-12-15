@@ -1,10 +1,15 @@
 import Foundation
 
-public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
+public typealias HermesChatBackend = ACPChatBackend
+
+public final class ACPChatBackend: ChatBackend, @unchecked Sendable {
     public var history: [JSONValue] { [] }
     public private(set) var cliSession: String?
     public private(set) var activeModel: String?
 
+    private let provider: ACPProvider
+    public var fallbackHandoff: String?
+    public var disconnected: Bool { rpc.isClosed }
     private let rpc: JSONRPCClient
     let model: String
     let effort: ChatEffort
@@ -23,23 +28,25 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
 
     public convenience init(
         executable: URL, model: String = "", effort: ChatEffort = .medium, projectPath: String, serverCommand: String,
-        session: String?
+        session: String?, provider: ACPProvider = .hermes, priorTokens: ChatTokens = ChatTokens()
     ) {
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = CLILocator.searchPath(env["PATH"])
-        let t = ProcessTransport(executable: executable, arguments: ["acp"], environment: env)
+        let t = ProcessTransport(executable: executable, arguments: provider.arguments, environment: env)
         self.init(
             transport: t, model: model, effort: effort, projectPath: projectPath, serverCommand: serverCommand,
-            session: session)
+            session: session, provider: provider, priorTokens: priorTokens)
     }
 
     init(
         transport: MCPTransport, model: String = "", effort: ChatEffort = .medium, projectPath: String,
-        serverCommand: String, session: String?
+        serverCommand: String, session: String?, provider: ACPProvider = .hermes, priorTokens: ChatTokens = ChatTokens()
     ) {
+        self.provider = provider
+        self.lastSessionTokens = priorTokens
         self.rpc = JSONRPCClient(
             transport: transport,
-            closedError: { ChatAPIError.stream("Hermes Agent stopped") },
+            closedError: { ChatAPIError.stream("\(provider.command) stopped") },
             serverError: { ChatAPIError.stream($0) })
         self.model = model
         self.effort = effort
@@ -64,8 +71,9 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
         onEvent: @escaping @Sendable (ChatEvent) -> Void
     ) async throws {
         let sid = try await ensureSession()
-        let sys = sentSystemPrompt ? nil : ChatPrompt.system(instructions: "", projectPath: projectPath)
-        let blocks = Self.promptBlocks(text, attachments: attachments, context: context, systemPrompt: sys)
+        let sys = sentSystemPrompt ? nil : ChatPrompt.system(instructions: "Use Arclight MCP in this project. Never use session_search or scrape chat logs. Use one contact sheet for related visuals.", projectPath: projectPath)
+        let notes = [!sentSystemPrompt ? fallbackHandoff : nil, context].compactMap { $0 }.joined(separator: "\n")
+        let blocks = Self.promptBlocks(text, attachments: attachments, context: notes, systemPrompt: sys)
         var parser = HermesUpdateParser(model: activeModel)
         parser.beginTurn()
         lock.withLock {
@@ -81,12 +89,13 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
         }
         let result = try await prompt(sessionId: sid, blocks: blocks)
         sentSystemPrompt = true
-        if result["stopReason"]?.string == "cancelled" { throw CancellationError() }
         var finalParser = lock.withLock { turnParser }
         let modelTime = finalParser?.finalizeModelTime() ?? 0
         if let usage = extractTurnUsage(result["usage"], parser: finalParser, modelTime: modelTime) {
             onEvent(.usage(usage))
         }
+        if result["stopReason"]?.string == "cancelled" { throw CancellationError() }
+        try Task.checkCancellation()
     }
 
     private func startAndInitialize() async throws {
@@ -126,10 +135,12 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
             response = resumed
             sentSystemPrompt = true
         } else {
+            lastSessionTokens = ChatTokens()
+            cliSession = nil
             response = try await rpc.request("session/new", ["cwd": .string(projectPath), "mcpServers": mcpServers])
             sentSystemPrompt = false
         }
-        let sid = response["sessionId"]?.string ?? cliSession ?? UUID().uuidString.lowercased()
+        guard let sid = response["sessionId"]?.string ?? cliSession else { throw ChatAPIError.stream("Missing ACP session ID") }
         cliSession = sid
         if let m = response["models"]?["currentModelId"]?.string, !m.isEmpty {
             activeModel = m
@@ -158,11 +169,10 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
     }
 
     private func prompt(sessionId: String, blocks: [JSONValue]) async throws -> JSONValue {
-        try await withTaskCancellationHandler {
-            try await rpc.request("session/prompt", ["sessionId": .string(sessionId), "prompt": .array(blocks)])
-        } onCancel: { [weak self] in
-            self?.rpc.notify("session/cancel", ["sessionId": .string(sessionId)])
-        }
+        try Task.checkCancellation()
+        // Keep the pending request alive for final usage and the cancellation acknowledgement.
+        return try await rpc.request("session/prompt", ["sessionId": .string(sessionId), "prompt": .array(blocks)],
+            cancelSession: sessionId)
     }
 
     static func promptBlocks(
@@ -227,7 +237,7 @@ public final class HermesChatBackend: ChatBackend, @unchecked Sendable {
             cacheRead: int("cachedReadTokens"),
             cacheWrite: int("cachedWriteTokens"))
         let delta: ChatTokens
-        if total.input >= lastSessionTokens.input && total.output >= lastSessionTokens.output {
+        if provider == .hermes, total.input >= lastSessionTokens.input && total.output >= lastSessionTokens.output {
             delta = ChatTokens(
                 input: total.input - lastSessionTokens.input,
                 output: total.output - lastSessionTokens.output,

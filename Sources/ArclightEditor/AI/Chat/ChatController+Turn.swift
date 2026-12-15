@@ -31,9 +31,14 @@ extension ChatController {
     func noteBackendSwitch() {
         if let lastKind, lastKind != kind {
             transcript.cliSession = nil
+            transcript.history = []
+            limits = nil
+            backend?.close()
+            backend = nil
+            backendConfig = ""
             if !transcript.items.isEmpty {
                 transcript.items.append(
-                    ChatItem(kind: .notice, text: "Switched how the chat runs: the AI doesn't see the messages above."))
+                    ChatItem(kind: .notice, text: "Switched to \(kind.title). Sharing a summary of this chat."))
             }
         }
         lastKind = kind
@@ -50,7 +55,11 @@ extension ChatController {
         let told = aside
         aside = nil
         let existingScenes = (try? ProjectStore(url: project).orderedScenes.map(\.id)) ?? []
+        let handoff = transcript.handoff(excluding: item)
+        let needsHandoff = transcript.cliSession == nil && transcript.history.isEmpty
         let context = [
+            needsHandoff ? handoff : nil,
+            transcript.plan.map { "Plan: \($0.goal.prefix(240)) · Next: \($0.current?.title.prefix(200) ?? "done")" },
             told, note(), ChatPrompt.projectNote(ProjectNotes.read(project)),
             ChatPrompt.styleNote(StyleLibrary.readProject(project), project: project, library: StyleLibrary.all()),
             ChatPrompt.projectScenesNote(existingScenes),
@@ -61,11 +70,11 @@ extension ChatController {
         let key: String? = switch kind {
         case .api: KeychainStore.chatKey()
         case .gateway: KeychainStore.vercelGatewayKey()
-        case .cli, .hermes, .codex: nil
+        case .cli, .hermes, .codex, .antigravity, .opencode, .gemini: nil
         }
         let priorCodexTokens: ChatTokens =
-            (kind == .codex && transcript.cliSession != nil)
-            ? transcript.turns.reversed().prefix { $0.backend == .codex }.reduce(ChatTokens()) { $0 + $1.tokens }
+            (transcript.cliSession != nil)
+            ? transcript.turns.reversed().prefix { $0.backend == kind }.reduce(ChatTokens()) { $0 + $1.tokens }
             : ChatTokens()
         let setup = Setup(
             kind: kind, model: ChatSettings.model, effort: ChatSettings.effort, cliPath: ChatSettings.cliPath,
@@ -75,9 +84,9 @@ extension ChatController {
             key: key, history: transcript.history,
             session: transcript.cliSession, priorCodexTokens: priorCodexTokens, web: ChatSettings.webSearch)
         let turnModel: String = {
-            if setup.kind == .hermes {
+            if setup.kind.acp != nil {
                 if !setup.hermesModel.isEmpty { return setup.hermesModel }
-                return (backend as? HermesChatBackend)?.activeModel ?? "hermes"
+                return (backend as? HermesChatBackend)?.activeModel ?? setup.kind.title
             }
             if setup.kind == .codex {
                 if !setup.codexModel.isEmpty { return setup.codexModel }
@@ -89,20 +98,22 @@ extension ChatController {
             return setup.model.rawValue
         }()
         transcript.beginTurn(item: item, backend: setup.kind, model: turnModel)
-        let reuse = setup.config == backendConfig ? backend : nil
+        let reuse = setup.config == backendConfig && (backend as? ACPChatBackend)?.disconnected != true ? backend : nil
         let server = tools
         task = Task { [weak self] in
             guard let self else { return }
             do {
                 let b: ChatBackend
                 if let reuse { b = reuse } else { b = try await self.make(setup, server: server) }
+                try Task.checkCancellation()
+                if reuse == nil, !needsHandoff { (b as? ACPChatBackend)?.fallbackHandoff = handoff }
                 let inbox = self.inbox
                 try await b.send(text, attachments: attachments, context: context) { [weak self] e in
                     if inbox.post(e) { DispatchQueue.main.asyncAfter(deadline: .now() + 1 / 30) { self?.drain() } }
                 }
                 self.finish(nil)
             } catch {
-                self.finish(error)
+                self.finish(Task.isCancelled ? CancellationError() : error)
             }
         }
     }
@@ -111,7 +122,7 @@ extension ChatController {
         guard running else { return }
         stopping = true
         task?.cancel()
-        backend?.close()
+        if !(backend is ACPChatBackend) { backend?.close() }
     }
 
     private func drain() {
@@ -161,11 +172,27 @@ extension ChatController {
         DispatchQueue.main.async { [self] in
             drain()
             transcript.endThinking()
+            if let i = transcript.turns.indices.last, transcript.turns[i].tokens.output == 0 {
+                transcript.turns[i].estimatedSpeed = liveTokensPerSecond
+            }
             transcript.endTurn(Self.outcome(error))
             if let b = backend {
                 transcript.history = b.history
                 transcript.cliSession = b.cliSession
             }
+            if let error {
+                if let id = transcript.turns.last?.item, transcript.items.contains(where: { $0.id == id && $0.kind == .choice }) {
+                    transcript.clearAnswer(id)
+                    transcript.plan?.waiting = true
+                }
+                let message = String(describing: error).lowercased()
+                if ["usage limit", "insufficient_quota", "quota exceeded", "credit balance", "429", "rate limit"].contains(where: message.contains) {
+                    limitedBackend = transcript.turns.last?.backend
+                }
+                backend?.close()
+                backend = nil
+                backendConfig = ""
+            } else if limitedBackend == transcript.turns.last?.backend { limitedBackend = nil }
             switch error {
             case nil: break
             case is CancellationError: transcript.items.append(ChatItem(kind: .notice, text: "Stopped."))
@@ -271,15 +298,15 @@ extension ChatController {
                 executable: exe, model: setup.model, effort: setup.effort, projectPath: path,
                 serverCommand: MCPSetup.executable,
                 session: setup.session)
-        case .hermes:
-            guard let exe = CLILocator.locateHermes(custom: setup.hermesPath) else {
+        case .hermes, .antigravity, .opencode, .gemini:
+            guard let provider = setup.kind.acp, let exe = CLILocator.locate(name: provider.command, custom: setup.hermesPath) else {
                 throw ChatAPIError.stream(
-                    "couldn't find Hermes Agent (`hermes`). Set its path in Settings ▸ AI ▸ Chat.")
+                    "couldn't find \(setup.kind.title). Set its path in Settings ▸ AI ▸ Chat.")
             }
-            made = HermesChatBackend(
+            made = ACPChatBackend(
                 executable: exe, model: setup.hermesModel, effort: setup.effort, projectPath: path,
                 serverCommand: MCPSetup.executable,
-                session: setup.session)
+                session: setup.session, provider: provider, priorTokens: setup.priorCodexTokens)
         case .codex:
             guard let exe = CLILocator.locateCodex(custom: setup.codexPath) else {
                 throw ChatAPIError.stream(

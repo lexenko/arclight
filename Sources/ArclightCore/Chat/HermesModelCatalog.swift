@@ -43,11 +43,11 @@ public enum HermesModelCatalog {
         lock.withLock { cache[executable.path] }
     }
 
-    public static func fetch(executable: URL, force: Bool = false) async -> Snapshot {
+    public static func fetch(executable: URL, provider: ACPProvider = .hermes, force: Bool = false) async -> Snapshot {
         if !force, let hit = cached(for: executable) { return hit }
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = CLILocator.searchPath(env["PATH"])
-        let transport = ProcessTransport(executable: executable, arguments: ["acp"], environment: env)
+        let transport = ProcessTransport(executable: executable, arguments: provider.arguments, environment: env)
         let snap = await probe(transport: transport)
         if !snap.models.isEmpty {
             lock.withLock { cache[executable.path] = snap }

@@ -6,6 +6,8 @@ public enum ChatSettings {
         var effort: ChatEffort?
         var backend: ChatBackendKind?
         var cliPath: String?
+        var acpPaths: [String: String]?
+        var acpModels: [String: String]?
         var hermesPath: String?
         var hermesModel: String?
         var gatewayModel: String?
@@ -73,13 +75,25 @@ public enum ChatSettings {
     }
 
     public static var hermesPath: String {
-        get { read().hermesPath ?? "" }
-        set { update { $0.hermesPath = newValue.isEmpty ? nil : newValue } }
+        get { backend == .hermes ? read().hermesPath ?? "" : read().acpPaths?[backend.rawValue] ?? "" }
+        set {
+            let kind = backend
+            update {
+                if kind == .hermes { $0.hermesPath = newValue }
+                else { var values = $0.acpPaths ?? [:]; values[kind.rawValue] = newValue; $0.acpPaths = values }
+            }
+        }
     }
 
     public static var hermesModel: String {
-        get { read().hermesModel ?? "" }
-        set { update { $0.hermesModel = newValue.isEmpty ? nil : newValue } }
+        get { backend == .hermes ? read().hermesModel ?? "" : read().acpModels?[backend.rawValue] ?? "" }
+        set {
+            let kind = backend
+            update {
+                if kind == .hermes { $0.hermesModel = newValue }
+                else { var values = $0.acpModels ?? [:]; values[kind.rawValue] = newValue; $0.acpModels = values }
+            }
+        }
     }
 
     public static let defaultGatewayModel = "anthropic/claude-sonnet-5.5"

@@ -31,7 +31,7 @@ struct ChatSettingsView: View {
         case .api: return "Anthropic API"
         case .gateway: return "Vercel AI Gateway"
         case .codex: return "Codex CLI"
-        case .hermes: return "Hermes CLI"
+        case .hermes, .antigravity, .opencode, .gemini: return k.title
         case .cli: return "Claude CLI"
         }
     }
@@ -40,7 +40,7 @@ struct ChatSettingsView: View {
         VStack(alignment: .leading, spacing: 10) {
             connectionRow
             switch backend {
-            case .hermes: hermesSection
+            case .hermes, .antigravity, .opencode, .gemini: hermesSection
             case .gateway: gatewaySection
             case .codex: codexSection
             case .api, .cli: anthropicSection
@@ -51,13 +51,16 @@ struct ChatSettingsView: View {
             }
         }
         .onAppear {
-            if backend == .hermes { detectHermes() }
+            if backend.acp != nil { detectHermes() }
             if backend == .gateway { loadGatewayModels() }
             if backend == .codex { detectCodex() }
             if backend == .cli { detectCLI() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .chatSettingsChanged)) { _ in
+            let changed = backend != ChatSettings.backend
             backend = ChatSettings.backend
+            hermesPath = ChatSettings.hermesPath
+            if changed && backend.acp != nil { hermesCatalog = .init(); detectHermes() }
             model = ChatSettings.model
             hermesModel = ChatSettings.hermesModel
             gatewayModel = ChatSettings.gatewayModel
@@ -76,11 +79,10 @@ struct ChatSettingsView: View {
             .frame(maxWidth: 300)
             .fastPopover(isPresented: $connectionPopover, edge: .bottom, align: .leading) {
                 ConnectionPickerContent(selected: backend) { v in
-                    backend = v
                     ChatSettings.backend = v
                     NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
                     connectionPopover = false
-                    if v == .hermes { detectHermes() }
+                    
                     if v == .gateway { loadGatewayModels() }
                     if v == .codex { detectCodex() }
                     if v == .cli { detectCLI() }
@@ -93,12 +95,12 @@ struct ChatSettingsView: View {
     @ViewBuilder
     private var hermesSection: some View {
         Text(
-            "Uses your local Hermes Agent CLI (hermes acp) with its configured provider, model, and credentials (for example Alibaba Token Plan)."
+            "Uses your local \(backend.title) with its configured provider, model and login."
         )
         .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
         CLIDetectRow(
-            placeholder: "Path (empty: find hermes automatically)",
-            notFound: "Not found — install Hermes or set its path",
+            placeholder: "Path (empty: detect automatically)",
+            notFound: "Not found — install \(backend.title) or set its path",
             path: $hermesPath,
             found: hermesFound,
             checking: checkingHermes
@@ -331,25 +333,27 @@ struct ChatSettingsView: View {
 
     private var currentHermesModelLabel: String {
         if hermesModel.isEmpty {
-            return hermesCatalog.current.map { "Hermes default (\(HermesModelOption.shortId($0)))" }
-                ?? "Hermes default"
+            return hermesCatalog.current.map { "\(backend.title) default (\(HermesModelOption.shortId($0)))" }
+                ?? "\(backend.title) default"
         }
         return hermesCatalog.models.first(where: { $0.id == hermesModel })?.name ?? hermesModel
     }
 
     private func detectHermes(force: Bool = false) {
         checkingHermes = true
+        guard let provider = backend.acp else { return }
         let custom = hermesPath
         Task.detached {
-            let exe = CLILocator.locateHermes(custom: custom)
-            let text = exe.map { e in "\(e.path)" + (CLILocator.hermesVersion(e).map { " · \($0)" } ?? "") }
+            let exe = CLILocator.locate(name: provider.command, custom: custom)
+            let text = exe.map { e in "\(e.path)" }
             let snap: HermesModelCatalog.Snapshot
             if let exe {
-                snap = await HermesModelCatalog.fetch(executable: exe, force: force)
+                snap = await HermesModelCatalog.fetch(executable: exe, provider: provider, force: force)
             } else {
                 snap = HermesModelCatalog.Snapshot()
             }
             await MainActor.run {
+                guard backend.acp == provider else { return }
                 hermesFound = text
                 hermesCatalog = snap
                 checkingHermes = false
@@ -402,7 +406,7 @@ struct ChatSettingsView: View {
     }
 }
 
-private struct ConnectionPickerContent: View {
+struct ConnectionPickerContent: View {
     let selected: ChatBackendKind
     let onSelect: (ChatBackendKind) -> Void
 
@@ -411,6 +415,9 @@ private struct ConnectionPickerContent: View {
         (.gateway, "Vercel AI Gateway", "One key for Anthropic, OpenAI, Google, DeepSeek, Qwen…"),
         (.codex, "Codex CLI", "Local OpenAI Codex CLI (codex exec) and its login"),
         (.hermes, "Hermes CLI", "Local Hermes Agent (hermes acp) and its providers"),
+        (.antigravity, "Antigravity", "agy acp --stdio"),
+        (.opencode, "OpenCode", "opencode acp"),
+        (.gemini, "Gemini CLI", "gemini --acp"),
         (.cli, "Claude CLI", "Local Claude Code CLI (claude, experimental)"),
     ]
 

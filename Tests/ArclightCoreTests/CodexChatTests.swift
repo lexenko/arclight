@@ -485,7 +485,7 @@ import Testing
             let ctrl = ChatController(project: dir, transcript: t)
             ctrl.noteBackendSwitch()
             #expect(ctrl.transcript.cliSession == nil)
-            #expect(ctrl.transcript.items.contains { $0.kind == .notice && $0.text.contains("Switched how the chat runs") })
+            #expect(ctrl.transcript.items.contains { $0.kind == .notice && $0.text.contains("Sharing a summary") })
         }
     }
 

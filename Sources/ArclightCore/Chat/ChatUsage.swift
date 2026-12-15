@@ -50,7 +50,7 @@ public struct ChatTokens: Codable, Equatable, Sendable {
 
 public struct ChatUsage: Equatable, Sendable {
     public enum Scope: Sendable {
-        case request
+        case request, occupancy
         case turn
     }
 
@@ -101,11 +101,12 @@ public struct ChatTurn: Codable, Equatable, Identifiable, Sendable {
         self.id = id; self.item = item; self.backend = backend; self.model = model; self.started = started
     }
 
+    public var estimatedSpeed: Double?
     public var duration: Double? { finished.map { max(0, $0.timeIntervalSince(started)) } }
     public var running: Bool { finished == nil }
 
     public var tokensPerSecond: Double? {
-        guard tokens.output > 0 else { return nil }
+        guard tokens.output > 0 else { return estimatedSpeed }
         let secs = (modelTime.flatMap { $0 >= 0.05 ? $0 : nil }) ?? duration
         guard let secs, secs >= 0.05 else { return nil }
         return Double(tokens.output) / secs
@@ -115,6 +116,7 @@ public struct ChatTurn: Codable, Equatable, Identifiable, Sendable {
         if let m = u.model { model = m }
         if let w = u.contextWindow { contextWindow = w }
         switch u.scope {
+        case .occupancy: context = u.tokens.input
         case .request:
             tokens += u.tokens
             webSearches += u.webSearches
@@ -136,7 +138,7 @@ public struct ChatTurn: Codable, Equatable, Identifiable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case id, item, backend, model, started, finished, outcome, tokens, webSearches, cost, requests, tools
-        case modelTime, context, contextWindow, sessionCost
+        case estimatedSpeed, modelTime, context, contextWindow, sessionCost
     }
 
     public init(from decoder: Decoder) throws {
@@ -153,6 +155,7 @@ public struct ChatTurn: Codable, Equatable, Identifiable, Sendable {
         cost = try c.decodeIfPresent(Double.self, forKey: .cost)
         requests = try c.decodeIfPresent(Int.self, forKey: .requests) ?? 0
         tools = try c.decodeIfPresent(Int.self, forKey: .tools) ?? 0
+        estimatedSpeed = try c.decodeIfPresent(Double.self, forKey: .estimatedSpeed)
         modelTime = try c.decodeIfPresent(Double.self, forKey: .modelTime)
         context = try c.decodeIfPresent(Int.self, forKey: .context)
         contextWindow = try c.decodeIfPresent(Int.self, forKey: .contextWindow)
