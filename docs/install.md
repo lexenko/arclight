@@ -71,10 +71,9 @@ pointing at the installed copy (not a build folder, which may be deleted):
 claude mcp add -s user arclight -- /Applications/Arclight.app/Contents/MacOS/arclight mcp
 ```
 
-That's for Claude Code. Other MCP clients (Cursor, Codex and others) run the same command over stdio: command
+That's for Claude Code. Other MCP clients (Codex, Hermes, Cursor, VS Code and others) run the same command over stdio: command
 `/Applications/Arclight.app/Contents/MacOS/arclight`, arguments `["mcp"]`. The [README](../README.md#connect-an-ai-agent)
-has the configuration for each, and the editor's AI panel copies the command and an `mcpServers` entry with the
-right path. If you move the app, register it again with the new path.
+has the configuration for each, and you can pick your agent/harness directly in the editor's AI panel, Settings ▸ AI ▸ MCP, or **Help ▸ Install & Security Guide…** to copy the exact command or config with the right path. If you move the app, register it again with the new path.
 
 ## Where Arclight keeps its files
 

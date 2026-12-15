@@ -3,6 +3,8 @@ import SwiftUI
 
 struct InstallHelpView: View {
     let close: () -> Void
+    @Preference(Pref.mcpHarness) private var rawHarness = ""
+    private var harness: MCPHarness { MCPHarness.resolve(stored: rawHarness.isEmpty ? nil : rawHarness) }
     private var appPath: String {
         Bundle.main.bundlePath.hasSuffix(".app") ? Bundle.main.bundlePath : "/Applications/Arclight.app"
     }
@@ -53,11 +55,16 @@ struct InstallHelpView: View {
                         )
                         .font(UI.small).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
                     }
-                    step(
-                        "Connect an AI agent to this installed copy",
-                        "For Claude Code (other MCP clients use the same command over stdio):",
-                        "claude mcp add -s user arclight -- \"\(Bundle.main.executablePath ?? appPath + "/Contents/MacOS/arclight")\" mcp"
-                    )
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Connect an AI agent to this installed copy").font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(UI.text)
+                        MCPHarnessPicker().frame(maxWidth: 260)
+                        Text(harness.hint).font(UI.small).foregroundStyle(UI.label2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        CommandBox(
+                            command: harness.snippet(
+                                executable: Bundle.main.executablePath ?? appPath + "/Contents/MacOS/arclight"))
+                    }
                 }
                 .padding(20)
             }

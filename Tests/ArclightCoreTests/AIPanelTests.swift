@@ -132,4 +132,36 @@ struct AIPanelTests {
         #expect(Set(titles).count == titles.count)
         #expect(EditorDocument.presets.first { $0.w == 3840 }?.title == "4K UHD")
     }
+
+    @Test func mcpHarnessSnippetsAndDefaults() {
+        #expect(MCPHarness.defaultFor(backend: .codex) == .codexCLI)
+        #expect(MCPHarness.defaultFor(backend: .hermes) == .hermes)
+        #expect(MCPHarness.defaultFor(backend: .cli) == .claudeCode)
+        #expect(MCPHarness.defaultFor(backend: .api) == .claudeCode)
+        #expect(MCPHarness.defaultFor(backend: .gateway) == .claudeCode)
+
+        #expect(MCPHarness.resolve(stored: nil, backend: .codex) == .codexCLI)
+        #expect(MCPHarness.resolve(stored: "invalid", backend: .hermes) == .hermes)
+        #expect(MCPHarness.resolve(stored: MCPHarness.vsCode.rawValue, backend: .codex) == .vsCode)
+
+        let tricky = #"/Applications/My "Arc" $App/arclight"#
+        #expect(
+            MCPHarness.claudeCode.snippet(executable: tricky)
+                == #"claude mcp add -s user arclight -- "/Applications/My \"Arc\" \$App/arclight" mcp"#)
+        #expect(
+            MCPHarness.codexCLI.snippet(executable: tricky)
+                == #"codex mcp add arclight -- "/Applications/My \"Arc\" \$App/arclight" mcp"#)
+        #expect(
+            MCPHarness.hermes.snippet(executable: tricky)
+                == #"hermes mcp add arclight -- "/Applications/My \"Arc\" \$App/arclight" mcp"#)
+        #expect(MCPHarness.vsCode.snippet(executable: tricky).contains(#""type": "stdio""#))
+        #expect(MCPHarness.vsCode.snippet(executable: tricky).contains(#""servers":"#))
+        #expect(MCPHarness.vsCode.snippet(executable: tricky).contains(#"/Applications/My \"Arc\" $App/arclight"#))
+        #expect(MCPHarness.cursor.snippet(executable: tricky).contains(#""mcpServers""#))
+        #expect(MCPHarness.claudeDesktop.snippet(executable: tricky).contains(#""mcpServers""#))
+        #expect(MCPHarness.other.snippet(executable: tricky).contains(#""mcpServers""#))
+        #expect(MCPHarness.codexToml.snippet(executable: tricky).contains("[mcp_servers.arclight]"))
+        #expect(
+            MCPHarness.codexToml.snippet(executable: tricky).contains(#"command = "/Applications/My \"Arc\" $App/arclight""#))
+    }
 }

@@ -1,26 +1,164 @@
 import AppKit
+import ArclightCore
 import SwiftUI
+
+enum MCPHarness: String, CaseIterable, Identifiable, Sendable {
+    case claudeCode, codexCLI, hermes, cursor, vsCode, claudeDesktop, codexToml, other
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .claudeCode: return "Claude Code"
+        case .codexCLI: return "Codex CLI"
+        case .hermes: return "Hermes Agent"
+        case .cursor: return "Cursor"
+        case .vsCode: return "VS Code"
+        case .claudeDesktop: return "Claude Desktop"
+        case .codexToml: return "Codex (config.toml)"
+        case .other: return "Other MCP client"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .claudeCode: return "Terminal command · ~/.claude.json"
+        case .codexCLI: return "Terminal command · ~/.codex/config.toml"
+        case .hermes: return "Terminal command · ~/.hermes/config.yaml"
+        case .cursor: return "JSON · ~/.cursor/mcp.json"
+        case .vsCode: return "JSON · .vscode/mcp.json"
+        case .claudeDesktop: return "JSON · claude_desktop_config.json"
+        case .codexToml: return "TOML · ~/.codex/config.toml"
+        case .other: return "Standard stdio mcpServers JSON"
+        }
+    }
+
+    var hint: String {
+        switch self {
+        case .claudeCode: return "Run in Terminal, then start a new Claude Code session."
+        case .codexCLI: return "Run in Terminal, then start a new Codex session."
+        case .hermes: return "Run in Terminal, then restart Hermes Agent."
+        case .cursor: return "Add to ~/.cursor/mcp.json (or .cursor/mcp.json in a workspace)."
+        case .vsCode: return "Add to .vscode/mcp.json (or user settings mcp.json)."
+        case .claudeDesktop: return "Add to ~/Library/Application Support/Claude/claude_desktop_config.json."
+        case .codexToml: return "Add to ~/.codex/config.toml."
+        case .other: return "Add to your client's MCP stdio configuration."
+        }
+    }
+
+    var isCommand: Bool {
+        switch self {
+        case .claudeCode, .codexCLI, .hermes: return true
+        case .cursor, .vsCode, .claudeDesktop, .codexToml, .other: return false
+        }
+    }
+
+    var symbol: String { isCommand ? "terminal" : (self == .codexToml ? "doc.text" : "curlybraces") }
+    var copyTitle: String { isCommand ? "Copy command" : "Copy config" }
+
+    func snippet(executable: String = MCPSetup.executable) -> String {
+        let sh = Self.escapeShellDoubleQuoted(executable)
+        let esc = Self.escapeStringLiteral(executable)
+        switch self {
+        case .claudeCode:
+            return "claude mcp add -s user arclight -- \"\(sh)\" mcp"
+        case .codexCLI:
+            return "codex mcp add arclight -- \"\(sh)\" mcp"
+        case .hermes:
+            return "hermes mcp add arclight -- \"\(sh)\" mcp"
+        case .cursor, .claudeDesktop, .other:
+            return """
+                {
+                  "mcpServers": {
+                    "arclight": {
+                      "command": "\(esc)",
+                      "args": ["mcp"]
+                    }
+                  }
+                }
+                """
+        case .vsCode:
+            return """
+                {
+                  "servers": {
+                    "arclight": {
+                      "type": "stdio",
+                      "command": "\(esc)",
+                      "args": ["mcp"]
+                    }
+                  }
+                }
+                """
+        case .codexToml:
+            return """
+                [mcp_servers.arclight]
+                command = "\(esc)"
+                args = ["mcp"]
+                """
+        }
+    }
+
+    static func defaultFor(backend: ChatBackendKind) -> MCPHarness {
+        switch backend {
+        case .codex: return .codexCLI
+        case .hermes: return .hermes
+        case .api, .gateway, .cli: return .claudeCode
+        }
+    }
+
+    static func resolve(stored: String?, backend: ChatBackendKind = ChatSettings.backend) -> MCPHarness {
+        stored.flatMap(MCPHarness.init(rawValue:)) ?? defaultFor(backend: backend)
+    }
+
+    private static func escapeShellDoubleQuoted(_ s: String) -> String {
+        s.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "$", with: "\\$")
+            .replacingOccurrences(of: "`", with: "\\`")
+    }
+
+    private static func escapeStringLiteral(_ s: String) -> String {
+        s.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+    }
+}
 
 enum MCPSetup {
     static var executable: String { Bundle.main.executablePath ?? "/path/to/arclight" }
 
-    static var claudeCodeCommand: String { "claude mcp add -s user arclight -- \"\(executable)\" mcp" }
+    static var claudeCodeCommand: String { MCPHarness.claudeCode.snippet() }
 
-    static var configJSON: String {
-        let exe = executable.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-        return """
-            {
-              "mcpServers": {
-                "arclight": {
-                  "command": "\(exe)",
-                  "args": ["mcp"]
-                }
-              }
-            }
-            """
-    }
+    static var configJSON: String { MCPHarness.other.snippet() }
 
     static func copy(_ s: String) { NSPasteboard.general.copyText(s) }
+}
+
+struct MCPHarnessPicker: View {
+    @Preference(Pref.mcpHarness) private var raw = ""
+    @State private var open = false
+
+    private var current: MCPHarness { MCPHarness.resolve(stored: raw.isEmpty ? nil : raw) }
+
+    var body: some View {
+        FieldButton(spacing: 6) {
+            open.toggle()
+        } label: {
+            Image(systemName: current.symbol).font(.system(size: 10.5, weight: .medium)).foregroundStyle(UI.dim)
+            Text(current.title).font(UI.font).foregroundStyle(UI.text).lineLimit(1).truncationMode(.tail)
+        }
+        .fastPopover(isPresented: $open, edge: .bottom, align: .leading) {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(MCPHarness.allCases) { h in
+                    OptionRow(title: h.title, detail: h.detail, on: h == current) {
+                        raw = h.rawValue
+                        open = false
+                    }
+                }
+            }
+            .padding(6)
+            .frame(width: 260)
+        }
+    }
 }
 
 struct CopyButton: View {
@@ -75,29 +213,26 @@ struct CodeBox: View {
 
 struct ConnectGuide: View {
     let projectPath: String?
+    @Preference(Pref.mcpHarness) private var rawHarness = ""
+
+    private var harness: MCPHarness { MCPHarness.resolve(stored: rawHarness.isEmpty ? nil : rawHarness) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("No AI agent connected").font(UI.font.weight(.semibold)).foregroundStyle(UI.text)
                 Text(
-                    "An AI agent can build and edit this project for you while you watch. Arclight works with any agent that supports MCP — Claude Code, Cursor, Codex and others."
+                    "An AI agent can build and edit this project for you while you watch. Arclight works with any agent that supports MCP — Claude Code, Codex, Hermes, Cursor, VS Code and others."
                 )
                 .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
             }
             step(1, "Add Arclight to your agent (once)") {
-                FlowLayout(spacing: 6) {
-                    CopyButton(
-                        title: "Claude Code command", value: { MCPSetup.claudeCodeCommand }, symbol: "terminal",
-                        help:
-                            "Copies: \(MCPSetup.claudeCodeCommand)\nRun it in a terminal, then start a new Claude Code session.",
-                        primary: true)
-                    CopyButton(
-                        title: "MCP config (other agents)", value: { MCPSetup.configJSON }, symbol: "curlybraces",
-                        help:
-                            "Copies an mcpServers JSON entry (stdio) for Cursor, Claude Desktop and other MCP clients. Codex uses TOML: see the README."
-                    )
-                }
+                MCPHarnessPicker()
+                CodeBox(text: harness.snippet())
+                Text(harness.hint).font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
+                CopyButton(
+                    title: harness.copyTitle, value: { harness.snippet() }, symbol: harness.symbol,
+                    help: harness.hint, primary: true)
             }
             if let projectPath {
                 step(2, "Ask it to open this project") {

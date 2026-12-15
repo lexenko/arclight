@@ -18,7 +18,7 @@ struct ChoiceViewer: View {
 
     private var options: [ChatChoice.Option] { choice.options }
     private var current: ChatChoice.Option? { options.indices.contains(index) ? options[index] : nil }
-    private var beats: [Double] { current?.visual?.times ?? [] }
+    private var beats: [Double] { current?.visual.map { $0.loop ? [] : $0.times } ?? [] }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -167,7 +167,7 @@ struct ChoiceViewer: View {
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(UI.fieldBorder))
                     .frame(width: 240)
                 Button(goTitle, action: confirm).buttonStyle(PillButtonStyle(primary: true))
-                    .disabled(!canConfirm || chat.running)
+                    .disabled(!canConfirm)
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 12)

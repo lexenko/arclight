@@ -3,16 +3,22 @@ import Foundation
 public enum CLILocator {
     public static let name = "claude"
     public static let hermesName = "hermes"
+    public static let codexName = "codex"
 
     static func searchPath(_ existing: String?) -> String {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let extra = ["\(home)/.local/bin", "\(home)/.claude/local", "/opt/homebrew/bin", "/usr/local/bin"]
+        let extra = [
+            "\(home)/.local/bin", "\(home)/.claude/local", "\(home)/.npm-global/bin",
+            "\(home)/.bun/bin", "\(home)/.volta/bin", "/opt/homebrew/bin", "/usr/local/bin",
+        ]
         return (extra + (existing ?? "/usr/bin:/bin").split(separator: ":").map(String.init)).joined(separator: ":")
     }
 
     public static func locate(custom: String) -> URL? { locate(name: name, custom: custom) }
 
     public static func locateHermes(custom: String) -> URL? { locate(name: hermesName, custom: custom) }
+
+    public static func locateCodex(custom: String) -> URL? { locate(name: codexName, custom: custom) }
 
     public static func locate(name: String, custom: String) -> URL? {
         let fm = FileManager.default
@@ -33,10 +39,16 @@ public enum CLILocator {
         return run(exe, ["--version"], firstLine: true)
     }
 
+    public static func codexVersion(_ exe: URL) -> String? { run(exe, ["--version"], firstLine: true) }
+
     private static func run(_ exe: URL, _ args: [String], firstLine: Bool = false) -> String? {
         let p = Process()
         p.executableURL = exe
         p.arguments = args
+        var env = ProcessInfo.processInfo.environment
+        let dir = exe.deletingLastPathComponent().path
+        env["PATH"] = dir.isEmpty ? searchPath(env["PATH"]) : "\(dir):\(searchPath(env["PATH"]))"
+        p.environment = env
         let out = Pipe()
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice

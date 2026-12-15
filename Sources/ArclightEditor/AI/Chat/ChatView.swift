@@ -153,7 +153,7 @@ private struct ChatMessageList: View, Equatable {
             switch line.block {
             case .item(let item):
                 if item.kind == .choice, let c = item.choice {
-                    ChoiceCard(doc: doc, chat: chat, choice: c)
+                    ChoiceCard(doc: doc, chat: chat, choice: c, running: running)
                 } else if item.kind == .approval, let a = item.approval {
                     ApprovalCard(chat: chat, approval: a, resolved: item.ok != nil, allowed: item.ok == true)
                 } else {

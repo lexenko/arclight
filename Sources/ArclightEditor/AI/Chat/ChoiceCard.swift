@@ -5,17 +5,20 @@ struct ChoiceCard: View {
     let doc: EditorDocument
     let chat: ChatController
     let choice: ChatChoice
+    var running: Bool = false
     @StateObject private var frames = ChoiceFrames()
     @StateObject private var sounds = ChoiceSoundPlayer()
     @State private var picked: [String] = []
     @State private var comment = ""
     @State private var viewing: Int?
+    @State private var hoveredOption: String?
     @FocusState private var commentFocused: Bool
 
     private var answered: ChatChoice.Answer? { choice.answer }
     private var waiting: Bool { answered == nil && chat.transcript.pendingChoice?.id == choice.id }
     private var wide: Bool {
-        choice.options.contains { ($0.visual?.times.count ?? 0) > 1 } || choice.options.count == 1
+        choice.options.contains { $0.visual.map { !$0.loop && $0.times.count > 1 } ?? false }
+            || choice.options.count == 1
     }
 
     var body: some View {
@@ -108,7 +111,21 @@ struct ChoiceCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 if let v = o.visual {
                     if hasLiveScene {
-                        ChoiceVisual(doc: doc, frames: frames, visual: v, playing: answered == nil)
+                        let playing = answered == nil || hoveredOption == o.id
+                        ChoiceVisual(doc: doc, frames: frames, visual: v, playing: playing)
+                            .overlay(alignment: .bottomLeading) {
+                                if v.loop && !playing {
+                                    HStack(spacing: 3) {
+                                        Image(systemName: "play.fill").font(.system(size: 7.5, weight: .bold))
+                                        Text("Hover to play").font(.system(size: 9.5, weight: .medium))
+                                    }
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 6).padding(.vertical, 3)
+                                    .background(Capsule().fill(.black.opacity(0.58)))
+                                    .padding(5)
+                                    .allowsHitTesting(false)
+                                }
+                            }
                             .overlay(alignment: .topTrailing) {
                                 Button {
                                     viewing = choice.options.firstIndex(of: o)
@@ -119,6 +136,9 @@ struct ChoiceCard: View {
                                         .background(Circle().fill(.black.opacity(0.55)))
                                 }
                                 .buttonStyle(.plain).padding(5).cursor(.pointingHand).help("View large")
+                            }
+                            .onHover { inside in
+                                hoveredOption = inside ? o.id : (hoveredOption == o.id ? nil : hoveredOption)
                             }
                     } else if answered == nil {
                         HStack(spacing: 5) {
@@ -183,7 +203,7 @@ struct ChoiceCard: View {
             HStack {
                 Spacer()
                 Button(buttonTitle, action: confirm).buttonStyle(PillButtonStyle(primary: true))
-                    .disabled(!canConfirm || chat.running)
+                    .disabled(!canConfirm)
             }
         }
     }

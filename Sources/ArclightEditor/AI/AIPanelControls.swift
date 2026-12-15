@@ -6,7 +6,7 @@ struct ConnectMorePopover: View {
     var body: some View {
         SmallButton(title: "Connect another…", symbol: "plus", help: "Set up another AI agent") { popover.toggle() }
             .fastPopover(isPresented: $popover, edge: .bottom, align: .leading) {
-                ConnectGuide(projectPath: nil).padding(14).frame(width: 300)
+                ConnectGuide(projectPath: nil).padding(14).frame(width: 340)
             }
     }
 }

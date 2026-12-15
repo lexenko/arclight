@@ -15,6 +15,108 @@ struct AnthropicModelList: View {
     }
 }
 
+struct GatewayModelPickerContent: View {
+    let catalog: [GatewayModelOption]
+    let selected: String
+    var loading = false
+    var showAISettingsLink = false
+    var onReload: (() -> Void)? = nil
+    let onSelect: (String) -> Void
+
+    @State private var filter = ""
+    @State private var providerFilter: String?
+    @Namespace private var providerNS
+
+    private var activeID: String { selected.isEmpty ? ChatSettings.defaultGatewayModel : selected }
+
+    private var providers: [String] {
+        var order: [String] = []
+        for m in catalog where !order.contains(m.provider) && !m.provider.isEmpty { order.append(m.provider) }
+        return order
+    }
+
+    private var filtered: [GatewayModelOption] {
+        let q = filter.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return catalog.filter { m in
+            if let pf = providerFilter, m.provider != pf { return false }
+            guard !q.isEmpty else { return true }
+            return m.shortName.lowercased().contains(q)
+                || m.provider.lowercased().contains(q)
+                || m.id.lowercased().contains(q)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                SmallCapsLabel("Vercel AI Gateway Model")
+                Spacer()
+                if loading {
+                    ProgressView().controlSize(.mini)
+                } else if let onReload {
+                    IconButton(symbol: "arrow.clockwise", help: "Reload gateway models", action: onReload)
+                }
+            }
+            ThemedTextField(placeholder: "Filter or type provider/model…", text: $filter)
+            if providers.count > 1 { providerBar }
+            modelList
+            if showAISettingsLink {
+                HStack {
+                    Spacer()
+                    Button("AI settings…") { ChatSettingsLink.open() }
+                        .buttonStyle(HoverButtonStyle(name: "open ai settings", height: 22))
+                }
+            }
+        }
+        .onDisappear { filter = "" }
+    }
+
+    private var providerBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 4) {
+                ProviderChip(title: "All", on: providerFilter == nil, namespace: providerNS) {
+                    providerFilter = nil
+                }
+                ForEach(providers, id: \.self) { p in
+                    ProviderChip(title: p, on: providerFilter == p, namespace: providerNS) {
+                        providerFilter = (providerFilter == p) ? nil : p
+                    }
+                }
+            }
+            .animation(Motion.snappy, value: providerFilter)
+        }
+    }
+
+    private var modelList: some View {
+        let q = filter.trimmingCharacters(in: .whitespacesAndNewlines)
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 2) {
+                if q.contains("/"), !filtered.contains(where: { $0.id == q }) {
+                    OptionRow(title: "Use “\(q)”", detail: "Custom Vercel AI Gateway model id", on: activeID == q) {
+                        onSelect(q)
+                    }
+                }
+                ForEach(filtered) { m in
+                    OptionRow(title: m.shortName, detail: detailText(m), on: activeID == m.id) {
+                        onSelect(m.id)
+                    }
+                }
+                if !loading, filtered.isEmpty, !q.contains("/") {
+                    Text("No matching models. Type provider/model to use a custom id.")
+                        .font(UI.small).foregroundStyle(UI.dim).padding(.vertical, 8).padding(.horizontal, 6)
+                }
+            }
+        }
+        .frame(height: 220)
+    }
+
+    private func detailText(_ m: GatewayModelOption) -> String {
+        guard let ctx = m.contextWindow, ctx > 0 else { return m.id }
+        let label = ctx >= 1_000_000 ? "\(ctx / 1_000_000)M ctx" : "\(ctx / 1000)k ctx"
+        return "\(m.provider) · \(label)"
+    }
+}
+
 struct HermesModelPickerContent: View {
     let catalog: HermesModelCatalog.Snapshot
     let selected: String
@@ -165,6 +267,88 @@ private struct ProviderChip: View {
                 .contentShape(RoundedRectangle(cornerRadius: 5))
         }
         .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }
+    }
+}
+
+struct CodexModelPickerContent: View {
+    let catalog: CodexModelCatalog.Snapshot
+    let selected: String
+    var loading = false
+    var showAISettingsLink = false
+    var onReload: (() -> Void)? = nil
+    let onSelect: (String) -> Void
+
+    @State private var filter = ""
+
+    private var filtered: [CodexModelOption] {
+        let q = filter.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return catalog.models }
+        return catalog.models.filter {
+            $0.name.lowercased().contains(q)
+                || $0.id.lowercased().contains(q)
+                || $0.summary.lowercased().contains(q)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                SmallCapsLabel("Codex Model")
+                Spacer()
+                if loading {
+                    ProgressView().controlSize(.mini)
+                } else if let onReload {
+                    IconButton(symbol: "arrow.clockwise", help: "Reload Codex models", action: onReload)
+                }
+            }
+            ThemedTextField(placeholder: "Filter or type model id…", text: $filter)
+            modelList
+            if showAISettingsLink {
+                HStack {
+                    Spacer()
+                    Button("AI settings…") { ChatSettingsLink.open() }
+                        .buttonStyle(HoverButtonStyle(name: "open ai settings", height: 22))
+                }
+            }
+        }
+        .onDisappear { filter = "" }
+    }
+
+    private var modelList: some View {
+        let q = filter.trimmingCharacters(in: .whitespacesAndNewlines)
+        let defDetail = catalog.current.map { "Default: \($0)" } ?? "From ~/.codex/config.toml"
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 2) {
+                OptionRow(title: "Codex default", detail: defDetail, on: selected.isEmpty) {
+                    onSelect("")
+                }
+                if !q.isEmpty, !catalog.models.contains(where: { $0.id == q }) {
+                    OptionRow(title: "Use “\(q)”", detail: "Custom Codex model id", on: selected == q) {
+                        onSelect(q)
+                    }
+                }
+                ForEach(filtered) { m in
+                    OptionRow(title: m.name, detail: detailText(m), on: selected == m.id) {
+                        onSelect(m.id)
+                    }
+                }
+                if !loading, filtered.isEmpty, q.isEmpty {
+                    Text("No models found. Check Codex CLI in Settings ▸ AI.")
+                        .font(UI.small).foregroundStyle(UI.dim).padding(.vertical, 8).padding(.horizontal, 6)
+                }
+            }
+        }
+        .frame(height: 220)
+    }
+
+    private func detailText(_ m: CodexModelOption) -> String {
+        var parts: [String] = []
+        if !m.summary.isEmpty { parts.append(m.summary) }
+        if let ctx = m.contextWindow, ctx > 0 {
+            let label = ctx >= 1_000_000 ? "\(ctx / 1_000_000)M ctx" : "\(ctx / 1000)k ctx"
+            parts.append(label)
+        }
+        return parts.isEmpty ? m.id : parts.joined(separator: " · ")
     }
 }
 

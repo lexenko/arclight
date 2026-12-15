@@ -81,9 +81,15 @@ public struct ChatChoice: Codable, Equatable, Sendable {
             "type": "object",
             "properties": [
                 "scene": ["type": "string"],
-                "time": ["type": "number"],
-                "times": ["type": "array", "items": ["type": "number"]],
-                "loop": ["type": "boolean"],
+                "time": ["type": "number", "description": "Still timestamp in seconds (for look)"],
+                "times": [
+                    "type": "array", "items": ["type": "number"],
+                    "description": "Beat timestamps in seconds (for storyboard strips)",
+                ],
+                "loop": [
+                    "type": "boolean",
+                    "description": "Play as a looping motion preview (use true for motion stage)",
+                ],
             ],
             "required": ["scene"],
         ]
@@ -150,8 +156,10 @@ public struct ChatChoice: Codable, Equatable, Sendable {
                 guard let scene = v["scene"]?.string, !scene.isEmpty else {
                     throw ChatChoiceError("option \(oid): visual needs a scene")
                 }
+                let hasExplicitTimes = v["times"]?.array != nil || v["time"]?.double != nil
                 let times = v["times"]?.array?.compactMap(\.double) ?? v["time"]?.double.map { [$0] } ?? [0]
-                visual = Visual(scene: scene, times: Array(times.prefix(8)), loop: v["loop"]?.bool ?? false)
+                let loop = v["loop"]?.bool ?? (stage == .motion && !hasExplicitTimes)
+                visual = Visual(scene: scene, times: Array(times.prefix(8)), loop: loop)
             }
             var sound: Sound?
             if var so = o["sound"]?.object {

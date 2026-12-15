@@ -8,6 +8,9 @@ public enum ChatSettings {
         var cliPath: String?
         var hermesPath: String?
         var hermesModel: String?
+        var gatewayModel: String?
+        var codexPath: String?
+        var codexModel: String?
         var direction: [ChatChoice.Stage]?
         var web: Bool?
     }
@@ -77,6 +80,29 @@ public enum ChatSettings {
     public static var hermesModel: String {
         get { read().hermesModel ?? "" }
         set { update { $0.hermesModel = newValue.isEmpty ? nil : newValue } }
+    }
+
+    public static let defaultGatewayModel = "anthropic/claude-sonnet-5.5"
+
+    public static var gatewayModel: String {
+        get { read().gatewayModel ?? "" }
+        set {
+            let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            update { $0.gatewayModel = trimmed.isEmpty ? nil : trimmed }
+        }
+    }
+
+    public static var codexPath: String {
+        get { read().codexPath ?? "" }
+        set { update { $0.codexPath = newValue.isEmpty ? nil : newValue } }
+    }
+
+    public static var codexModel: String {
+        get { read().codexModel ?? "" }
+        set {
+            let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            update { $0.codexModel = trimmed.isEmpty ? nil : trimmed }
+        }
     }
 
     public static func cliAllowed(

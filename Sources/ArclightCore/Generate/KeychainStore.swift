@@ -89,6 +89,32 @@ public enum KeychainStore {
 
     public static func setChatKey(_ key: String?) throws { try set("anthropic", key) }
 
+    public static func vercelGatewayKey(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        hermesEnvPath: URL? = nil
+    ) -> String? {
+        if let v = key(
+            "vercel-ai-gateway",
+            env: ["ARCLIGHT_AI_GATEWAY_KEY", "AI_GATEWAY_API_KEY", "VERCEL_AI_GATEWAY_API_KEY"],
+            environment: environment)
+        {
+            return v
+        }
+        return readHermesEnv(key: "AI_GATEWAY_API_KEY", path: hermesEnvPath)
+    }
+
+    public static func setVercelGatewayKey(_ key: String?) throws { try set("vercel-ai-gateway", key) }
+
+    public static func vercelGatewayBaseURL(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        hermesEnvPath: URL? = nil
+    ) -> String? {
+        if let v = environment["AI_GATEWAY_BASE_URL"]?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty {
+            return v
+        }
+        return readHermesEnv(key: "AI_GATEWAY_BASE_URL", path: hermesEnvPath)
+    }
+
     private static func key(_ account: String, env: [String], environment: [String: String]) -> String? {
         for k in env {
             if let v = environment[k]?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty { return v }
@@ -164,6 +190,7 @@ public enum KeychainStore {
             switch account {
             case "fal": add[kSecAttrLabel] = "Arclight image generation (fal)"
             case "alibaba-token-plan": add[kSecAttrLabel] = "Arclight image generation (Alibaba)"
+            case "vercel-ai-gateway": add[kSecAttrLabel] = "Arclight chat (Vercel AI Gateway)"
             default: add[kSecAttrLabel] = "Arclight chat (\(account))"
             }
             let st = SecItemAdd(add as CFDictionary, nil)

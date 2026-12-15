@@ -93,6 +93,7 @@ public final class CLIChatBackend: ChatBackend, @unchecked Sendable {
         p.standardInput = input
         p.standardOutput = output
         p.standardError = errors
+        let exitWaiter = ProcessExitWaiter(p)
         lock.withLock { process = p }
         signal(SIGPIPE, SIG_IGN)
         try p.run()
@@ -112,7 +113,11 @@ public final class CLIChatBackend: ChatBackend, @unchecked Sendable {
         } onCancel: { [weak p] in
             p?.terminate()
         }
-        p.waitUntilExit()
+        await exitWaiter.wait()
+        lock.withLock { process = nil }
+        errors.fileHandleForReading.readabilityHandler = nil
+        let rest = errors.fileHandleForReading.readDataToEndOfFile()
+        if !rest.isEmpty { stderr.append(rest) }
         if let s = parser.sessionId { cliSession = s }
         if Task.isCancelled { throw CancellationError() }
         if let e = parser.error { throw ChatAPIError.stream(e) }
@@ -132,4 +137,42 @@ final class LockedText: @unchecked Sendable {
     private let lock = NSLock()
     func append(_ d: Data) { lock.lock(); data.append(d); lock.unlock() }
     var text: String { lock.lock(); defer { lock.unlock() }; return String(decoding: data, as: UTF8.self) }
+}
+
+final class ProcessExitWaiter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var exited = false
+    private var continuation: CheckedContinuation<Void, Never>?
+
+    init(_ process: Process) {
+        process.terminationHandler = { [weak self] _ in
+            self?.signal()
+        }
+    }
+
+    private func signal() {
+        lock.lock()
+        guard !exited else {
+            lock.unlock()
+            return
+        }
+        exited = true
+        let cont = continuation
+        continuation = nil
+        lock.unlock()
+        cont?.resume()
+    }
+
+    func wait() async {
+        await withCheckedContinuation { cont in
+            lock.lock()
+            if exited {
+                lock.unlock()
+                cont.resume()
+            } else {
+                continuation = cont
+                lock.unlock()
+            }
+        }
+    }
 }

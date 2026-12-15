@@ -4,13 +4,13 @@ import SwiftUI
 final class ChoiceFrames: FrameQueue {
     private var scenes: [String: (scene: Scene?, read: Date)] = [:]
 
-    init() { super.init(delay: 0.015, cap: 600) }
+    init() { super.init(delay: 0.008, cap: 600) }
 
-    static let loopFPS: Double = 12
+    static let loopFPS: Double = 15
 
     static func loopTimes(_ s: Scene) -> [Double] {
         let d = max(0.1, s.duration)
-        let n = max(2, min(36, Int((d * loopFPS).rounded())))
+        let n = max(2, min(40, Int((d * loopFPS).rounded())))
         return (0..<n).map { Double($0) * d / Double(n) }
     }
 

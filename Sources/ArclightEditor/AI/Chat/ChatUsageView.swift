@@ -75,7 +75,7 @@ private struct ChatUsagePopover: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let l = limits, !l.windows.isEmpty {
-                section(l.source == .api ? "Rate limits" : "Plan limits") {
+                section(l.source == .api || l.source == .gateway ? "Rate limits" : "Plan limits") {
                     ForEach(l.windows) { w in bar(w.label, ChatUsageButton.used(w), detail: resets(w), status: w.status)
                     }
                     if l.usingOverage == true {

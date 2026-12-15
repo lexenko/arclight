@@ -147,15 +147,54 @@ public protocol MessageStreaming: Sendable {
 }
 
 public struct MessagesAPIClient: MessageStreaming {
+    public enum AuthHeader: Equatable, Sendable {
+        case apiKey
+        case bearer
+    }
+
     public static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
     public static let apiVersion = "2026-10-21"
 
+    public let endpoint: URL
+    public let apiVersion: String
+    public let authHeader: AuthHeader
+    public let limitsSource: ChatBackendKind
     let key: String
     let session: URLSession
 
-    public init(key: String, session: URLSession = .shared) {
+    public init(
+        key: String, endpoint: URL = MessagesAPIClient.endpoint, apiVersion: String = MessagesAPIClient.apiVersion,
+        authHeader: AuthHeader = .apiKey, limitsSource: ChatBackendKind = .api, session: URLSession = .shared
+    ) {
         self.key = key
+        self.endpoint = endpoint
+        self.apiVersion = apiVersion
+        self.authHeader = authHeader
+        self.limitsSource = limitsSource
         self.session = session
+    }
+
+    public static func vercelGateway(
+        key: String, baseURL: String? = nil, session: URLSession = .shared
+    ) -> MessagesAPIClient {
+        MessagesAPIClient(
+            key: key, endpoint: VercelGatewayCatalog.messagesEndpoint(baseURL: baseURL),
+            apiVersion: "2023-06-01", authHeader: .bearer, limitsSource: .gateway, session: session)
+    }
+
+    public func buildRequest(_ body: JSONValue, beta: [String]) throws -> URLRequest {
+        var req = URLRequest(url: endpoint)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 600
+        req.setValue("application/json", forHTTPHeaderField: "content-type")
+        switch authHeader {
+        case .apiKey: req.setValue(key, forHTTPHeaderField: "x-api-key")
+        case .bearer: req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        }
+        req.setValue(apiVersion, forHTTPHeaderField: "anthropic-version")
+        if !beta.isEmpty { req.setValue(beta.joined(separator: ","), forHTTPHeaderField: "anthropic-beta") }
+        req.httpBody = try JSONFormat.wire().encode(body)
+        return req
     }
 
     public func stream(
@@ -163,19 +202,11 @@ public struct MessagesAPIClient: MessageStreaming {
     )
         async throws -> StreamedMessage
     {
-        var req = URLRequest(url: Self.endpoint)
-        req.httpMethod = "POST"
-        req.timeoutInterval = 600
-        req.setValue("application/json", forHTTPHeaderField: "content-type")
-        req.setValue(key, forHTTPHeaderField: "x-api-key")
-        req.setValue(Self.apiVersion, forHTTPHeaderField: "anthropic-version")
-        if !beta.isEmpty { req.setValue(beta.joined(separator: ","), forHTTPHeaderField: "anthropic-beta") }
-        req.httpBody = try JSONFormat.wire().encode(body)
-
+        let req = try buildRequest(body, beta: beta)
         let (bytes, response) = try await session.bytes(for: req)
         let http = response as? HTTPURLResponse
         let status = http?.statusCode ?? 0
-        if let http, let limits = ChatLimits(apiHeaders: Self.headers(http), httpStatus: status) {
+        if let http, let limits = ChatLimits(apiHeaders: Self.headers(http), httpStatus: status, source: limitsSource) {
             onEvent(.limits(limits))
         }
         guard status == 200 else {

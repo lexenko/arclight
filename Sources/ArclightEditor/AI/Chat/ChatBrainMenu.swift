@@ -8,6 +8,11 @@ struct ChatBrainMenu: View {
     @State private var hermesPath = ChatSettings.hermesPath
     @State private var hermesCatalog = HermesModelCatalog.Snapshot()
     @State private var loadingHermes = false
+    @State private var gatewayModel = ChatSettings.gatewayModel
+    @State private var gatewayCatalog = VercelGatewayCatalog.cached()
+    @State private var loadingGateway = false
+    @State private var codexModel = ChatSettings.codexModel
+    @State private var codexCatalog = CodexModelCatalog.load()
     @State private var modelPopover = false
     @State private var effort = ChatSettings.effort
     @State private var effortPopover = false
@@ -16,6 +21,14 @@ struct ChatBrainMenu: View {
         if backend == .hermes {
             let active = hermesModel.isEmpty ? hermesCatalog.current : hermesModel
             return active.map(HermesModelOption.shortId) ?? "Hermes"
+        }
+        if backend == .codex {
+            let active = codexModel.isEmpty ? (codexCatalog.current ?? "") : codexModel
+            return active.isEmpty ? "Codex" : CodexModelCatalog.displayName(for: active, in: codexCatalog)
+        }
+        if backend == .gateway {
+            let active = gatewayModel.isEmpty ? ChatSettings.defaultGatewayModel : gatewayModel
+            return gatewayCatalog.first(where: { $0.id == active })?.shortName ?? GatewayModelOption.shortId(active)
         }
         return model.label
     }
@@ -28,23 +41,36 @@ struct ChatBrainMenu: View {
                 .fixedSize()
                 .layoutPriority(2)
         }
-        .onAppear { if backend == .hermes { loadHermesModels() } }
+        .onAppear {
+            if backend == .hermes { loadHermesModels() }
+            if backend == .codex { codexCatalog = CodexModelCatalog.load() }
+            if backend == .gateway { loadGatewayModels() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .chatSettingsChanged)) { _ in
             let backendChanged = backend != ChatSettings.backend || hermesPath != ChatSettings.hermesPath
             backend = ChatSettings.backend
             model = ChatSettings.model
             hermesModel = ChatSettings.hermesModel
             hermesPath = ChatSettings.hermesPath
+            gatewayModel = ChatSettings.gatewayModel
+            codexModel = ChatSettings.codexModel
             effort = ChatSettings.effort
             if backend == .hermes, backendChanged || hermesCatalog.models.isEmpty { loadHermesModels() }
+            if backend == .codex { codexCatalog = CodexModelCatalog.load() }
+            if backend == .gateway, backendChanged || gatewayCatalog.count <= VercelGatewayCatalog.fallbackModels.count {
+                loadGatewayModels()
+            }
         }
     }
 
     private var modelButton: some View {
         HeaderChip(active: modelPopover, action: { modelPopover.toggle() }) {
             HStack(spacing: 4) {
-                if backend == .cli || backend == .hermes {
+                if backend == .cli || backend == .hermes || backend == .codex {
                     Image(systemName: "terminal").font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(UI.dim)
+                } else if backend == .gateway {
+                    Image(systemName: "network").font(.system(size: 9.5, weight: .semibold))
                         .foregroundStyle(UI.dim)
                 }
                 Text(modelDisplayName).font(.system(size: 11.5, weight: .medium)).lineLimit(1).truncationMode(.tail)
@@ -55,10 +81,11 @@ struct ChatBrainMenu: View {
             .frame(maxWidth: 145, alignment: .leading)
         }
         .frame(minWidth: 52, alignment: .leading)
-        .help(backend == .hermes ? "Chat model: \(modelDisplayName) (Hermes)" : "Chat model: \(modelDisplayName)")
+        .help(modelHelpText)
         .fastPopover(isPresented: $modelPopover, edge: .top, align: .leading) {
             VStack(alignment: .leading, spacing: 8) {
-                if backend == .hermes {
+                switch backend {
+                case .hermes:
                     HermesModelPickerContent(
                         catalog: hermesCatalog, selected: hermesModel, loading: loadingHermes,
                         showAISettingsLink: true, onReload: { loadHermesModels(force: true) }
@@ -68,7 +95,27 @@ struct ChatBrainMenu: View {
                         modelPopover = false
                     }
                     .onAppear { loadHermesModels() }
-                } else {
+                case .codex:
+                    CodexModelPickerContent(
+                        catalog: codexCatalog, selected: codexModel, showAISettingsLink: true,
+                        onReload: { codexCatalog = CodexModelCatalog.load() }
+                    ) { id in
+                        ChatSettings.codexModel = id; codexModel = id
+                        NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
+                        modelPopover = false
+                    }
+                    .onAppear { codexCatalog = CodexModelCatalog.load() }
+                case .gateway:
+                    GatewayModelPickerContent(
+                        catalog: gatewayCatalog, selected: gatewayModel, loading: loadingGateway,
+                        showAISettingsLink: true, onReload: { loadGatewayModels(force: true) }
+                    ) { id in
+                        ChatSettings.gatewayModel = id; gatewayModel = id
+                        NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
+                        modelPopover = false
+                    }
+                    .onAppear { loadGatewayModels() }
+                case .api, .cli:
                     AnthropicModelList(selected: model) { m in
                         ChatSettings.model = m; model = m
                         NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
@@ -76,7 +123,17 @@ struct ChatBrainMenu: View {
                     }
                 }
             }
-            .popoverChrome(width: backend == .hermes ? 310 : 250)
+            .popoverChrome(
+                width: (backend == .hermes || backend == .codex) ? 310 : backend == .gateway ? 340 : 250)
+        }
+    }
+
+    private var modelHelpText: String {
+        switch backend {
+        case .hermes: return "Chat model: \(modelDisplayName) (Hermes)"
+        case .codex: return "Chat model: \(modelDisplayName) (Codex CLI)"
+        case .gateway: return "Chat model: \(modelDisplayName) (Vercel AI Gateway)"
+        case .api, .cli: return "Chat model: \(modelDisplayName)"
         }
     }
 
@@ -102,6 +159,18 @@ struct ChatBrainMenu: View {
             }
             .popoverChrome(width: 244)
             .onDisappear { NotificationCenter.default.post(name: .chatSettingsChanged, object: nil) }
+        }
+    }
+
+    private func loadGatewayModels(force: Bool = false) {
+        let baseURL = KeychainStore.vercelGatewayBaseURL()
+        Task.detached {
+            await MainActor.run { loadingGateway = true }
+            let items = await VercelGatewayCatalog.fetch(baseURL: baseURL, force: force)
+            await MainActor.run {
+                gatewayCatalog = items
+                loadingGateway = false
+            }
         }
     }
 

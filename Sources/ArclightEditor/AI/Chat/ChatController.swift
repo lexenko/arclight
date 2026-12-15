@@ -41,6 +41,7 @@ import Foundation
     init(project: URL, transcript t: ChatTranscript = ChatTranscript()) {
         self.project = project
         transcript = t
+        lastKind = t.turns.last(where: { $0.backend != nil })?.backend
         for i in transcript.items.indices
         where (transcript.items[i].kind == .tool || transcript.items[i].kind == .approval)
             && transcript.items[i].ok == nil
@@ -62,7 +63,11 @@ import Foundation
 
     func settingsChanged() {
         kind = ChatSettings.backend
-        hasCredentials = kind != .api || KeychainStore.chatKey() != nil
+        switch kind {
+        case .api: hasCredentials = KeychainStore.chatKey() != nil
+        case .gateway: hasCredentials = KeychainStore.vercelGatewayKey() != nil
+        case .cli, .hermes, .codex: hasCredentials = true
+        }
     }
 
     var canSend: Bool {
@@ -78,6 +83,7 @@ import Foundation
     var queue: [Queued] = []
     var stopping = false
     @ObservationIgnored var flushAfterStop = false
+    @ObservationIgnored var pendingChoiceReply: (choiceID: String, text: String)?
     @ObservationIgnored var lastSave = Date.distantPast
 
     func send() {

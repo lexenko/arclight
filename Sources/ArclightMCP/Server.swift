@@ -90,7 +90,16 @@ public final class MCPServer {
             reply([
                 "tools": .array(
                     tools.map {
-                        ["name": .string($0.name), "description": .string($0.description), "inputSchema": $0.schema]
+                        [
+                            "name": .string($0.name),
+                            "description": .string($0.description),
+                            "inputSchema": $0.schema,
+                            "annotations": [
+                                "readOnlyHint": .bool($0.readOnly),
+                                "destructiveHint": .bool(!chat && !$0.readOnly),
+                                "openWorldHint": .bool(false),
+                            ],
+                        ]
                     })
             ])
         case "tools/call":

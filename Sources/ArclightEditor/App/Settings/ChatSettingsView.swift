@@ -12,36 +12,38 @@ struct ChatSettingsView: View {
     @State private var hermesCatalog = HermesModelCatalog.Snapshot()
     @State private var hermesFound: String?
     @State private var checkingHermes = false
+    @State private var gatewayModel = ChatSettings.gatewayModel
+    @State private var gatewayCatalog = VercelGatewayCatalog.cached()
+    @State private var loadingGateway = false
+    @State private var codexPath = ChatSettings.codexPath
+    @State private var codexModel = ChatSettings.codexModel
+    @State private var codexCatalog = CodexModelCatalog.load()
+    @State private var codexFound: String?
+    @State private var checkingCodex = false
     @State private var cliPath = ChatSettings.cliPath
     @State private var cliFound: String?
     @State private var checkingCLI = false
     @State private var modelPopover = false
-
-    private let connectionLabels = ["Anthropic API", "Hermes CLI", "Claude CLI"]
+    @State private var connectionPopover = false
 
     private func connectionLabel(_ k: ChatBackendKind) -> String {
         switch k {
         case .api: return "Anthropic API"
+        case .gateway: return "Vercel AI Gateway"
+        case .codex: return "Codex CLI"
         case .hermes: return "Hermes CLI"
         case .cli: return "Claude CLI"
-        }
-    }
-
-    private func connectionKind(_ label: String) -> ChatBackendKind {
-        switch label {
-        case "Hermes CLI": return .hermes
-        case "Claude CLI": return .cli
-        default: return .api
         }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             connectionRow
-            if backend == .hermes {
-                hermesSection
-            } else {
-                anthropicSection
+            switch backend {
+            case .hermes: hermesSection
+            case .gateway: gatewaySection
+            case .codex: codexSection
+            case .api, .cli: anthropicSection
             }
             directionSection
             if backend == .api {
@@ -50,12 +52,16 @@ struct ChatSettingsView: View {
         }
         .onAppear {
             if backend == .hermes { detectHermes() }
+            if backend == .gateway { loadGatewayModels() }
+            if backend == .codex { detectCodex() }
             if backend == .cli { detectCLI() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .chatSettingsChanged)) { _ in
             backend = ChatSettings.backend
             model = ChatSettings.model
             hermesModel = ChatSettings.hermesModel
+            gatewayModel = ChatSettings.gatewayModel
+            codexModel = ChatSettings.codexModel
             effort = ChatSettings.effort
         }
     }
@@ -63,15 +69,24 @@ struct ChatSettingsView: View {
     private var connectionRow: some View {
         HStack(spacing: 8) {
             Text("Connection").font(UI.small).foregroundStyle(UI.label2).frame(width: 68, alignment: .leading)
-            SegmentedChoice(value: connectionLabel(backend), options: connectionLabels) { label in
-                let v = connectionKind(label)
-                backend = v
-                ChatSettings.backend = v
-                NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                if v == .hermes { detectHermes() }
-                if v == .cli { detectCLI() }
+            FieldButton(spacing: 6, height: 26, action: { connectionPopover.toggle() }) {
+                Text(connectionLabel(backend)).font(UI.font).foregroundStyle(UI.text)
+                    .lineLimit(1).truncationMode(.tail)
             }
-            .frame(maxWidth: 320)
+            .frame(maxWidth: 300)
+            .fastPopover(isPresented: $connectionPopover, edge: .bottom, align: .leading) {
+                ConnectionPickerContent(selected: backend) { v in
+                    backend = v
+                    ChatSettings.backend = v
+                    NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
+                    connectionPopover = false
+                    if v == .hermes { detectHermes() }
+                    if v == .gateway { loadGatewayModels() }
+                    if v == .codex { detectCodex() }
+                    if v == .cli { detectCLI() }
+                }
+                .popoverChrome(width: 340)
+            }
         }
     }
 
@@ -112,6 +127,85 @@ struct ChatSettingsView: View {
                     modelPopover = false
                 }
                 .popoverChrome(width: 320)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var codexSection: some View {
+        Text(
+            "Runs through your local OpenAI Codex CLI (codex exec) using its ChatGPT or OpenAI login and inline Arclight MCP tools."
+        )
+        .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
+        CLIDetectRow(
+            placeholder: "Path (empty: find codex automatically)",
+            notFound: "Not found — install @openai/codex or set its path",
+            path: $codexPath,
+            found: codexFound,
+            checking: checkingCodex
+        ) {
+            ChatSettings.codexPath = codexPath
+            NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
+            detectCodex()
+        }
+        HStack(spacing: 8) {
+            Text("Model").font(UI.small).foregroundStyle(UI.label2).frame(width: 68, alignment: .leading)
+            FieldButton(spacing: 6, height: 26, action: { modelPopover.toggle() }) {
+                Text(currentCodexModelLabel).font(UI.font).foregroundStyle(UI.text)
+                    .lineLimit(1).truncationMode(.tail)
+            }
+            .frame(maxWidth: 300)
+            .fastPopover(isPresented: $modelPopover, edge: .bottom, align: .leading) {
+                CodexModelPickerContent(
+                    catalog: codexCatalog,
+                    selected: codexModel,
+                    loading: checkingCodex,
+                    onReload: { detectCodex() }
+                ) { id in
+                    ChatSettings.codexModel = id
+                    codexModel = id
+                    NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
+                    modelPopover = false
+                }
+                .popoverChrome(width: 320)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var gatewaySection: some View {
+        Text(
+            "Routes the built-in chat through Vercel AI Gateway (https://ai-gateway.vercel.sh) using one key across Anthropic, OpenAI, Google, DeepSeek and Qwen with direct image previews."
+        )
+        .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
+        APIKeyField(
+            name: "Vercel AI Gateway key",
+            read: { KeychainStore.vercelGatewayKey() },
+            write: KeychainStore.setVercelGatewayKey,
+            ready: "Ready — open the AI panel (⌥⌘A) ▸ Chat",
+            missing: "No key — create one in Vercel AI Gateway",
+            link: ("Open Vercel", URL(string: "https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai%2Fapi-keys")!),
+            changed: { NotificationCenter.default.post(name: .chatSettingsChanged, object: nil) })
+        HStack(spacing: 8) {
+            Text("Model").font(UI.small).foregroundStyle(UI.label2).frame(width: 68, alignment: .leading)
+            FieldButton(spacing: 6, height: 26, action: { modelPopover.toggle() }) {
+                Text(currentGatewayModelLabel).font(UI.font).foregroundStyle(UI.text)
+                    .lineLimit(1).truncationMode(.tail)
+            }
+            .frame(maxWidth: 300)
+            .fastPopover(isPresented: $modelPopover, edge: .bottom, align: .leading) {
+                GatewayModelPickerContent(
+                    catalog: gatewayCatalog,
+                    selected: gatewayModel,
+                    loading: loadingGateway,
+                    onReload: { loadGatewayModels(force: true) }
+                ) { id in
+                    ChatSettings.gatewayModel = id
+                    gatewayModel = id
+                    NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
+                    modelPopover = false
+                }
+                .popoverChrome(width: 340)
             }
         }
     }
@@ -218,6 +312,23 @@ struct ChatSettingsView: View {
         .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
     }
 
+    private var currentGatewayModelLabel: String {
+        let active = gatewayModel.isEmpty ? ChatSettings.defaultGatewayModel : gatewayModel
+        return VercelGatewayCatalog.option(for: active)?.shortName ?? active
+    }
+
+    private func loadGatewayModels(force: Bool = false) {
+        loadingGateway = true
+        let baseURL = KeychainStore.vercelGatewayBaseURL()
+        Task.detached {
+            let items = await VercelGatewayCatalog.fetch(baseURL: baseURL, force: force)
+            await MainActor.run {
+                gatewayCatalog = items
+                loadingGateway = false
+            }
+        }
+    }
+
     private var currentHermesModelLabel: String {
         if hermesModel.isEmpty {
             return hermesCatalog.current.map { "Hermes default (\(HermesModelOption.shortId($0)))" }
@@ -246,6 +357,28 @@ struct ChatSettingsView: View {
         }
     }
 
+    private var currentCodexModelLabel: String {
+        if codexModel.isEmpty {
+            return codexCatalog.current.map { "Codex default (\($0))" } ?? "Codex default"
+        }
+        return CodexModelCatalog.displayName(for: codexModel, in: codexCatalog)
+    }
+
+    private func detectCodex() {
+        checkingCodex = true
+        let custom = codexPath
+        Task.detached {
+            let exe = CLILocator.locateCodex(custom: custom)
+            let text = exe.map { e in "\(e.path)" + (CLILocator.codexVersion(e).map { " · \($0)" } ?? "") }
+            let snap = CodexModelCatalog.load()
+            await MainActor.run {
+                codexFound = text
+                codexCatalog = snap
+                checkingCodex = false
+            }
+        }
+    }
+
     private func detectCLI() {
         checkingCLI = true
         let custom = cliPath
@@ -266,5 +399,29 @@ struct ChatSettingsView: View {
                 if on { stages.insert(st) } else { stages.remove(st) }
                 ChatSettings.directionStages = Array(stages)
             })
+    }
+}
+
+private struct ConnectionPickerContent: View {
+    let selected: ChatBackendKind
+    let onSelect: (ChatBackendKind) -> Void
+
+    private let options: [(kind: ChatBackendKind, title: String, detail: String)] = [
+        (.api, "Anthropic API", "Direct Anthropic key with inline previews"),
+        (.gateway, "Vercel AI Gateway", "One key for Anthropic, OpenAI, Google, DeepSeek, Qwen…"),
+        (.codex, "Codex CLI", "Local OpenAI Codex CLI (codex exec) and its login"),
+        (.hermes, "Hermes CLI", "Local Hermes Agent (hermes acp) and its providers"),
+        (.cli, "Claude CLI", "Local Claude Code CLI (claude, experimental)"),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            SmallCapsLabel("Chat Connection").padding(.horizontal, 6).padding(.bottom, 2)
+            ForEach(options, id: \.kind) { o in
+                OptionRow(title: o.title, detail: o.detail, on: o.kind == selected) {
+                    onSelect(o.kind)
+                }
+            }
+        }
     }
 }

@@ -45,9 +45,7 @@ bigger" is one small edit), and your look lives in reusable theme tokens, templa
   the exact fix (`set y=1090`), so cheaper models correct themselves. Also on the command line: `arclight critique`.
 - **Free asset library**: CC0 3D models and PBR textures from Poly Haven, CC sounds and music from Openverse, and
   motion sound effects synthesised on the device, with a `mix_check` for levels. No key, no cost.
-- **Chat in the editor**: talk to the AI inside the app, through the Anthropic API or through Hermes Agent (any
-  provider you set up there: OpenRouter, Alibaba Token Plan and others); it settles the brief, look, storyboard and
-  motion with you before building a scene.
+- **Chat in the editor**: talk to the AI inside the app, through the Anthropic API, Vercel AI Gateway, OpenAI Codex CLI (`codex exec`), Hermes Agent (OpenRouter, Alibaba Token Plan and others), or Claude CLI; it settles the brief, look, storyboard and motion with you before building a scene.
 - **YouTube thumbnails**: a second workspace (**⌘2**) with artboards, layer effects (blend modes, clipping, masks,
   outline, shadow, glow, blur, colour adjustments), templates, A/B variants, frames pulled from your video and
   reference analysis, exported as PNG or JPG under YouTube's 2 MB limit.
@@ -195,6 +193,12 @@ another app. Choose the connection in **Settings ▸ AI ▸ Chat**:
 
 - **Anthropic API**: add your key (it stays in your Keychain; usage is billed to your API account) and pick the
   model and effort.
+- **Vercel AI Gateway**: paste one `AI_GATEWAY_API_KEY` (stored in Keychain, or read from `AI_GATEWAY_API_KEY` /
+  `~/.hermes/.env`) to route directly through `ai-gateway.vercel.sh` across Anthropic, OpenAI, Google, DeepSeek,
+  Qwen and other tool-capable models with inline frame previews.
+- **OpenAI Codex CLI**: the chat runs through your local `codex` CLI (`codex exec`) using your ChatGPT or OpenAI
+  login and inline Arclight MCP tools, with streaming reasoning, plans, frame previews and model selection from
+  `~/.codex/config.toml` / `models_cache.json`.
 - **Hermes Agent**: the chat runs through the Hermes installed on your Mac, on the providers, models and
   credentials you set up there (OpenRouter, Alibaba Token Plan and others), so cheaper models work too. When Hermes
   wants to run one of its own tools (a shell command, a file write), the chat asks you first.
@@ -226,8 +230,15 @@ The app bundle contains the `arclight` command line, which also runs the MCP ser
 claude mcp add -s user arclight -- /Applications/Arclight.app/Contents/MacOS/arclight mcp
 ```
 
-**Cursor, Codex and other MCP clients**: add a stdio server with this command. Most clients take an
-`mcpServers` entry like this one (for Cursor, in `~/.cursor/mcp.json`, or `.cursor/mcp.json` in a project):
+**Hermes Agent**:
+
+```bash
+hermes mcp add arclight -- /Applications/Arclight.app/Contents/MacOS/arclight mcp
+```
+
+**Cursor, Codex, VS Code and other MCP clients**: add a stdio server with this command. Most clients take an
+`mcpServers` entry like this one (for Cursor, in `~/.cursor/mcp.json`, or `.cursor/mcp.json` in a project; VS Code uses
+`"servers"` with `"type": "stdio"` in `.vscode/mcp.json`):
 
 ```json
 {
@@ -249,8 +260,8 @@ command = "/Applications/Arclight.app/Contents/MacOS/arclight"
 args = ["mcp"]
 ```
 
-You don't need to type these: when no agent is connected, the editor's AI panel has buttons that copy the Claude
-Code command and the `mcpServers` entry with the right path for your copy of the app.
+You don't need to type these: pick your agent/harness in the AI panel, Settings ▸ AI ▸ MCP, or Help ▸ Install & Security
+Guide to copy the exact command or config with the right path for your copy of the app.
 
 Then start a new agent session and ask, for example: *"Create an Arclight project at ~/Movies/Arclight/Launch.arclight
 with a title card that says 'Launch day', then a 72% statistic with a crowd."* Open the project in Arclight to watch

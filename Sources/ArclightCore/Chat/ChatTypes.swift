@@ -30,7 +30,7 @@ public enum ChatEffort: String, CaseIterable, Codable, Sendable {
 }
 
 public enum ChatBackendKind: String, Codable, Sendable {
-    case api, cli, hermes
+    case api, gateway, cli, hermes, codex
 }
 
 public enum ChatToolPrefix {

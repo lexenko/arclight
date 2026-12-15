@@ -4,6 +4,9 @@ import SwiftUI
 struct MCPSettings: View {
     let doc: EditorDocument?
     @ObservedObject private var monitor = AgentMonitor.shared
+    @Preference(Pref.mcpHarness) private var rawHarness = ""
+
+    private var harness: MCPHarness { MCPHarness.resolve(stored: rawHarness.isEmpty ? nil : rawHarness) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -27,19 +30,18 @@ struct MCPSettings: View {
             SettingRow(
                 label: "Connect an agent",
                 note:
-                    "Let standalone coding agents (Claude Code, Cursor, Codex, VS Code…) read and edit Arclight projects via MCP."
+                    "Let standalone coding agents (Claude Code, Codex, Hermes, Cursor, VS Code…) read and edit Arclight projects via MCP."
             ) {
-                VStack(alignment: .leading, spacing: 10) {
-                    SmallCapsLabel("Claude Code")
-                    CodeBox(text: MCPSetup.claudeCodeCommand)
+                VStack(alignment: .leading, spacing: 8) {
+                    MCPHarnessPicker().frame(maxWidth: 260)
+                    CodeBox(text: harness.snippet())
+                    Text(harness.hint).font(UI.small).foregroundStyle(UI.dim)
+                        .fixedSize(horizontal: false, vertical: true)
                     CopyButton(
-                        title: "Copy command", value: { MCPSetup.claudeCodeCommand }, symbol: "terminal",
+                        title: harness.copyTitle, value: { harness.snippet() }, symbol: harness.symbol,
                         primary: true)
-                    SmallCapsLabel("Other MCP clients (Cursor, Codex, VS Code…)").padding(.top, 4)
-                    CodeBox(text: MCPSetup.configJSON)
-                    CopyButton(title: "Copy config", value: { MCPSetup.configJSON }, symbol: "curlybraces")
                     if let doc {
-                        SmallCapsLabel("This project").padding(.top, 4)
+                        SmallCapsLabel("This project").padding(.top, 6)
                         HStack(spacing: 8) {
                             Text(doc.url.tildePath).font(UI.monoSmall).foregroundStyle(UI.label2)
                                 .lineLimit(1).truncationMode(.middle)

@@ -2,17 +2,18 @@ import ArclightCore
 import SwiftUI
 
 struct ChatLine: Identifiable {
+    let id: String
     let block: ChatBlock
     var author = false
     var model: String?
     var day: String?
     var turn: ChatTurn?
-    var id: String { block.id }
     var isReply: Bool { if case .item(let i) = block { i.kind == .assistant } else { false } }
 
     static func lines(_ items: [ChatItem], turns: [ChatTurn], running: Bool, now: Date = Date()) -> [ChatLine] {
         let byItem = Dictionary(turns.compactMap { t in t.item.map { ($0, t) } }, uniquingKeysWith: { _, b in b })
         var out: [ChatLine] = []
+        var used: Set<String> = []
         var lastDay: DateComponents?
         var open: ChatTurn?
         func close() {
@@ -20,7 +21,14 @@ struct ChatLine: Identifiable {
             open = nil
         }
         for block in ChatBlock.group(items) {
-            var line = ChatLine(block: block)
+            let base = block.id
+            var lineID = base
+            var suffix = 2
+            while !used.insert(lineID).inserted {
+                lineID = "\(base)#\(suffix)"
+                suffix += 1
+            }
+            var line = ChatLine(id: lineID, block: block)
             if case .item(let i) = block {
                 if i.kind == .user || (i.kind == .choice && byItem[i.id] != nil) {
                     close()
@@ -45,7 +53,7 @@ struct ChatLine: Identifiable {
     }
 
     static func shortModel(_ raw: String) -> String {
-        ChatPricing.model(raw)?.label ?? HermesModelOption.shortId(raw)
+        ChatPricing.model(raw)?.label ?? CodexModelCatalog.shortName(raw) ?? HermesModelOption.shortId(raw)
     }
 
     static func day(_ d: Date, now: Date) -> String {
@@ -145,7 +153,9 @@ struct ChatTurnFooter: View {
             lines.append("Context: \(Self.tokens(c))" + (turn.contextWindow.map { " of \(Self.tokens($0))" } ?? ""))
         }
         if let c = turn.cost {
-            lines.append("Cost: \(Self.money(c))" + (turn.backend == .api ? " (estimated from list prices)" : ""))
+            lines.append(
+                "Cost: \(Self.money(c))"
+                    + (turn.backend == .api || turn.backend == .gateway ? " (estimated from list prices)" : ""))
         }
         return lines.joined(separator: "\n")
     }

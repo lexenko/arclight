@@ -51,37 +51,93 @@ public enum ChatPrompt {
         ["type": "web_fetch_20260209", "name": "web_fetch", "max_uses": 5],
     ]
 
+    public struct RequestStyle: Equatable, Sendable {
+        public var modelID: String
+        public var maxTokens: Int
+        public var includeThinking: Bool
+        public var includeEffort: Bool
+        public var includeCacheControl: Bool
+        public var eagerInputStreaming: Bool
+        public var serverFallback: Bool
+
+        public init(
+            modelID: String, maxTokens: Int = 64000, includeThinking: Bool = true, includeEffort: Bool = true,
+            includeCacheControl: Bool = true, eagerInputStreaming: Bool = true, serverFallback: Bool = false
+        ) {
+            self.modelID = modelID
+            self.maxTokens = maxTokens
+            self.includeThinking = includeThinking
+            self.includeEffort = includeEffort
+            self.includeCacheControl = includeCacheControl
+            self.eagerInputStreaming = eagerInputStreaming
+            self.serverFallback = serverFallback
+        }
+
+        public static func anthropic(_ model: ChatModel) -> RequestStyle {
+            RequestStyle(
+                modelID: model.rawValue, maxTokens: 64000, includeThinking: true, includeEffort: true,
+                includeCacheControl: true, eagerInputStreaming: true, serverFallback: model.hasServerFallback)
+        }
+
+        public static func gateway(modelID: String, option: GatewayModelOption?) -> RequestStyle {
+            let isAnthropic = modelID.hasPrefix("anthropic/")
+            let rawMax = option?.maxTokens ?? (isAnthropic ? 64000 : 16384)
+            let clampedMax = min(64000, max(4096, rawMax))
+            let effortModels =
+                modelID.hasPrefix("anthropic/claude-opus-5") || modelID.hasPrefix("anthropic/claude-sonnet-5")
+                || modelID.hasPrefix("anthropic/claude-sonnet-4.6")
+            return RequestStyle(
+                modelID: modelID, maxTokens: clampedMax,
+                includeThinking: option?.supportsReasoning ?? isAnthropic,
+                includeEffort: option?.supportsEffort ?? effortModels,
+                includeCacheControl: option?.supportsExplicitCaching ?? isAnthropic,
+                eagerInputStreaming: false, serverFallback: false)
+        }
+    }
+
     public static func request(
         model: ChatModel, effort: ChatEffort, system: String, tools: [MCPToolInfo], messages: [JSONValue],
         web: Bool = false
     ) -> (body: JSONValue, beta: [String]) {
+        request(style: .anthropic(model), effort: effort, system: system, tools: tools, messages: messages, web: web)
+    }
+
+    public static func request(
+        style: RequestStyle, effort: ChatEffort, system: String, tools: [MCPToolInfo], messages: [JSONValue],
+        web: Bool = false
+    ) -> (body: JSONValue, beta: [String]) {
+        let mappedTools = tools.sorted { $0.name < $1.name }.map { tool($0, eager: style.eagerInputStreaming) }
         var body: [String: JSONValue] = [
-            "model": .string(model.rawValue),
-            "max_tokens": 64000,
+            "model": .string(style.modelID),
+            "max_tokens": .number(Double(style.maxTokens)),
             "stream": true,
             "system": [["type": "text", "text": .string(system)]],
-            "tools": .array(
-                tools.sorted { $0.name < $1.name }.map(tool) + [ChatChoice.tool, ChatPlan.tool] + (web ? webTools : [])),
+            "tools": .array(mappedTools + [ChatChoice.tool, ChatPlan.tool] + (web ? webTools : [])),
             "messages": .array(messages),
-            "thinking": ["type": "adaptive", "display": "summarized"],
-            "output_config": ["effort": .string(effort.rawValue)],
-            "cache_control": ["type": "ephemeral"],
         ]
+        if style.includeThinking && style.includeEffort {
+            body["thinking"] = ["type": "adaptive", "display": "summarized"]
+            body["output_config"] = ["effort": .string(effort.rawValue)]
+        }
+        if style.includeCacheControl {
+            body["cache_control"] = ["type": "ephemeral"]
+        }
         var beta: [String] = []
-        if model.hasServerFallback {
+        if style.serverFallback {
             body["fallbacks"] = "default"
             beta.append("server-side-fallback-2026-07-01")
         }
         return (.object(body), beta)
     }
 
-    static func tool(_ t: MCPToolInfo) -> JSONValue {
+    static func tool(_ t: MCPToolInfo, eager: Bool = true) -> JSONValue {
         var schema = t.inputSchema.object ?? [:]
         if schema["type"] == nil { schema["type"] = "object" }
-        return [
+        var obj: [String: JSONValue] = [
             "name": .string(t.name), "description": .string(t.description), "input_schema": .object(schema),
-            "eager_input_streaming": true,
         ]
+        if eager { obj["eager_input_streaming"] = true }
+        return .object(obj)
     }
 
     public static func toolContent(_ mcp: [JSONValue]) -> [JSONValue] {

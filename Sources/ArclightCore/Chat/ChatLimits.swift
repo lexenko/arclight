@@ -104,7 +104,7 @@ public struct ChatLimits: Codable, Equatable, Sendable {
             windows: windows, observed: now)
     }
 
-    public init?(apiHeaders: [String: String], httpStatus: Int = 200, now: Date = Date()) {
+    public init?(apiHeaders: [String: String], httpStatus: Int = 200, now: Date = Date(), source: ChatBackendKind = .api) {
         var h: [String: String] = [:]
         for (k, v) in apiHeaders { h[k.lowercased()] = v }
         let iso = ISO8601DateFormatter()
@@ -126,13 +126,17 @@ public struct ChatLimits: Codable, Equatable, Sendable {
         }
         guard !windows.isEmpty else { return nil }
         self.init(
-            source: .api, status: httpStatus == 429 ? .rejected : .allowed, windows: windows, observed: now)
+            source: source, status: httpStatus == 429 ? .rejected : .allowed, windows: windows, observed: now)
     }
 }
 
 public enum ChatPricing {
-    public struct Price: Equatable, Sendable {
+    public struct Price: Codable, Equatable, Hashable, Sendable {
         public var input, output, cacheRead, cacheWrite: Double
+
+        public init(input: Double, output: Double, cacheRead: Double = 0, cacheWrite: Double = 0) {
+            self.input = input; self.output = output; self.cacheRead = cacheRead; self.cacheWrite = cacheWrite
+        }
     }
 
     public static let webSearch = 0.01
@@ -155,11 +159,15 @@ public enum ChatPricing {
         }
     }
 
+    public static func cost(_ price: Price, tokens t: ChatTokens, webSearches: Int = 0) -> Double {
+        let perToken =
+            Double(t.input) * price.input + Double(t.output) * price.output + Double(t.cacheRead) * price.cacheRead
+            + Double(t.cacheWrite) * price.cacheWrite
+        return perToken / 1_000_000 + Double(webSearches) * webSearch
+    }
+
     public static func cost(_ id: String, tokens t: ChatTokens, webSearches: Int = 0) -> Double? {
         guard let p = price(id, prompt: t.prompt) else { return nil }
-        let perToken =
-            Double(t.input) * p.input + Double(t.output) * p.output + Double(t.cacheRead) * p.cacheRead
-            + Double(t.cacheWrite) * p.cacheWrite
-        return perToken / 1_000_000 + Double(webSearches) * webSearch
+        return cost(p, tokens: t, webSearches: webSearches)
     }
 }

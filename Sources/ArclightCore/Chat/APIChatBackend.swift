@@ -32,7 +32,8 @@ public final class APIChatBackend: ChatBackend, @unchecked Sendable {
 
     let client: MessageStreaming
     let runner: ChatToolRunner
-    let model: ChatModel
+    var requestStyle: ChatPrompt.RequestStyle
+    let gatewayOption: GatewayModelOption?
     let effort: ChatEffort
     let system: String
     var maxRounds = 40
@@ -46,7 +47,22 @@ public final class APIChatBackend: ChatBackend, @unchecked Sendable {
         self.web = web
         self.client = client
         self.runner = runner
-        self.model = model
+        self.requestStyle = .anthropic(model)
+        self.gatewayOption = nil
+        self.effort = effort
+        self.system = ChatPrompt.system(instructions: runner.instructions, projectPath: projectPath)
+        self.history = history
+    }
+
+    public init(
+        client: MessageStreaming, runner: ChatToolRunner, gatewayModel: String, effort: ChatEffort,
+        projectPath: String, history: [JSONValue], option: GatewayModelOption? = nil
+    ) {
+        self.web = false
+        self.client = client
+        self.runner = runner
+        self.requestStyle = .gateway(modelID: gatewayModel, option: option)
+        self.gatewayOption = option
         self.effort = effort
         self.system = ChatPrompt.system(instructions: runner.instructions, projectPath: projectPath)
         self.history = history
@@ -205,13 +221,15 @@ public final class APIChatBackend: ChatBackend, @unchecked Sendable {
 
     func usage(_ msg: StreamedMessage, seconds: Double) -> ChatUsage? {
         guard let tokens = msg.usage else { return nil }
-        let id = msg.model ?? model.rawValue
+        let id = msg.model ?? requestStyle.modelID
         let cost =
-            ChatPricing.cost(id, tokens: tokens, webSearches: msg.webSearches)
-            ?? ChatPricing.cost(model.rawValue, tokens: tokens, webSearches: msg.webSearches)
+            gatewayOption?.price.map { ChatPricing.cost($0, tokens: tokens, webSearches: msg.webSearches) }
+            ?? ChatPricing.cost(id, tokens: tokens, webSearches: msg.webSearches)
+            ?? ChatPricing.cost(requestStyle.modelID, tokens: tokens, webSearches: msg.webSearches)
         return ChatUsage(
             scope: .request, model: id, tokens: tokens, webSearches: msg.webSearches, cost: cost, modelTime: seconds,
-            contextWindow: ChatPricing.contextWindow(id))
+            contextWindow: gatewayOption?.contextWindow ?? ChatPricing.contextWindow(id)
+                ?? ChatPricing.contextWindow(requestStyle.modelID))
     }
 
     static func errorResult(_ id: String, _ text: String) -> JSONValue {
@@ -222,7 +240,7 @@ public final class APIChatBackend: ChatBackend, @unchecked Sendable {
         var attempt = 0
         while true {
             let (body, beta) = ChatPrompt.request(
-                model: model, effort: effort, system: system, tools: runner.tools, messages: history, web: web)
+                style: requestStyle, effort: effort, system: system, tools: runner.tools, messages: history, web: web)
             do {
                 let start = Date()
                 let msg = try await client.stream(body, beta: beta, onEvent: onEvent)
@@ -231,11 +249,23 @@ public final class APIChatBackend: ChatBackend, @unchecked Sendable {
             } catch ChatAPIError.http(400, let m) where web && m.lowercased().contains("web") {
                 web = false
                 onEvent(.notice("Web search is turned off for this API key's organization; continuing without it."))
+            } catch ChatAPIError.http(400, let m) where !requestStyle.serverFallback && canRelaxOptionalFields(m) {
+                requestStyle.includeThinking = false
+                requestStyle.includeEffort = false
+                requestStyle.includeCacheControl = false
             } catch let e as ChatAPIError where e.retryable && attempt < retryDelays.count {
                 onEvent(.notice("The AI service is busy — trying again…"))
                 try await Task.sleep(nanoseconds: UInt64(retryDelays[attempt] * 1_000_000_000))
                 attempt += 1
             }
         }
+    }
+
+    private func canRelaxOptionalFields(_ message: String) -> Bool {
+        guard requestStyle.includeThinking || requestStyle.includeEffort || requestStyle.includeCacheControl else {
+            return false
+        }
+        let low = message.lowercased()
+        return ["thinking", "output_config", "effort", "cache_control", "unsupported"].contains { low.contains($0) }
     }
 }

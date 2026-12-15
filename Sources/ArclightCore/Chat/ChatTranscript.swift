@@ -26,6 +26,35 @@ public struct ChatTranscript: Codable, Equatable, Sendable {
         updated = try c.decodeIfPresent(Date.self, forKey: .updated)
         name = try c.decodeIfPresent(String.self, forKey: .name)
         turns = (try? c.decodeIfPresent([ChatTurn].self, forKey: .turns)) ?? []
+        deduplicateIDs()
+    }
+
+    private mutating func deduplicateIDs() {
+        var check: Set<String> = []
+        if items.allSatisfy({ check.insert($0.id).inserted }) { return }
+        let originals = items.map { (id: $0.id, kind: $0.kind, created: $0.created) }
+        var used: Set<String> = []
+        for i in items.indices {
+            let orig = items[i].id
+            if used.insert(orig).inserted { continue }
+            var suffix = 2
+            while !used.insert("\(orig)#\(suffix)").inserted { suffix += 1 }
+            let next = "\(orig)#\(suffix)"
+            items[i].id = next
+            if items[i].choice != nil { items[i].choice?.id = next }
+            if items[i].approval != nil { items[i].approval?.id = next }
+        }
+        for t in turns.indices {
+            guard let orig = turns[t].item else { continue }
+            let candidates = originals.indices.filter {
+                originals[$0].id == orig && (originals[$0].kind == .user || originals[$0].kind == .choice)
+            }
+            if let match = candidates.last(where: { (originals[$0].created ?? .distantPast) <= turns[t].started })
+                ?? candidates.last
+            {
+                turns[t].item = items[match].id
+            }
+        }
     }
 
     public var title: String {
@@ -87,12 +116,18 @@ public struct ChatTranscript: Codable, Equatable, Sendable {
             items.append(ChatItem(id: id, kind: .tool, text: "", tool: name, input: input, created: now))
             turns[openTurn(now)].tools += 1
         case .toolEnd(let id, let ok, let summary, let image):
-            if let i = items.lastIndex(where: { $0.id == id }) {
+            if let i = items.lastIndex(where: { $0.id == id && $0.kind == .tool }) {
                 items[i].ok = ok; items[i].text = summary; items[i].image = image
                 if let t = items[i].created { items[i].duration = max(0, now.timeIntervalSince(t)) }
             }
         case .notice(let s): items.append(ChatItem(kind: .notice, text: s, created: now))
-        case .choice(let c):
+        case .choice(var c):
+            if items.contains(where: { $0.id == c.id }) {
+                let base = c.id
+                var suffix = 2
+                while items.contains(where: { $0.id == "\(base)#\(suffix)" }) { suffix += 1 }
+                c.id = "\(base)#\(suffix)"
+            }
             items.append(ChatItem(id: c.id, kind: .choice, text: c.question, choice: c, created: now))
             plan?.waiting = true
         case .approval(let a):
@@ -164,6 +199,10 @@ public struct ChatTranscript: Codable, Equatable, Sendable {
 
     public mutating func answer(_ id: String, _ a: ChatChoice.Answer) {
         if let i = items.lastIndex(where: { $0.id == id && $0.kind == .choice }) { items[i].choice?.answer = a }
+    }
+
+    public mutating func clearAnswer(_ id: String) {
+        if let i = items.lastIndex(where: { $0.id == id && $0.kind == .choice }) { items[i].choice?.answer = nil }
     }
 
     public var pendingApproval: ChatApproval? {

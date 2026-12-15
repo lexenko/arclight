@@ -36,7 +36,22 @@ struct ChoiceVisual: View {
                 ? Int(ctx.date.timeIntervalSinceReferenceDate * ChoiceFrames.loopFPS) % times.count : times.count / 2
             if playing {
                 let imgs = times.map { frames.image(doc, scene, $0, width) }
-                frame(imgs[i] ?? imgs.compactMap { $0 }.first, aspect)
+                let ready = imgs.compactMap { $0 }.count
+                let picked = imgs[i] ?? imgs[..<i].reversed().compactMap { $0 }.first ?? imgs.compactMap { $0 }.first
+                frame(picked, aspect)
+                    .overlay(alignment: .bottomLeading) {
+                        if ready < times.count {
+                            GeometryReader { g in
+                                Rectangle()
+                                    .fill(UI.ai.opacity(0.75))
+                                    .frame(
+                                        width: g.size.width * CGFloat(ready) / CGFloat(max(1, times.count)),
+                                        height: 2)
+                            }
+                            .frame(height: 2)
+                            .allowsHitTesting(false)
+                        }
+                    }
             } else {
                 frame(frames.image(doc, scene, times[i], width), aspect)
             }

@@ -60,6 +60,7 @@ enum Pref {
     static let feedThumbnail = "thumbnail.feedThumbnail"
 
     static let recentProjects = "recentProjects"
+    static let mcpHarness = "ai.mcpHarness"
     static let clickTrace = "debug.clickTrace"
 
     static func storedSnapping(_ d: UserDefaults = Pref.store) -> Bool { d.object(forKey: snapping) as? Bool ?? true }
