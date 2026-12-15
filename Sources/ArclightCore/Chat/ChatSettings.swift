@@ -74,6 +74,16 @@ public enum ChatSettings {
         set { update { $0.cliPath = newValue.isEmpty ? nil : newValue } }
     }
 
+    public static var cliChecks: [(ChatBackendKind, String, String)] {
+        let values = read()
+        let drivers: [ChatBackendKind] = [.hermes, .antigravity, .opencode, .gemini]
+        return [(.cli, "claude", cliPath), (.codex, "codex", codexPath)] + drivers.compactMap { kind in
+            guard let provider = kind.acp else { return nil }
+            let path = kind == .hermes ? values.hermesPath : values.acpPaths?[kind.rawValue]
+            return (kind, provider.command, path ?? "")
+        }
+    }
+
     public static var hermesPath: String {
         get { backend == .hermes ? read().hermesPath ?? "" : read().acpPaths?[backend.rawValue] ?? "" }
         set {

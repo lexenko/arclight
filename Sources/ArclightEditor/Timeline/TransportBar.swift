@@ -5,11 +5,13 @@ import SwiftUI
 struct TransportBar: View {
     let doc: EditorDocument
 
+    @AppStorage("timeline.detailedControls") private var detailed = false
+
     enum Density { case full, compact, tight }
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            bar(.full)
+            if detailed { bar(.full) }
             bar(.compact)
             bar(.tight)
         }
@@ -39,7 +41,7 @@ struct TransportBar: View {
                 .padding(.leading, 6).fixedSize()
                 .help("Playhead · ← → step frames, Home / End jump")
             ViewThatFits(in: .horizontal) {
-                info(duration: true, frame: true, chips: true)
+                if detailed { info(duration: true, frame: true, chips: true) }
                 info(duration: true, frame: false, chips: true)
                 info(duration: false, frame: false, chips: true)
                 info(duration: false, frame: false, chips: false)
@@ -78,6 +80,13 @@ struct TransportBar: View {
             }
             Hairline(vertical: true).frame(height: 16).padding(.horizontal, d == .tight ? 1 : 4)
             AddLayerMenu(doc: doc)
+            Menu {
+                Toggle("Frame controls", isOn: $detailed)
+                Button("Previous frame") { doc.step(-1) }
+                Button("Next frame") { doc.step(1) }
+                Button("Fit scene") { doc.zoomToFit() }
+            } label: { Image(systemName: "ellipsis.circle") }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Timeline controls")
         }
     }
 

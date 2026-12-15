@@ -51,6 +51,9 @@ extension MCPServer {
             "project \(p.name)  \(p.size.map(String.init).joined(separator: "x"))@\(String(format: "%g", p.fps))  \(s.url.path)",
             "theme: " + compactJSON(p.theme),
         ]
+        if let script = ProjectScript.read(s.url), !script.isEmpty {
+            lines.append("Script · \(script.count) characters · script_get")
+        }
         if let st = StyleLibrary.readProject(s.url) {
             let label = st.name.isEmpty ? st.id : st.name
             let refs = st.references.isEmpty ? "" : " (\(st.references.count) ref(s))"

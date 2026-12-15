@@ -5,7 +5,7 @@ struct ThemeEditor: View {
     let doc: EditorDocument
 
     var body: some View {
-        CollapsibleSection(title: "Theme tokens", trailing: AnyView(count)) {
+        CollapsibleSection(title: "Colors & Fonts", trailing: AnyView(count)) {
             VStack(alignment: .leading, spacing: 10) {
                 ThemeTokenList(doc: doc)
                 Text("Tokens like $fg restyle every layer and scene that uses them. An AI agent can set them too.")

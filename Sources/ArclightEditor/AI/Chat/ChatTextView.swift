@@ -64,6 +64,7 @@ struct ChatTextView: NSViewRepresentable {
         guard let tv = scroll.documentView as? ChatNSTextView else { return }
         if tv.string != text {
             tv.string = text
+            if visible, enabled, tv.window?.isKeyWindow == true { tv.window?.makeFirstResponder(tv) }
             tv.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
             context.coordinator.measure(tv)
         }

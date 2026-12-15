@@ -54,15 +54,16 @@ extension ChatController {
         revision += 1
         let told = aside
         aside = nil
-        let existingScenes = (try? ProjectStore(url: project).orderedScenes.map(\.id)) ?? []
+        let style = StyleLibrary.readProject(project)
         let handoff = transcript.handoff(excluding: item)
         let needsHandoff = transcript.cliSession == nil && transcript.history.isEmpty
         let context = [
             needsHandoff ? handoff : nil,
             transcript.plan.map { "Plan: \($0.goal.prefix(240)) · Next: \($0.current?.title.prefix(200) ?? "done")" },
             told, note(), ChatPrompt.projectNote(ProjectNotes.read(project)),
-            ChatPrompt.styleNote(StyleLibrary.readProject(project), project: project, library: StyleLibrary.all()),
-            ChatPrompt.projectScenesNote(existingScenes),
+            "Arclight motion editor · use project MCP only. Match adjacent cuts. No session_search or chat logs. Get consent for paid fal.ai.",
+            style == nil ? "Before new artwork, inspect the project and establish its visual style via style_set." : nil,
+            ChatPrompt.styleNote(style, project: project, library: style == nil ? StyleLibrary.all() : []),
             ChatPrompt.directionNote(ChatSettings.directionStages),
             ChatPrompt.soundNote(SoundNotes.read(project)),
         ].compactMap { $0 }

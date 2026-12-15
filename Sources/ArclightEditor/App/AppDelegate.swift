@@ -127,7 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow?.close()
         settingsWindow = AppWindows.open(
             width: 640, height: 560, title: doc.map { "Settings — \($0.project.name)" } ?? "Settings",
-            background: .panel, content: SettingsView(doc: doc, initialTab: tab))
+            background: .panel, content: SettingsView(doc: doc, initialTab: tab).themedRoot())
     }
 
     @objc func showInstallHelp(_ sender: Any?) {

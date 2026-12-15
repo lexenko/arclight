@@ -13,11 +13,13 @@ struct InlineRename: View {
     var body: some View {
         let font = Font.system(size: 12.5, weight: bold ? .semibold : .regular)
         if editing {
-            RenameField(initial: text, placeholder: placeholder, font: font) { result in
+            Text(text).font(font).lineLimit(1).padding(.horizontal, 6).frame(height: 24).hidden()
+                .overlay {
+                    RenameField(initial: text, placeholder: placeholder, font: font) { result in
                 editing = false
                 if let n = result, n != text { commit(n) }
             }
-            .frame(minWidth: 90, idealWidth: 220, maxWidth: 220)
+                }
         } else {
             Text(text).font(font).foregroundStyle(bold ? UI.text : UI.label2).lineLimit(1).truncationMode(.middle)
                 .padding(.horizontal, 6).frame(height: 24)

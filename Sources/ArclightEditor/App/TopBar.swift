@@ -82,7 +82,8 @@ struct TopBar: View {
                 .buttonStyle(.plain).cursor(exporting ? .pointingHand : .arrow)
                 .help(exporting ? "\(b) — click to show the export" : b)
             }
-            ThemeQuickButton(doc: doc)
+            VisualStyleButton(doc: doc, compact: density == .compact)
+            ProjectScriptButton(doc: doc, compact: density == .compact)
             if !doc.isThumbnail {
                 CanvasMenu(doc: doc, showFPS: density > .compact)
             }
@@ -244,7 +245,6 @@ private struct PanelToggleButton: View {
                     RoundedRectangle(cornerRadius: 4)
                         .fill(hover ? UI.hover : (active ? UI.selected.opacity(0.65) : .clear))
                 )
-                .barHit()
         }
         .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }.help(help)
     }

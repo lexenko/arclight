@@ -5,6 +5,11 @@ extension NameRow {
     @ViewBuilder func menu(_ n: Node, hidden: Bool, locked: Bool, soloed: Bool, isGroup: Bool) -> some View {
         let ids = doc.targets(id)
         let many = ids.count > 1
+        Button("Ask AI about this layer…") {
+            doc.selection = id
+            doc.pinSelectionToChat()
+            doc.openChatWindow()
+        }
         Button("Rename") { beginRename() }.disabled(many)
         Button("Duplicate") {
             doc.selection = id; doc.duplicateSelection()

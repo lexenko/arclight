@@ -82,7 +82,6 @@ struct ChatSettingsView: View {
                     ChatSettings.backend = v
                     NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
                     connectionPopover = false
-                    
                     if v == .gateway { loadGatewayModels() }
                     if v == .codex { detectCodex() }
                     if v == .cli { detectCLI() }
@@ -410,6 +409,7 @@ struct ConnectionPickerContent: View {
     let selected: ChatBackendKind
     let onSelect: (ChatBackendKind) -> Void
 
+    @State private var installed = Set<ChatBackendKind>()
     private let options: [(kind: ChatBackendKind, title: String, detail: String)] = [
         (.api, "Anthropic API", "Direct Anthropic key with inline previews"),
         (.gateway, "Vercel AI Gateway", "One key for Anthropic, OpenAI, Google, DeepSeek, Qwen…"),
@@ -425,10 +425,18 @@ struct ConnectionPickerContent: View {
         VStack(alignment: .leading, spacing: 2) {
             SmallCapsLabel("Chat Connection").padding(.horizontal, 6).padding(.bottom, 2)
             ForEach(options, id: \.kind) { o in
-                OptionRow(title: o.title, detail: o.detail, on: o.kind == selected) {
+                OptionRow(title: o.title + (installed.contains(o.kind) ? " · Detected" : ""), detail: o.detail, on: o.kind == selected) {
                     onSelect(o.kind)
                 }
             }
+        }
+        .task {
+            let checks = ChatSettings.cliChecks
+            installed = await Task.detached {
+                Set(checks.compactMap { kind, command, custom in
+                    CLILocator.locate(name: command, custom: custom) == nil ? nil : kind
+                })
+            }.value
         }
     }
 }

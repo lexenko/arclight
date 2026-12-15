@@ -5,18 +5,19 @@ import UniformTypeIdentifiers
 
 struct VisualStyleButton: View {
     let doc: EditorDocument
+    var compact = false
     @State private var popover = false
     @State private var activeName: String?
 
     var body: some View {
-        IconButton(
-            symbol: "paintpalette",
-            help: "Visual style: illustration look, palette, references & don'ts — remembered across chats and projects",
-            active: activeName != nil || popover
-        ) {
-            refresh()
-            popover.toggle()
-        }
+        Button { refresh(); popover.toggle() } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "paintpalette")
+                if !compact { Text(activeName ?? "Set style").lineLimit(1).frame(maxWidth: 94) }
+            }.font(UI.small.weight(.medium)).foregroundStyle(activeName == nil ? UI.accent : UI.text)
+                .padding(.horizontal, 7).frame(height: 24).background(UI.raised, in: RoundedRectangle(cornerRadius: 6))
+        }.buttonStyle(.plain).help("Visual Style · references, colors, fonts and motion for every scene")
+        .onReceive(NotificationCenter.default.publisher(for: .styleSaved)) { _ in refresh() }
         .onAppear { refresh() }
         .fastPopover(isPresented: $popover, edge: .bottom, align: .trailing) {
             VisualStyleEditor(doc: doc, onSave: { activeName = $0 }) { popover = false }
@@ -44,6 +45,16 @@ struct VisualStyleEditor: View {
             header
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
+                    Menu("Start from a style…") {
+                        ForEach(Self.starters) { starter in
+                            Button(starter.name) {
+                                style.name = starter.name
+                                style.medium = starter.medium
+                                style.palette = starter.palette
+                                style.motion = starter.motion
+                            }
+                        }
+                    }.fixedSize()
                     field("Name", placeholder: "e.g. 1920s Berlin Woodcut", text: $style.name)
                     field(
                         "Medium & texture",
@@ -70,6 +81,7 @@ struct VisualStyleEditor: View {
                         placeholder: "e.g. neon gradients, flat silhouettes, glossy 3D, captions",
                         text: $avoidText)
                     referencesSection
+                    ThemeEditor(doc: doc)
                 }
                 .padding(.vertical, 2)
             }
@@ -84,6 +96,12 @@ struct VisualStyleEditor: View {
         .onAppear { load() }
         .onDisappear { saveProjectStyle() }
     }
+
+    static let starters = [
+        StyleProfile(id: "press", name: "Woodcut", medium: "Carved hatching on rough paper", palette: "Ivory, ink, burnt orange", motion: "Stepped cutout poses and layered parallax"),
+        StyleProfile(id: "glass", name: "Studio glass", medium: "Translucent glass with soft rim light", palette: "Cobalt, silver, charcoal", motion: "Damped rotations and gliding reflections"),
+        StyleProfile(id: "ink", name: "Line study", medium: "Fine technical pen", palette: "Warm white, graphite, vermilion", motion: "Sequential line draws and match cuts")
+    ]
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -225,13 +243,14 @@ struct VisualStyleEditor: View {
     private func saveProjectStyle() {
         let draft = currentDraft()
         try? StyleLibrary.writeProject(draft, project: doc.url)
+        NotificationCenter.default.post(name: .styleSaved, object: nil)
         let saved = StyleLibrary.readProject(doc.url)
         onSave(saved.map { $0.name.isEmpty ? "Active" : $0.name })
     }
 
     private func saveToLibrary() {
         var draft = currentDraft()
-        if draft.themeTokens == nil, !doc.project.theme.isEmpty {
+        if !doc.project.theme.isEmpty {
             draft.themeTokens = doc.project.theme
         }
         guard let saved = try? StyleLibrary.saveToLibrary(draft, fromProject: doc.url) else { return }

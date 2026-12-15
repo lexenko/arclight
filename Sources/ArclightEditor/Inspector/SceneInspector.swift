@@ -36,15 +36,15 @@ struct SceneInspector: View {
                 icon: doc.isThumbnail ? "photo" : "film", title: s.name ?? doc.target.artboardId ?? s.id,
                 subtitle: doc.isThumbnail ? "Artboard" : "Scene",
                 doc: doc.isThumbnail
-                    ? "Nothing selected: artboard size, background, look and theme."
-                    : "Nothing selected: scene settings, camera, look and theme."
+                    ? "Nothing selected: artboard size, background, look and visual style."
+                    : "Nothing selected: scene settings, camera, look and visual style."
             ) {
                 Text("rev \(s.rev)").font(UI.monoSmall).foregroundStyle(UI.faint)
                     .help("Revision: goes up every time this is saved (by you or an AI agent)")
             }
             Hairline()
             if matches("theme colours colors fonts palette preset") {
-                CollapsibleSection(title: "Theme", forceOpen: !query.isEmpty) { ThemeRow(doc: doc) }
+                HStack { VisualStyleButton(doc: doc); ProjectScriptButton(doc: doc); Spacer() }.padding(10)
             }
             let shown = fields.filter { $0.matches(query) }
             let nameShown = matches("scene name")
@@ -89,9 +89,7 @@ struct SceneInspector: View {
                     }
                 }
             }
-            if matches("theme tokens colours colors fonts " + doc.project.theme.keys.joined(separator: " ")) {
-                ThemeEditor(doc: doc)
-            }
+
         }
     }
 

@@ -60,7 +60,7 @@ struct SettingsView: View {
         }
         .frame(width: 640, height: 560)
         .background(UI.panel)
-        .themedRoot()
+
     }
 
     private func select(_ t: String, in tabs: [String]) {

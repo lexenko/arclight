@@ -329,6 +329,9 @@ enum Guide {
     ]
 
     static let direction = """
+        Start with project_get and style_get. Reuse the project look and script (script_get). Capture an existing look
+        with style_set after inspecting its frames. At a cut compare the outgoing and incoming frames, matching camera
+        direction, light, scale, type and texture unless the brief calls for contrast.
         # Direction: decide early, build once
         A description leaves the style open, and a full build takes long to judge. So for a new scene (or a big restyle) agree on the \
         direction in cheap steps first, and build the real thing only after that. Skip the stages the user turned off \
@@ -375,7 +378,7 @@ enum Guide {
         model for objects and figures. First library_search {query} — free realistic CC0 models (furniture, props, plants, food, \
         tools, lamps) and textures (wood, stone, fabric for box faces) — then library_import {id, scene, x, y, z, size}. Only when nothing fits: \
         model_generate {prompt, scene, x, y, z, size, material, quality} makes one object per call (1–2 min, paid: reuse a \
-        model across scenes and instance it for crowds, and ask before making more than three). quality "draft" (Trellis, $0.02) for things seen small or \
+        model across scenes and instance it for crowds, and get user approval before each paid fal.ai call and pass confirm_paid:true). quality "draft" (Trellis, $0.02) for things seen small or \
         far; "standard" (Trellis 2, $0.30, clean shape and textures) for anything the camera gets close to — draft models look rough in close-ups. Describe only the object and its material; for people use faceless figures, e.g. \
         "faceless matte white mannequin sitting, hands on knees" or "faceless clay hand, palm open". pivot "bottom" with y = floor y stands it on the floor; \
         turn it with rotationY. Generated and library models are still; a model the user brings (.glb/.gltf exported with \

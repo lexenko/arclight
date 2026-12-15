@@ -8,7 +8,7 @@ extension MCPServer {
             noteListTool(),
             noteResolveTool(),
             historyTool(),
-        ]
+        ] + scriptTools()
     }
 
     private func editorStateTool() -> Tool {
@@ -83,7 +83,7 @@ extension MCPServer {
     private func historyTool() -> Tool {
         Tool(
             name: "history",
-            description: "List or restore saved scene/thumbnail revisions.",
+            description: "List recent project revisions or pass scene/thumbnail to list or restore one.",
             schema: schema(
                 [
                     "scene": prop("string"),
@@ -104,6 +104,16 @@ extension MCPServer {
                 return text(
                     s.thumbnailHistory(pid).suffix(limit).map { "rev \($0.rev)  \($0.time)  \($0.summary)" }
                         .joined(separator: "\n"))
+            }
+            if a["scene"] == nil && a["revert_to"] == nil {
+                let limit = try SafeNumber.int(a["limit"]?.double ?? 15, "limit", in: 0...SafeNumber.maxCount)
+                var entries = [(String, ProjectStore.HistoryEntry)]()
+                for sc in s.orderedScenes {
+                    entries += s.history(sc.id).suffix(limit).map { (sc.id, $0) }
+                }
+                return text(entries.sorted { $0.1.time > $1.1.time }.prefix(limit).map { id, rev in
+                    "\(id) rev \(rev.rev)  \(rev.time)  \(rev.summary)"
+                }.joined(separator: "\n"))
             }
             let id = try a.str("scene")
             if let r = a["revert_to"]?.double {
