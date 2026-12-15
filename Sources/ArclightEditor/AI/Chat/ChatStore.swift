@@ -55,6 +55,19 @@ import Foundation
         return open.values.compactMap(\.limits).filter { $0.source == kind }.max { $0.observed < $1.observed }
     }
 
+    func disconnect() {
+        for chat in open.values {
+            chat.flushAfterStop = false
+            chat.pendingChoiceReply = nil
+            let wasRunning = chat.running
+            chat.stop()
+            if !wasRunning || chat.backend is ACPChatBackend { chat.backend?.close() }
+            chat.backend = nil
+            chat.tools?.close()
+            chat.tools = nil
+        }
+    }
+
     func newChat() {
         if active.transcript.items.isEmpty { return }
         select(adopt(ChatController(project: project)).id)
@@ -62,7 +75,11 @@ import Foundation
 
     func select(_ id: String) {
         guard id != activeID else { return }
-        if let old = open[activeID], old.transcript.items.isEmpty, !old.running { open[activeID] = nil }
+        if let old = open[activeID], old.transcript.items.isEmpty, old.annotations.isEmpty, old.draft.isEmpty,
+            old.pending.isEmpty, !old.running
+        {
+            open[activeID] = nil
+        }
         activeID = controller(id).id
         active.settingsChanged()
         index.active = activeID

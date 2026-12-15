@@ -80,15 +80,7 @@ struct TransportBar: View {
             }
             Hairline(vertical: true).frame(height: 16).padding(.horizontal, d == .tight ? 1 : 4)
             AddLayerMenu(doc: doc)
-            Menu {
-                Toggle("Frame controls", isOn: $detailed)
-                Button("Previous frame") { doc.step(-1) }
-                Button("Next frame") { doc.step(1) }
-                Button("Fit scene") { doc.zoomToFit() }
-            } label: {
-                Image(systemName: "ellipsis.circle")
-            }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Timeline controls")
+            TimelineOptions(doc: doc, detailed: $detailed, showSteps: d != .full)
         }
     }
 
@@ -162,4 +154,35 @@ private struct PlayheadText: View {
     let clock: PlayClock
     let text: (Double) -> String
     var body: some View { Text(text(clock.time)).monospacedDigit() }
+}
+
+private struct TimelineOptions: View {
+    let doc: EditorDocument
+    @Binding var detailed: Bool
+    let showSteps: Bool
+    @State private var open = false
+
+    var body: some View {
+        IconButton(symbol: "ellipsis", help: "Timeline options", active: open) { open.toggle() }
+            .fastPopover(isPresented: $open, edge: .top, align: .trailing) {
+                VStack(spacing: 2) {
+                    PopoverMenuRow(
+                        title: "Show frame controls", detail: "Frame number and step buttons when space allows",
+                        symbol: "film", checked: detailed
+                    ) {
+                        open = false
+                        detailed.toggle()
+                    }
+                    if showSteps {
+                        PopoverMenuDivider()
+                        PopoverMenuRow(title: "Previous frame", symbol: "chevron.left", trailing: "←") {
+                            open = false; doc.step(-1)
+                        }
+                        PopoverMenuRow(title: "Next frame", symbol: "chevron.right", trailing: "→") {
+                            open = false; doc.step(1)
+                        }
+                    }
+                }.padding(6).frame(width: 250)
+            }
+    }
 }

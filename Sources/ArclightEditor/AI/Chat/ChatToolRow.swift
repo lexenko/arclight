@@ -2,6 +2,7 @@ import ArclightCore
 import SwiftUI
 
 extension EnvironmentValues {
+    @Entry var quoteChat: ChatController? = nil
     @Entry var chatProject: URL? = nil
 }
 
@@ -11,6 +12,7 @@ struct ChatToolRow: View {
     @State private var open = false
 
     var body: some View {
+        let origin = ChatToolNames.origin(item)
         let img = ChatImageCache.image(item)
         let detail = ChatToolNames.detail(tool: item.tool ?? "", input: item.input)
         VStack(alignment: .leading, spacing: 6) {
@@ -19,7 +21,13 @@ struct ChatToolRow: View {
             } label: {
                 HStack(spacing: 6) {
                     status.frame(width: 12)
-                    Text(item.ok == nil ? ChatToolNames.doing(item.tool ?? "") : ChatToolNames.done(item.tool ?? ""))
+                    if origin == .editor {
+                        LogoMark(height: 10).foregroundStyle(UI.ai).help("Arclight editor tool").accessibilityLabel(
+                            "Arclight")
+                    } else if origin == .skill {
+                        Image(systemName: "book.closed.fill").foregroundStyle(UI.ai).help("Arclight skill")
+                    }
+                    Text(ChatToolNames.action(item, live: item.ok == nil))
                         .font(UI.small).foregroundStyle(UI.text).lineLimit(1)
                     if let detail {
                         Text(detail).font(UI.small).foregroundStyle(UI.dim).lineLimit(1).truncationMode(.middle)

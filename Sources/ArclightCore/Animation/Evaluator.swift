@@ -17,6 +17,7 @@ public struct EvalNode {
 
 public final class Evaluator {
     public let expr: ExprEngine
+    public var variant: LanguageVariant?
     public var theme: [String: JSONValue]
 
     public init(theme: [String: JSONValue] = Project.defaultTheme, expr: ExprEngine = ExprEngine()) {
@@ -135,6 +136,14 @@ public final class Evaluator {
                 props[k] = value(p, t: t, T: T, duration: scene.duration)
                 if case .value = p, let v = props[k] {
                     props[k] = nestedKeyframes(v, type: n.type, prop: k, t: t, T: T, duration: scene.duration)
+                }
+            }
+            if let variant {
+                if n.type == "text", let source = props["text"]?.string, let translated = variant.text[source] {
+                    props["text"] = .string(translated)
+                }
+                if n.type == "image", let source = props["src"]?.string, let localized = variant.images[source] {
+                    props["src"] = .string(localized)
                 }
             }
             if props["visible"]?.bool == false { memo[n.id] = .some(nil); return nil }

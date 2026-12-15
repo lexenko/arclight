@@ -90,7 +90,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         case #selector(redo(_:)): return doc.canRedo || doc.canRedoTheme
         case #selector(copy(_:)), #selector(cut(_:)), #selector(duplicateLayer(_:)), #selector(clearKeyframes(_:)):
             return doc.selection != nil
+        case #selector(openChatWindow(_:)): return Pref.chatEnabled
         case #selector(toggleAIPanel(_:)):
+            guard Pref.panelEnabled else { item.state = .off; return false }
             item.state = Pref.store.bool(forKey: Pref.aiPanel) ? .on : .off; return true
         case #selector(toggleLeftSidebar(_:)):
             item.state = (Pref.store.object(forKey: Pref.leftVisible) as? Bool ?? true) ? .on : .off; return true

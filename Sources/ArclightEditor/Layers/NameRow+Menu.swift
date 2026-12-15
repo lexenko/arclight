@@ -5,10 +5,15 @@ extension NameRow {
     @ViewBuilder func menu(_ n: Node, hidden: Bool, locked: Bool, soloed: Bool, isGroup: Bool) -> some View {
         let ids = doc.targets(id)
         let many = ids.count > 1
-        Button("Ask AI about this layer…") {
-            doc.selection = id
-            doc.pinSelectionToChat()
-            doc.openChatWindow()
+        if Pref.chatEnabled {
+            Button(many ? "Add layers to chat…" : "Add layer to chat…") {
+                doc.pinSelectionToChat(Array(ids).sorted())
+                if !AIPanelState.isOpen
+                    || (Pref.agentsEnabled && Pref.store.string(forKey: Pref.aiPanelTab) == "activity")
+                {
+                    doc.openChatWindow()
+                }
+            }
         }
         Button("Rename") { beginRename() }.disabled(many)
         Button("Duplicate") {

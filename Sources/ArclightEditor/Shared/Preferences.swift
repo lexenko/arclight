@@ -20,6 +20,13 @@ enum Pref {
     }
 
     static let theme = "ui.theme"
+    static let chatFeature = "ui.features.chat"
+    static let agentsFeature = "ui.features.agents"
+    static let scriptFeature = "ui.features.script"
+    static var chatEnabled: Bool { PrefChanges.shared.read(chatFeature) as? Bool ?? true }
+    static var agentsEnabled: Bool { PrefChanges.shared.read(agentsFeature) as? Bool ?? true }
+    static var scriptEnabled: Bool { PrefChanges.shared.read(scriptFeature) as? Bool ?? true }
+    static var panelEnabled: Bool { chatEnabled || agentsEnabled }
     static let thumbnails = "ui.features.thumbnails"
     static var thumbnailsEnabled: Bool { Pref.store.bool(forKey: thumbnails) }
     static let snapping = "ui.snapping"

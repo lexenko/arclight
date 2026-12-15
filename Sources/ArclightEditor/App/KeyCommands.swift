@@ -120,6 +120,7 @@ enum KeyCommands {
         case ("a", true): doc.selection = nil; return nil
         case ("l", false): doc.toggleLoop(); return nil
         case ("/", _), ("?", _): NotificationCenter.default.post(name: .showShortcuts, object: doc); return nil
+        case ("0", false): doc.postBoard(.fitArtboard); return nil
         case ("1", false): doc.switchWorkspace(.motion); return nil
         case ("2", false) where Pref.thumbnailsEnabled: doc.switchWorkspace(.thumbnail); return nil
         default: return e
@@ -266,10 +267,11 @@ enum KeyCommands {
     }
 
     private static func isAIChatFocused(_ w: NSWindow?) -> Bool {
+        guard Pref.chatEnabled else { return false }
         guard let w else { return false }
         if w.windowController is ChatWindowController { return true }
         if w.firstResponder is ChatNSTextView { return true }
-        return AIPanelState.isOpen && Pref.store.string(forKey: Pref.aiPanelTab) != "activity"
+        return AIPanelState.isOpen && (!Pref.agentsEnabled || Pref.store.string(forKey: Pref.aiPanelTab) != "activity")
             && FloatingRegions.isFocused(w)
     }
 }

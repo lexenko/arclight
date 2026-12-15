@@ -121,6 +121,7 @@ extension EditorDocument {
     private func cameraState(at T: Double? = nil) -> CameraState {
         let t = T ?? time
         let cs = canvasSize
+        renderer.evaluator.variant = project.activeVariant
         renderer.evaluator.theme = scene.theme(over: project.theme)
         return CameraState.make(
             renderer.evaluator.sceneValue(scene.camera, scene, T: t),
@@ -128,6 +129,7 @@ extension EditorDocument {
     }
 
     func cameraEyeTarget() -> (eye: SIMD3<Float>, target: SIMD3<Float>) {
+        renderer.evaluator.variant = project.activeVariant
         renderer.evaluator.theme = scene.theme(over: project.theme)
         let v = renderer.evaluator.sceneValue(scene.camera, scene, T: time)
         return Space3D.eyeTarget(v, width: Float(canvasSize.width), height: Float(canvasSize.height))

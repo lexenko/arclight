@@ -41,7 +41,7 @@ private struct CanvasToolbar: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            ZoomControl(vp: vp)
+            ZoomControl(vp: vp, thumbnail: doc.isThumbnail)
             Hairline(vertical: true).frame(height: 16).padding(.horizontal, 3)
             GuidesMenu(doc: doc)
             let n = doc.selectedLayerIds.count
@@ -56,6 +56,7 @@ private struct CanvasToolbar: View {
 
 private struct ZoomControl: View {
     let vp: ViewportState
+    let thumbnail: Bool
     @State private var popover = false
     @State private var hover = false
 
@@ -72,16 +73,11 @@ private struct ZoomControl: View {
             .barHit()
         }
         .buttonStyle(.plain).fixedSize().onHover { hover = $0 }
-        .simultaneousGesture(
-            TapGesture(count: 2).onEnded {
-                popover = false; withMotion(UI.snappy) { vp.fit() }
-            }
-        )
-        .help("Viewer zoom — pinch or ⌘-scroll at the pointer, scroll or Space-drag to pan, double-click for Fit")
+        .help("Choose Fit to center the canvas. Pinch or ⌘-scroll to zoom, Space-drag to pan.")
         .cursor(.pointingHand)
         .fastPopover(isPresented: $popover, edge: .bottom, align: .leading) {
             VStack(alignment: .leading, spacing: 2) {
-                PopoverMenuRow(title: "Fit", trailing: "2×click", checked: vp.isFit) {
+                PopoverMenuRow(title: "Fit", trailing: thumbnail ? "⇧2" : "⌘0", checked: vp.isFit) {
                     popover = false
                     withMotion(UI.snappy) { vp.fit() }
                 }

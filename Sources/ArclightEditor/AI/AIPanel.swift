@@ -5,12 +5,13 @@ import SwiftUI
 enum AIPanelState {
 
     static func toggle() {
+        guard Pref.panelEnabled else { return }
         withMotion(Motion.snappy) {
             Pref.store.set(!Pref.store.bool(forKey: Pref.aiPanel), forKey: Pref.aiPanel)
         }
     }
 
-    static var isOpen: Bool { Pref.store.bool(forKey: Pref.aiPanel) }
+    static var isOpen: Bool { Pref.panelEnabled && Pref.store.bool(forKey: Pref.aiPanel) }
 
     @discardableResult
     static func handleEscape(in w: NSWindow?) -> Bool {
@@ -49,7 +50,8 @@ struct AIPanelContent: View {
 
     @ObservedObject private var monitor = AgentMonitor.shared
     @Preference private var seen: String
-    @Preference(Pref.aiPanelTab) private var tab = "chat"
+    @Preference(Pref.aiPanelTab) private var preferredTab = "chat"
+    private var tab: String { Pref.chatEnabled ? (Pref.agentsEnabled ? preferredTab : "chat") : "activity" }
     @Namespace private var tabNS
     @State private var dragPress = PressTracker()
 
@@ -81,11 +83,13 @@ struct AIPanelContent: View {
             if !collapsed {
                 Hairline()
                 ZStack {
-                    ChatView(doc: doc, chat: doc.chat).id(doc.chat.id)
-                        .environment(\.chatVisible, tab == "chat")
-                        .opacity(tab == "chat" ? 1 : 0)
-                        .allowsHitTesting(tab == "chat")
-                        .accessibilityHidden(tab != "chat")
+                    if Pref.chatEnabled {
+                        ChatView(doc: doc, chat: doc.chat).id(doc.chat.id)
+                            .environment(\.chatVisible, tab == "chat")
+                            .opacity(tab == "chat" ? 1 : 0)
+                            .allowsHitTesting(tab == "chat")
+                            .accessibilityHidden(tab != "chat")
+                    }
                     if tab != "chat" {
                         VStack(spacing: 0) {
                             connection
@@ -106,29 +110,33 @@ struct AIPanelContent: View {
     private var unifiedBar: some View {
         HStack(spacing: 4) {
             HStack(spacing: 0) {
-                Button {
-                    withMotion(Motion.snappy) { tab = "chat" }
-                } label: {
-                    Text("Chat").font(.system(size: 11.5, weight: tab == "chat" ? .semibold : .regular))
-                        .tabPill(
-                            selected: tab == "chat", padding: 7, height: 22, cornerRadius: 5, gap: 1, hitHeight: 30,
-                            id: "aitab", in: tabNS)
-                }
-                .buttonStyle(.plain).cursor(.pointingHand).help("Chat with the AI")
-                Button {
-                    withMotion(Motion.snappy) { tab = "activity" }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text("Activity").font(.system(size: 11.5, weight: tab == "activity" ? .semibold : .regular))
-                        if !monitor.agents.isEmpty {
-                            AIStatusDot(doc: doc)
-                        }
+                if Pref.chatEnabled {
+                    Button {
+                        withMotion(Motion.snappy) { preferredTab = "chat" }
+                    } label: {
+                        Text("Chat").font(.system(size: 11.5, weight: tab == "chat" ? .semibold : .regular))
+                            .tabPill(
+                                selected: tab == "chat", padding: 7, height: 22, cornerRadius: 5, gap: 1, hitHeight: 30,
+                                id: "aitab", in: tabNS)
                     }
-                    .tabPill(
-                        selected: tab == "activity", padding: 7, height: 22, cornerRadius: 5, gap: 1, hitHeight: 30,
-                        id: "aitab", in: tabNS)
+                    .buttonStyle(.plain).cursor(.pointingHand).help("Chat with the AI")
                 }
-                .buttonStyle(.plain).cursor(.pointingHand).help("Connected agents and live edits")
+                if Pref.agentsEnabled {
+                    Button {
+                        withMotion(Motion.snappy) { preferredTab = "activity" }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text("Activity").font(.system(size: 11.5, weight: tab == "activity" ? .semibold : .regular))
+                            if !monitor.agents.isEmpty {
+                                AIStatusDot(doc: doc)
+                            }
+                        }
+                        .tabPill(
+                            selected: tab == "activity", padding: 7, height: 22, cornerRadius: 5, gap: 1, hitHeight: 30,
+                            id: "aitab", in: tabNS)
+                    }
+                    .buttonStyle(.plain).cursor(.pointingHand).help("Connected agents and live edits")
+                }
             }
             .fixedSize()
             if tab == "chat", !collapsed {

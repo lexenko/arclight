@@ -35,7 +35,7 @@ public enum ChatBackendKind: String, Codable, Sendable {
 
 public enum ChatToolPrefix {
     public static func strip(_ raw: String) -> String {
-        if raw.hasPrefix("mcp__") {
+        if raw.hasPrefix("mcp__arclight__") || raw.hasPrefix("mcp__editor_arclight_") {
             let afterMcp = raw.dropFirst("mcp__".count)
             if let sep = afterMcp.range(of: "__") {
                 return String(afterMcp[sep.upperBound...])

@@ -8,7 +8,8 @@ struct InspectorView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            InspectorSearch(query: $query)
+            EditorSearchField(placeholder: "Search properties", query: $query).padding(.horizontal, UI.inset).padding(
+                .vertical, 8)
             Hairline()
             ScrollView {
                 content
@@ -37,35 +38,6 @@ struct InspectorView: View {
             case nil: SceneInspector(doc: doc)
             }
         }
-    }
-}
-
-private struct InspectorSearch: View {
-    @Binding var query: String
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(UI.faint)
-            TextField("Search properties", text: $query).textFieldStyle(.plain).font(UI.font).foregroundStyle(UI.text)
-                .focused($focused)
-                .onExitCommand {
-                    query = ""; focused = false
-                }
-            if !query.isEmpty {
-                Button {
-                    query = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill").font(.system(size: 11)).foregroundStyle(UI.dim)
-                        .frame(width: 20, height: 20).hitArea()
-                }
-                .buttonStyle(.plain).cursor(.pointingHand).help("Clear search (Esc)")
-            }
-        }
-        .fieldChrome(border: focused ? UI.label2.opacity(0.6) : UI.fieldBorder)
-        .onClick(enabled: !focused) { _ in focused = true }
-        .cursor(.iBeam)
-        .padding(.horizontal, UI.inset).padding(.vertical, 8)
     }
 }
 

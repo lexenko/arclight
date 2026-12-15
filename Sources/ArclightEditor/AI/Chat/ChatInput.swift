@@ -17,6 +17,29 @@ struct ChatInput: View {
             if !chat.queue.isEmpty {
                 ChatQueue(chat: chat).transition(.move(edge: .bottom).combined(with: .opacity))
             }
+            if !chat.annotations.isEmpty {
+                ScrollView {
+                    VStack(spacing: 6) {
+                        ForEach($chat.annotations) { $entry in
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack {
+                                    Label(entry.reference, systemImage: "quote.opening").lineLimit(1).truncationMode(
+                                        .middle
+                                    ).help(entry.reference)
+                                    Spacer()
+                                    IconButton(symbol: "xmark", help: "Remove note") {
+                                        let id = entry.id
+                                        chat.annotations.removeAll { $0.id == id }
+                                    }
+                                }.font(UI.small).foregroundStyle(UI.label2)
+                                TextField("Add a note…", text: $entry.note).textFieldStyle(.plain).font(UI.font)
+                                    .foregroundStyle(UI.text)
+                            }.padding(.horizontal, 9).frame(height: 56).background(
+                                UI.raised, in: RoundedRectangle(cornerRadius: 7))
+                        }
+                    }
+                }.frame(height: CGFloat(min(3, chat.annotations.count) * 62 - 6))
+            }
             if !chat.pending.isEmpty { pendingStrip }
             composerBox
         }

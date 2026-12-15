@@ -57,33 +57,32 @@ struct AboutSettings: View {
 
 struct ReleaseGuide: View {
     static let width: CGFloat = 560
-    static let height: CGFloat = 400
+    static let height: CGFloat = 480
     let news: Bool
     let close: () -> Void
     @State private var index: Int
     @State private var selected = ChatSettings.backend
-    @Preference(Pref.thumbnails) private var thumbnails = false
 
     private static let pages = [
         (
             "rectangle.3.group", "Workspace", "What do you want to make?",
-            "Motion includes the canvas, layers and timeline. Add a second workspace for still images whenever you need it."
+            "Edit and export without AI. Pick any extras now or later in Settings → Appearance."
         ),
         (
-            "bubble.left.and.bubble.right", "Chat", "Choose your AI",
-            "Connect a local app you’ve signed in to, or add an API key in Chat & AI. You can change connections in the chat model menu. You can also edit without AI."
+            "bubble.left.and.bubble.right", "Chat", "Working with AI is optional",
+            "Use built-in chat with a signed-in app or API key. To work from another app instead, connect it through MCP under External agents. Neither is required."
         ),
         (
             "paintpalette", "Style", "Give your project a look",
-            "Open Set style in the toolbar. Describe the mood in a sentence or attach a reference. Choose Ask AI to have your agent propose a style and remember it across scenes."
+            "Open Set style in the toolbar. Describe the mood in a sentence or attach a reference. With chat enabled, Ask AI can propose a style for all scenes."
         ),
         (
             "doc.text", "Script", "Bring in a script",
-            "Choose Script in the project toolbar. Paste your narration or import a text or subtitle file. Saving it once makes it available to every chat in the project."
+            "If you use narration, enable Script under Settings → Appearance and choose Script in the toolbar. Paste your narration or import a text or subtitle file. Saving it once makes it available to every chat in the project."
         ),
         (
             "play.rectangle", "Edit", "Make your first cut",
-            "Select a layer and pin it to a chat message to request a change. Press Space to play and use the arrow keys to step through frames."
+            "Select a layer to change its properties in the inspector. Press Space to play and use the arrow keys to step through frames."
         ),
     ]
 
@@ -109,16 +108,9 @@ struct ReleaseGuide: View {
                     ).padding(22)
                 }
             } else {
-                HStack(spacing: 5) {
-                    ForEach(Self.pages.indices, id: \.self) { n in
-                        Button {
-                            withMotion(Motion.snappy) { index = n }
-                        } label: {
-                            Text("\(n + 1)  " + Self.pages[n].1)
-                        }.buttonStyle(PillButtonStyle(primary: index == n, compact: true))
-                    }
-                    Spacer()
-                }.padding(.horizontal, 22).padding(.vertical, 13)
+                AnimatedTabs(options: Array(Self.pages.indices), selection: $index) { n in
+                    "\(n + 1)  " + Self.pages[n].1
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 22).padding(.vertical, 13)
                 ScrollView {
                     page.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 22).padding(.vertical, 8)
                 }
@@ -147,25 +139,19 @@ struct ReleaseGuide: View {
                 horizontal: false, vertical: true)
             switch index {
             case 0:
-                HStack {
-                    Image(systemName: "photo.on.rectangle")
-                    Text("Enable Thumbnails").font(UI.font)
-                    Spacer()
-                    ThemedSwitch(isOn: $thumbnails)
-                }.padding(12).background(UI.raised, in: RoundedRectangle(cornerRadius: 7))
-                Text("Change this later in Settings → Appearance.").font(UI.small).foregroundStyle(UI.dim)
+                WorkspaceOptions()
             case 1:
+                if Pref.chatEnabled { HarnessMenu(selected: selected) }
                 HStack {
-                    HarnessMenu(selected: selected)
-                    Button("Chat & AI settings…") { (NSApp.delegate as? AppDelegate)?.showSettings(tab: "AI") }
-                        .buttonStyle(PillButtonStyle(compact: true))
-                }
+                    Button("Chat settings…") { (NSApp.delegate as? AppDelegate)?.showSettings(tab: "AI") }
+                    Button("External agents…") { (NSApp.delegate as? AppDelegate)?.showSettings(tab: "MCP") }
+                }.buttonStyle(PillButtonStyle(compact: true))
             default:
                 Text(
                     [
                         "", "", "“Try ink on warm paper with slow, layered motion.”",
                         "Supported files   ·   TXT   MD   SRT   VTT",
-                        "“Make a five-second opening from the first line of my script.”",
+                        "Drag the end marker on the timeline to change the length of the scene.",
                     ][index]
                 )
                 .font(UI.font).foregroundStyle(UI.text).padding(12).background(

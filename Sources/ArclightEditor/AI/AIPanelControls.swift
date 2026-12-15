@@ -17,7 +17,7 @@ struct AIStatusDot: View {
 
     var body: some View {
         SwiftUI.TimelineView(SecondsWhile(on: !monitor.agents.isEmpty)) { ctx in
-            let s = AIStatus.compute(for: doc, agents: monitor.agents, now: ctx.date)
+            let s = AIStatus.compute(for: doc, agents: Pref.agentsEnabled ? monitor.agents : [], now: ctx.date)
             StatusDot(color: s.dotColor, pulsing: s.isBusy, size: 5.5)
                 .help(s.text)
         }
@@ -30,8 +30,9 @@ struct AIStatusText: View {
 
     var body: some View {
         SwiftUI.TimelineView(SecondsWhile(on: !monitor.agents.isEmpty)) { ctx in
-            let s = AIStatus.compute(for: doc, agents: monitor.agents, now: ctx.date)
-            Text(s.text).font(UI.small).foregroundStyle(s.kind == .none ? UI.dim : UI.label2)
+            let s = AIStatus.compute(for: doc, agents: Pref.agentsEnabled ? monitor.agents : [], now: ctx.date)
+            Text(!Pref.agentsEnabled || (s.kind == .none && Pref.chatEnabled) ? "Chat" : s.text).font(UI.small)
+                .foregroundStyle(s.kind == .none ? UI.dim : UI.label2)
                 .lineLimit(1).truncationMode(.tail)
                 .layoutPriority(-1)
         }
@@ -59,8 +60,8 @@ struct AIPanelMoreMenu: View {
             IconButton(
                 symbol: "ellipsis", help: "Pane options, project notes & visual style", active: menuPopover
             ) {
-                hasNotes = ProjectNotes.read(doc.chat.project) != nil
-                activeStyleName = StyleLibrary.readProject(doc.chat.project).map {
+                hasNotes = ProjectNotes.read(doc.url) != nil
+                activeStyleName = StyleLibrary.readProject(doc.url).map {
                     $0.name.isEmpty ? "Active" : $0.name
                 }
                 page = .menu
@@ -72,13 +73,13 @@ struct AIPanelMoreMenu: View {
             }
         }
         .onAppear {
-            hasNotes = ProjectNotes.read(doc.chat.project) != nil
-            activeStyleName = StyleLibrary.readProject(doc.chat.project).map { $0.name.isEmpty ? "Active" : $0.name }
+            hasNotes = ProjectNotes.read(doc.url) != nil
+            activeStyleName = StyleLibrary.readProject(doc.url).map { $0.name.isEmpty ? "Active" : $0.name }
         }
         .fastPopover(isPresented: $menuPopover, edge: .bottom, align: .trailing) {
             Group {
                 if page == .notes {
-                    ProjectNotesEditor(project: doc.chat.project, text: $notesText, onSave: { hasNotes = $0 }) {
+                    ProjectNotesEditor(project: doc.url, text: $notesText, onSave: { hasNotes = $0 }) {
                         menuPopover = false
                     }
                 } else if page == .style {
@@ -92,7 +93,7 @@ struct AIPanelMoreMenu: View {
                             symbol: hasNotes ? "note.text" : "note.text.badge.plus",
                             trailing: hasNotes ? "Active" : nil
                         ) {
-                            notesText = ProjectNotes.read(doc.chat.project) ?? ""
+                            notesText = ProjectNotes.read(doc.url) ?? ""
                             page = .notes
                         }
                         PopoverMenuRow(
@@ -127,11 +128,13 @@ struct AIPanelMoreMenu: View {
                                 toggleCollapsed()
                             }
                         }
-                        PopoverMenuRow(
-                            title: "Open chats window", symbol: "macwindow.on.rectangle", trailing: "⇧⌘A"
-                        ) {
-                            menuPopover = false
-                            doc.openChatWindow()
+                        if Pref.chatEnabled {
+                            PopoverMenuRow(
+                                title: "Open chats window", symbol: "macwindow.on.rectangle", trailing: "⇧⌘A"
+                            ) {
+                                menuPopover = false
+                                doc.openChatWindow()
+                            }
                         }
                         PopoverMenuDivider()
                         PopoverMenuRow(title: "AI settings…", symbol: "gearshape") {
@@ -166,7 +169,7 @@ struct AIStatusPill: View {
 
     var body: some View {
         SwiftUI.TimelineView(SecondsWhile(on: !monitor.agents.isEmpty)) { ctx in
-            let s = AIStatus.compute(for: doc, agents: monitor.agents, now: ctx.date)
+            let s = AIStatus.compute(for: doc, agents: Pref.agentsEnabled ? monitor.agents : [], now: ctx.date)
             let busy = s.isBusy
             let badge = unseen > 0 && (!open || collapsed)
             Button {
@@ -177,7 +180,9 @@ struct AIStatusPill: View {
                         .foregroundStyle(busy || open ? UI.ai : UI.label2)
                     StatusDot(color: s.dotColor, pulsing: busy)
                     if !compact {
-                        Text(s.text).font(UI.small).foregroundStyle(s.kind == .none ? UI.dim : UI.text).lineLimit(1)
+                        Text(!Pref.agentsEnabled || (s.kind == .none && Pref.chatEnabled) ? "Chat" : s.text).font(
+                            UI.small
+                        ).foregroundStyle(s.kind == .none ? UI.dim : UI.text).lineLimit(1)
                             .id(s.text).transition(.opacity)
                     }
                     if badge {
@@ -195,7 +200,8 @@ struct AIStatusPill: View {
             }
             .buttonStyle(.plain).onHover { hover = $0 }.cursor(.pointingHand)
             .help(
-                s.help + (unseen > 0 ? "\n\(unseen) new AI change\(unseen == 1 ? "" : "s") since you last looked." : "")
+                (Pref.agentsEnabled ? s.help : "Open or close chat")
+                    + (unseen > 0 ? "\n\(unseen) new AI change\(unseen == 1 ? "" : "s") since you last looked." : "")
             )
             .fixedSize()
         }
@@ -206,7 +212,7 @@ struct AIStatusPill: View {
     private var collapsed: Bool { floating && (AIPanelLayout.decode(layoutRaw)?.collapsed ?? false) }
 
     private var unseen: Int {
-        guard !seen.isEmpty, doc.activity.contains(where: { $0.id == seen }) else { return 0 }
+        guard Pref.agentsEnabled, !seen.isEmpty, doc.activity.contains(where: { $0.id == seen }) else { return 0 }
         return doc.activity.reversed().prefix { $0.id != seen }.filter(\.isAI).count
     }
 }

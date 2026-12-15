@@ -52,6 +52,9 @@ extension MCPServer {
             "project \(p.name)  \(p.size.map(String.init).joined(separator: "x"))@\(String(format: "%g", p.fps))  \(s.url.path)",
             "theme: " + compactJSON(p.theme),
         ]
+        if let language = p.language {
+            lines.append("Preview and export language: " + language + ". Source layers are shared by all languages.")
+        }
         if let script = ProjectScript.read(s.url), !script.isEmpty {
             lines.append("Script · \(script.count) characters · script_get")
         }

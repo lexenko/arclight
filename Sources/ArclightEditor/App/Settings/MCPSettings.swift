@@ -4,12 +4,20 @@ import SwiftUI
 struct MCPSettings: View {
     let doc: EditorDocument?
     @ObservedObject private var monitor = AgentMonitor.shared
+    @Preference(Pref.agentsFeature) private var showAgents = true
     @Preference(Pref.mcpHarness) private var rawHarness = ""
 
     private var harness: MCPHarness { MCPHarness.resolve(stored: rawHarness.isEmpty ? nil : rawHarness) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            SettingRow(
+                label: "Show activity",
+                note: "Show connected MCP apps in the editor. Hiding this panel does not stop external apps."
+            ) {
+                ThemedSwitch(isOn: $showAgents)
+            }
+            Hairline()
             SettingRow(
                 label: "Connected",
                 note: "External AI agents connected to Arclight right now. Each agent session runs its own MCP server."

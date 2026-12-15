@@ -160,3 +160,64 @@ import Testing
         #expect(b.width > 50 && b.height > 50)
     }
 }
+
+extension EditorDocumentTests {
+    @Test func languageVariantsShareTheSourceAndSurviveReopening() throws {
+        var scene = Self.scene
+        scene.nodes.append(Node(id: "art", type: "image", props: ["src": .value("art.png")]))
+        scene.audio = AudioRef(src: "voice.wav")
+        let (doc, folder) = try makeDoc(scene: scene)
+        defer { folder.remove() }
+        var es = LanguageVariant()
+        es.text["Hi"] = "Hola"
+        es.images["art.png"] = "arte.png"
+        try doc.changeLanguages {
+            $0.languages["Spanish"] = es; $0.language = "Spanish"
+        }
+        #expect(doc.evaluate().map { $0.str("text", "") }.contains("Hola"))
+        #expect(doc.evaluate().map { $0.str("src", "") }.contains("arte.png"))
+        let reopened = try ProjectStore(url: doc.url)
+        #expect(reopened.project.activeVariant == es)
+        #expect(reopened.scenes["s"]?.nodes == scene.nodes)
+        let media = doc.mediaInventory()
+        #expect(media.used.isSuperset(of: ["art.png", "arte.png", "voice.wav"]))
+        #expect(!media.used.contains("unused.png"))
+        try doc.changeLanguages { $0.language = nil }
+        #expect(doc.evaluate().map { $0.str("text", "") }.contains("Hi"))
+        #expect(doc.evaluate().map { $0.str("src", "") }.contains("art.png"))
+    }
+
+    @Test func notesArePerLayerAndPersistInOneDraft() throws {
+        let (doc, folder) = try makeDoc(scene: Self.scene)
+        defer { folder.remove() }
+        ChatSettings.withOverrideURL(doc.url.appendingPathComponent("test-chat.json")) {
+            ChatSettings.backend = .codex
+            doc.chat.settingsChanged()
+        }
+        doc.chat.draft = "Apply these together."
+        doc.pinSelectionToChat(["title", "photo"])
+        doc.chat.annotations[0].note = "Bigger"
+        doc.chat.annotations[1].note = "Brighter"
+        doc.chat.annotate("“earlier message”")
+        let text = doc.chat.composedText
+        #expect(text.contains("@title] — Bigger"))
+        #expect(text.contains("@photo] — Brighter"))
+        #expect(text.contains("“earlier message”"))
+        #expect(text.hasSuffix("Apply these together."))
+        doc.chat.running = true
+        doc.chat.send()
+        #expect(doc.chat.queue.first?.text == text)
+        #expect(doc.chat.annotations.isEmpty)
+    }
+}
+
+@Test func distinguishesEditorToolsFromSkillsAndPlainFiles() {
+    func origin(_ name: String, _ input: String = "{}") -> ChatToolNames.Origin {
+        ChatToolNames.origin(ChatItem(kind: .tool, text: "", tool: name, input: input))
+    }
+    #expect(origin("scene_apply") == .editor)
+    #expect(origin("mcp__unrelated__scene_apply") == .other)
+    #expect(origin("read_file", #"{"path":"skills/arclight/SKILL.md"}"#) == .skill)
+    #expect(origin("skill_view", #"{"name":"arclight"}"#) == .skill)
+    #expect(origin("read_file", #"{"path":"notes.md"}"#) == .other)
+}

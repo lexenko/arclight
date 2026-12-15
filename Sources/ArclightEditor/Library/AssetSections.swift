@@ -13,8 +13,8 @@ private struct EmptyNote: View {
 
 struct ImagesSection: View {
     let doc: EditorDocument
+    let files: [URL]
     var body: some View {
-        let files = LibraryModel.files(.image, in: doc.url)
         if files.isEmpty { EmptyNote(text: "Import PNG, JPEG or HEIC files to use them as image layers.") }
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 6)], spacing: 6) {
             ForEach(files, id: \.self) { u in ImageCell(doc: doc, url: u) }
@@ -76,8 +76,8 @@ private struct ImageCell: View {
 
 struct AudioSection: View {
     let doc: EditorDocument
+    let files: [URL]
     var body: some View {
-        let files = LibraryModel.files(.audio, in: doc.url)
         if files.isEmpty {
             EmptyNote(
                 text:

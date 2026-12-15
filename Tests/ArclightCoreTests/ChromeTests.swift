@@ -171,13 +171,13 @@ extension ChromeTests {
 }
 
 extension ChromeTests {
-    @MainActor @Test func chatResizeCommitsOnlyOnRelease() {
+    @MainActor @Test func chatResizeTracksPointerFromFittedWidth() {
         let w = Offscreen.window(NSSize(width: 100, height: 100), style: [.borderless])
         defer { w.orderOut(nil) }
         var writes: [Double] = []
         let handle = SideResizeHandle(
             width: Binding(get: { 520 }, set: { writes.append($0) }), range: 320...720, growsRight: false,
-            previewWidth: 420)
+            fittedWidth: 420)
         w.contentView = NSHostingView(rootView: handle.frame(width: 100, height: 100).themedRoot())
         w.orderFrontRegardless()
         Offscreen.pump(0.15)
@@ -185,11 +185,11 @@ extension ChromeTests {
         mouse.send(.leftMouseDown, NSPoint(x: 50, y: 50), after: 0.02, clickCount: 1)
         for x in [30, 15] {
             mouse.send(.leftMouseDragged, NSPoint(x: x, y: 50), after: 0.05, clickCount: 1)
-            #expect(writes.isEmpty)
+            #expect(writes.last == Double(470 - x))
         }
         mouse.send(.leftMouseUp, NSPoint(x: 15, y: 50), after: 0.05, clickCount: 1)
         Offscreen.pump(0.1)
-        #expect(writes == [455])
+        #expect(writes.last == 455)
     }
 }
 
@@ -218,4 +218,79 @@ extension ChromeTests {
             }
         }
     }
+}
+
+extension ChromeTests {
+    @MainActor @Test(.requiresMetal) func externalActivityWorksWithoutCreatingChat() throws {
+        let (doc, folder) = try makeScrubDoc()
+        defer { folder.remove() }
+        let keys = [Pref.chatFeature, Pref.agentsFeature, Pref.scriptFeature]
+        let saved = keys.map { Pref.store.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, saved) { PrefChanges.shared.write(key, value) } }
+        PrefChanges.shared.write(Pref.chatFeature, false)
+        PrefChanges.shared.write(Pref.agentsFeature, true)
+        PrefChanges.shared.write(Pref.scriptFeature, false)
+        #expect(Pref.panelEnabled)
+        doc.openChatWindow()
+        #expect(doc.chatWindow == nil)
+        let w = Offscreen.window(NSSize(width: 420, height: 680))
+        defer { w.orderOut(nil) }
+        let host = Offscreen.host(DockedAIPane(doc: doc), in: w)
+        host.layoutSubtreeIfNeeded()
+        host.displayIfNeeded()
+        #expect(doc.existingChats == nil)
+        PrefChanges.shared.write(Pref.agentsFeature, false)
+        #expect(!Pref.panelEnabled)
+        PrefChanges.shared.write(Pref.chatFeature, true)
+        #expect(Pref.panelEnabled && !Pref.agentsEnabled)
+    }
+}
+
+@Test func shortcutSearchMatchesLabelsAndModifierNames() {
+    let groups = Shortcuts.left + Shortcuts.right
+    #expect(Shortcuts.search("cmd + shift + n", in: groups).flatMap(\.items).map(\.action) == ["New scene"])
+    #expect(Shortcuts.search("⌘0", in: groups).first?.items.first?.action == "Fit canvas in viewer")
+    #expect(Shortcuts.search("playback", in: groups).first?.items.count == Shortcuts.left[0].items.count)
+    #expect(Shortcuts.search("zoom to fit", in: Shortcuts.thumbnailLeft).first?.items.first?.keys == ["⇧1"])
+    #expect(Shortcuts.search("zoom artboard", in: Shortcuts.thumbnailLeft).first?.items.count == 2)
+    #expect(Shortcuts.search("no match here", in: groups).isEmpty)
+}
+
+@Test func insertedHeadingsFindTheRightSceneInLongScripts() {
+    var s = ArclightCore.Scene(id: "a")
+    s.name = "Opening"
+    let script =
+        "A different intro\n## Other [aa]\n" + String(repeating: "b", count: 2000) + "\n" + ProjectScript.heading(s)
+        + "\nTarget narration"
+    #expect(ProjectScript.excerpt(script, scene: "a")?.contains("Target narration") == true)
+}
+
+extension ChromeTests {
+    @MainActor @Test func animatedTabsSwitchOnClick() {
+        let w = Offscreen.window(NSSize(width: 300, height: 40))
+        defer { w.orderOut(nil) }
+        var all = false
+        let tabs = AnimatedTabs(
+            options: [false, true], selection: Binding(get: { all }, set: { all = $0 }), fill: true
+        ) { $0 ? "All properties" : "Essentials" }
+        Offscreen.host(tabs.frame(width: 300, height: 40), in: w)
+        w.orderFrontRegardless()
+        Offscreen.pump(0.1)
+        let mouse = SyntheticMouse(w)
+        mouse.send(.leftMouseDown, NSPoint(x: 220, y: 20), after: 0.02, clickCount: 1)
+        mouse.send(.leftMouseUp, NSPoint(x: 220, y: 20), after: 0.05, clickCount: 1)
+        Offscreen.pump(0.1)
+        #expect(all)
+    }
+}
+
+@MainActor @Test func localizedPreviewsHaveSeparateCacheKeys() {
+    let url = URL(fileURLWithPath: "/tmp/preview-test.arclight")
+    let scene = ArclightCore.Scene(id: "intro")
+    var variant = LanguageVariant()
+    variant.text["Hello"] = "Hola"
+    let first = LibraryThumbs.sceneKey(scene, url, 192, variant)
+    #expect(first != LibraryThumbs.sceneKey(scene, url, 192, nil))
+    variant.text["Hello"] = "Hallo"
+    #expect(first != LibraryThumbs.sceneKey(scene, url, 192, variant))
 }

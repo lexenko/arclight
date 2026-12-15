@@ -2,13 +2,21 @@ import ArclightCore
 import SwiftUI
 
 struct AISettings: View {
+    @Preference(Pref.chatFeature) private var chat = true
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingRow(
-                label: "Chat",
-                note:
-                    "Choose how Arclight talks to your AI. Use a signed-in command-line app or enter a provider API key."
-            ) { ChatSettingsView() }
+                label: "Built-in chat", note: "Turn off to disconnect chat. External MCP clients run independently."
+            ) {
+                ThemedSwitch(isOn: $chat)
+            }
+            if chat {
+                SettingRow(
+                    label: "Connection",
+                    note:
+                        "Choose how Arclight talks to your AI. Use a signed-in command-line app or enter a provider API key."
+                ) { ChatSettingsView() }
+            }
             Hairline()
             SettingRow(
                 label: "Image & 3D",

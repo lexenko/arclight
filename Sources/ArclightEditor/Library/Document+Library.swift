@@ -117,6 +117,7 @@ extension EditorDocument {
             do { try LibraryModel.importFile(u, into: url); done += 1 } catch { failed.append(u.lastPathComponent) }
         }
         libraryVersion += 1
+        if done > 0 { assetImportCount += 1 }
         if failed.isEmpty {
             flash("Imported \(done) file\(done == 1 ? "" : "s")")
         } else {

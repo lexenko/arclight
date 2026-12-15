@@ -22,7 +22,7 @@ struct VisualStyleButton: View {
         )
         .onReceive(NotificationCenter.default.publisher(for: .styleSaved)) { _ in refresh() }
         .onAppear { refresh() }
-        .onChange(of: doc.chat.running) { _, running in if !running { refresh() } }
+        .onChange(of: Pref.chatEnabled && doc.chat.running) { _, running in if !running { refresh() } }
         .fastPopover(isPresented: $popover, edge: .bottom, align: .trailing) {
             VisualStyleEditor(doc: doc, onSave: { activeName = $0 }) { popover = false }
         }
@@ -38,84 +38,100 @@ struct VisualStyleEditor: View {
     var onSave: (String?) -> Void = { _ in }
     let close: () -> Void
 
-    @State private var details = false
+    private enum Page: String, CaseIterable { case style = "Visual style", library = "Library", details = "Details" }
+    @State private var page = Page.style
+    @FocusState private var focused: Bool
     @State private var loaded = StyleProfile()
     @State private var style = StyleProfile()
     @State private var avoidText = ""
     @State private var presets: [StyleProfile] = []
-    @State private var presetPopover = false
     @State private var statusMessage: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            header
+        VStack(alignment: .leading, spacing: 14) {
+            AnimatedTabs(options: Page.allCases, selection: $page, fill: true) { $0.rawValue }
             ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    field(
-                        "Describe the look", placeholder: "Warm ink on paper, with slow camera moves",
-                        text: $style.summary)
-                    HStack(spacing: 6) {
-                        ForEach(Self.starters) { starter in
-                            Button(starter.name) {
-                                style.name = starter.name
-                                style.medium = starter.medium
-                                style.palette = starter.palette
-                                style.motion = starter.motion
-                                style.summary = starter.medium + " · " + starter.palette
-                            }.buttonStyle(PillButtonStyle(compact: true)).help(starter.medium)
-                        }
+                VStack(alignment: .leading, spacing: 12) {
+                    switch page {
+                    case .style: overview
+                    case .library: library
+                    case .details: details
                     }
-                    referencesSection
-                    Hairline()
-                    Button {
-                        withMotion(Motion.snappy) { details.toggle() }
-                    } label: {
-                        Label(
-                            details ? "Hide details" : "Edit details",
-                            systemImage: details ? "chevron.up" : "chevron.down")
-                    }.buttonStyle(PillButtonStyle(compact: true))
-                    if details {
-                        field("Name", placeholder: "e.g. 1920s Berlin Woodcut", text: $style.name)
-                        field(
-                            "Medium & texture",
-                            placeholder: "e.g. Carved woodcut engraving, drypoint hatching on paper",
-                            text: $style.medium)
-                        field(
-                            "Palette",
-                            placeholder: "e.g. Deep black #000000, warm ivory #F2EAD8, burnt orange accent",
-                            text: $style.palette)
-                        field(
-                            "Composition & light",
-                            placeholder: "e.g. Broken perspective, oblique light beams, stark shadows",
-                            text: $style.composition)
-                        field(
-                            "Motion feel",
-                            placeholder:
-                                "e.g. Separate cut-out planes, dramatic shadow reveals, zero infographic slides",
-                            text: $style.motion)
-                        field(
-                            "Image prompt prefix",
-                            placeholder: "Prepended to generated illustrations",
-                            text: $style.promptPrefix)
-                        field(
-                            "Avoid (comma-separated)",
-                            placeholder: "e.g. neon gradients, flat silhouettes, glossy 3D, captions",
-                            text: $avoidText)
-                    }
-                    ThemeEditor(doc: doc)
-                }
-                .padding(.vertical, 2)
-            }
-            .frame(height: details ? 334 : 256)
-
-            if let statusMessage {
-                Text(statusMessage).font(UI.small).foregroundStyle(UI.label2)
-            }
+                }.padding(.vertical, 2).frame(maxWidth: .infinity, alignment: .leading)
+            }.id(page).frame(height: page == .style ? (style.references.isEmpty ? 156 : 196) : 272)
+            if let statusMessage { Text(statusMessage).font(UI.small).foregroundStyle(UI.label2) }
+            Hairline()
             footer
         }
-        .popoverChrome(width: 440)
+        .popoverChrome(width: 400)
         .onAppear { load() }
         .onDisappear { saveProjectStyle() }
+    }
+
+    private var overview: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("How should this project look?").font(UI.font.weight(.medium)).foregroundStyle(UI.text)
+            TextEditor(text: $style.summary)
+                .scrollContentBackground(.hidden).font(UI.font).foregroundStyle(UI.text)
+                .focused($focused).padding(6).frame(height: 80)
+                .background(UI.field, in: RoundedRectangle(cornerRadius: 7))
+                .overlay(alignment: .topLeading) {
+                    if style.summary.isEmpty {
+                        Text("Warm ink on paper, with slow camera moves").font(UI.font).foregroundStyle(UI.dim)
+                            .padding(.horizontal, 11).padding(.vertical, 7).allowsHitTesting(false)
+                    }
+                }
+                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(focused ? UI.accent : UI.fieldBorder))
+                .accessibilityLabel("Project style description")
+            Button {
+                pickReference()
+            } label: {
+                Label("Add reference image…", systemImage: "photo.badge.plus")
+            }.buttonStyle(PillButtonStyle(compact: true))
+            if !style.references.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) { ForEach(style.references, id: \.self) { refChip($0) } }
+                }
+            }
+        }
+    }
+
+    private var library: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !presets.isEmpty {
+                Text("Saved styles").font(UI.font.weight(.medium)).foregroundStyle(UI.text)
+                ForEach(presets) { p in
+                    OptionRow(title: p.name, detail: p.summary.isEmpty ? p.medium : p.summary, on: p.id == style.id) {
+                        applyPreset(p)
+                    }
+                }
+                Hairline()
+            }
+            Text("Starting points").font(UI.font.weight(.medium)).foregroundStyle(UI.text)
+            ForEach(Self.starters) { starter in
+                OptionRow(title: starter.name, detail: starter.medium, on: starter.name == style.name) {
+                    style.name = starter.name
+                    style.medium = starter.medium
+                    style.palette = starter.palette
+                    style.motion = starter.motion
+                    style.summary = starter.medium + " · " + starter.palette
+                    page = .style
+                }
+            }
+        }
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ThemeEditor(doc: doc)
+            field("Name", placeholder: "Woodcut", text: $style.name)
+            field("Medium & texture", placeholder: "Ink on rough paper", text: $style.medium)
+            field("Palette", placeholder: "Ivory, black and burnt orange", text: $style.palette)
+            field("Composition & light", placeholder: "Wide shots, soft side light", text: $style.composition)
+            field("Motion", placeholder: "Slow pans and soft transitions", text: $style.motion)
+            field("Image prompt prefix", placeholder: "Start every image prompt with…", text: $style.promptPrefix)
+            field("Avoid", placeholder: "Neon, gradients, glossy surfaces", text: $avoidText)
+        }
     }
 
     static let starters = [
@@ -129,69 +145,6 @@ struct VisualStyleEditor: View {
             id: "ink", name: "Line study", medium: "Fine technical pen", palette: "Warm white, graphite, vermilion",
             motion: "Sequential line draws and match cuts"),
     ]
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text("Visual style").font(.system(size: 13, weight: .semibold)).foregroundStyle(UI.text)
-                Spacer()
-                if !presets.isEmpty {
-                    FieldButton(spacing: 5, height: 24) {
-                        presets = StyleLibrary.all()
-                        presetPopover.toggle()
-                    } label: {
-                        Image(systemName: "tray.and.arrow.down").font(.system(size: 10)).foregroundStyle(UI.dim)
-                        Text("Load saved style").font(UI.small).foregroundStyle(UI.text)
-                    }
-                    .fixedSize()
-                    .fastPopover(isPresented: $presetPopover, edge: .bottom, align: .trailing) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            ForEach(presets) { p in
-                                OptionRow(
-                                    title: p.name,
-                                    detail: p.summary.isEmpty ? p.medium : p.summary,
-                                    on: p.id == style.id && !style.id.isEmpty
-                                ) {
-                                    applyPreset(p)
-                                    presetPopover = false
-                                }
-                            }
-                        }
-                        .padding(6)
-                        .frame(width: 260)
-                    }
-                }
-            }
-            Text(
-                "Choose a starting look, describe it, or add a reference. Ask AI drafts a request in chat for you to review."
-            )
-            .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private var referencesSection: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                SmallCapsLabel("Reference images")
-                Spacer()
-                Button("+ Add image…") { pickReference() }
-                    .buttonStyle(PillButtonStyle(compact: true))
-            }
-            if style.references.isEmpty {
-                Text("Optional · add an example for the AI to follow.")
-                    .font(UI.small).foregroundStyle(UI.faint)
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(style.references, id: \.self) { ref in
-                            refChip(ref)
-                        }
-                    }
-                }
-            }
-        }
-        .padding(.top, 2)
-    }
 
     private func refChip(_ ref: String) -> some View {
         let img = NSImage(contentsOf: doc.assets.appendingPathComponent(ref))
@@ -218,24 +171,28 @@ struct VisualStyleEditor: View {
 
     private var footer: some View {
         HStack(spacing: 6) {
-            Button {
-                guard saveProjectStyle() else { return }
-                close()
-                doc.chat.insert(
-                    "Help me set the visual style for this project. Inspect the current scenes, script and any style references. Propose a look with a palette, lighting and motion. After I approve, save the details with style_set for all scenes. Do not change the scenes yet."
-                )
-                DispatchQueue.main.async { doc.openChatWindow() }
-            } label: {
-                Label("Ask AI", systemImage: "sparkles")
-            }.buttonStyle(PillButtonStyle()).help("Prepare a message in chat without sending it")
-            Button("Save to library") { saveToLibrary() }
-                .buttonStyle(PillButtonStyle())
-                .disabled(
-                    currentDraft().isEmpty
-                        || currentDraft().name.trimmingCharacters(in: .whitespaces).isEmpty && style.summary.isEmpty
-                )
-                .help("Save this style (and its reference images & theme) for use in new projects")
-            if !currentDraft().isEmpty {
+            if page == .style && Pref.chatEnabled {
+                Button {
+                    guard saveProjectStyle() else { return }
+                    close()
+                    doc.chat.insert(
+                        "Help me set the visual style for this project. Inspect the current scenes and any style references. Propose a look with a palette, lighting and motion. After I approve, save the details with style_set for all scenes. Do not change the scenes yet."
+                    )
+                    DispatchQueue.main.async { doc.openChatWindow() }
+                } label: {
+                    Label("Ask AI", systemImage: "sparkles")
+                }.buttonStyle(PillButtonStyle()).help("Prepare a message in chat without sending it")
+            }
+            if page == .library {
+                Button("Save to library") { saveToLibrary() }
+                    .buttonStyle(PillButtonStyle())
+                    .disabled(
+                        currentDraft().isEmpty
+                            || currentDraft().name.trimmingCharacters(in: .whitespaces).isEmpty && style.summary.isEmpty
+                    )
+                    .help("Save this style (and its reference images & theme) for use in new projects")
+            }
+            if page == .details && !currentDraft().isEmpty {
                 Button("Clear") {
                     style = StyleProfile()
                     avoidText = ""
@@ -328,6 +285,7 @@ struct VisualStyleEditor: View {
         }
         doc.notedProjectWrite()
         onSave(applied.style.name)
+        page = .style
         statusMessage = "Applied “\(applied.style.name)”"
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { statusMessage = nil }
     }

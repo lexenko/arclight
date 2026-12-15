@@ -32,7 +32,7 @@ struct ChatView: View {
                     Label(doc.selectedLayerIds.sorted().joined(separator: ", "), systemImage: "scope")
                         .lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Button("Pin to message") { doc.pinSelectionToChat() }.buttonStyle(PillButtonStyle(compact: true))
+                    Button("Add note") { doc.pinSelectionToChat() }.buttonStyle(PillButtonStyle(compact: true))
                     Button {
                         doc.selection = nil
                     } label: {
@@ -45,6 +45,7 @@ struct ChatView: View {
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .environment(\.chatProject, chat.project)
+        .environment(\.quoteChat, chat)
         .onDrop(of: [.fileURL, .image], isTargeted: $dropping) { providers in
             guard chat.hasCredentials else { return false }
             Self.load(providers) { urls, images in
@@ -131,7 +132,7 @@ private struct ChatMessageList: View, Equatable {
         let lastId = items.last?.id
         let lines = ChatLine.lines(items, turns: turns, running: running)
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            LazyVStack(alignment: .leading, spacing: 16) {
                 ForEach(lines) { line in row(for: line, lastId: lastId) }
                 if running, case .item(let last)? = lines.last?.block, last.kind != .assistant {
                     ChatWorking(label: activity, liveSpeed: liveSpeed)

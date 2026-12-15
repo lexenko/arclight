@@ -61,14 +61,17 @@ import QuartzCore
     var multiSelection: Set<String> = []
     var soloIds: Set<String> = []
     var leftTab = "scenes"
-    @ObservationIgnored lazy var chats: ChatStore = {
+    @ObservationIgnored var existingChats: ChatStore?
+    var chats: ChatStore {
+        if let existingChats { return existingChats }
         let s = ChatStore(project: url)
         s.note = { [weak self] in self?.chatNote() }
         s.checkpoint = { [weak self] in self?.chatCheckpoint() ?? [:] }
         s.revert = { [weak self] in self?.revertChat(to: $0) ?? [] }
         s.frame = { [weak self] in self?.chatFrame() }
+        existingChats = s
         return s
-    }()
+    }
     var chat: ChatController { chats.active }
     let laneMemo = LaneMemo()
     @ObservationIgnored var chatWindow: ChatWindowController?
@@ -83,6 +86,7 @@ import QuartzCore
     var redoStack: [Scene] = []
     let themeHistory = ThemeHistory()
     var libraryVersion = 0
+    var assetImportCount = 0
     @ObservationIgnored var inGesture = false
     @ObservationIgnored var baseRev: Int
     @ObservationIgnored var savePending: DispatchWorkItem?
@@ -191,6 +195,7 @@ import QuartzCore
     }
 
     func evaluate(at t: Double? = nil) -> [EvalNode] {
+        renderer.evaluator.variant = project.activeVariant
         renderer.evaluator.theme = scene.theme(over: project.theme)
         return renderer.evaluator.evaluate(scene, T: t ?? viewTime)
     }

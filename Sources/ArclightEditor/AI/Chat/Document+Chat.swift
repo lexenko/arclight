@@ -20,12 +20,25 @@ extension EditorDocument {
         let editor = ChatPrompt.editorNote(
             workspace: workspace.rawValue, target: open, selection: selectedIds.sorted(),
             time: workspace == .motion ? time : nil)
-        return ([editor] + details + [ProjectScript.orientation(store, scene: scene.id)]).joined(separator: "\n")
+        let language =
+            project.language.map { ["Preview and export language: " + $0 + ". Keep original layers shared."] } ?? []
+        return
+            ([editor] + language + details
+            + [ProjectScript.orientation(store, scene: scene.id, includeScript: Pref.scriptEnabled)]).joined(
+                separator: "\n")
     }
 
-    func pinSelectionToChat() {
-        let ids = selectedLayerIds.sorted().map { "@" + $0 }.joined(separator: ", ")
-        chat.insert("[\(scene.id) · \(ids) · \(String(format: "%.2f", viewTime))s] ")
+    func pinSelectionToChat(_ layers: [String]? = nil) {
+        guard Pref.chatEnabled else { return }
+        let scope: String
+        if case .artboard(let page, let board) = target {
+            scope = "thumbnail \(page) · \(board)"
+        } else {
+            scope = "\(scene.id) · \(String(format: "%.2f", viewTime))s"
+        }
+        for id in layers ?? selectedLayerIds.sorted() {
+            chat.annotate("[\(scope) · @\(id)]")
+        }
     }
 
     func chatCheckpoint() -> [String: Int] {

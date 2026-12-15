@@ -44,6 +44,7 @@ enum Shortcuts {
                 (["⌥ drag", "⌥ scroll"], "Orbit / dolly the 3D camera"),
                 (["P"], "Cinema viewer (full screen)"),
                 (["⌘F"], "Viewer only"),
+                (["⌘0"], "Fit canvas in viewer"),
             ]
         ),
     ]
@@ -174,7 +175,46 @@ extension Shortcuts {
     ]
 }
 
+extension Shortcuts {
+    static func search(_ query: String, in groups: [Group]) -> [Group] {
+        let aliases = [
+            "cmd": "⌘", "command": "⌘", "shift": "⇧", "option": "⌥", "opt": "⌥", "alt": "⌥", "ctrl": "⌃",
+            "control": "⌃", "left": "←", "right": "→", "up": "↑", "down": "↓", "delete": "⌫", "minus": "−", "-": "−",
+            "plus": "=",
+        ]
+        let words = query.lowercased().split { $0.isWhitespace || $0 == "+" }.map(String.init)
+        guard !words.isEmpty else { return groups }
+        let modifiers = "⌘⇧⌥⌃"
+        let keys: String = words.map { aliases[$0] ?? $0 }.joined()
+        let mods = keys.filter { modifiers.contains($0) }
+        let key = keys.filter { !modifiers.contains($0) }
+        var results: [Group] = []
+        for group in groups {
+            var matched: Group = (group.group, [])
+            for item in group.items {
+                let labels = (group.group + " " + item.action).lowercased()
+                if mods.isEmpty && words.allSatisfy({ labels.contains($0) && $0.count > 1 }) {
+                    matched.items.append(item)
+                    continue
+                }
+                for value in item.keys {
+                    let lowered = value.lowercased()
+                    let base: String = lowered.filter { !modifiers.contains($0) && !$0.isWhitespace }
+                    guard mods.allSatisfy({ lowered.contains($0) }) else { continue }
+                    if key.isEmpty || base == key || (key.count > 1 && base.contains(key)) {
+                        matched.items.append(item)
+                        break
+                    }
+                }
+            }
+            if !matched.items.isEmpty { results.append(matched) }
+        }
+        return results
+    }
+}
+
 struct ShortcutsSheet: View {
+    @State private var query = ""
     @Binding var isPresented: Bool
     var thumbnail = false
 
@@ -186,15 +226,27 @@ struct ShortcutsSheet: View {
                 Text(thumbnail ? "Thumbnails · based on Figma & Photoshop" : "Motion · based on DaVinci Resolve")
                     .font(UI.small).foregroundStyle(UI.dim)
             }
-            .padding(.horizontal, 24).padding(.vertical, 18)
+            .padding(.horizontal, 24).padding(.top, 18)
+            EditorSearchField(placeholder: "Search actions, categories or keys", autofocus: true, query: $query)
+                .padding(.horizontal, 24).padding(.vertical, 12)
             Hairline()
             ScrollView {
-                HStack(alignment: .top, spacing: 36) {
-                    column(thumbnail ? Shortcuts.thumbnailLeft : Shortcuts.left)
-                    column(thumbnail ? Shortcuts.thumbnailRight : Shortcuts.right)
+                let left = thumbnail ? Shortcuts.thumbnailLeft : Shortcuts.left
+                let right = thumbnail ? Shortcuts.thumbnailRight : Shortcuts.right
+                if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    HStack(alignment: .top, spacing: 36) {
+                        column(left)
+                        column(right)
+                    }.padding(24)
+                } else {
+                    let results = Shortcuts.search(query, in: left + right)
+                    if results.isEmpty {
+                        Text("No matching shortcuts").font(UI.font).foregroundStyle(UI.dim).padding(32)
+                    } else {
+                        column(results).padding(24)
+                    }
                 }
-                .padding(24)
-            }
+            }.id(query)
             Hairline()
             HStack {
                 Spacer()
@@ -215,10 +267,14 @@ struct ShortcutsSheet: View {
                     Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 7) {
                         ForEach(Array(g.items.enumerated()), id: \.offset) { _, it in
                             GridRow {
-                                HStack(spacing: 4) { ForEach(it.keys, id: \.self) { Keycap(text: $0) } }
-                                    .frame(width: 150, alignment: .leading)
-                                Text(it.action).font(UI.font).foregroundStyle(UI.label2)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                HStack(spacing: 4) {
+                                    ForEach(Array(it.keys.enumerated()), id: \.offset) { _, key in Keycap(text: key) }
+                                }
+                                .frame(width: 150, alignment: .leading)
+                                Text(it.action).font(UI.font).foregroundStyle(UI.label2).lineLimit(nil).fixedSize(
+                                    horizontal: false, vertical: true
+                                )
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
                     }

@@ -5,18 +5,24 @@ struct AssetsPanel: View {
     let doc: EditorDocument
     @Preference(Pref.assetsCollapsed) private var collapsedRaw = ""
 
+    @State private var filter = "In use"
     var body: some View {
         let _ = doc.libraryVersion
+        let used = doc.mediaInventory().used
+        let images = LibraryModel.files(.image, in: doc.url).filter { visible($0, used) }
+        let audio = LibraryModel.files(.audio, in: doc.url).filter { visible($0, used) }
         VStack(spacing: 0) {
             SectionHeader(
                 title: "Assets",
                 trailing: AnyView(
                     IconButton(symbol: "square.and.arrow.down", help: "Import files…") { doc.importAssetsWithPanel() }))
             Hairline()
+            AnimatedTabs(options: ["In use", "Unused", "All"], selection: $filter, fill: true) { $0 }
+                .padding(6).help("Filter images and audio. Unused files stay in your project.")
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    section("Images", count: LibraryModel.files(.image, in: doc.url).count) { ImagesSection(doc: doc) }
-                    section("Audio", count: LibraryModel.files(.audio, in: doc.url).count) { AudioSection(doc: doc) }
+                    section("Images", count: images.count) { ImagesSection(doc: doc, files: images) }
+                    section("Audio", count: audio.count) { AudioSection(doc: doc, files: audio) }
                     section("Fonts", count: LibraryModel.files(.font, in: doc.url).count) { FontsSection(doc: doc) }
                     section("Symbols", count: Symbols.all(project: doc.url).count) { SymbolsSection(doc: doc) }
                     section("Templates", count: LibraryModel.templateFiles(project: doc.url).count) {
@@ -27,6 +33,7 @@ struct AssetsPanel: View {
             }
         }
         .background(UI.panel)
+        .onChange(of: doc.assetImportCount) { _, _ in filter = "All" }
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
             for p in providers {
                 _ = p.loadObject(ofClass: URL.self) { u, _ in
@@ -35,6 +42,10 @@ struct AssetsPanel: View {
             }
             return true
         }
+    }
+
+    private func visible(_ url: URL, _ used: Set<String>) -> Bool {
+        filter == "All" || used.contains(url.lastPathComponent) == (filter == "In use")
     }
 
     private var collapsed: Set<String> { Set(collapsedRaw.split(separator: ",").map(String.init)) }

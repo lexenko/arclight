@@ -14,7 +14,11 @@ Beta for macOS. Quick Start lets you enable the optional Thumbnails workspace. Y
 
 - Switch editor colors without losing the current settings page. Panels, dialogs and buttons follow the active palette.
 - Describe a look in your own words or use Ask AI to draft a style request. Detailed controls remain available.
-- Preview a new chat panel size while dragging and reflow the conversation once on release.
+- Resize docked and floating chat live. Long conversations lay out visible messages on demand.
+- Choose built-in chat, external agent activity, scripts and thumbnails independently in Quick Start or Appearance.
+- Add notes to several layers and quote multiple messages in one draft. Arclight tools and skills have distinct icons.
+- Filter images and audio by use. History stays available from the clock next to Assets.
+- Switch text and illustration variants under Project → Languages without duplicating scenes.
 
 ### Added
 

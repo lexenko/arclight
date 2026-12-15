@@ -45,6 +45,7 @@ extension ChatController {
     }
 
     func run(_ text: String, attachments: [ChatAttachment] = [], answering item: String?) {
+        guard Pref.chatEnabled else { return }
         running = true
         liveTokensPerSecond = nil
         streamChars = 0
@@ -106,6 +107,7 @@ extension ChatController {
         task = Task { [weak self] in
             guard let self else { return }
             do {
+                try Task.checkCancellation()
                 let b: ChatBackend
                 if let reuse { b = reuse } else { b = try await self.make(setup, server: server) }
                 try Task.checkCancellation()
@@ -283,7 +285,8 @@ extension ChatController {
             guard let key = setup.key else { throw ChatAPIError.noKey }
             let runner: MCPStdioClient
             if let server { runner = server } else { runner = try await toolServer() }
-            await MainActor.run { tools = runner }
+            await MainActor.run { if Task.isCancelled { runner.close() } else { tools = runner } }
+            try Task.checkCancellation()
             made = APIChatBackend(
                 client: MessagesAPIClient(key: key), runner: runner, model: setup.model, effort: setup.effort,
                 projectPath: path, history: setup.history, web: setup.web)
@@ -291,7 +294,8 @@ extension ChatController {
             guard let key = setup.key else { throw ChatAPIError.noKey }
             let runner: MCPStdioClient
             if let server { runner = server } else { runner = try await toolServer() }
-            await MainActor.run { tools = runner }
+            await MainActor.run { if Task.isCancelled { runner.close() } else { tools = runner } }
+            try Task.checkCancellation()
             let modelID = setup.gatewayModel.isEmpty ? ChatSettings.defaultGatewayModel : setup.gatewayModel
             let option = VercelGatewayCatalog.option(for: modelID)
             let client = MessagesAPIClient.vercelGateway(key: key, baseURL: KeychainStore.vercelGatewayBaseURL())
@@ -330,6 +334,7 @@ extension ChatController {
         }
         await MainActor.run {
             backend?.close()
+            if Task.isCancelled { made.close(); return }
             backend = made
             backendConfig = setup.config
         }

@@ -47,7 +47,7 @@ actor ThumbWorker {
     }
 
     func scene(_ s: Scene, project: Project, projectURL: URL, width: Int = 192) async -> CGImage? {
-        let key = Self.sceneKey(s, projectURL, width)
+        let key = Self.sceneKey(s, projectURL, width, project.activeVariant)
         let assets = projectURL.appendingPathComponent("assets")
         return await image(key) {
             await ThumbWorker.shared.render(
@@ -55,8 +55,11 @@ actor ThumbWorker {
         }
     }
 
-    fileprivate static func sceneKey(_ s: Scene, _ projectURL: URL, _ width: Int) -> String {
-        "scene|\(projectURL.path)|\(s.id)|\(s.rev)|\(width)"
+    static func sceneKey(_ s: Scene, _ projectURL: URL, _ width: Int, _ variant: LanguageVariant?) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let language = variant.flatMap { try? encoder.encode($0) }.map { String(hash($0)) } ?? ""
+        return "scene|\(language)|\(projectURL.path)|\(s.id)|\(s.rev)|\(width)"
     }
 
     func template(
@@ -92,7 +95,10 @@ actor ThumbWorker {
         let stamp =
             ((try? FileManager.default.attributesOfItem(atPath: first.path)[.modificationDate]) as? Date)?
             .timeIntervalSince1970 ?? 0
-        let key = "proj|\(url.path)|\(first.lastPathComponent)|\(stamp)|\(width)"
+        let projectDate =
+            (try? url.appendingPathComponent("project.json").resourceValues(forKeys: [.contentModificationDateKey]))?
+            .contentModificationDate?.timeIntervalSince1970 ?? 0
+        let key = "proj|\(projectDate)|\(url.path)|\(first.lastPathComponent)|\(stamp)|\(width)"
         if let c = cached(key) { return c }
         if let img = Self.readDisk(key) { cache.setObject(img, forKey: key as NSString); return img }
         guard let store = try? ProjectStore(url: url), let s = store.orderedScenes.first else { return nil }
@@ -163,7 +169,7 @@ struct SceneThumb: View {
     @State private var image: CGImage?
 
     var body: some View {
-        let key = LibraryThumbs.sceneKey(scene, doc.url, 192)
+        let key = LibraryThumbs.sceneKey(scene, doc.url, 192, doc.project.activeVariant)
         ThumbImage(image: LibraryThumbs.shared.cached(key) ?? image, radius: 3)
             .task(id: key) {
                 try? await Task.sleep(nanoseconds: 150_000_000)

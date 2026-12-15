@@ -45,7 +45,9 @@ struct SceneInspector: View {
             Hairline()
             if matches("theme colours colors fonts palette preset") {
                 HStack {
-                    VisualStyleButton(doc: doc); ProjectScriptButton(doc: doc); Spacer()
+                    VisualStyleButton(doc: doc)
+                    if Pref.scriptEnabled { ProjectScriptButton(doc: doc) }
+                    Spacer()
                 }.padding(10)
             }
             let shown = fields.filter { $0.matches(query) }

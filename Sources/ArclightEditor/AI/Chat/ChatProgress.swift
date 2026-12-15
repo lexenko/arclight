@@ -89,6 +89,42 @@ enum ChatToolNames {
         "delegate_task": ("Running subtask", "Finished subtask"),
     ]
 
+    enum Origin { case skill, editor, other }
+
+    static func origin(_ item: ChatItem) -> Origin {
+        let raw = (item.tool ?? "").lowercased()
+        if raw.hasPrefix("mcp__") && plain(raw) == raw { return .other }
+        let tool = plain(raw)
+        if ["read_file", "read", "terminal", "bash", "skill", "skill_manage", "skill_view"].contains(tool),
+            let input = item.input,
+            let fields = (try? JSONDecoder().decode(JSONValue.self, from: Data(input.utf8)))?.object
+        {
+            for key in ["path", "file_path", "command", "name", "skill", "skill_name"] {
+                guard let value = fields[key]?.string?.lowercased() else { continue }
+                if value.contains("arclight/skill.md")
+                    || (tool.hasPrefix("skill") && (value == "arclight" || value.hasPrefix("arclight-")))
+                {
+                    return .skill
+                }
+            }
+        }
+        if plain(raw) != raw { return .editor }
+        if ["script_get", "script_set", "script_import"].contains(tool) { return .editor }
+        guard names[tool] != nil else { return .other }
+        switch tool {
+        case "web_search", "web_fetch", "code_execution", "update_plan", "ask_choice", "tool_describe", "todo",
+            "terminal", "read_file", "write_file", "patch", "search_files", "vision_analyze", "skill_manage",
+            "skill_view", "execute_code", "web_extract", "memory", "session_search", "delegate_task":
+            return .other
+        default: return .editor
+        }
+    }
+
+    static func action(_ item: ChatItem, live: Bool) -> String {
+        if origin(item) == .skill { return live ? "Reading Arclight skill" : "Read Arclight skill" }
+        return live ? doing(item.tool ?? "") : done(item.tool ?? "")
+    }
+
     static func doing(_ tool: String) -> String {
         let t = plain(tool)
         return names[t]?.doing ?? t.replacingOccurrences(of: "_", with: " ").capitalizedFirst

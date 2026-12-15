@@ -105,62 +105,20 @@ struct ProjectSettings: View {
                 FPSPicker(value: p.fps) { doc.setProjectFPS($0) }
             }
             Hairline()
+            SettingRow(
+                label: "Languages",
+                note:
+                    "Optional. Reuse one animation with different text or illustrations. The selected language is used for preview and export."
+            ) {
+                LanguageSettings(doc: doc)
+            }
+            Hairline()
             SettingRow(label: "Folder") {
                 HStack {
                     Text(doc.url.tildePath).font(UI.monoSmall).foregroundStyle(UI.label2)
                         .lineLimit(1).truncationMode(.middle)
                     Button("Show") { NSWorkspace.shared.activateFileViewerSelecting([doc.url]) }.buttonStyle(
                         PillButtonStyle())
-                }
-            }
-        }
-    }
-}
-
-struct SceneSettings: View {
-    let doc: EditorDocument
-    var body: some View {
-        let s = doc.scene
-        let pw = doc.project.size.first ?? 1920, ph = doc.project.size.count > 1 ? doc.project.size[1] : 1080
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Scene “\(s.name ?? s.id)”").font(.system(size: 13, weight: .semibold)).foregroundStyle(UI.text)
-                .padding(.bottom, 6)
-            SettingRow(label: "Duration", note: "Seconds. You can also drag the END marker on the timeline ruler.") {
-                TextCommitField(text: fmt(s.duration), mono: true) {
-                    if let d = Double($0), d > 0 { doc.setDuration(d) }
-                }.frame(width: 100)
-            }
-            Hairline()
-            SettingRow(
-                label: "Canvas", note: "Override the project canvas for this scene only (e.g. a vertical cut-down)."
-            ) {
-                VStack(alignment: .leading, spacing: 10) {
-                    ThemedCheckbox(
-                        "Use project canvas (\(pw)×\(ph))",
-                        isOn: Binding(
-                            get: { s.size == nil },
-                            set: { on in
-                                doc.setSceneCanvas(on ? nil : [pw, ph])
-                            })
-                    )
-                    if let sz = s.size, sz.count == 2 {
-                        CanvasPresetGrid(current: (sz[0], sz[1])) { doc.setSceneCanvas([$0, $1]) }
-                        SizeFields(w: sz[0], h: sz[1]) { doc.setSceneCanvas([$0, $1]) }
-                    }
-                }
-            }
-            Hairline()
-            SettingRow(label: "Frame rate") {
-                VStack(alignment: .leading, spacing: 8) {
-                    ThemedCheckbox(
-                        "Use project frame rate (\(fmt(doc.project.fps)) fps)",
-                        isOn: Binding(
-                            get: { s.fps == nil },
-                            set: { on in
-                                doc.setSceneFPS(on ? nil : doc.project.fps)
-                            })
-                    )
-                    if let f = s.fps { FPSPicker(value: f) { doc.setSceneFPS($0) } }
                 }
             }
         }

@@ -67,7 +67,7 @@ struct TopBar: View {
     private var right: some View {
         HStack(spacing: 8) {
             if !doc.viewerOnly { PanelToggles(doc: doc) }
-            AIStatusPill(doc: doc, compact: density == .compact)
+            if Pref.panelEnabled { AIStatusPill(doc: doc, compact: density == .compact) }
             ProblemsButton(doc: doc)
             if let b = doc.busy {
                 let exporting = doc.exportJob.running
@@ -85,8 +85,15 @@ struct TopBar: View {
                 .buttonStyle(.plain).cursor(exporting ? .pointingHand : .arrow)
                 .help(exporting ? "\(b) — click to show the export" : b)
             }
+            if let language = doc.project.language {
+                Button {
+                    (NSApp.delegate as? AppDelegate)?.showSettings(tab: "Project")
+                } label: {
+                    Label(language, systemImage: "globe").lineLimit(1).frame(maxWidth: 94)
+                }.buttonStyle(PillButtonStyle(compact: true)).help("Preview and export language · " + language)
+            }
             VisualStyleButton(doc: doc, compact: density == .compact)
-            ProjectScriptButton(doc: doc, compact: density == .compact)
+            if Pref.scriptEnabled { ProjectScriptButton(doc: doc, compact: density == .compact) }
             if !doc.isThumbnail {
                 CanvasMenu(doc: doc, showFPS: density > .compact)
             }

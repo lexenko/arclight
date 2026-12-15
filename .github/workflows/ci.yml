@@ -51,6 +51,13 @@ jobs:
             echo "available=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Check editor tab controls
+        run: |
+          if grep -Enr --include='*.swift' '\.segmented([^[:alnum:]_]|$)|SegmentedPickerStyle|NSSegmentedControl\(' Sources/ArclightEditor; then
+            echo "::error::Use AnimatedTabs or tabPill for editor tabs."
+            exit 1
+          fi
+
       - name: Lint (swift format)
         run: swift format lint --strict --parallel -r Sources Tests Scripts Package.swift
 

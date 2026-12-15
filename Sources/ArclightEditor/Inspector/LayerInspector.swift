@@ -19,10 +19,9 @@ struct LayerInspector: View {
             }
             Hairline()
             if query.isEmpty {
-                Picker("Properties", selection: $showAll) {
-                    Text("Essentials").tag(false)
-                    Text("All properties").tag(true)
-                }.labelsHidden().pickerStyle(.segmented).padding(9)
+                AnimatedTabs(options: [false, true], selection: $showAll, fill: true) {
+                    $0 ? "All properties" : "Essentials"
+                }.padding(9)
             }
             let expanded = showAll || !query.isEmpty
             if expanded, !doc.isThumbnail, query.isEmpty || "timing in out".contains(query) {

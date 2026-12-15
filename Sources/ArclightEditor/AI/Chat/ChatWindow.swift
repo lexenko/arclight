@@ -23,6 +23,7 @@ final class ChatWindowController: NSWindowController, NSWindowDelegate {
 
 extension EditorDocument {
     func openChatWindow() {
+        guard Pref.chatEnabled else { return }
         if chatWindow == nil { chatWindow = ChatWindowController(doc: self) }
         chatWindow?.showWindow(nil)
         chatWindow?.window?.makeKeyAndOrderFront(nil)

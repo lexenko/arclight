@@ -10,10 +10,10 @@ struct LeftSidebar: View {
     struct Tab { let id, title, icon, help: String }
     static let tabs = [
         Tab(id: "scenes", title: "Scenes", icon: "film", help: "Scenes in this project"),
+        Tab(id: "assets", title: "Assets", icon: "photo.on.rectangle", help: "Images, audio and fonts in this project"),
         Tab(
             id: "history", title: "History", icon: "clock.arrow.circlepath",
             help: "Saved versions of the current scene — yours and the AI's. Restore or compare any of them."),
-        Tab(id: "assets", title: "Assets", icon: "photo.on.rectangle", help: "Images, audio and fonts in this project"),
     ]
 
     private var tabs: [Tab] {
@@ -22,7 +22,7 @@ struct LeftSidebar: View {
         t[0] = Tab(
             id: "scenes", title: "Thumbnails", icon: "photo.on.rectangle.angled",
             help: "Thumbnail pages and their artboards")
-        t[1] = Tab(
+        t[2] = Tab(
             id: "history", title: "History", icon: "clock.arrow.circlepath",
             help: "Saved versions of the current thumbnail page — yours and the AI's.")
         return t
@@ -78,8 +78,8 @@ struct LeftSidebar: View {
             select(t.id)
         } label: {
             HStack(spacing: 5) {
-                if compact { Image(systemName: t.icon).font(.system(size: 11.5)) }
-                if !compact || on {
+                if compact || t.id == "history" { Image(systemName: t.icon).font(.system(size: 11.5)) }
+                if t.id != "history" && (!compact || on) {
                     Text(t.title).font(.system(size: 12, weight: on ? .semibold : .regular)).lineLimit(1).fixedSize()
                 }
             }
@@ -87,7 +87,8 @@ struct LeftSidebar: View {
                 selected: on, padding: 8, height: 26, cornerRadius: 6, gap: 1, hitHeight: nil,
                 id: compact ? "tab-compact" : "tab", in: tabNS)
         }
-        .buttonStyle(TracedPlainButtonStyle(name: "tab \(t.id)")).cursor(.pointingHand).help(t.help)
+        .buttonStyle(TracedPlainButtonStyle(name: "tab \(t.id)")).cursor(.pointingHand).help(t.help).accessibilityLabel(
+            t.title)
     }
 }
 

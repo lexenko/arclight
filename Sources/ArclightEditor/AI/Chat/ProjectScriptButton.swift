@@ -1,3 +1,4 @@
+import AppKit
 import ArclightCore
 import SwiftUI
 import UniformTypeIdentifiers
@@ -21,13 +22,16 @@ struct ProjectScriptButton: View {
             }
         }.buttonStyle(PillButtonStyle(compact: true)).help("Project script · paste or import text and subtitles")
             .sheet(isPresented: $show) {
-                ProjectScriptEditor(project: doc.url) { show = false }.themedRoot()
+                ProjectScriptEditor(project: doc.url, scenes: doc.scenes) { show = false }.themedRoot()
             }
     }
 }
 
 struct ProjectScriptEditor: View {
     let project: URL
+    let scenes: [ArclightCore.Scene]
+    @State private var showScenes = false
+    @State private var insertion = 0
     let close: () -> Void
     @State private var draft = ""
     @State private var original = ""
@@ -43,8 +47,10 @@ struct ProjectScriptEditor: View {
                 Button(action: importFile) { Label("Import file…", systemImage: "square.and.arrow.down") }
                     .buttonStyle(PillButtonStyle())
             }
-            Text("Paste narration or import subtitles. Every chat in this project can use the saved script.")
-                .font(UI.font).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
+            Text(
+                "Paste narration or import subtitles. To link a section to a scene, put the cursor before it and insert a heading."
+            )
+            .font(UI.font).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 0) {
                 TextEditor(text: $draft).font(.system(size: 13)).lineSpacing(4)
                     .scrollContentBackground(.hidden).focused($focused).tint(UI.accent)
@@ -66,7 +72,31 @@ struct ProjectScriptEditor: View {
                     RoundedRectangle(cornerRadius: 8).strokeBorder(focused ? UI.accent.opacity(0.65) : UI.fieldBorder))
             if !error.isEmpty { Text(error).font(UI.small).foregroundStyle(UI.danger) }
             HStack {
-                Text("Use scene IDs as headings for longer scripts.").font(UI.small).foregroundStyle(UI.dim)
+                if !scenes.isEmpty {
+                    Button {
+                        let editor = NSApp.keyWindow?.firstResponder as? NSTextView
+                        insertion =
+                            editor?.string == draft
+                            ? editor?.selectedRange().location ?? draft.utf16.count : draft.utf16.count
+                        showScenes.toggle()
+                    } label: {
+                        Label("Insert scene heading", systemImage: "text.badge.plus")
+                    }.buttonStyle(PillButtonStyle()).fastPopover(isPresented: $showScenes, edge: .top) {
+                        ScrollView {
+                            LazyVStack(spacing: 2) {
+                                ForEach(Array(scenes.enumerated()), id: \.element.id) { index, scene in
+                                    PopoverMenuRow(title: "\(index+1). " + (scene.name ?? scene.id), symbol: "film") {
+                                        let at = String.Index(utf16Offset: min(insertion, draft.utf16.count), in: draft)
+                                        let prefix = at == draft.startIndex || draft[..<at].hasSuffix("\n") ? "" : "\n"
+                                        draft.insert(contentsOf: prefix + ProjectScript.heading(scene) + "\n", at: at)
+                                        showScenes = false
+                                        focused = true
+                                    }
+                                }
+                            }.padding(6)
+                        }.frame(width: 280, height: min(260, CGFloat(scenes.count) * 36 + 12))
+                    }
+                }
                 Spacer()
                 Button("Cancel", action: close).buttonStyle(PillButtonStyle()).keyboardShortcut(.cancelAction)
                 Button("Save script", action: save).buttonStyle(PillButtonStyle(primary: true))

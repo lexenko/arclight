@@ -277,19 +277,22 @@ struct ChatSettingsView: View {
         }
         Text("Higher effort thinks longer: better on big changes, slower and costlier on small ones.")
             .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
-        HStack(alignment: .center, spacing: 8) {
-            Text("Ask first").font(UI.small).foregroundStyle(UI.label2).frame(width: 68, alignment: .leading)
-            HStack(spacing: 6) {
-                ForEach(ChatChoice.Stage.direction, id: \.self) { st in
-                    ChipToggle(title: st.label, isOn: binding(st))
-                }
-            }
+        Text("When should chat ask for your input?").font(UI.font).foregroundStyle(UI.text).padding(.top, 6)
+        ForEach(ChatChoice.Stage.direction, id: \.self) { st in
+            ThemedCheckbox(question(st), isOn: binding(st))
         }
-        .padding(.top, 2)
-        Text(
-            "Before building a new scene, the AI checks these with you in the chat: a short brief, a few style frames to pick from, a storyboard of still beats, and how things move. Turn all off to build straight away, or say “just build it”."
-        )
-        .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
+        Text("Turn everything off to start building immediately. You can also say “just build it” for one request.")
+            .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func question(_ stage: ChatChoice.Stage) -> String {
+        switch stage {
+        case .brief: "Confirm the goal and audience"
+        case .look: "Show sample images so I can pick a style"
+        case .storyboard: "Show the scenes in order before animating"
+        case .motion: "Let me choose how fast and smoothly things move"
+        case .sound: "Let me choose the sound"
+        }
     }
 
     @ViewBuilder

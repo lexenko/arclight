@@ -5,7 +5,6 @@ import SwiftUI
 struct EditorSettings: View {
     let doc: EditorDocument?
     @AppStorage(Pref.snapping) private var snapping = true
-    @Preference(Pref.thumbnails) private var thumbnails = false
     @AppStorage(Pref.theme) private var theme = AppTheme.dark.rawValue
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -17,8 +16,11 @@ struct EditorSettings: View {
                 )
             }
             Hairline()
-            SettingRow(label: "Thumbnails", note: "Show the workspace for covers and still images next to Motion.") {
-                ThemedSwitch(isOn: $thumbnails)
+            SettingRow(
+                label: "Workspace",
+                note: "All tools are optional. You can edit and export without AI. Turning off chat stops active chats."
+            ) {
+                WorkspaceOptions()
             }
             Hairline()
             SettingRow(
@@ -82,5 +84,30 @@ private struct AppThemeGrid: View {
             }
         }
         .frame(maxWidth: 360)
+    }
+}
+
+struct WorkspaceOptions: View {
+    @Preference(Pref.thumbnails) private var thumbnails = false
+    @Preference(Pref.chatFeature) private var chat = true
+    @Preference(Pref.agentsFeature) private var agents = true
+    @Preference(Pref.scriptFeature) private var script = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            option("Built-in chat", "Ask an AI to edit inside Arclight.", $chat)
+            option("External agents", "Show activity from MCP apps. They connect separately.", $agents)
+            option("Script", "Show narration and include it in chat context.", $script)
+            option("Thumbnails", "Design covers and still images.", $thumbnails)
+        }
+    }
+    private func option(_ title: String, _ note: String, _ value: Binding<Bool>) -> some View {
+        HStack(spacing: 10) {
+            ThemedSwitch(isOn: value)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(UI.font).foregroundStyle(UI.text)
+                Text(note).font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }

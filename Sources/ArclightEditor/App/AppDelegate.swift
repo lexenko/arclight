@@ -16,6 +16,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         UserDefaults.standard.set(350, forKey: "NSInitialToolTipDelay")
+        let defaults = UserDefaults.standard
+        if !defaults.bool(forKey: "didChooseEditorFeaturesV2") && !defaults.bool(forKey: "didChooseEditorFeatures")
+            && !defaults.bool(forKey: "didShowAlphaTutorial") && defaults.object(forKey: Pref.recentProjects) == nil
+        {
+            for key in [Pref.chatFeature, Pref.agentsFeature, Pref.scriptFeature]
+            where defaults.object(forKey: key) == nil {
+                defaults.set(false, forKey: key)
+            }
+        }
         AppTheme.apply(AppTheme.stored)
         defaultsObserver = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: nil, queue: .main
@@ -32,8 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keyMonitor = monitor
         if let p = initialPath { open(URL(fileURLWithPath: (p as NSString).expandingTildeInPath)) }
         if windows.isEmpty { showWelcome() }
-        if !UserDefaults.standard.bool(forKey: "didChooseEditorFeatures") {
-            UserDefaults.standard.set(true, forKey: "didChooseEditorFeatures")
+        if !UserDefaults.standard.bool(forKey: "didChooseEditorFeaturesV2") {
+            UserDefaults.standard.set(true, forKey: "didChooseEditorFeaturesV2")
             showTutorial(nil)
         }
         NSApp.activate(ignoringOtherApps: true)

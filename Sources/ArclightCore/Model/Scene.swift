@@ -149,6 +149,12 @@ public struct AudioRef: Codable, Equatable, Sendable {
     public init(src: String) { self.src = src }
 }
 
+public struct LanguageVariant: Codable, Equatable, Sendable {
+    public var text: [String: String] = [:]
+    public var images: [String: String] = [:]
+    public init() {}
+}
+
 public struct Project: Codable, Equatable, Sendable {
     public var name: String
     public var size: [Int]
@@ -156,6 +162,9 @@ public struct Project: Codable, Equatable, Sendable {
     public var theme: [String: JSONValue]
     public var scenes: [String]
     public var thumbnails: [String]
+    public var languages: [String: LanguageVariant] = [:]
+    public var language: String?
+    public var activeVariant: LanguageVariant? { language.flatMap { languages[$0] } }
     public var workspace: String?
 
     public init(
@@ -170,7 +179,9 @@ public struct Project: Codable, Equatable, Sendable {
         "display": "HelveticaNeue-CondensedBlack", "body": "HelveticaNeue-Medium",
     ]
 
-    enum CodingKeys: String, CodingKey { case name, size, fps, theme, scenes, thumbnails, workspace }
+    enum CodingKeys: String, CodingKey {
+        case name, size, fps, theme, scenes, thumbnails, workspace, languages, language
+    }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Untitled"
@@ -179,6 +190,8 @@ public struct Project: Codable, Equatable, Sendable {
         theme = try c.decodeIfPresent([String: JSONValue].self, forKey: .theme) ?? Project.defaultTheme
         scenes = try c.decodeIfPresent([String].self, forKey: .scenes) ?? []
         thumbnails = try c.decodeIfPresent([String].self, forKey: .thumbnails) ?? []
+        languages = try c.decodeIfPresent([String: LanguageVariant].self, forKey: .languages) ?? [:]
+        language = try c.decodeIfPresent(String.self, forKey: .language)
         workspace = try c.decodeIfPresent(String.self, forKey: .workspace)
     }
 
@@ -190,6 +203,8 @@ public struct Project: Codable, Equatable, Sendable {
         try c.encode(theme, forKey: .theme)
         try c.encode(scenes, forKey: .scenes)
         if !thumbnails.isEmpty { try c.encode(thumbnails, forKey: .thumbnails) }
+        if !languages.isEmpty { try c.encode(languages, forKey: .languages) }
+        try c.encodeIfPresent(language, forKey: .language)
         try c.encodeIfPresent(workspace, forKey: .workspace)
     }
 

@@ -113,13 +113,13 @@ struct ChatWorkGroup: View, Equatable {
         let tools = steps.filter { $0.kind == .tool }
         if let c = current {
             if c.kind == .thinking { return "Thinking…" }
-            return ChatToolNames.doing(c.tool ?? "") + "…" + (tools.count > 1 ? "  ·  step \(tools.count)" : "")
+            return ChatToolNames.action(c, live: true) + "…" + (tools.count > 1 ? "  ·  step \(tools.count)" : "")
         }
         var s = Self.span(steps).map { "Worked for " + Self.duration($0) } ?? (tools.isEmpty ? "Thought" : "Worked")
         if !tools.isEmpty {
             var seen: [String] = []
             for t in tools {
-                let d = ChatToolNames.done(t.tool ?? "")
+                let d = ChatToolNames.action(t, live: false)
                 if !seen.contains(d) { seen.append(d) }
             }
             s +=
@@ -146,6 +146,7 @@ struct ChatWorkGroup: View, Equatable {
 }
 
 struct ChatAssistantRow: View {
+    @Environment(\.quoteChat) private var quoteChat
     let text: String
     let live: Bool
     var author: Date? = nil
@@ -203,6 +204,9 @@ struct ChatAssistantRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .onHover { hover = $0 }
-        .contextMenu { Button("Copy Message") { ChatRow.copy(text) } }
+        .contextMenu {
+            Button("Quote in reply") { quoteChat?.annotate("“" + text + "”") };
+            Button("Copy Message") { ChatRow.copy(text) }
+        }
     }
 }

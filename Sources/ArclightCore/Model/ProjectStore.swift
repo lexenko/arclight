@@ -220,7 +220,10 @@ import Observation
         try saveProject()
     }
 
-    public func update(project p: Project) throws { project = p; try saveProject() }
+    public func update(project p: Project) throws {
+        try ProjectStore.write(p, to: url.appendingPathComponent(ProjectLayout.projectFile))
+        project = p
+    }
 
     func saveProject() throws {
         try ProjectStore.write(project, to: url.appendingPathComponent(ProjectLayout.projectFile))

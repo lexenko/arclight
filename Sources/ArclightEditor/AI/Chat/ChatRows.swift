@@ -3,6 +3,7 @@ import ArclightCore
 import SwiftUI
 
 struct ChatRow: View, Equatable {
+    @Environment(\.quoteChat) private var quoteChat
     let item: ChatItem
     var live = false
     var author = false
@@ -148,6 +149,7 @@ struct ChatRow: View, Equatable {
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(UI.raised))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(UI.border, lineWidth: 1))
             .contextMenu {
+                Button("Quote in reply") { quoteChat?.annotate("“" + item.text + "”") }
                 Button("Copy Message") { Self.copy(item.text) }
                 if canGoBack {
                     Button("Edit Message", action: editFrom)

@@ -4,6 +4,7 @@ import SwiftUI
 
 struct ScenesSidebar: View {
     let doc: EditorDocument
+    @State private var agentScene: String?
     @State private var hover: String?
     @State private var renaming: String?
     @Namespace private var ns
@@ -15,6 +16,17 @@ struct ScenesSidebar: View {
         let scenes = doc.scenes
         return VStack(alignment: .leading, spacing: 0) {
             SectionHeader(title: "Scenes", trailing: AnyView(NewSceneMenu(doc: doc)))
+                .task(id: doc.activity.last?.id) {
+                    agentScene = nil
+                    guard Pref.panelEnabled, let event = doc.activity.last, event.source == ChangeSource.ai.rawValue,
+                        event.ok, let scene = event.scene, let date = Timestamp.parse(event.time)
+                    else { return }
+                    let seconds = 3 - Date().timeIntervalSince(date)
+                    guard seconds > 0, seconds <= 4 else { return }
+                    agentScene = scene
+                    try? await Task.sleep(for: .seconds(seconds))
+                    if !Task.isCancelled { agentScene = nil }
+                }
             ScrollView {
                 LazyVStack(spacing: 1) {
                     ForEach(Array(scenes.enumerated()), id: \.element.id) { i, s in
@@ -82,6 +94,11 @@ struct ScenesSidebar: View {
             }
         }
         .hitArea()
+        .overlay(alignment: .leading) {
+            if agentScene == s.id {
+                Capsule().fill(UI.ai).frame(width: 3, height: 24).help("Recent agent activity in this scene")
+            }
+        }
         .onHover { h in hover = h ? s.id : nil }
         .cursor(.pointingHand)
         .onClick(enabled: renaming != s.id) { count in

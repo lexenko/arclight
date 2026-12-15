@@ -5,6 +5,19 @@ import Foundation
     var transcript: ChatTranscript
     var running = false
     var draft = ""
+    struct Annotation: Identifiable, Equatable {
+        let id = UUID()
+        let reference: String
+        var note = ""
+    }
+    var annotations: [Annotation] = []
+    func annotate(_ reference: String) {
+        annotations.append(Annotation(reference: reference))
+    }
+    var composedText: String {
+        let notes = annotations.map { $0.reference + ($0.note.isEmpty ? "" : " — " + $0.note) }
+        return (notes + [draft]).joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
     private(set) var pending: [ChatAttachment] = []
     var revision = 0
     var limits: ChatLimits?
@@ -72,7 +85,7 @@ import Foundation
     }
 
     var canSend: Bool {
-        hasCredentials && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !pending.isEmpty)
+        Pref.chatEnabled && hasCredentials && (!composedText.isEmpty || !pending.isEmpty)
     }
 
     struct Queued: Identifiable, Equatable {
@@ -88,10 +101,11 @@ import Foundation
     @ObservationIgnored var lastSave = Date.distantPast
 
     func send() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = composedText
         guard canSend else { return }
         let files = pending
         draft = ""
+        annotations = []
         pending = []
         if running {
             queue.append(Queued(text: text, files: files))
@@ -120,7 +134,7 @@ import Foundation
     }
 
     func sendNextQueued() {
-        guard !running, !queue.isEmpty else { return }
+        guard Pref.chatEnabled, !running, !queue.isEmpty else { return }
         let all = queue
         queue = []
         post(all.map(\.text).filter { !$0.isEmpty }.joined(separator: "\n\n"), files: all.flatMap(\.files))
@@ -197,7 +211,7 @@ import Foundation
         guard running else { return nil }
         if transcript.pendingApproval != nil { return "Waiting for your approval" }
         if let t = transcript.items.last(where: { $0.kind == .tool && $0.ok == nil }) {
-            return ChatToolNames.doing(t.tool ?? "")
+            return ChatToolNames.action(t, live: true)
         }
         switch transcript.items.last?.kind {
         case .thinking?: return "Thinking"

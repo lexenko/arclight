@@ -13,6 +13,7 @@ struct EditorView: View {
     @Preference(Pref.aiPanel) private var aiOpen = false
     @Preference(Pref.aiFloating) private var aiFloating = false
     @Preference(Pref.aiWidth) private var aiW: Double = 420
+    @State private var liveChatWidth: Double?
     @State private var showExport = false
     @State private var showShortcuts = false
     @State private var pill: CGRect = .zero
@@ -42,12 +43,20 @@ struct EditorView: View {
                                 total: g.size.width,
                                 left: leftVisible ? leftW : 0,
                                 right: rightVisible ? rightW : 0,
-                                ai: (aiOpen && !aiFloating) ? aiW : 0))
+                                ai: (Pref.panelEnabled && aiOpen && !aiFloating) ? (liveChatWidth ?? aiW) : 0))
                     }
                 }
             }
         }
         .ignoresSafeArea(.container, edges: .top)
+        .onChange(of: Pref.chatEnabled) { _, enabled in
+            if !enabled {
+                doc.chatWindow?.close()
+                doc.chatWindow = nil
+                doc.existingChats?.disconnect()
+            }
+        }
+        .onChange(of: Pref.panelEnabled) { _, enabled in if !enabled { aiOpen = false } }
         .onPreferenceChange(AIPillFrameKey.self) { pill = $0 }
         .background(UI.bg)
         .themedRoot()
@@ -124,7 +133,12 @@ struct EditorView: View {
             }
             if w.ai > 0 {
                 SideResizeHandle(
-                    width: $aiW, range: 320...w.aiMaximum, growsRight: false, defaultWidth: 420, previewWidth: w.ai
+                    width: Binding(get: { liveChatWidth ?? w.ai }, set: { liveChatWidth = $0 }),
+                    range: 320...w.aiMaximum, growsRight: false, defaultWidth: 420, fittedWidth: w.ai,
+                    onEnd: {
+                        if let liveChatWidth { aiW = liveChatWidth }
+                        liveChatWidth = nil
+                    }
                 )
                 .background(UI.panel).zIndex(12)
                 DockedAIPane(doc: doc)
@@ -188,7 +202,7 @@ struct EmptyWorkspaceView: View {
                 .font(.system(size: 15, weight: .semibold)).foregroundStyle(UI.text)
             Text(
                 doc.isThumbnail
-                    ? "Make a YouTube thumbnail with the same theme and assets as your motion scenes — or ask the AI to make one."
+                    ? "Make a thumbnail using the style and assets from your motion scenes."
                     : "This project only has thumbnails so far. Add a scene to start on motion graphics."
             )
             .font(UI.font).foregroundStyle(UI.dim).multilineTextAlignment(.center).frame(maxWidth: 340)

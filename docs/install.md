@@ -110,10 +110,12 @@ Without either, it signs ad-hoc, which is what the release workflow (`.github/wo
 
 ## Getting started with 0.1.10 beta
 
-1. Open **Help → Quick Start Tutorial**. Enable Thumbnails for still images if you want it. You can change this in **Settings → Appearance**. Sign in to your preferred CLI first or add an API key in Settings ▸ Chat & AI. Local ACP connections use `hermes acp`, `agy acp --stdio`, `opencode acp` or `gemini --acp`. CLI versions differ in model selection, approvals and session support.
-2. Create a project. Open **Set style**, describe the look, add a reference or choose a starter. **Ask AI** prepares a request in chat for you to review and send. A saved style can carry references to your next project.
-3. In **Script**, paste text or import UTF-8 MD, TXT, SRT or VTT up to 2 MB. Save it. Use scene IDs as headings for longer scripts.
-4. Open chat. Select a layer and pin it to your prompt. Choose a different connection from the model menu if a provider hits its limit. You can keep drafting and retry when your limit resets.
+1. Choose the tools you want in **Help → Quick Start Tutorial** or **Settings → Appearance**. Motion editing and export work without AI. Built-in chat, external agent activity, scripts and thumbnails are independent options. Hiding external activity leaves separately configured MCP clients connected.
+2. Create a project. **Set style** lets you describe the look or add a reference image. The Library tab contains starting points and saved styles. Details includes colors and fonts.
+3. If you use **Script**, paste narration or import a UTF-8 MD, TXT, SRT or VTT file up to 2 MB. Use **Insert scene heading** before a section to link it to a scene by name.
+4. For built-in chat, sign in to your preferred CLI or add an API key in **Settings → Chat & AI**. Use **Add note** on selected layers or right-click a message and choose **Quote in reply**. You can combine several notes in one message.
+5. Under **Settings → Project → Languages**, add a language and supply translations or replacement images. Matching source text and images share replacements throughout the project. Choose Original to return to the source. The active language applies to preview and export.
+6. Open **Keyboard shortcuts** with ⌘? and search by action or key. In Motion, ⌘0 fits the canvas. For scene settings, deselect layers and use the inspector.
 
 The project stores the script and chat locally. Your selected provider receives project context, which can include script excerpts, layer values, style references and a summary of previous messages after switching. Review sensitive material before changing providers or sharing project bundles.
 

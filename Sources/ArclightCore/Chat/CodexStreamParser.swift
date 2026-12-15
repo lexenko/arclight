@@ -206,7 +206,10 @@ struct CodexStreamParser {
 
     private mutating func feedMCPTool(_ item: JSONValue, id: String, completed: Bool, now: Date) -> [ChatEvent] {
         guard !finishedTools.contains(id) else { return [] }
-        let name = ChatToolPrefix.strip(item["tool"]?.string ?? "tool")
+        let tool = item["tool"]?.string ?? "tool"
+        let server = item["server"]?.string ?? ""
+        let qualified = server.isEmpty || tool.hasPrefix("mcp") ? tool : "mcp__" + server + "__" + tool
+        let name = ChatToolPrefix.strip(qualified)
         let argsValue = decodeArguments(item["arguments"])
         let argsObj = argsValue.object ?? [:]
         let status = item["status"]?.string

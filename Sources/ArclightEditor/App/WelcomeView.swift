@@ -21,7 +21,7 @@ struct WelcomeView: View {
                     (NSApp.delegate as? AppDelegate)?.showNews(nil)
                 }
                 .buttonStyle(PillButtonStyle(compact: true)).help("What’s new")
-                Text("Motion graphics, built with AI.").font(UI.font).foregroundStyle(UI.dim)
+                Text("Motion graphics, with or without AI.").font(UI.font).foregroundStyle(UI.dim)
                 Spacer()
                 Button("New Project", action: new).buttonStyle(PillButtonStyle(primary: true))
                 Button("Open…", action: open).buttonStyle(PillButtonStyle())

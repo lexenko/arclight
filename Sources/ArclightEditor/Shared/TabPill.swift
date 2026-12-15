@@ -39,3 +39,37 @@ private struct TabPill: ViewModifier {
         }
     }
 }
+
+/// Text-only tabs use the same sliding selection as the workspace and Settings.
+struct AnimatedTabs<Value: Hashable>: View {
+    let options: [Value]
+    @Binding var selection: Value
+    var fill = false
+    let title: (Value) -> String
+    @Namespace private var ns
+
+    var body: some View {
+        let layout = fill ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(FlowLayout(spacing: 0))
+        layout {
+            ForEach(options, id: \.self) { option in
+                let on = selection == option
+                Button {
+                    if !on { selection = option }
+                } label: {
+                    Text(title(option)).font(.system(size: 12, weight: on ? .semibold : .regular))
+                        .lineLimit(1).minimumScaleFactor(0.85)
+                        .frame(maxWidth: fill ? .infinity : nil)
+                        .tabPill(
+                            selected: on, padding: 7, height: 24, cornerRadius: 6, gap: 1,
+                            hitHeight: 26, id: "selection", in: ns)
+                }
+                .buttonStyle(.plain).cursor(.pointingHand)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 8).fill(UI.panel))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(UI.border))
+        .animation(Motion.animation(UI.snappy), value: selection)
+    }
+}

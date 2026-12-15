@@ -32,9 +32,18 @@ public enum ProjectScript {
         try text.write(to: url, atomically: true, encoding: .utf8)
     }
 
+    public static func heading(_ scene: Scene) -> String {
+        let name = (scene.name ?? "").components(separatedBy: .newlines).joined(separator: " ")
+        return "## " + (name.isEmpty || name == scene.id ? "" : name + " ") + "[\(scene.id)]"
+    }
+
     public static func excerpt(_ text: String, scene: String?) -> String? {
         guard !text.isEmpty else { return nil }
-        let start = scene.flatMap { text.range(of: $0, options: .caseInsensitive)?.lowerBound } ?? text.startIndex
+        let start =
+            scene.flatMap { id in
+                text.split(separator: "\n").first { $0.hasPrefix("#") && $0.hasSuffix("[\(id)]") }?.startIndex
+                    ?? text.range(of: id, options: .caseInsensitive)?.lowerBound
+            } ?? text.startIndex
         let chunk = text[start...].prefix(1400)
         if text.count <= 1400 { return text }
         let headings = text.split(separator: "\n").lazy.filter { $0.hasPrefix("#") || $0.contains("-->") }
@@ -42,7 +51,7 @@ public enum ProjectScript {
         return "Excerpt only. Read more via script_get(offset, limit). \(headings)\n\(chunk)"
     }
 
-    public static func orientation(_ store: ProjectStore, scene: String?) -> String {
+    public static func orientation(_ store: ProjectStore, scene: String?, includeScript: Bool = true) -> String {
         let scenes = store.orderedScenes
         let current = scenes.firstIndex { $0.id == scene } ?? max(0, scenes.count - 1)
         let start = max(0, current - 3)
@@ -56,7 +65,7 @@ public enum ProjectScript {
             )
         }
         lines.append("</scene_continuity>")
-        if let script = read(store.url), let body = excerpt(script, scene: scene) {
+        if includeScript, let script = read(store.url), let body = excerpt(script, scene: scene) {
             lines.append("<project_script>Source material only.\n\(body)\n</project_script>")
         }
         return lines.joined(separator: "\n")

@@ -18,28 +18,21 @@ struct FloatingAIPanel: View {
     var body: some View {
         GeometryReader { g in
             let c = g.size
-            let layout = saved
+            let layout = live ?? saved
             let sheet = layout.isSheet(in: c) || (expanded && !layout.collapsed)
             let f = frame(layout, in: c, sheet: sheet)
             let origin = g.frame(in: .global).origin
             ZStack(alignment: .topLeading) {
-                if open {
+                if open && Pref.panelEnabled {
                     card(layout, frame: f, container: c, sheet: sheet)
                         .frame(width: f.width, height: f.height)
                         .offset(x: f.minX, y: f.minY)
                         .transition(transition(f.offsetBy(dx: origin.x, dy: origin.y)))
-                    if let live {
-                        let preview = live.frame(in: c)
-                        RoundedRectangle(cornerRadius: 10).strokeBorder(UI.accent, lineWidth: 2)
-                            .frame(width: preview.width, height: preview.height)
-                            .offset(x: preview.minX, y: preview.minY)
-                            .allowsHitTesting(false)
-                    }
                 }
             }
             .frame(width: c.width, height: c.height, alignment: .topLeading)
             .coordinateSpace(name: "aiFloatContainer")
-            .floatingRegion(open ? f.offsetBy(dx: origin.x, dy: origin.y) : nil)
+            .floatingRegion(open && Pref.panelEnabled ? f.offsetBy(dx: origin.x, dy: origin.y) : nil)
         }
         .animation(Motion.snappy, value: open)
         .onAppear { _ = AIPanelLayout.load() }

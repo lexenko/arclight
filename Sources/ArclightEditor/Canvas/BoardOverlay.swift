@@ -138,7 +138,7 @@ struct BoardTile: View {
             Rectangle().fill(UI.panel)
             if let image { Image(decorative: image, scale: 1).resizable().interpolation(.high) }
         }
-        .task(id: TileKey(scene: scene, width: width, theme: doc.project.theme)) {
+        .task(id: TileKey(scene: scene, width: width, theme: doc.project.theme, variant: doc.project.activeVariant)) {
             image = await LibraryThumbs.shared.scene(scene, project: doc.project, projectURL: doc.url, width: width)
         }
     }
@@ -175,7 +175,7 @@ struct FeedThumbnail: View {
         .padding(8)
         .background(RoundedRectangle(cornerRadius: 9).fill(UI.panel.opacity(0.96)))
         .overlay(RoundedRectangle(cornerRadius: 9).stroke(UI.border))
-        .task(id: FeedKey(scene: scene, theme: doc.project.theme)) {
+        .task(id: FeedKey(scene: scene, theme: doc.project.theme, variant: doc.project.activeVariant)) {
             try? await Task.sleep(nanoseconds: 250_000_000)
             guard !Task.isCancelled else { return }
             image = doc.preview(scene, time: 0, width: 492).map { FeedMock.badge($0) }
@@ -199,5 +199,7 @@ struct FeedThumbnail: View {
     }
 }
 
-private struct TileKey: Equatable { let scene: Scene; let width: Int; let theme: [String: JSONValue] }
-private struct FeedKey: Equatable { let scene: Scene; let theme: [String: JSONValue] }
+private struct TileKey: Equatable {
+    let scene: Scene; let width: Int; let theme: [String: JSONValue]; let variant: LanguageVariant?
+}
+private struct FeedKey: Equatable { let scene: Scene; let theme: [String: JSONValue]; let variant: LanguageVariant? }
