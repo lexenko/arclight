@@ -163,7 +163,8 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         p.currentDirectoryURL = URL(fileURLWithPath: projectPath)
         var env = ProcessInfo.processInfo.environment
         let binDir = executable.deletingLastPathComponent().path
-        env["PATH"] = binDir.isEmpty ? CLILocator.searchPath(env["PATH"]) : "\(binDir):\(CLILocator.searchPath(env["PATH"]))"
+        env["PATH"] =
+            binDir.isEmpty ? CLILocator.searchPath(env["PATH"]) : "\(binDir):\(CLILocator.searchPath(env["PATH"]))"
         p.environment = env
         let input = Pipe(), output = Pipe(), errors = Pipe()
         p.standardInput = input

@@ -71,7 +71,13 @@ public final class ACPChatBackend: ChatBackend, @unchecked Sendable {
         onEvent: @escaping @Sendable (ChatEvent) -> Void
     ) async throws {
         let sid = try await ensureSession()
-        let sys = sentSystemPrompt ? nil : ChatPrompt.system(instructions: "Use Arclight MCP in this project. Never use session_search or scrape chat logs. Use one contact sheet for related visuals.", projectPath: projectPath)
+        let sys =
+            sentSystemPrompt
+            ? nil
+            : ChatPrompt.system(
+                instructions: ChatPrompt.workflowSummary
+                    + "\nUse Arclight MCP in this project. Never use session_search or scrape chat logs. Use one contact sheet for related visuals.",
+                projectPath: projectPath)
         let notes = [!sentSystemPrompt ? fallbackHandoff : nil, context].compactMap { $0 }.joined(separator: "\n")
         let blocks = Self.promptBlocks(text, attachments: attachments, context: notes, systemPrompt: sys)
         var parser = HermesUpdateParser(model: activeModel)
@@ -140,21 +146,31 @@ public final class ACPChatBackend: ChatBackend, @unchecked Sendable {
             response = try await rpc.request("session/new", ["cwd": .string(projectPath), "mcpServers": mcpServers])
             sentSystemPrompt = false
         }
-        guard let sid = response["sessionId"]?.string ?? cliSession else { throw ChatAPIError.stream("Missing ACP session ID") }
+        guard let sid = response["sessionId"]?.string ?? cliSession else {
+            throw ChatAPIError.stream("Missing ACP session ID")
+        }
         cliSession = sid
         if let m = response["models"]?["currentModelId"]?.string, !m.isEmpty {
             activeModel = m
         }
         if !model.isEmpty, model != activeModel {
-            if (try? await rpc.request("session/set_model", ["sessionId": .string(sid), "modelId": .string(model)]))
-                != nil
-            {
-                activeModel = model
+            do {
+                _ = try await rpc.request("session/set_model", ["sessionId": .string(sid), "modelId": .string(model)])
+            } catch {
+                try Task.checkCancellation()
+                _ = try await rpc.request(
+                    "session/set_config_option",
+                    [
+                        "sessionId": .string(sid), "configId": "model", "value": .string(model),
+                    ])
             }
+            activeModel = model
         }
+        let config = response["configOptions"]?.array?.first { $0["category"]?.string == "thought_level" }
+        let effortKey = config?["id"]?.string ?? "reasoning_effort"
         _ = try? await rpc.request(
             "session/set_config_option",
-            ["sessionId": .string(sid), "configId": "reasoning_effort", "value": .string(effort.rawValue)])
+            ["sessionId": .string(sid), "configId": .string(effortKey), "value": .string(effort.rawValue)])
         return sid
     }
 
@@ -171,7 +187,8 @@ public final class ACPChatBackend: ChatBackend, @unchecked Sendable {
     private func prompt(sessionId: String, blocks: [JSONValue]) async throws -> JSONValue {
         try Task.checkCancellation()
         // Keep the pending request alive for final usage and the cancellation acknowledgement.
-        return try await rpc.request("session/prompt", ["sessionId": .string(sessionId), "prompt": .array(blocks)],
+        return try await rpc.request(
+            "session/prompt", ["sessionId": .string(sessionId), "prompt": .array(blocks)],
             cancelSession: sessionId)
     }
 
@@ -253,7 +270,10 @@ public final class ACPChatBackend: ChatBackend, @unchecked Sendable {
     }
 
     private func handleNotification(_ method: String, params: JSONValue?) {
-        guard method == "session/update", let update = params?["update"] else { return }
+        guard method == "session/update",
+            params?["sessionId"]?.string == nil || params?["sessionId"]?.string == cliSession,
+            let update = params?["update"]
+        else { return }
         let (events, handler): ([ChatEvent], (@Sendable (ChatEvent) -> Void)?) = lock.withLock {
             guard let h = turnHandler, var p = turnParser else { return ([], nil) }
             let ev = p.feed(update)

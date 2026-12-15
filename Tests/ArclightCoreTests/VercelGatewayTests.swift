@@ -52,7 +52,9 @@ private final class GatewayEvents: @unchecked Sendable {
         try "AI_GATEWAY_API_KEY=\"vck_hermes\"\nAI_GATEWAY_BASE_URL=https://custom.vercel.sh/v1\n".write(
             to: envFile, atomically: true, encoding: .utf8)
 
-        #expect(KeychainStore.vercelGatewayKey(environment: [:], hermesEnvPath: dir.appendingPathComponent("missing")) == nil)
+        #expect(
+            KeychainStore.vercelGatewayKey(environment: [:], hermesEnvPath: dir.appendingPathComponent("missing"))
+                == nil)
         #expect(KeychainStore.vercelGatewayKey(environment: [:], hermesEnvPath: envFile) == "vck_hermes")
         try KeychainStore.setVercelGatewayKey(" vck_keychain ")
         #expect(KeychainStore.vercelGatewayKey(environment: [:], hermesEnvPath: envFile) == "vck_keychain")
@@ -63,7 +65,9 @@ private final class GatewayEvents: @unchecked Sendable {
             KeychainStore.vercelGatewayKey(
                 environment: ["ARCLIGHT_AI_GATEWAY_KEY": "vck_arc", "AI_GATEWAY_API_KEY": "vck_env"],
                 hermesEnvPath: envFile) == "vck_arc")
-        #expect(KeychainStore.vercelGatewayBaseURL(environment: [:], hermesEnvPath: envFile) == "https://custom.vercel.sh/v1")
+        #expect(
+            KeychainStore.vercelGatewayBaseURL(environment: [:], hermesEnvPath: envFile)
+                == "https://custom.vercel.sh/v1")
         #expect(
             KeychainStore.vercelGatewayBaseURL(
                 environment: ["AI_GATEWAY_BASE_URL": " https://gw.example.com "], hermesEnvPath: envFile)
@@ -76,7 +80,7 @@ private final class GatewayEvents: @unchecked Sendable {
     @Test func settingsPersistenceAndDefaultModel() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vgw-set-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
-        try ChatSettings.withOverrideURL(dir.appendingPathComponent("s.json")) {
+        ChatSettings.withOverrideURL(dir.appendingPathComponent("s.json")) {
             ChatSettings.backend = .gateway
             #expect(ChatSettings.backend == .gateway)
             #expect(ChatSettings.gatewayModel == "")
@@ -107,54 +111,54 @@ private final class GatewayEvents: @unchecked Sendable {
 
     @Test func parseCatalogFiltersTransformsAndSorts() {
         let json = """
-        {
-          "data": [
             {
-              "id": "anthropic/claude-opus-5.5-batch",
-              "owned_by": "anthropic",
-              "name": "Batch",
-              "type": "language",
-              "tags": ["tool-use"]
-            },
-            {
-              "id": "alibaba/happywan",
-              "owned_by": "alibaba",
-              "name": "HappyWan",
-              "type": "video",
-              "tags": ["vision"]
-            },
-            {
-              "id": "misc/no-tools",
-              "owned_by": "misc",
-              "name": "NoTools",
-              "type": "language",
-              "tags": ["reasoning"]
-            },
-            {
-              "id": "openai/gpt-5.4",
-              "owned_by": "openai",
-              "name": "GPT-5.4",
-              "type": "language",
-              "context_window": 1050000,
-              "max_tokens": 128000,
-              "tags": ["reasoning", "tool-use", "implicit-caching"],
-              "reasoning_options": [{"type": "effort", "values": ["low", "medium", "high"]}],
-              "pricing": {"input": "0.0000025", "output": "0.000015", "input_cache_read": "0.00000025"}
-            },
-            {
-              "id": "anthropic/claude-sonnet-5.5",
-              "owned_by": "anthropic",
-              "name": "Claude Sonnet 5.5",
-              "type": "language",
-              "context_window": 1000000,
-              "max_tokens": 128000,
-              "tags": ["explicit-caching", "reasoning", "tool-use"],
-              "reasoning_options": [{"type": "effort", "values": ["low", "medium", "high"]}],
-              "pricing": {"input": 0.000002, "output": 0.00001, "input_cache_read": 0.0000001, "input_cache_write": 0.0000025}
+              "data": [
+                {
+                  "id": "anthropic/claude-opus-5.5-batch",
+                  "owned_by": "anthropic",
+                  "name": "Batch",
+                  "type": "language",
+                  "tags": ["tool-use"]
+                },
+                {
+                  "id": "alibaba/happywan",
+                  "owned_by": "alibaba",
+                  "name": "HappyWan",
+                  "type": "video",
+                  "tags": ["vision"]
+                },
+                {
+                  "id": "misc/no-tools",
+                  "owned_by": "misc",
+                  "name": "NoTools",
+                  "type": "language",
+                  "tags": ["reasoning"]
+                },
+                {
+                  "id": "openai/gpt-5.4",
+                  "owned_by": "openai",
+                  "name": "GPT-5.4",
+                  "type": "language",
+                  "context_window": 1050000,
+                  "max_tokens": 128000,
+                  "tags": ["reasoning", "tool-use", "implicit-caching"],
+                  "reasoning_options": [{"type": "effort", "values": ["low", "medium", "high"]}],
+                  "pricing": {"input": "0.0000025", "output": "0.000015", "input_cache_read": "0.00000025"}
+                },
+                {
+                  "id": "anthropic/claude-sonnet-5.5",
+                  "owned_by": "anthropic",
+                  "name": "Claude Sonnet 5.5",
+                  "type": "language",
+                  "context_window": 1000000,
+                  "max_tokens": 128000,
+                  "tags": ["explicit-caching", "reasoning", "tool-use"],
+                  "reasoning_options": [{"type": "effort", "values": ["low", "medium", "high"]}],
+                  "pricing": {"input": 0.000002, "output": 0.00001, "input_cache_read": 0.0000001, "input_cache_write": 0.0000025}
+                }
+              ]
             }
-          ]
-        }
-        """
+            """
         let parsed = VercelGatewayCatalog.parse(Data(json.utf8))
         #expect(parsed.map(\.id) == ["anthropic/claude-sonnet-5.5", "openai/gpt-5.4"])
         let sonnet = parsed[0]
@@ -241,17 +245,20 @@ private final class GatewayEvents: @unchecked Sendable {
         #expect(stream.bodies[1]["thinking"] == nil)
         #expect(stream.bodies[1]["output_config"] == nil)
 
-        let usage = try #require(ev.all.compactMap { e -> ChatUsage? in
-            if case .usage(let u) = e { return u }
-            return nil
-        }.first)
+        let usage = try #require(
+            ev.all.compactMap { e -> ChatUsage? in
+                if case .usage(let u) = e { return u }
+                return nil
+            }.first)
         #expect(usage.contextWindow == 1_050_000)
         let expectedCost = 0.1 * 2.5 + 0.01 * 15.0 + 0.2 * 0.25
         #expect(abs((usage.cost ?? 0) - expectedCost) < 1e-6)
 
         let limits = try #require(
             ChatLimits(
-                apiHeaders: ["anthropic-ratelimit-requests-limit": "100", "anthropic-ratelimit-requests-remaining": "90"],
+                apiHeaders: [
+                    "anthropic-ratelimit-requests-limit": "100", "anthropic-ratelimit-requests-remaining": "90",
+                ],
                 source: .gateway))
         #expect(limits.source == .gateway)
     }

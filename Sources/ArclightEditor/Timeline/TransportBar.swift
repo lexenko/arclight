@@ -85,7 +85,9 @@ struct TransportBar: View {
                 Button("Previous frame") { doc.step(-1) }
                 Button("Next frame") { doc.step(1) }
                 Button("Fit scene") { doc.zoomToFit() }
-            } label: { Image(systemName: "ellipsis.circle") }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Timeline controls")
         }
     }
@@ -126,7 +128,8 @@ struct TransportBar: View {
     private func timecode(_ t: Double) -> String { Self.timecode(t) }
 
     private static func timecode(_ t: Double) -> String {
-        let s = Int(t), cs = Int(((t - Double(s)) * 100).rounded(.down))
+        let centiseconds = Int((t * 100).rounded())
+        let s = centiseconds / 100, cs = centiseconds % 100
         return String(format: "%02d:%02d.%02d", s / 60, s % 60, cs)
     }
 }

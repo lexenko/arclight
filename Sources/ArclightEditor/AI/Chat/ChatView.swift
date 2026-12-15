@@ -33,8 +33,12 @@ struct ChatView: View {
                         .lineLimit(1).truncationMode(.middle)
                     Spacer()
                     Button("Pin to message") { doc.pinSelectionToChat() }.buttonStyle(.plain).foregroundStyle(UI.accent)
-                    Button { doc.selection = nil } label: { Image(systemName: "xmark") }
-                        .buttonStyle(.plain).help("Clear selection")
+                    Button {
+                        doc.selection = nil
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .buttonStyle(.plain).help("Clear selection")
                 }.font(UI.small).foregroundStyle(UI.label2).padding(.horizontal, 14).padding(.vertical, 5)
             }
             ChatInput(chat: chat)

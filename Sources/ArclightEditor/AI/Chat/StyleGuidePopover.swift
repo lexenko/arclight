@@ -10,18 +10,20 @@ struct VisualStyleButton: View {
     @State private var activeName: String?
 
     var body: some View {
-        Button { refresh(); popover.toggle() } label: {
+        Button {
+            refresh(); popover.toggle()
+        } label: {
             HStack(spacing: 5) {
                 Image(systemName: "paintpalette")
                 if !compact { Text(activeName ?? "Set style").lineLimit(1).frame(maxWidth: 94) }
             }.font(UI.small.weight(.medium)).foregroundStyle(activeName == nil ? UI.accent : UI.text)
                 .padding(.horizontal, 7).frame(height: 24).background(UI.raised, in: RoundedRectangle(cornerRadius: 6))
         }.buttonStyle(.plain).help("Visual Style · references, colors, fonts and motion for every scene")
-        .onReceive(NotificationCenter.default.publisher(for: .styleSaved)) { _ in refresh() }
-        .onAppear { refresh() }
-        .fastPopover(isPresented: $popover, edge: .bottom, align: .trailing) {
-            VisualStyleEditor(doc: doc, onSave: { activeName = $0 }) { popover = false }
-        }
+            .onReceive(NotificationCenter.default.publisher(for: .styleSaved)) { _ in refresh() }
+            .onAppear { refresh() }
+            .fastPopover(isPresented: $popover, edge: .bottom, align: .trailing) {
+                VisualStyleEditor(doc: doc, onSave: { activeName = $0 }) { popover = false }
+            }
     }
 
     private func refresh() {
@@ -98,9 +100,15 @@ struct VisualStyleEditor: View {
     }
 
     static let starters = [
-        StyleProfile(id: "press", name: "Woodcut", medium: "Carved hatching on rough paper", palette: "Ivory, ink, burnt orange", motion: "Stepped cutout poses and layered parallax"),
-        StyleProfile(id: "glass", name: "Studio glass", medium: "Translucent glass with soft rim light", palette: "Cobalt, silver, charcoal", motion: "Damped rotations and gliding reflections"),
-        StyleProfile(id: "ink", name: "Line study", medium: "Fine technical pen", palette: "Warm white, graphite, vermilion", motion: "Sequential line draws and match cuts")
+        StyleProfile(
+            id: "press", name: "Woodcut", medium: "Carved hatching on rough paper", palette: "Ivory, ink, burnt orange",
+            motion: "Stepped cutout poses and layered parallax"),
+        StyleProfile(
+            id: "glass", name: "Studio glass", medium: "Translucent glass with soft rim light",
+            palette: "Cobalt, silver, charcoal", motion: "Damped rotations and gliding reflections"),
+        StyleProfile(
+            id: "ink", name: "Line study", medium: "Fine technical pen", palette: "Warm white, graphite, vermilion",
+            motion: "Sequential line draws and match cuts"),
     ]
 
     private var header: some View {
@@ -233,7 +241,8 @@ struct VisualStyleEditor: View {
 
     private func currentDraft() -> StyleProfile {
         var next = style
-        next.avoid = avoidText
+        next.avoid =
+            avoidText
             .split(whereSeparator: { $0 == "," || $0 == "\n" })
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }

@@ -35,7 +35,8 @@ extension MCPServer {
             schema: schema([
                 "topic": prop(
                     "string",
-                    "Topic or comma-separated topics (e.g. \"quickstart\", \"quickstart,space\", \"quickstart,sound\"); omit for full")
+                    "Topic or comma-separated topics (e.g. \"quickstart\", \"quickstart,space\", \"quickstart,sound\"); omit for full"
+                )
             ]), readOnly: true
         ) { a in
             if let t = a["topic"]?.string {

@@ -340,3 +340,22 @@ private enum MCPChild {
         #expect(FileManager.default.fileExists(atPath: inside))
     }
 }
+
+extension MCPRegressionTests {
+    @Test func scriptAndProjectHistoryInChat() throws {
+        let box = try Sandbox(scene: sampleScene())
+        defer { box.remove() }
+        let chat = MCPServer(projectPath: box.project.path, chat: true)
+        #expect(chat.failure("history", [:]) == nil)
+        #expect(chat.failure("history", ["revert_to": 1]) != nil)
+        #expect(chat.failure("script_set", ["text": "Проект"]) == nil)
+        #expect(ProjectScript.read(box.project) == "Проект")
+        #expect(chat.failure("script_get", ["offset": 2, "limit": 2]) == nil)
+        #expect(chat.failure("script_get", ["offset": -2]) != nil)
+        let source = box.project.appendingPathComponent("script.srt")
+        try "00:00:01 --> 00:00:02".write(to: source, atomically: true, encoding: .utf8)
+        #expect(chat.failure("script_import", ["path": "script.srt"]) == nil)
+        #expect(ProjectScript.read(box.project)?.contains("-->") == true)
+        #expect(chat.failure("script_import", ["path": "../outside.txt"]) != nil)
+    }
+}

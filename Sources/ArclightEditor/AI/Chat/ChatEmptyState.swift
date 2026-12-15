@@ -35,7 +35,9 @@ struct ChatEmptyState: View {
                     systemImage: "exclamationmark.triangle.fill"
                 )
                 .font(UI.small).foregroundStyle(UI.warning).fixedSize(horizontal: false, vertical: true)
-            } else if let provider = chat.kind.acp, CLILocator.locate(name: provider.command, custom: ChatSettings.hermesPath) == nil {
+            } else if let provider = chat.kind.acp,
+                CLILocator.locate(name: provider.command, custom: ChatSettings.acpPath) == nil
+            {
                 Label(
                     "\(chat.kind.title) wasn't found. Set its path in Settings ▸ AI, or switch connection there.",
                     systemImage: "exclamationmark.triangle.fill"

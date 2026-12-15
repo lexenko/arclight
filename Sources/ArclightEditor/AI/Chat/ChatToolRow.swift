@@ -53,15 +53,17 @@ struct ChatToolRow: View {
                     if let project, img == nil {
                         ForEach(Self.previews(item, project: project), id: \.self) { url in
                             if let preview = NSImage(contentsOf: url) {
-                                Button { NSWorkspace.shared.open(url) } label: {
+                                Button {
+                                    NSWorkspace.shared.open(url)
+                                } label: {
                                     Image(nsImage: preview).resizable().scaledToFit().frame(maxHeight: 180)
                                 }.buttonStyle(.plain).help(url.lastPathComponent)
-                                .contextMenu {
-                                    Button("Copy filename") {
-                                        NSPasteboard.general.clearContents()
-                                        NSPasteboard.general.setString(url.lastPathComponent, forType: .string)
+                                    .contextMenu {
+                                        Button("Copy filename") {
+                                            NSPasteboard.general.clearContents()
+                                            NSPasteboard.general.setString(url.lastPathComponent, forType: .string)
+                                        }
                                     }
-                                }
                             }
                         }
                     }
@@ -92,12 +94,27 @@ struct ChatToolRow: View {
         let body = (item.text + "\n" + (item.input ?? "")).replacingOccurrences(of: "\\/", with: "/")
         let assets = project.appendingPathComponent("assets")
         var urls = [URL]()
-        for match in body.matches(of: #/(?i)(?:assets\/|MEDIA:\s*|savedPath["':\s]+|["'])([^"\n'<>]+?\.(?:png|jpe?g|webp|heic))/#) {
+        if item.text.hasPrefix("Codex image_gen → ") {
+            let name = String(item.text.dropFirst("Codex image_gen → ".count))
+            let url = assets.appendingPathComponent(name).resolvingSymlinksInPath()
+            if PathGuard.isInside(url, root: assets), PathGuard.isInside(url, root: project),
+                FileManager.default.isReadableFile(atPath: url.path)
+            {
+                urls.append(url)
+            }
+        }
+        for match in body.matches(
+            of: #/(?i)(?:assets\/|MEDIA:\s*|savedPath["':\s]+|["'])([^"\n'<>]+?\.(?:png|jpe?g|webp|heic))/#)
+        {
             let path = String(match.1)
-            let url = (path.hasPrefix("/") ? URL(fileURLWithPath: path) :
-                (path.hasPrefix("assets/") ? project : assets).appendingPathComponent(path)).resolvingSymlinksInPath()
-            guard PathGuard.isInside(url, root: assets), FileManager.default.isReadableFile(atPath: url.path),
-                !urls.contains(url) else { continue }
+            let url =
+                (path.hasPrefix("/")
+                ? URL(fileURLWithPath: path)
+                : (path.hasPrefix("assets/") ? project : assets).appendingPathComponent(path)).resolvingSymlinksInPath()
+            guard PathGuard.isInside(url, root: project), PathGuard.isInside(url, root: assets),
+                FileManager.default.isReadableFile(atPath: url.path),
+                !urls.contains(url)
+            else { continue }
             urls.append(url)
             if urls.count == 6 { break }
         }

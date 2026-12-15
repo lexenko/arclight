@@ -8,6 +8,26 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
+## [0.1.10] - 2026-12-15
+
+### Added
+
+- Switch connections in chat, including experimental Antigravity, OpenCode and Gemini CLI support.
+- Set Visual Style, save references and import a script for all chats in the project.
+- Pin selected layers to a message and open project asset previews in tool details.
+- Find the tutorial, release notes and GitHub or email feedback in Help.
+
+### Changed
+
+- New connections receive a compact summary of the conversation. Agents receive scene order, script excerpts and guidance on matching cuts.
+- The inspector starts with Essentials. All properties and the timeline menu reveal more controls.
+
+### Fixed
+
+- Give ACP agents time to acknowledge Stop. Recover failed choice answers and show usage limits in chat.
+- Separate context occupancy from token usage and show speed on hover. Approximate rates use ≈.
+- Keep toolbar borders and rename fields stable and follow the editor appearance in Settings.
+
 ## [0.1.9] - 2026-12-15
 
 ### Added

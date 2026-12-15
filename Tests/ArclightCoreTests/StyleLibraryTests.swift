@@ -47,16 +47,21 @@ import Testing
             let readBack = try #require(StyleLibrary.readProject(storeA.url))
             #expect(readBack.name == "1920s Berlin Woodcut")
             #expect(readBack.avoid == ["flat silhouettes", "neon gradients"])
-            #expect(readBack.promptBlock(projectAssetsURL: storeA.assetsURL).contains(storeA.assetsURL.appendingPathComponent("woodcut-ref.png").path))
+            #expect(
+                readBack.promptBlock(projectAssetsURL: storeA.assetsURL).contains(
+                    storeA.assetsURL.appendingPathComponent("woodcut-ref.png").path))
 
             let saved = try StyleLibrary.saveToLibrary(readBack, fromProject: storeA.url)
             #expect(StyleLibrary.all().map(\.id) == [saved.id])
-            #expect(FileManager.default.fileExists(atPath: StyleLibrary.referenceDir(for: saved.id).appendingPathComponent("woodcut-ref.png").path))
+            #expect(
+                FileManager.default.fileExists(
+                    atPath: StyleLibrary.referenceDir(for: saved.id).appendingPathComponent("woodcut-ref.png").path))
 
             let applied = try StyleLibrary.applyToProject(saved.id, store: storeB, mergeTheme: true)
             #expect(applied.style.name == "1920s Berlin Woodcut")
             #expect(applied.importedRefs == ["woodcut-ref.png"])
-            #expect(FileManager.default.fileExists(atPath: storeB.assetsURL.appendingPathComponent("woodcut-ref.png").path))
+            #expect(
+                FileManager.default.fileExists(atPath: storeB.assetsURL.appendingPathComponent("woodcut-ref.png").path))
             #expect(StyleLibrary.readProject(storeB.url)?.references == ["woodcut-ref.png"])
             try storeB.reload()
             #expect(storeB.project.theme["accent"] == .string("#D45B27"))
@@ -89,13 +94,15 @@ import Testing
                 return try tool.run(args).compactMap { $0.object?["text"]?.string }.joined(separator: "\n")
             }
 
-            let setOut = try run(serverA, "style_set", [
-                "name": "Noir Etching",
-                "medium": "Drypoint hatching",
-                "add_avoid": ["flat clipart", "neon"],
-                "add_reference": "ink-plate.png",
-                "save_to_library": true,
-            ])
+            let setOut = try run(
+                serverA, "style_set",
+                [
+                    "name": "Noir Etching",
+                    "medium": "Drypoint hatching",
+                    "add_avoid": ["flat clipart", "neon"],
+                    "add_reference": "ink-plate.png",
+                    "save_to_library": true,
+                ])
             #expect(setOut.contains("saved project style & global preset"))
             #expect(try run(serverA, "style_get").contains("Drypoint hatching"))
             #expect(try run(serverA, "project_get").contains("style: Noir Etching (1 ref(s))"))
@@ -107,7 +114,8 @@ import Testing
             #expect(applyOut.contains("imported refs: ink-plate.png"))
 
             let note = try #require(
-                ChatPrompt.styleNote(StyleLibrary.readProject(storeB.url), project: storeB.url, library: StyleLibrary.all()))
+                ChatPrompt.styleNote(
+                    StyleLibrary.readProject(storeB.url), project: storeB.url, library: StyleLibrary.all()))
             #expect(note.contains("<visual_style>") && note.contains("Drypoint hatching"))
 
             let emptyProjectNote = try #require(

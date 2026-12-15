@@ -103,7 +103,8 @@ extension MCPServer {
     private func imageStatusTool() -> Tool {
         Tool(
             name: "image_status",
-            description: "List available on-device, free library, Alibaba Token Plan, and fal.ai image/3D/audio capabilities & prices.",
+            description:
+                "List available on-device, free library, Alibaba Token Plan, and fal.ai image/3D/audio capabilities & prices.",
             schema: schema([:]), readOnly: true
         ) { [unowned self] _ in
             let fal = imageProviderOverride != nil || (ImageSettings.enabled && KeychainStore.falKey() != nil)

@@ -28,7 +28,9 @@ struct LayerInspector: View {
             if expanded, !doc.isThumbnail, query.isEmpty || "timing in out".contains(query) {
                 TimingSection(doc: doc, node: node)
             }
-            InspectorSection(doc: doc, title: "Transform", host: .node(node.id), fields: Schema.transform.filter { expanded || !$0.advanced })
+            InspectorSection(
+                doc: doc, title: "Transform", host: .node(node.id),
+                fields: Schema.transform.filter { expanded || !$0.advanced })
             ForEach(InspectorLayout.sections(for: node.type), id: \.0) { title, fields in
                 section(title, fields.filter { InspectorLayout.relevant($0, node) })
             }

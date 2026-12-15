@@ -25,8 +25,10 @@ extension ChatController {
         transcript.items.removeSubrange(i...)
         transcript.plan = nil
         queue = []
-        if let n = item.historyCount, n <= transcript.history.count {
-            transcript.history = Array(transcript.history.prefix(n))
+        // Replaying native history after switching providers can restore unrelated later turns.
+        transcript.history = []
+        if let turn = transcript.turns.firstIndex(where: { $0.item == item.id }) {
+            transcript.turns.removeSubrange(turn...)
         }
         if transcript.cliSession != nil {
             aside =
@@ -34,6 +36,7 @@ extension ChatController {
                 + "undone (scenes put back: \(scenes.isEmpty ? "none" : scenes.joined(separator: ", "))). "
                 + "Disregard your work after it and read scenes again before editing.]"
         }
+        transcript.cliSession = nil
         backend?.close()
         backend = nil
         backendConfig = ""

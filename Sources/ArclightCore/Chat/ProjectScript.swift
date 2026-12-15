@@ -13,7 +13,8 @@ public enum ProjectScript {
         defer { try? handle.close() }
         let data = try handle.read(upToCount: maximumBytes + 1) ?? Data()
         guard data.count <= maximumBytes, let text = String(data: data, encoding: .utf8),
-            !text.contains("\0") else { throw CocoaError(.fileReadCorruptFile) }
+            !text.contains("\0")
+        else { throw CocoaError(.fileReadCorruptFile) }
         return text
     }
 
@@ -50,7 +51,9 @@ public enum ProjectScript {
             let (w, h) = store.project.size(for: sc)
             let assets = sc.nodes.compactMap { $0.props["src"]?.json.string }.prefix(3).joined(separator: ",")
             let beats = [sc.markers?.first?.name, sc.markers?.last?.name].compactMap { $0 }.joined(separator: " → ")
-            lines.append("\(i + 1). \(sc.id) \(sc.duration)s \(w)x\(h)@\(sc.fps ?? store.project.fps) \(assets.prefix(120)) \(beats.prefix(90))")
+            lines.append(
+                "\(i + 1). \(sc.id) \(sc.duration)s \(w)x\(h)@\(sc.fps ?? store.project.fps) \(assets.prefix(120)) \(beats.prefix(90))"
+            )
         }
         lines.append("</scene_continuity>")
         if let script = read(store.url), let body = excerpt(script, scene: scene) {

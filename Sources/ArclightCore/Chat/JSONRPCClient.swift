@@ -38,7 +38,9 @@ final class JSONRPCClient: @unchecked Sendable {
         failAll()
     }
 
-    func request(_ method: String, _ params: [String: JSONValue], cancelSession: String? = nil) async throws -> JSONValue {
+    func request(
+        _ method: String, _ params: [String: JSONValue], cancelSession: String? = nil
+    ) async throws -> JSONValue {
         let id = lock.withLock { () -> Int in
             nextId += 1
             return nextId - 1

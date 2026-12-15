@@ -111,9 +111,10 @@ extension MCPServer {
                 for sc in s.orderedScenes {
                     entries += s.history(sc.id).suffix(limit).map { (sc.id, $0) }
                 }
-                return text(entries.sorted { $0.1.time > $1.1.time }.prefix(limit).map { id, rev in
-                    "\(id) rev \(rev.rev)  \(rev.time)  \(rev.summary)"
-                }.joined(separator: "\n"))
+                return text(
+                    entries.sorted { $0.1.time > $1.1.time }.prefix(limit).map { id, rev in
+                        "\(id) rev \(rev.rev)  \(rev.time)  \(rev.summary)"
+                    }.joined(separator: "\n"))
             }
             let id = try a.str("scene")
             if let r = a["revert_to"]?.double {

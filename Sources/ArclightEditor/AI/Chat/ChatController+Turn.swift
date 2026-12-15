@@ -55,35 +55,37 @@ extension ChatController {
         let told = aside
         aside = nil
         let style = StyleLibrary.readProject(project)
-        let handoff = transcript.handoff(excluding: item)
         let needsHandoff = transcript.cliSession == nil && transcript.history.isEmpty
+        let handoff = needsHandoff || kind.acp != nil ? transcript.handoff(excluding: item) : nil
         let context = [
             needsHandoff ? handoff : nil,
             transcript.plan.map { "Plan: \($0.goal.prefix(240)) · Next: \($0.current?.title.prefix(200) ?? "done")" },
             told, note(), ChatPrompt.projectNote(ProjectNotes.read(project)),
             "Arclight motion editor · use project MCP only. Match adjacent cuts. No session_search or chat logs. Get consent for paid fal.ai.",
-            style == nil ? "Before new artwork, inspect the project and establish its visual style via style_set." : nil,
+            style == nil
+                ? "Before new artwork, inspect the project and establish its visual style via style_set." : nil,
             ChatPrompt.styleNote(style, project: project, library: style == nil ? StyleLibrary.all() : []),
             ChatPrompt.directionNote(ChatSettings.directionStages),
             ChatPrompt.soundNote(SoundNotes.read(project)),
         ].compactMap { $0 }
             .joined(separator: "\n")
-        let key: String? = switch kind {
-        case .api: KeychainStore.chatKey()
-        case .gateway: KeychainStore.vercelGatewayKey()
-        case .cli, .hermes, .codex, .antigravity, .opencode, .gemini: nil
-        }
-        let priorCodexTokens: ChatTokens =
+        let key: String? =
+            switch kind {
+            case .api: KeychainStore.chatKey()
+            case .gateway: KeychainStore.vercelGatewayKey()
+            case .cli, .hermes, .codex, .antigravity, .opencode, .gemini: nil
+            }
+        let priorSessionTokens: ChatTokens =
             (transcript.cliSession != nil)
             ? transcript.turns.reversed().prefix { $0.backend == kind }.reduce(ChatTokens()) { $0 + $1.tokens }
             : ChatTokens()
         let setup = Setup(
             kind: kind, model: ChatSettings.model, effort: ChatSettings.effort, cliPath: ChatSettings.cliPath,
-            hermesPath: ChatSettings.hermesPath, hermesModel: ChatSettings.hermesModel,
+            hermesPath: ChatSettings.acpPath, hermesModel: ChatSettings.acpModel,
             gatewayModel: ChatSettings.gatewayModel, codexPath: ChatSettings.codexPath,
             codexModel: ChatSettings.codexModel,
             key: key, history: transcript.history,
-            session: transcript.cliSession, priorCodexTokens: priorCodexTokens, web: ChatSettings.webSearch)
+            session: transcript.cliSession, priorSessionTokens: priorSessionTokens, web: ChatSettings.webSearch)
         let turnModel: String = {
             if setup.kind.acp != nil {
                 if !setup.hermesModel.isEmpty { return setup.hermesModel }
@@ -182,18 +184,24 @@ extension ChatController {
                 transcript.cliSession = b.cliSession
             }
             if let error {
-                if let id = transcript.turns.last?.item, transcript.items.contains(where: { $0.id == id && $0.kind == .choice }) {
+                if let id = transcript.turns.last?.item,
+                    transcript.items.contains(where: { $0.id == id && $0.kind == .choice })
+                {
                     transcript.clearAnswer(id)
                     transcript.plan?.waiting = true
                 }
                 let message = String(describing: error).lowercased()
-                if ["usage limit", "insufficient_quota", "quota exceeded", "credit balance", "429", "rate limit"].contains(where: message.contains) {
+                if ["usage limit", "insufficient_quota", "quota exceeded", "credit balance", "429", "rate limit"]
+                    .contains(where: message.contains)
+                {
                     limitedBackend = transcript.turns.last?.backend
                 }
                 backend?.close()
                 backend = nil
                 backendConfig = ""
-            } else if limitedBackend == transcript.turns.last?.backend { limitedBackend = nil }
+            } else if limitedBackend == transcript.turns.last?.backend {
+                limitedBackend = nil
+            }
             switch error {
             case nil: break
             case is CancellationError: transcript.items.append(ChatItem(kind: .notice, text: "Stopped."))
@@ -260,7 +268,7 @@ extension ChatController {
         var key: String?
         var history: [JSONValue]
         var session: String?
-        var priorCodexTokens: ChatTokens = ChatTokens()
+        var priorSessionTokens: ChatTokens = ChatTokens()
         var web: Bool
         var config: String {
             "\(kind)|\(model)|\(effort)|\(cliPath)|\(hermesPath)|\(hermesModel)|\(gatewayModel)|\(codexPath)|\(codexModel)|\(key?.hashValue ?? 0)|\(web)"
@@ -300,14 +308,16 @@ extension ChatController {
                 serverCommand: MCPSetup.executable,
                 session: setup.session)
         case .hermes, .antigravity, .opencode, .gemini:
-            guard let provider = setup.kind.acp, let exe = CLILocator.locate(name: provider.command, custom: setup.hermesPath) else {
+            guard let provider = setup.kind.acp,
+                let exe = CLILocator.locate(name: provider.command, custom: setup.hermesPath)
+            else {
                 throw ChatAPIError.stream(
                     "couldn't find \(setup.kind.title). Set its path in Settings ▸ AI ▸ Chat.")
             }
             made = ACPChatBackend(
                 executable: exe, model: setup.hermesModel, effort: setup.effort, projectPath: path,
                 serverCommand: MCPSetup.executable,
-                session: setup.session, provider: provider, priorTokens: setup.priorCodexTokens)
+                session: setup.session, provider: provider, priorTokens: setup.priorSessionTokens)
         case .codex:
             guard let exe = CLILocator.locateCodex(custom: setup.codexPath) else {
                 throw ChatAPIError.stream(
@@ -316,7 +326,7 @@ extension ChatController {
             made = CodexChatBackend(
                 executable: exe, model: setup.codexModel, effort: setup.effort, projectPath: path,
                 serverCommand: MCPSetup.executable,
-                session: setup.session, priorTokens: setup.priorCodexTokens)
+                session: setup.session, priorTokens: setup.priorSessionTokens)
         }
         await MainActor.run {
             backend?.close()

@@ -77,31 +77,48 @@ public enum ChatSettings {
     public static var cliChecks: [(ChatBackendKind, String, String)] {
         let values = read()
         let drivers: [ChatBackendKind] = [.hermes, .antigravity, .opencode, .gemini]
-        return [(.cli, "claude", cliPath), (.codex, "codex", codexPath)] + drivers.compactMap { kind in
-            guard let provider = kind.acp else { return nil }
-            let path = kind == .hermes ? values.hermesPath : values.acpPaths?[kind.rawValue]
-            return (kind, provider.command, path ?? "")
-        }
+        return [(.cli, "claude", cliPath), (.codex, "codex", codexPath)]
+            + drivers.compactMap { kind in
+                guard let provider = kind.acp else { return nil }
+                let path = kind == .hermes ? values.hermesPath : values.acpPaths?[kind.rawValue]
+                return (kind, provider.command, path ?? "")
+            }
     }
 
     public static var hermesPath: String {
+        get { read().hermesPath ?? "" }
+        set { update { $0.hermesPath = newValue } }
+    }
+
+    public static var hermesModel: String {
+        get { read().hermesModel ?? "" }
+        set { update { $0.hermesModel = newValue } }
+    }
+
+    public static var acpPath: String {
         get { backend == .hermes ? read().hermesPath ?? "" : read().acpPaths?[backend.rawValue] ?? "" }
         set {
             let kind = backend
             update {
-                if kind == .hermes { $0.hermesPath = newValue }
-                else { var values = $0.acpPaths ?? [:]; values[kind.rawValue] = newValue; $0.acpPaths = values }
+                if kind == .hermes {
+                    $0.hermesPath = newValue
+                } else {
+                    var values = $0.acpPaths ?? [:]; values[kind.rawValue] = newValue; $0.acpPaths = values
+                }
             }
         }
     }
 
-    public static var hermesModel: String {
+    public static var acpModel: String {
         get { backend == .hermes ? read().hermesModel ?? "" : read().acpModels?[backend.rawValue] ?? "" }
         set {
             let kind = backend
             update {
-                if kind == .hermes { $0.hermesModel = newValue }
-                else { var values = $0.acpModels ?? [:]; values[kind.rawValue] = newValue; $0.acpModels = values }
+                if kind == .hermes {
+                    $0.hermesModel = newValue
+                } else {
+                    var values = $0.acpModels ?? [:]; values[kind.rawValue] = newValue; $0.acpModels = values
+                }
             }
         }
     }

@@ -32,7 +32,8 @@ extension MCPServer {
                 "warning: font(s) not installed, using fallback: \(missing.sorted().joined(separator: ", ")) — see font_list"
             )
         }
-        let criticIssues = SceneCritic.analyze(scene, project: s.project, expr: (try? renderer().evaluator.expr) ?? ExprEngine())
+        let criticIssues = SceneCritic.analyze(
+            scene, project: s.project, expr: (try? renderer().evaluator.expr) ?? ExprEngine())
         if !criticIssues.isEmpty {
             lines.append("checks (fix errors before finishing):")
             for issue in criticIssues.prefix(8) {

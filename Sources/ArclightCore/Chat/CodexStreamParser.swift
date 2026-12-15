@@ -137,7 +137,8 @@ struct CodexStreamParser {
             return []
         case "image_generation", "image_generation_call":
             return feedNativeImageGen(item, id: id, completed: completed, now: now)
-        case _ where itemType.lowercased() == "extension" && item["kind"]?.string?.lowercased().contains("image_gen") == true:
+        case _
+        where itemType.lowercased() == "extension" && item["kind"]?.string?.lowercased().contains("image_gen") == true:
             return feedNativeImageGen(item, id: id, completed: completed, now: now)
         default:
             return []
@@ -273,7 +274,8 @@ struct CodexStreamParser {
         let ok = status != "failed" && status != "declined" && (exitCode == nil || exitCode == 0)
         let rawOut = (item["aggregated_output"]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let summary = rawOut.count > 400 ? String(rawOut.prefix(400)) + "…" : rawOut
-        return emitSimpleTool(id: id, name: "terminal", input: input, finished: finished, ok: ok, summary: summary, now: now)
+        return emitSimpleTool(
+            id: id, name: "terminal", input: input, finished: finished, ok: ok, summary: summary, now: now)
     }
 
     private mutating func feedWebSearch(_ item: JSONValue, id: String, completed: Bool, now: Date) -> [ChatEvent] {
@@ -291,7 +293,8 @@ struct CodexStreamParser {
         let summary = changes.compactMap { c in
             c["path"]?.string.map { (c["kind"]?.string.map { "\($0): " } ?? "") + $0 }
         }.joined(separator: ", ")
-        return emitSimpleTool(id: id, name: "patch", input: input, finished: completed, ok: ok, summary: summary, now: now)
+        return emitSimpleTool(
+            id: id, name: "patch", input: input, finished: completed, ok: ok, summary: summary, now: now)
     }
 
     private mutating func emitSimpleTool(

@@ -5,13 +5,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${VERSION:-0.1.9}"
+VERSION="${VERSION:-0.1.10}"
 swift build -c release
 BIN="$(swift build -c release --show-bin-path)/arclight"
 
 APP="dist/Arclight.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp CHANGELOG.md LICENSE "$APP/Contents/Resources/"
 cp "$BIN" "$APP/Contents/MacOS/arclight"
 # Debug symbols are 60% of the binary: they go to dist/Arclight.dSYM (for crash reports), not into the app.
 rm -rf dist/Arclight.dSYM

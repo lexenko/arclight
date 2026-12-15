@@ -54,7 +54,8 @@ public enum SceneCritic {
         var issues: [SceneIssue] = []
         var state = LayoutState()
         for (T, nodes) in samples {
-            issues += checkFrame2D(nodes: nodes, time: T, scene: scene, width: W, height: H, evaluator: ev, state: &state)
+            issues += checkFrame2D(
+                nodes: nodes, time: T, scene: scene, width: W, height: H, evaluator: ev, state: &state)
         }
         issues += checkSpanAndSize(scene, width: W, state: &state)
         issues += checkSpace(scene, samples: samples, width: W, height: H, evaluator: ev)
@@ -94,7 +95,9 @@ public enum SceneCritic {
     ) -> [SceneIssue] {
         let maskIds = Set(nodes.compactMap { $0.props["mask"]?["node"]?.string })
         let has3D = nodes.contains { $0.is3D }
-        let draw2D = nodes.filter { !$0.is3D && !maskIds.contains($0.node.id) && $0.opacity > 0.15 && $0.node.type != "group" }
+        let draw2D = nodes.filter {
+            !$0.is3D && !maskIds.contains($0.node.id) && $0.opacity > 0.15 && $0.node.type != "group"
+        }
         var rects: [String: CGRect] = [:]
         var texts: [(EvalNode, CGRect, String)] = []
         var issues: [SceneIssue] = []
@@ -198,7 +201,9 @@ public enum SceneCritic {
 
         if n.node.type == "text" {
             let s = n.node.start ?? 0, e = n.node.end ?? scene.duration
-            let steady = T >= s + 0.4 && T <= e - 0.3 && n.node.props["x"]?.isAnimated != true && n.node.props["y"]?.isAnimated != true
+            let steady =
+                T >= s + 0.4 && T <= e - 0.3 && n.node.props["x"]?.isAnimated != true
+                && n.node.props["y"]?.isAnimated != true
             let edgeClip = steady && (r.minX < -4 || r.maxX > W + 4 || r.minY < -4 || r.maxY > H + 4)
             guard outside > 0.15 || edgeClip else { return nil }
             state.clippedNodes.insert(n.node.id)
@@ -218,11 +223,17 @@ public enum SceneCritic {
     private static func clipMessage(_ r: CGRect, width W: Double, height H: Double, isText: Bool) -> String {
         var edges: [String] = []
         if r.minX < 0 { edges.append("\(Int((-r.minX).rounded()))px past left edge (minX=\(Int(r.minX.rounded())))") }
-        if r.maxX > W { edges.append("\(Int((r.maxX - W).rounded()))px past right edge (maxX=\(Int(r.maxX.rounded())) > \(Int(W)))") }
+        if r.maxX > W {
+            edges.append("\(Int((r.maxX - W).rounded()))px past right edge (maxX=\(Int(r.maxX.rounded())) > \(Int(W)))")
+        }
         if r.minY < 0 { edges.append("\(Int((-r.minY).rounded()))px past top edge (minY=\(Int(r.minY.rounded())))") }
-        if r.maxY > H { edges.append("\(Int((r.maxY - H).rounded()))px past bottom edge (maxY=\(Int(r.maxY.rounded())) > \(Int(H)))") }
+        if r.maxY > H {
+            edges.append(
+                "\(Int((r.maxY - H).rounded()))px past bottom edge (maxY=\(Int(r.maxY.rounded())) > \(Int(H)))")
+        }
         let detail = edges.isEmpty ? "off-screen" : edges.joined(separator: ", ")
-        return isText ? "clipped \(detail) — shift x/y inside canvas or reduce size" : "completely off-screen (\(detail))"
+        return isText
+            ? "clipped \(detail) — shift x/y inside canvas or reduce size" : "completely off-screen (\(detail))"
     }
 
     private static func checkOverlaps(
@@ -264,10 +275,14 @@ public enum SceneCritic {
         var out: [SceneIssue] = []
         for (idx, n) in nodes.enumerated() where n.node.type == "text" {
             guard !state.contrastNodes.contains(n.node.id), let r = rects[n.node.id] else { continue }
-            guard let fg = n.color("color") ?? n.color("fill") ?? RGBA.parse(ev.resolve("$fg")), fg.a > 0.4 else { continue }
+            guard let fg = n.color("color") ?? n.color("fill") ?? RGBA.parse(ev.resolve("$fg")), fg.a > 0.4 else {
+                continue
+            }
             let center = CGPoint(x: r.midX, y: r.midY)
             let hasBacking = nodes[..<idx].contains { prev in
-                guard prev.node.type == "shape" || prev.node.type == "image", let pr = rects[prev.node.id] else { return false }
+                guard prev.node.type == "shape" || prev.node.type == "image", let pr = rects[prev.node.id] else {
+                    return false
+                }
                 return pr.contains(center)
             }
             guard !hasBacking else { continue }
@@ -277,7 +292,9 @@ public enum SceneCritic {
                 out.append(
                     SceneIssue(
                         severity: .warning, category: .contrast, node: n.node.id, time: T,
-                        message: String(format: "low contrast %.1f:1 against background — adjust color or add backing shape", ratio)))
+                        message: String(
+                            format: "low contrast %.1f:1 against background — adjust color or add backing shape", ratio)
+                    ))
             }
         }
         return out
@@ -292,14 +309,19 @@ public enum SceneCritic {
                 out.append(
                     SceneIssue(
                         severity: .warning, category: .layout, node: n.id, time: a,
-                        message: String(format: "visible for only %.2fs — hold text >= 1.2s so viewers can read it", b - a)))
+                        message: String(
+                            format: "visible for only %.2fs — hold text >= 1.2s so viewers can read it", b - a)))
             }
-            if W >= 1280, case .value(let v)? = n.props["size"], let sz = v.double, sz < 20, !state.tinyWarned.contains(n.id) {
+            if W >= 1280, case .value(let v)? = n.props["size"], let sz = v.double, sz < 20,
+                !state.tinyWarned.contains(n.id)
+            {
                 state.tinyWarned.insert(n.id)
                 out.append(
                     SceneIssue(
                         severity: .warning, category: .layout, node: n.id,
-                        message: "text size \(Format.number(sz))px is very small on \(Int(W))px canvas (>= 24px recommended)"))
+                        message:
+                            "text size \(Format.number(sz))px is very small on \(Int(W))px canvas (>= 24px recommended)"
+                    ))
             }
         }
         return out
@@ -318,13 +340,16 @@ public enum SceneCritic {
                     message: "static scene — animate layers (keyframes, reveal, expressions) or camera"))
         }
         let staticStartZero = scene.nodes.filter {
-            $0.type != "group" && $0.props["inside"] != .value(.bool(true)) && ($0.start ?? 0) <= 0.01 && !isNodeAnimated($0)
+            $0.type != "group" && $0.props["inside"] != .value(.bool(true)) && ($0.start ?? 0) <= 0.01
+                && !isNodeAnimated($0)
         }
         if scene.camera?.isAnimated != true, staticStartZero.count >= 5 {
             out.append(
                 SceneIssue(
                     severity: .warning, category: .motion, node: nil, time: 0,
-                    message: "\(staticStartZero.count) layers appear statically at t=0 — stagger entrances or split into timed beats"))
+                    message:
+                        "\(staticStartZero.count) layers appear statically at t=0 — stagger entrances or split into timed beats"
+                ))
         }
         if scene.duration >= 3, scene.camera?.isAnimated != true {
             let maskIds = Set(scene.nodes.compactMap { $0.props["mask"]?.json["node"]?.string })

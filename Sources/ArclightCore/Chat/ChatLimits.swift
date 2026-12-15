@@ -104,7 +104,9 @@ public struct ChatLimits: Codable, Equatable, Sendable {
             windows: windows, observed: now)
     }
 
-    public init?(apiHeaders: [String: String], httpStatus: Int = 200, now: Date = Date(), source: ChatBackendKind = .api) {
+    public init?(
+        apiHeaders: [String: String], httpStatus: Int = 200, now: Date = Date(), source: ChatBackendKind = .api
+    ) {
         var h: [String: String] = [:]
         for (k, v) in apiHeaders { h[k.lowercased()] = v }
         let iso = ISO8601DateFormatter()

@@ -4,8 +4,8 @@ import SwiftUI
 struct ChatBrainMenu: View {
     @State private var backend = ChatSettings.backend
     @State private var model = ChatSettings.model
-    @State private var hermesModel = ChatSettings.hermesModel
-    @State private var hermesPath = ChatSettings.hermesPath
+    @State private var hermesModel = ChatSettings.acpModel
+    @State private var hermesPath = ChatSettings.acpPath
     @State private var hermesCatalog = HermesModelCatalog.Snapshot()
     @State private var loadingHermes = false
     @State private var gatewayModel = ChatSettings.gatewayModel
@@ -47,18 +47,19 @@ struct ChatBrainMenu: View {
             if backend == .gateway { loadGatewayModels() }
         }
         .onReceive(NotificationCenter.default.publisher(for: .chatSettingsChanged)) { _ in
-            let backendChanged = backend != ChatSettings.backend || hermesPath != ChatSettings.hermesPath
+            let backendChanged = backend != ChatSettings.backend || hermesPath != ChatSettings.acpPath
             if backendChanged { hermesCatalog = .init() }
             backend = ChatSettings.backend
             model = ChatSettings.model
-            hermesModel = ChatSettings.hermesModel
-            hermesPath = ChatSettings.hermesPath
+            hermesModel = ChatSettings.acpModel
+            hermesPath = ChatSettings.acpPath
             gatewayModel = ChatSettings.gatewayModel
             codexModel = ChatSettings.codexModel
             effort = ChatSettings.effort
             if backend.acp != nil, backendChanged || hermesCatalog.models.isEmpty { loadHermesModels() }
             if backend == .codex { codexCatalog = CodexModelCatalog.load() }
-            if backend == .gateway, backendChanged || gatewayCatalog.count <= VercelGatewayCatalog.fallbackModels.count {
+            if backend == .gateway, backendChanged || gatewayCatalog.count <= VercelGatewayCatalog.fallbackModels.count
+            {
                 loadGatewayModels()
             }
         }
@@ -93,7 +94,7 @@ struct ChatBrainMenu: View {
                         catalog: hermesCatalog, selected: hermesModel, loading: loadingHermes,
                         showAISettingsLink: true, onReload: { loadHermesModels(force: true) }
                     ) { id in
-                        ChatSettings.hermesModel = id; hermesModel = id
+                        ChatSettings.acpModel = id; hermesModel = id
                         NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
                         modelPopover = false
                     }
@@ -179,7 +180,7 @@ struct ChatBrainMenu: View {
 
     private func loadHermesModels(force: Bool = false) {
         guard let provider = backend.acp else { return }
-        let custom = ChatSettings.hermesPath
+        let custom = ChatSettings.acpPath
         Task.detached {
             guard let exe = CLILocator.locate(name: provider.command, custom: custom) else { return }
             if !force, let cached = HermesModelCatalog.cached(for: exe) {
@@ -202,16 +203,18 @@ struct HarnessMenu: View {
     @State private var show = false
 
     var body: some View {
-        Button { show.toggle() } label: {
+        Button {
+            show.toggle()
+        } label: {
             Label(selected.title + " · Switch", systemImage: "arrow.triangle.2.circlepath")
                 .font(UI.small).foregroundStyle(UI.accent)
         }.buttonStyle(.plain)
-        .fastPopover(isPresented: $show, edge: .top, align: .leading) {
-            ConnectionPickerContent(selected: selected) { kind in
-                ChatSettings.backend = kind
-                NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                show = false
-            }.popoverChrome(width: 340)
-        }
+            .fastPopover(isPresented: $show, edge: .top, align: .leading) {
+                ConnectionPickerContent(selected: selected) { kind in
+                    ChatSettings.backend = kind
+                    NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
+                    show = false
+                }.popoverChrome(width: 340)
+            }
     }
 }

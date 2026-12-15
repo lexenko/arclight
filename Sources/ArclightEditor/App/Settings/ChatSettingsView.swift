@@ -7,8 +7,8 @@ struct ChatSettingsView: View {
     @State private var effort = ChatSettings.effort
     @State private var stages = Set(ChatSettings.directionStages)
     @State private var web = ChatSettings.webSearch
-    @State private var hermesPath = ChatSettings.hermesPath
-    @State private var hermesModel = ChatSettings.hermesModel
+    @State private var hermesPath = ChatSettings.acpPath
+    @State private var hermesModel = ChatSettings.acpModel
     @State private var hermesCatalog = HermesModelCatalog.Snapshot()
     @State private var hermesFound: String?
     @State private var checkingHermes = false
@@ -59,10 +59,10 @@ struct ChatSettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: .chatSettingsChanged)) { _ in
             let changed = backend != ChatSettings.backend
             backend = ChatSettings.backend
-            hermesPath = ChatSettings.hermesPath
+            hermesPath = ChatSettings.acpPath
             if changed && backend.acp != nil { hermesCatalog = .init(); detectHermes() }
             model = ChatSettings.model
-            hermesModel = ChatSettings.hermesModel
+            hermesModel = ChatSettings.acpModel
             gatewayModel = ChatSettings.gatewayModel
             codexModel = ChatSettings.codexModel
             effort = ChatSettings.effort
@@ -104,7 +104,7 @@ struct ChatSettingsView: View {
             found: hermesFound,
             checking: checkingHermes
         ) {
-            ChatSettings.hermesPath = hermesPath
+            ChatSettings.acpPath = hermesPath
             NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
             detectHermes(force: true)
         }
@@ -122,7 +122,7 @@ struct ChatSettingsView: View {
                     loading: checkingHermes,
                     onReload: { detectHermes(force: true) }
                 ) { id in
-                    ChatSettings.hermesModel = id
+                    ChatSettings.acpModel = id
                     hermesModel = id
                     NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
                     modelPopover = false
@@ -425,7 +425,10 @@ struct ConnectionPickerContent: View {
         VStack(alignment: .leading, spacing: 2) {
             SmallCapsLabel("Chat Connection").padding(.horizontal, 6).padding(.bottom, 2)
             ForEach(options, id: \.kind) { o in
-                OptionRow(title: o.title + (installed.contains(o.kind) ? " · Detected" : ""), detail: o.detail, on: o.kind == selected) {
+                OptionRow(
+                    title: o.title + (installed.contains(o.kind) ? " · Detected" : ""), detail: o.detail,
+                    on: o.kind == selected
+                ) {
                     onSelect(o.kind)
                 }
             }
@@ -433,9 +436,10 @@ struct ConnectionPickerContent: View {
         .task {
             let checks = ChatSettings.cliChecks
             installed = await Task.detached {
-                Set(checks.compactMap { kind, command, custom in
-                    CLILocator.locate(name: command, custom: custom) == nil ? nil : kind
-                })
+                Set(
+                    checks.compactMap { kind, command, custom in
+                        CLILocator.locate(name: command, custom: custom) == nil ? nil : kind
+                    })
             }.value
         }
     }

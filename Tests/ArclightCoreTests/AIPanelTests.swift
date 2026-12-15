@@ -162,6 +162,35 @@ struct AIPanelTests {
         #expect(MCPHarness.other.snippet(executable: tricky).contains(#""mcpServers""#))
         #expect(MCPHarness.codexToml.snippet(executable: tricky).contains("[mcp_servers.arclight]"))
         #expect(
-            MCPHarness.codexToml.snippet(executable: tricky).contains(#"command = "/Applications/My \"Arc\" $App/arclight""#))
+            MCPHarness.codexToml.snippet(executable: tricky).contains(
+                #"command = "/Applications/My \"Arc\" $App/arclight""#))
+    }
+}
+
+extension AIPanelTests {
+    @Test func rowHoverAndOldPartialUsage() throws {
+        let now = Date()
+        var turn = ChatTurn(item: "u", backend: .hermes, model: "qwen", started: now)
+        turn.finished = now.addingTimeInterval(3)
+        let items = [
+            ChatItem(id: "u", kind: .user, text: "go"),
+            ChatItem(kind: .assistant, text: "Checking the scene"),
+            ChatItem(kind: .tool, text: "scene_get"),
+            ChatItem(kind: .choice, text: "Pick a style"),
+        ]
+        let lines = ChatLine.lines(items, turns: [turn], running: false)
+        #expect(lines.dropFirst().allSatisfy { $0.turn?.tokensPerSecond != nil })
+        #expect(lines.last?.turn?.tokens.isEmpty == true)
+    }
+
+    @Test func previewsStayInProjectAssets() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let assets = root.appendingPathComponent("assets")
+        try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
+        try Data().write(to: assets.appendingPathComponent("my art.png"))
+        try Data().write(to: root.appendingPathComponent("private.png"))
+        let tool = ChatItem(kind: .tool, text: "assets/my art.png\nassets/../private.png")
+        #expect(ChatToolRow.previews(tool, project: root).map(\.lastPathComponent) == ["my art.png"])
     }
 }

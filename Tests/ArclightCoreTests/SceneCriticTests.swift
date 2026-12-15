@@ -35,11 +35,17 @@ import Testing
         overlap.background = .value("#101014")
         var t1 = Node(
             id: "t1", type: "text",
-            props: ["text": .value("FIRST BEAT"), "size": .value(96), "x": .value(960), "y": .value(540), "align": .value("center")])
+            props: [
+                "text": .value("FIRST BEAT"), "size": .value(96), "x": .value(960), "y": .value(540),
+                "align": .value("center"),
+            ])
         t1.start = 0; t1.end = 4
         var t2 = Node(
             id: "t2", type: "text",
-            props: ["text": .value("SECOND BEAT"), "size": .value(96), "x": .value(960), "y": .value(548), "align": .value("center")])
+            props: [
+                "text": .value("SECOND BEAT"), "size": .value(96), "x": .value(960), "y": .value(548),
+                "align": .value("center"),
+            ])
         t2.start = 1.5; t2.end = 4
         overlap.nodes = [t1, t2]
         let overlapIssues = SceneCritic.analyze(overlap, project: project)
@@ -111,9 +117,14 @@ import Testing
         #expect(issues.contains { $0.severity == .error && $0.node == "camera" && $0.message.contains("outside room") })
         #expect(issues.contains { $0.severity == .error && $0.node == "sunk" && $0.message.contains("set y=1090") })
         #expect(issues.contains { $0.severity == .warning && $0.node == "floater" && $0.message.contains("floats") })
-        #expect(issues.contains { $0.severity == .warning && $0.node == "lampPool" && $0.message.contains("floats in mid-air") })
-        #expect(issues.contains { $0.severity == .warning && $0.node == "flatLabel" && $0.message.contains("\"3d\":true") })
-        #expect(issues.contains { $0.severity == .warning && $0.category == .contrast && $0.message.contains("very dark") })
+        #expect(
+            issues.contains {
+                $0.severity == .warning && $0.node == "lampPool" && $0.message.contains("floats in mid-air")
+            })
+        #expect(
+            issues.contains { $0.severity == .warning && $0.node == "flatLabel" && $0.message.contains("\"3d\":true") })
+        #expect(
+            issues.contains { $0.severity == .warning && $0.category == .contrast && $0.message.contains("very dark") })
         #expect(issues.contains { $0.severity == .warning && $0.category == .contrast && $0.message.contains("grain") })
     }
 
@@ -186,7 +197,8 @@ import Testing
 
         scene.nodes = [g1, p1, g2, p2, g3, p3, p4]
         let issues = SceneCritic.analyze(scene, project: project)
-        #expect(issues.contains { $0.category == .motion && $0.message.contains("visual layers animate independently") })
+        #expect(
+            issues.contains { $0.category == .motion && $0.message.contains("visual layers animate independently") })
         #expect(issues.contains { $0.category == .motion && $0.message.contains("abrupt slideshow cuts") })
     }
 }

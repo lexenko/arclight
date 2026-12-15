@@ -26,11 +26,17 @@ public enum CodexModelCatalog {
     }
 
     public static let fallbackModels: [CodexModelOption] = [
-        CodexModelOption(id: "gpt-5.4", name: "GPT-5.4", summary: "Frontier coding & reasoning", contextWindow: 1_050_000),
-        CodexModelOption(id: "gpt-5.3-codex", name: "GPT-5.3 Codex", summary: "Fast autonomous coding", contextWindow: 400_000),
-        CodexModelOption(id: "gpt-5.2-codex", name: "GPT-5.2 Codex", summary: "Long-horizon coding", contextWindow: 400_000),
-        CodexModelOption(id: "gpt-5.1-codex-max", name: "GPT-5.1 Codex Max", summary: "Deep reasoning & coding", contextWindow: 400_000),
-        CodexModelOption(id: "gpt-5.1-codex-mini", name: "GPT-5.1 Codex Mini", summary: "Fastest & lightest", contextWindow: 400_000),
+        CodexModelOption(
+            id: "gpt-5.4", name: "GPT-5.4", summary: "Frontier coding & reasoning", contextWindow: 1_050_000),
+        CodexModelOption(
+            id: "gpt-5.3-codex", name: "GPT-5.3 Codex", summary: "Fast autonomous coding", contextWindow: 400_000),
+        CodexModelOption(
+            id: "gpt-5.2-codex", name: "GPT-5.2 Codex", summary: "Long-horizon coding", contextWindow: 400_000),
+        CodexModelOption(
+            id: "gpt-5.1-codex-max", name: "GPT-5.1 Codex Max", summary: "Deep reasoning & coding",
+            contextWindow: 400_000),
+        CodexModelOption(
+            id: "gpt-5.1-codex-mini", name: "GPT-5.1 Codex Mini", summary: "Fastest & lightest", contextWindow: 400_000),
         CodexModelOption(id: "o3", name: "o3", summary: "Reasoning model", contextWindow: 200_000),
     ]
 

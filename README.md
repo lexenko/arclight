@@ -12,7 +12,7 @@ and edits scenes through Arclight's MCP server while you watch the changes appea
 by hand with a timeline, keyframes and an inspector. Rendering is Metal; export is H.264, HEVC, ProRes 4444 with alpha or
 a PNG sequence.
 
-> **Alpha.** This is Arclight 0.1.9. Expect rough edges. The project format may still
+> **Alpha.** This is Arclight 0.1.10. Expect rough edges. The project format may still
 > change before 1.0; older projects keep loading. See the [changelog](CHANGELOG.md).
 
 <p align="center"><img src="docs/assets/demo.gif" alt="The kinetic-type example, rendered by Arclight"><br>
@@ -45,7 +45,7 @@ bigger" is one small edit), and your look lives in reusable theme tokens, templa
   the exact fix (`set y=1090`), so cheaper models correct themselves. Also on the command line: `arclight critique`.
 - **Free asset library**: CC0 3D models and PBR textures from Poly Haven, CC sounds and music from Openverse, and
   motion sound effects synthesised on the device, with a `mix_check` for levels. No key, no cost.
-- **Chat in the editor**: talk to the AI inside the app, through the Anthropic API, Vercel AI Gateway, OpenAI Codex CLI (`codex exec`), Hermes Agent (OpenRouter, Alibaba Token Plan and others), or Claude CLI; it settles the brief, look, storyboard and motion with you before building a scene.
+- **Chat in the editor**: talk to the AI inside the app, through the Anthropic API, Vercel AI Gateway, OpenAI Codex CLI (`codex exec`), Hermes Agent, Antigravity, OpenCode, Gemini CLI, or Claude CLI; it settles the brief, look, storyboard and motion with you before building a scene.
 - **YouTube thumbnails**: a second workspace (**⌘2**) with artboards, layer effects (blend modes, clipping, masks,
   outline, shadow, glow, blur, colour adjustments), templates, A/B variants, frames pulled from your video and
   reference analysis, exported as PNG or JPG under YouTube's 2 MB limit.
@@ -64,7 +64,7 @@ bigger" is one small edit), and your look lives in reusable theme tokens, templa
 - **Sound**: sound-effect clips over the music or voiceover; the AI finds free CC sounds and music on the web,
   synthesises motion effects (whoosh, pop, riser, impact…) on the device, speaks voiceovers, generates audio on
   fal.ai, and marks beats and phrases to animate to.
-- **Design system**: theme tokens (`$fg`, `$accent`, `$display`, …), built-in theme presets, templates with
+- **Design system**: theme tokens (`$fg`, `$accent`, `$display`, …), reusable Visual Style profiles, templates with
   parameters, and symbol packs made of SVG paths.
 - **No third-party packages**: Swift, Metal, AVFoundation and JavaScriptCore.
 
@@ -199,6 +199,7 @@ another app. Choose the connection in **Settings ▸ AI ▸ Chat**:
 - **OpenAI Codex CLI**: the chat runs through your local `codex` CLI (`codex exec`) using your ChatGPT or OpenAI
   login and inline Arclight MCP tools, with streaming reasoning, plans, frame previews and model selection from
   `~/.codex/config.toml` / `models_cache.json`.
+- **Antigravity, OpenCode and Gemini CLI** use local ACP connections. Install and sign in to your preferred CLI first. Select it from the chat model menu or AI Settings. Switching connections sends a bounded summary of earlier messages to the new provider on your next turn.
 - **Hermes Agent**: the chat runs through the Hermes installed on your Mac, on the providers, models and
   credentials you set up there (OpenRouter, Alibaba Token Plan and others), so cheaper models work too. When Hermes
   wants to run one of its own tools (a shell command, a file write), the chat asks you first.

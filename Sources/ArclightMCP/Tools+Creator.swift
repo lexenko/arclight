@@ -14,7 +14,8 @@ extension MCPServer {
     private func thumbnailVariantsTool() -> Tool {
         Tool(
             name: "thumbnail_variants",
-            description: "Create A/B thumbnail variants from explicit variants:[{name?,ops}] or auto axis (color|zoom|background).",
+            description:
+                "Create A/B thumbnail variants from explicit variants:[{name?,ops}] or auto axis (color|zoom|background).",
             schema: schema(
                 [
                     "thumbnail": prop("string"),
@@ -53,7 +54,8 @@ extension MCPServer {
     private func frameExtractTool() -> Tool {
         Tool(
             name: "frame_extract",
-            description: "Extract video/scene frames into assets/ and optionally insert the first as a full-bleed thumbnail layer.",
+            description:
+                "Extract video/scene frames into assets/ and optionally insert the first as a full-bleed thumbnail layer.",
             schema: schema(
                 [
                     "video": prop("string"),
@@ -117,7 +119,8 @@ extension MCPServer {
     private func referenceAddTool() -> Tool {
         Tool(
             name: "reference_add",
-            description: "Attach a reference thumbnail (YouTube URL/id, file path, or asset) to a thumbnail page for analysis.",
+            description:
+                "Attach a reference thumbnail (YouTube URL/id, file path, or asset) to a thumbnail page for analysis.",
             schema: schema(
                 [
                     "thumbnail": prop("string"),
@@ -151,7 +154,8 @@ extension MCPServer {
     private func referenceAnalyzeTool() -> Tool {
         Tool(
             name: "reference_analyze",
-            description: "Analyze a reference image on-device: palette, detected text, faces, focal point, layout notes + preview.",
+            description:
+                "Analyze a reference image on-device: palette, detected text, faces, focal point, layout notes + preview.",
             schema: schema(["asset": prop("string")], required: ["asset"]), readOnly: true
         ) { [unowned self] a in
             let s = try requireStore()

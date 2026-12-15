@@ -13,7 +13,8 @@ extension MCPServer {
     private func renderFramesTool() -> Tool {
         Tool(
             name: "render_frames",
-            description: "Render up to 9 frames of a scene as one labelled JPEG contact sheet (default scale 0.25) plus critic errors.",
+            description:
+                "Render up to 9 frames of a scene as one labelled JPEG contact sheet (default scale 0.25) plus critic errors.",
             schema: schema(
                 [
                     "scene": prop("string"),
@@ -34,8 +35,11 @@ extension MCPServer {
                 times: times, scale: scale)
             if let path = a["save"]?.string { try ImageFile.writePNG(img, to: outputURL(path, in: s)) }
             guard let jpg = ContactSheet.jpeg(img) else { throw ToolError("encode failed") }
-            var caption = "\(scene.id) rev \(scene.rev) at t=\(times.map { String(format: "%g", $0) }.joined(separator: ", "))"
-            let errs = SceneCritic.analyze(scene, project: s.project, expr: r.evaluator.expr).filter { $0.severity == .error }
+            var caption =
+                "\(scene.id) rev \(scene.rev) at t=\(times.map { String(format: "%g", $0) }.joined(separator: ", "))"
+            let errs = SceneCritic.analyze(scene, project: s.project, expr: r.evaluator.expr).filter {
+                $0.severity == .error
+            }
             if !errs.isEmpty {
                 caption += "\ncritic errors (\(errs.count)): " + errs.prefix(4).map(\.line).joined(separator: " | ")
             }

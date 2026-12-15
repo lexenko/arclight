@@ -26,13 +26,13 @@ import Testing
         #expect(CodexModelCatalog.contextWindow(for: "gpt-5.4") == 1_050_000)
 
         let toml = """
-        # primary setting
-        model_reasoning_effort = "medium"
-        model = "gpt-5.3-codex" # active model
+            # primary setting
+            model_reasoning_effort = "medium"
+            model = "gpt-5.3-codex" # active model
 
-        [profiles.fast]
-        model = "o3"
-        """
+            [profiles.fast]
+            model = "o3"
+            """
         try Data(toml.utf8).write(to: dir.appendingPathComponent("config.toml"))
 
         let cache: JSONValue = [
@@ -88,9 +88,9 @@ import Testing
 
         let script = dir.appendingPathComponent("codex")
         let body = """
-        #!/bin/sh
-        echo "codex-cli 0.42.0"
-        """
+            #!/bin/sh
+            echo "codex-cli 0.42.0"
+            """
         try Data(body.utf8).write(to: script)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
 
@@ -180,7 +180,10 @@ import Testing
         #expect(
             events.contains(
                 .toolEnd(id: "m2", ok: true, summary: "Rendered frame 1", image: Data([0x89, 0x50, 0x4E, 0x47]))))
-        #expect(events.contains { if case .choice(let c) = $0 { return c.id == "m3" && c.stage == .look }; return false })
+        #expect(
+            events.contains {
+                if case .choice(let c) = $0 { return c.id == "m3" && c.stage == .look }; return false
+            })
         #expect(events.contains(.toolStart(id: "c1", name: "terminal", input: #"{"command":"ls"}"#)))
         #expect(events.contains(.toolEnd(id: "c1", ok: true, summary: "main.json", image: nil)))
         #expect(events.contains(.toolStart(id: "w1", name: "web_search", input: #"{"query":"motion curves"}"#)))
@@ -238,19 +241,19 @@ import Testing
         let logFile = dir.appendingPathComponent("invocations.log")
         let mock = dir.appendingPathComponent("mock-codex")
         let script = """
-        #!/bin/sh
-        LOG="\(logFile.path)"
-        STDIN_DATA="$(cat)"
-        printf 'ARGS:%s\nSTDIN:%s\n---\n' "$*" "$STDIN_DATA" >> "$LOG"
-        if printf '%s' "$*" | grep -q 'default_tools_approval_mode'; then
-          echo "unknown config key default_tools_approval_mode" >&2
-          exit 2
-        fi
-        echo '{"type":"thread.started","thread_id":"th-mock-1"}'
-        echo '{"type":"turn.started"}'
-        echo '{"type":"item.completed","item":{"id":"a1","type":"agent_message","text":"Mock reply"}}'
-        echo '{"type":"turn.completed","usage":{"input_tokens":50,"cached_input_tokens":10,"output_tokens":12}}'
-        """
+            #!/bin/sh
+            LOG="\(logFile.path)"
+            STDIN_DATA="$(cat)"
+            printf 'ARGS:%s\nSTDIN:%s\n---\n' "$*" "$STDIN_DATA" >> "$LOG"
+            if printf '%s' "$*" | grep -q 'default_tools_approval_mode'; then
+              echo "unknown config key default_tools_approval_mode" >&2
+              exit 2
+            fi
+            echo '{"type":"thread.started","thread_id":"th-mock-1"}'
+            echo '{"type":"turn.started"}'
+            echo '{"type":"item.completed","item":{"id":"a1","type":"agent_message","text":"Mock reply"}}'
+            echo '{"type":"turn.completed","usage":{"input_tokens":50,"cached_input_tokens":10,"output_tokens":12}}'
+            """
         try Data(script.utf8).write(to: mock)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: mock.path)
 
@@ -276,7 +279,9 @@ import Testing
         #expect(c2.events.contains(.text("Mock reply")))
 
         let log = try String(contentsOf: logFile, encoding: .utf8)
-        let runs = log.components(separatedBy: "---\n").filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let runs = log.components(separatedBy: "---\n").filter {
+            !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
         #expect(runs.count == 3)
         #expect(runs[1].contains("<arclight_instructions>"))
         #expect(runs[1].contains("First prompt"))
@@ -356,16 +361,16 @@ import Testing
 
         let mock = dir.appendingPathComponent("mock-codex")
         let script = """
-        #!/bin/sh
-        cat >/dev/null
-        echo '{"type":"thread.started","thread_id":"th-2turn"}'
-        echo '{"type":"turn.started"}'
-        echo '{"type":"item.started","item":{"id":"item_1","type":"mcp_tool_call","server":"arclight","tool":"mcp__arclight__scene_get","arguments":{"scene":"s1"},"status":"in_progress"}}'
-        echo '{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"arclight","tool":"mcp__arclight__scene_get","arguments":{"scene":"s1"},"status":"completed","result":{"content":[{"type":"text","text":"ok"}]}}}'
-        echo '{"type":"item.started","item":{"id":"item_2","type":"mcp_tool_call","server":"arclight","tool":"mcp__arclight__ask_choice","arguments":{"stage":"look","question":"Pick?","options":[{"id":"a","title":"A"}]},"status":"in_progress"}}'
-        echo '{"type":"item.completed","item":{"id":"item_2","type":"mcp_tool_call","server":"arclight","tool":"mcp__arclight__ask_choice","arguments":{"stage":"look","question":"Pick?","options":[{"id":"a","title":"A"}]},"status":"completed","result":{"content":[{"type":"text","text":"Shown"}]}}}'
-        echo '{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":5}}'
-        """
+            #!/bin/sh
+            cat >/dev/null
+            echo '{"type":"thread.started","thread_id":"th-2turn"}'
+            echo '{"type":"turn.started"}'
+            echo '{"type":"item.started","item":{"id":"item_1","type":"mcp_tool_call","server":"arclight","tool":"mcp__arclight__scene_get","arguments":{"scene":"s1"},"status":"in_progress"}}'
+            echo '{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"arclight","tool":"mcp__arclight__scene_get","arguments":{"scene":"s1"},"status":"completed","result":{"content":[{"type":"text","text":"ok"}]}}}'
+            echo '{"type":"item.started","item":{"id":"item_2","type":"mcp_tool_call","server":"arclight","tool":"mcp__arclight__ask_choice","arguments":{"stage":"look","question":"Pick?","options":[{"id":"a","title":"A"}]},"status":"in_progress"}}'
+            echo '{"type":"item.completed","item":{"id":"item_2","type":"mcp_tool_call","server":"arclight","tool":"mcp__arclight__ask_choice","arguments":{"stage":"look","question":"Pick?","options":[{"id":"a","title":"A"}]},"status":"completed","result":{"content":[{"type":"text","text":"Shown"}]}}}'
+            echo '{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":5}}'
+            """
         try Data(script.utf8).write(to: mock)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: mock.path)
 
@@ -379,9 +384,15 @@ import Testing
         try await backend.send("Turn 2", attachments: [], context: nil) { c2.add($0) }
 
         func extract(_ events: [ChatEvent]) -> (startID: String?, endID: String?, choiceID: String?) {
-            let s = events.compactMap { if case .toolStart(let id, _, _) = $0 { return id }; return nil }.first
-            let e = events.compactMap { if case .toolEnd(let id, _, _, _) = $0 { return id }; return nil }.first
-            let c = events.compactMap { if case .choice(let ch) = $0 { return ch.id }; return nil }.first
+            let s = events.compactMap {
+                if case .toolStart(let id, _, _) = $0 { return id }; return nil
+            }.first
+            let e = events.compactMap {
+                if case .toolEnd(let id, _, _, _) = $0 { return id }; return nil
+            }.first
+            let c = events.compactMap {
+                if case .choice(let ch) = $0 { return ch.id }; return nil
+            }.first
             return (s, e, c)
         }
 
@@ -403,8 +414,14 @@ import Testing
             #"{"type":"item.completed","item":{"id":"c1","type":"mcp_tool_call","server":"arclight","tool":"mcp__arclight__ask_choice","arguments":{"stage":"brief","question":"Ready?"},"status":"completed","result":{"content":[{"type":"text","text":"Shown"}]}}}"#,
         ]
         let events = lines.flatMap { p.feed(Data($0.utf8)) }
-        #expect(events.contains { if case .plan(let pl) = $0 { return pl.goal == "Animate" }; return false })
-        #expect(events.contains { if case .choice(let ch) = $0 { return ch.question == "Ready?" }; return false })
+        #expect(
+            events.contains {
+                if case .plan(let pl) = $0 { return pl.goal == "Animate" }; return false
+            })
+        #expect(
+            events.contains {
+                if case .choice(let ch) = $0 { return ch.question == "Ready?" }; return false
+            })
     }
 
     @Test func legacyTranscriptDecodeDeduplicatesIDsAndPreservesTurnMapping() throws {
@@ -412,14 +429,18 @@ import Testing
         var t = ChatTranscript()
         t.items = [
             ChatItem(id: "u1", kind: .user, text: "Hi", created: t0),
-            ChatItem(id: "item_3", kind: .tool, text: "first", tool: "scene_get", ok: true, created: t0.addingTimeInterval(1)),
+            ChatItem(
+                id: "item_3", kind: .tool, text: "first", tool: "scene_get", ok: true, created: t0.addingTimeInterval(1)
+            ),
             ChatItem(
                 id: "item_8", kind: .choice, text: "Which look?",
                 choice: ChatChoice(
                     id: "item_8", stage: .look, question: "Which look?",
                     answer: ChatChoice.Answer(picked: ["a"])),
                 created: t0.addingTimeInterval(2)),
-            ChatItem(id: "item_3", kind: .tool, text: "second", tool: "scene_get", ok: true, created: t0.addingTimeInterval(11)),
+            ChatItem(
+                id: "item_3", kind: .tool, text: "second", tool: "scene_get", ok: true,
+                created: t0.addingTimeInterval(11)),
             ChatItem(
                 id: "item_15", kind: .choice, text: "Storyboard 1?",
                 choice: ChatChoice(id: "item_15", stage: .storyboard, question: "Storyboard 1?"),
@@ -463,8 +484,10 @@ import Testing
             ChatItem(id: "dup", kind: .tool, text: "a", tool: "scene_get", ok: true),
             ChatItem(id: "n1", kind: .notice, text: "sep"),
             ChatItem(id: "dup", kind: .tool, text: "b", tool: "scene_get", ok: true),
-            ChatItem(id: "cdup", kind: .choice, text: "Q1", choice: ChatChoice(id: "cdup", stage: .look, question: "Q1")),
-            ChatItem(id: "cdup", kind: .choice, text: "Q2", choice: ChatChoice(id: "cdup", stage: .motion, question: "Q2")),
+            ChatItem(
+                id: "cdup", kind: .choice, text: "Q1", choice: ChatChoice(id: "cdup", stage: .look, question: "Q1")),
+            ChatItem(
+                id: "cdup", kind: .choice, text: "Q2", choice: ChatChoice(id: "cdup", stage: .motion, question: "Q2")),
         ]
         let lines = ChatLine.lines(items, turns: [], running: false)
         #expect(Set(lines.map(\.id)).count == lines.count)
@@ -553,7 +576,9 @@ import Testing
         var p1 = CodexStreamParser(model: "gpt-6.3-astra", contextWindow: 272_000)
         _ = p1.feed(Data(#"{"type":"turn.started"}"#.utf8))
         let e1 = p1.feed(
-            Data(#"{"type":"turn.completed","usage":{"input_tokens":1000,"cached_input_tokens":600,"output_tokens":150}}"#.utf8))
+            Data(
+                #"{"type":"turn.completed","usage":{"input_tokens":1000,"cached_input_tokens":600,"output_tokens":150}}"#
+                    .utf8))
         #expect(
             e1 == [
                 .usage(
@@ -568,7 +593,9 @@ import Testing
             model: "gpt-6.3-astra", contextWindow: 272_000, priorSessionTokens: p1.lastSessionTokens)
         _ = p2.feed(Data(#"{"type":"turn.started"}"#.utf8))
         let e2 = p2.feed(
-            Data(#"{"type":"turn.completed","usage":{"input_tokens":1500,"cached_input_tokens":900,"output_tokens":210}}"#.utf8))
+            Data(
+                #"{"type":"turn.completed","usage":{"input_tokens":1500,"cached_input_tokens":900,"output_tokens":210}}"#
+                    .utf8))
         #expect(
             e2 == [
                 .usage(
@@ -583,7 +610,9 @@ import Testing
             priorSessionTokens: ChatTokens(input: 500, output: 300, cacheRead: 1000))
         _ = p3.feed(Data(#"{"type":"turn.started"}"#.utf8))
         let e3 = p3.feed(
-            Data(#"{"type":"turn.completed","usage":{"input_tokens":400,"cached_input_tokens":100,"output_tokens":50}}"#.utf8))
+            Data(
+                #"{"type":"turn.completed","usage":{"input_tokens":400,"cached_input_tokens":100,"output_tokens":50}}"#
+                    .utf8))
         #expect(
             e3 == [
                 .usage(
@@ -625,21 +654,21 @@ import Testing
         let mock = dir.appendingPathComponent("mock-codex")
         let countFile = dir.appendingPathComponent("turn-count")
         let script = """
-        #!/bin/sh
-        cat >/dev/null
-        COUNT_FILE="\(countFile.path)"
-        N=0
-        if [ -f "$COUNT_FILE" ]; then N=$(cat "$COUNT_FILE"); fi
-        N=$((N + 1))
-        echo "$N" > "$COUNT_FILE"
-        echo '{"type":"thread.started","thread_id":"th-ctx"}'
-        echo '{"type":"turn.started"}'
-        if [ "$N" -eq 1 ]; then
-          echo '{"type":"turn.completed","usage":{"input_tokens":1000,"cached_input_tokens":200,"output_tokens":50}}'
-        else
-          echo '{"type":"turn.completed","usage":{"input_tokens":1600,"cached_input_tokens":500,"output_tokens":90}}'
-        fi
-        """
+            #!/bin/sh
+            cat >/dev/null
+            COUNT_FILE="\(countFile.path)"
+            N=0
+            if [ -f "$COUNT_FILE" ]; then N=$(cat "$COUNT_FILE"); fi
+            N=$((N + 1))
+            echo "$N" > "$COUNT_FILE"
+            echo '{"type":"thread.started","thread_id":"th-ctx"}'
+            echo '{"type":"turn.started"}'
+            if [ "$N" -eq 1 ]; then
+              echo '{"type":"turn.completed","usage":{"input_tokens":1000,"cached_input_tokens":200,"output_tokens":50}}'
+            else
+              echo '{"type":"turn.completed","usage":{"input_tokens":1600,"cached_input_tokens":500,"output_tokens":90}}'
+            fi
+            """
         try Data(script.utf8).write(to: mock)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: mock.path)
 
@@ -671,11 +700,15 @@ import Testing
     @Test func streamParserFiltersHookTimeoutNoticesAndKeepsRealNotices() {
         var p = CodexStreamParser()
         let clamped = p.feed(
-            Data(#"{"type":"item.completed","item":{"id":"e1","type":"error","message":"clamping SessionEnd hook timeout to 3s in /Users/x/.codex/plugins/cache/vercel/0.56.0/hooks/hooks.json"}}"#.utf8))
+            Data(
+                #"{"type":"item.completed","item":{"id":"e1","type":"error","message":"clamping SessionEnd hook timeout to 3s in /Users/x/.codex/plugins/cache/vercel/0.56.0/hooks/hooks.json"}}"#
+                    .utf8))
         #expect(clamped.isEmpty)
 
         let real = p.feed(
-            Data(#"{"type":"item.completed","item":{"id":"e2","type":"error","message":"Rate limit warning: slow down"}}"#.utf8))
+            Data(
+                #"{"type":"item.completed","item":{"id":"e2","type":"error","message":"Rate limit warning: slow down"}}"#
+                    .utf8))
         #expect(real == [.notice("Rate limit warning: slow down")])
     }
 

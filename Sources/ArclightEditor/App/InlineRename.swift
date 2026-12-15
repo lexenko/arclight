@@ -16,9 +16,9 @@ struct InlineRename: View {
             Text(text).font(font).lineLimit(1).padding(.horizontal, 6).frame(height: 24).hidden()
                 .overlay {
                     RenameField(initial: text, placeholder: placeholder, font: font) { result in
-                editing = false
-                if let n = result, n != text { commit(n) }
-            }
+                        editing = false
+                        if let n = result, n != text { commit(n) }
+                    }
                 }
         } else {
             Text(text).font(font).foregroundStyle(bold ? UI.text : UI.label2).lineLimit(1).truncationMode(.middle)

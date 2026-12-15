@@ -16,7 +16,8 @@ extension MCPServer {
     private func styleGetTool() -> Tool {
         Tool(
             name: "style_get",
-            description: "Read the project's persistent visual style guide (.arclight/style.json) and saved global styles.",
+            description:
+                "Read the project's persistent visual style guide (.arclight/style.json) and saved global styles.",
             schema: schema([:]), readOnly: true
         ) { [unowned self] _ in
             let s = try requireStore()
@@ -51,13 +52,16 @@ extension MCPServer {
                 "composition": prop("string", "Camera angle, perspective, framing, lighting"),
                 "motion": prop("string", "Preferred motion feel, rhythm, transitions"),
                 "prompt_prefix": prop("string", "Consistent style prefix to use in image generation prompts"),
-                "avoid": prop("array", "Replace list of rejected elements/styles", extra: ["items": ["type": "string"]]),
+                "avoid": prop(
+                    "array", "Replace list of rejected elements/styles", extra: ["items": ["type": "string"]]),
                 "add_avoid": prop("array", "Append rejected elements/styles", extra: ["items": ["type": "string"]]),
                 "remove_avoid": prop("array", "Remove entries from avoid", extra: ["items": ["type": "string"]]),
-                "references": prop("array", "Replace reference image assets in assets/", extra: ["items": ["type": "string"]]),
+                "references": prop(
+                    "array", "Replace reference image assets in assets/", extra: ["items": ["type": "string"]]),
                 "add_reference": prop("string", "Asset name in assets/ or file path to import as style reference"),
                 "remove_reference": prop("string", "Asset name to remove from references"),
-                "theme_tokens": prop("object", "Theme tokens for this style (or pass clear:true to remove project style)"),
+                "theme_tokens": prop(
+                    "object", "Theme tokens for this style (or pass clear:true to remove project style)"),
                 "capture_theme": prop("boolean", "Capture current project.theme tokens into this style"),
                 "save_to_library": prop("boolean", "Also save globally for reuse across projects"),
                 "clear": prop("boolean", "Remove the project's visual style"),
@@ -147,7 +151,8 @@ extension MCPServer {
     private func styleApplyTool() -> Tool {
         Tool(
             name: "style_apply",
-            description: "Apply a saved global visual style preset to this project, importing its reference assets and optionally theme tokens.",
+            description:
+                "Apply a saved global visual style preset to this project, importing its reference assets and optionally theme tokens.",
             schema: schema(
                 [
                     "style": prop("string", "Style id or name from style_presets"),
@@ -170,7 +175,8 @@ extension MCPServer {
     private func styleSaveTool() -> Tool {
         Tool(
             name: "style_save",
-            description: "Save the current project's visual style (and its reference assets & theme) into the global library for reuse in all projects.",
+            description:
+                "Save the current project's visual style (and its reference assets & theme) into the global library for reuse in all projects.",
             schema: schema([
                 "name": prop("string", "Override style preset name (optional)")
             ])

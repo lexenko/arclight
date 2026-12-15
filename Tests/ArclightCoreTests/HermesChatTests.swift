@@ -649,10 +649,12 @@ private final class EventCollector: @unchecked Sendable {
 extension HermesChatTests {
     @Test func handoffAndOccupancy() throws {
         var t = ChatTranscript()
-        t.items = [ChatItem(kind: .user, text: "Original brief"),
-                   ChatItem(kind: .thinking, text: "private"),
-                   ChatItem(kind: .assistant, text: String(repeating: "x", count: 20000)),
-                   ChatItem(id: "new", kind: .user, text: "continue")]
+        t.items = [
+            ChatItem(kind: .user, text: "Original brief"),
+            ChatItem(kind: .thinking, text: "private"),
+            ChatItem(kind: .assistant, text: String(repeating: "x", count: 20000)),
+            ChatItem(id: "new", kind: .user, text: "continue"),
+        ]
         let packet = try #require(t.handoff(excluding: "new"))
         #expect(packet.contains("Original brief"))
         #expect(!packet.contains("private"))

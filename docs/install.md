@@ -1,6 +1,6 @@
 # Installing Arclight
 
-Arclight 0.1.9 is alpha software for macOS 14 or later on a Mac with Metal. There are two ways to install it:
+Arclight 0.1.10 is alpha software for macOS 14 or later on a Mac with Metal. There are two ways to install it:
 download the release, or build it yourself.
 
 **The release is ad-hoc signed and not notarized.** Arclight isn't signed with a paid Apple Developer ID yet, so
@@ -9,9 +9,9 @@ isn't damaged; the steps below tell macOS you trust it. Building it yourself avo
 
 ## Download the release
 
-1. Download `Arclight-0.1.9.zip` (or `Arclight-0.1.9.dmg`) from the
+1. Download `Arclight-0.1.10.zip` (or `Arclight-0.1.10.dmg`) from the
    [Releases page](https://github.com/xndrpr/arclight/releases). The release notes list the zip's SHA-256 checksum;
-   you can compare it with `shasum -a 256 Arclight-0.1.9.zip`.
+   you can compare it with `shasum -a 256 Arclight-0.1.10.zip`.
 2. Unzip it (or open the DMG) and move `Arclight.app` to `/Applications`.
 3. Open Arclight once. macOS says it "cannot verify" the developer, or that it can't check the app for malicious
    software. Click **Done** (or **OK**), not *Move to Trash*.
@@ -107,3 +107,14 @@ ditto -c -k --keepParent dist/Arclight.app dist/Arclight.zip
 With `DEVELOPER_ID` set, `bundle.sh` signs with the hardened runtime and a secure timestamp; with `NOTARY_PROFILE`
 as well, it submits the app to Apple's notary service, waits for the result and staples the ticket to the app.
 Without either, it signs ad-hoc, which is what the release workflow (`.github/workflows/release.yml`) does today.
+
+## Getting started with 0.1.10 alpha
+
+1. Open **Help → Quick Start Tutorial**. Sign in to your preferred CLI first or add an API key in AI Settings. Local ACP connections use `hermes acp`, `agy acp --stdio`, `opencode acp` or `gemini --acp`. CLI versions differ in model selection, approvals and session support.
+2. Create a project. Open **Set style**, add a reference or choose a starter, then review **Colors & Fonts**. A saved style can carry references to your next project.
+3. In **Script**, paste text or import UTF-8 MD, TXT, SRT or VTT up to 2 MB. Save it. Use scene IDs as headings for longer scripts.
+4. Open chat. Select a layer and pin it to your prompt. Choose a different connection from the model menu if a provider hits its limit. You can keep drafting and retry when your limit resets.
+
+The project stores the script and chat locally. Your selected provider receives project context, which can include script excerpts, layer values, style references and a summary of previous messages after switching. Review sensitive material before changing providers or sharing project bundles.
+
+Use [GitHub Issues](https://github.com/xndrpr/arclight/issues/new/choose) for bugs and ideas or [email feedback](mailto:axndrpr@gmail.com). Remove credentials and private project data before attaching files.

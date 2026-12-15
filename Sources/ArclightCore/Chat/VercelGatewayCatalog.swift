@@ -47,7 +47,8 @@ public enum VercelGatewayCatalog {
         GatewayModelOption(
             id: "anthropic/claude-opus-5.5", name: "Claude Opus 5.5", provider: "Anthropic",
             contextWindow: 1_000_000, maxTokens: 128_000, supportsReasoning: true, supportsEffort: true,
-            supportsExplicitCaching: true, price: ChatPricing.Price(input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5)),
+            supportsExplicitCaching: true, price: ChatPricing.Price(input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5)
+        ),
         GatewayModelOption(
             id: "anthropic/claude-sonnet-5.5", name: "Claude Sonnet 5.5", provider: "Anthropic",
             contextWindow: 1_000_000, maxTokens: 128_000, supportsReasoning: true, supportsEffort: true,

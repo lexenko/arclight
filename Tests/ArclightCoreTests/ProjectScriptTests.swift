@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ArclightCore
 
 struct ProjectScriptTests {
@@ -21,7 +22,8 @@ struct ProjectScriptTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         let project = dir.appendingPathComponent("Test.arclight")
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(at: project.appendingPathComponent(".arclight"), withDestinationURL: dir)
+        try FileManager.default.createSymbolicLink(
+            at: project.appendingPathComponent(".arclight"), withDestinationURL: dir)
         #expect(throws: Error.self) { try ProjectScript.save("test", project: project) }
         #expect(ProjectScript.read(project) == nil)
     }

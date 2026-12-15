@@ -17,7 +17,9 @@ extension SceneCritic {
             (T, CameraState.make(ev.sceneValue(scene.camera, scene, T: T), width: Float(W), height: Float(H), time: T))
         }
         if let roomSample = firstRoom(in: samples) {
-            issues += checkRoomCamera(room: roomSample.box, frontDisabled: roomSample.frontDisabled, cameras: cameras, duration: scene.duration)
+            issues += checkRoomCamera(
+                room: roomSample.box, frontDisabled: roomSample.frontDisabled, cameras: cameras,
+                duration: scene.duration)
             issues += checkRoomObjects(
                 scene: scene, room: roomSample.box, nodes: roomSample.nodes, time: roomSample.time)
             issues += check3DContrast(scene: scene, roomNode: roomSample.node, nodes: roomSample.nodes, evaluator: ev)
@@ -32,7 +34,7 @@ extension SceneCritic {
     ) -> (time: Double, node: EvalNode, box: AABB3D, frontDisabled: Bool, nodes: [EvalNode])? {
         for (T, nodes) in samples {
             if let rn = nodes.first(where: { $0.node.type == "box" && $0.bool("inside", false) }),
-               let aabb = nodeAABB(rn)
+                let aabb = nodeAABB(rn)
             {
                 let frontOff = rn.props["front"]?.bool == false
                 return (T, rn, aabb, frontOff, nodes)
@@ -110,7 +112,8 @@ extension SceneCritic {
         var issues: [SceneIssue] = []
         let objs: [(EvalNode, AABB3D)] = nodes.compactMap { n in
             guard (n.node.type == "box" && !n.bool("inside", false)) || n.node.type == "model",
-                  let b = nodeAABB(n) else { return nil }
+                let b = nodeAABB(n)
+            else { return nil }
             return (n, b)
         }
         let boxes = objs.filter { $0.0.node.type == "box" }
@@ -153,14 +156,17 @@ extension SceneCritic {
         if isYAnimated(n.node, byId: byId) || b.min.y <= room.min.y + 40 { return nil }
         let supported = boxes.contains { otherNode, ob in
             guard otherNode.node.id != n.node.id else { return false }
-            let xzOverlap = b.max.x >= ob.min.x - 10 && b.min.x <= ob.max.x + 10 && b.max.z >= ob.min.z - 10
+            let xzOverlap =
+                b.max.x >= ob.min.x - 10 && b.min.x <= ob.max.x + 10 && b.max.z >= ob.min.z - 10
                 && b.min.z <= ob.max.z + 10
             guard xzOverlap else { return false }
-            return abs(b.max.y - ob.min.y) <= 25 || (b.max.y >= ob.min.y - 25 && b.max.y <= ob.min.y + 60 && ob.max.y > b.max.y)
+            return abs(b.max.y - ob.min.y) <= 25
+                || (b.max.y >= ob.min.y - 25 && b.max.y <= ob.min.y + 60 && ob.max.y > b.max.y)
         }
         guard !supported else { return nil }
         let gap = Int((floorY - b.max.y).rounded())
-        let floorCenterY = n.node.type == "model" && n.str("pivot", "center") == "bottom"
+        let floorCenterY =
+            n.node.type == "model" && n.str("pivot", "center") == "bottom"
             ? Int(floorY.rounded())
             : Int((floorY - b.size.y * 0.5).rounded())
         return SceneIssue(
@@ -197,7 +203,9 @@ extension SceneCritic {
                 out.append(
                     SceneIssue(
                         severity: .warning, category: .space, node: n.node.id, time: T,
-                        message: "light pool at y=\(Int(p.y)) floats in mid-air — set y=\(Int(floorY)) (floor) or a table top y"))
+                        message:
+                            "light pool at y=\(Int(p.y)) floats in mid-air — set y=\(Int(floorY)) (floor) or a table top y"
+                    ))
             }
         }
         return out
@@ -284,7 +292,9 @@ extension SceneCritic {
                     out.append(
                         SceneIssue(
                             severity: .warning, category: .space, node: n.node.id, time: T,
-                            message: "sets z/rotationX/rotationY without \"3d\":true — 3D transform is ignored on 2D layers"))
+                            message:
+                                "sets z/rotationX/rotationY without \"3d\":true — 3D transform is ignored on 2D layers")
+                    )
                 }
             }
         }
@@ -302,15 +312,18 @@ extension SceneCritic {
             out.append(
                 SceneIssue(
                     severity: .warning, category: .contrast, node: nil,
-                    message: "3D subjects are very dark against dark room walls — brighten hero colors for clear separation"))
+                    message:
+                        "3D subjects are very dark against dark room walls — brighten hero colors for clear separation")
+            )
         }
         if let post = ev.sceneValue(scene.post, scene, T: 0)?.object,
-           let grain = post["grain"]?.double, grain > 0.04, roomLum < 0.08
+            let grain = post["grain"]?.double, grain > 0.04, roomLum < 0.08
         {
             out.append(
                 SceneIssue(
                     severity: .warning, category: .contrast, node: nil,
-                    message: "post.grain \(Format.number(grain)) adds heavy noise on dark 3D walls — keep grain <= 0.03"))
+                    message: "post.grain \(Format.number(grain)) adds heavy noise on dark 3D walls — keep grain <= 0.03"
+                ))
         }
         return out
     }

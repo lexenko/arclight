@@ -11,7 +11,8 @@ extension EditorDocument {
         }
         let details = selectedLayerIds.sorted().prefix(5).compactMap { id -> String? in
             guard let node = scene.node(id) else { return nil }
-            let fields = ["text", "src", "x", "y", "width", "height", "scale", "rotation", "opacity"].compactMap { key in
+            let fields = ["text", "src", "x", "y", "width", "height", "scale", "rotation", "opacity"].compactMap {
+                key in
                 node.props[key].map { key + "=" + ChatPrompt.compact($0.json).prefix(80) }
             }
             return "\(id) (\(node.type)) " + fields.joined(separator: " ")

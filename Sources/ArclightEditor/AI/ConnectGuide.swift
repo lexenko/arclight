@@ -3,7 +3,8 @@ import ArclightCore
 import SwiftUI
 
 enum MCPHarness: String, CaseIterable, Identifiable, Sendable {
-    case antigravity, opencode, gemini, windsurf, zed, claudeCode, codexCLI, hermes, cursor, vsCode, claudeDesktop, codexToml, other
+    case antigravity, opencode, gemini, windsurf, zed, claudeCode, codexCLI, hermes, cursor, vsCode, claudeDesktop,
+        codexToml, other
 
     var id: String { rawValue }
 

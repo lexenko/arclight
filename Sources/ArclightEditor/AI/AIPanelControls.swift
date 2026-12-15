@@ -60,7 +60,9 @@ struct AIPanelMoreMenu: View {
                 symbol: "ellipsis", help: "Pane options, project notes & visual style", active: menuPopover
             ) {
                 hasNotes = ProjectNotes.read(doc.chat.project) != nil
-                activeStyleName = StyleLibrary.readProject(doc.chat.project).map { $0.name.isEmpty ? "Active" : $0.name }
+                activeStyleName = StyleLibrary.readProject(doc.chat.project).map {
+                    $0.name.isEmpty ? "Active" : $0.name
+                }
                 page = .menu
                 menuPopover.toggle()
             }

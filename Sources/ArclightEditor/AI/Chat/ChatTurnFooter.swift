@@ -18,7 +18,21 @@ struct ChatLine: Identifiable {
         var start = 0
         var open: ChatTurn?
         func close() {
-            if let t = open, !t.running, start < out.count {
+            if var t = open, !t.running, start < out.count {
+                // Older interrupted sessions recorded text but no completion token count.
+                if t.backend?.acp != nil, t.tokens.output == 0, t.estimatedSpeed == nil,
+                    let seconds = t.duration, seconds >= 1
+                {
+                    var chars = 0
+                    for row in out[start...] {
+                        switch row.block {
+                        case .item(let i) where i.kind == .assistant: chars += i.text.utf8.count
+                        case .work(let steps): for i in steps where i.kind == .thinking { chars += i.text.utf8.count }
+                        default: break
+                        }
+                    }
+                    if chars > 0 { t.estimatedSpeed = Double(chars) / 4 / seconds }
+                }
                 for index in start..<out.count {
                     switch out[index].block {
                     case .work: out[index].turn = t
@@ -101,25 +115,6 @@ struct TurnOutcomeBadge: View {
     }
 }
 
-struct HoverTurnFooter: View {
-    let turn: ChatTurn
-    @State private var hover = false
-
-    var body: some View {
-        HStack(spacing: 6) {
-            TurnOutcomeBadge(outcome: turn.outcome)
-            ChatTurnFooter(turn: turn, includeOutcome: false)
-                .opacity(hover ? 1 : 0)
-                .offset(y: hover ? 0 : 2)
-                .animation(Motion.animation(UI.fade), value: hover)
-            Spacer(minLength: 0)
-        }
-        .frame(height: 18)
-        .contentShape(Rectangle())
-        .onHover { hover = $0 }
-    }
-}
-
 struct ChatTurnFooter: View {
     let turn: ChatTurn
     var includeOutcome = true
@@ -156,7 +151,9 @@ struct ChatTurnFooter: View {
                     + "\(Self.tokens(t.cacheRead)) from the cache, \(Self.tokens(t.cacheWrite)) cached")
         }
         if let s = turn.tokensPerSecond {
-            lines.append(turn.tokens.output == 0 ? "Estimated speed: \(Self.speed(s))" : "Speed: \(Self.speed(s)) (\(Self.tokens(t.output)) out)")
+            lines.append(
+                turn.tokens.output == 0
+                    ? "Estimated speed: \(Self.speed(s))" : "Speed: \(Self.speed(s)) (\(Self.tokens(t.output)) out)")
         }
         if turn.requests > 0 { lines.append("Model requests: \(turn.requests)") }
         if turn.tools > 0 { lines.append("Tool calls: \(turn.tools)") }
