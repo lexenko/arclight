@@ -3,6 +3,8 @@ import SwiftUI
 
 struct ChatEmptyState: View {
     let chat: ChatController
+    @Preference(Pref.thumbnails) private var thumbnails = false
+    @State private var missing: ChatBackendKind?
     static let examples = [
         "Make a 5-second title card that says “Launch day”.",
         "Make the selected text bigger and slow down its reveal.",
@@ -22,37 +24,23 @@ struct ChatEmptyState: View {
                 Text("Start a conversation").font(.system(size: 15, weight: .semibold)).foregroundStyle(UI.text)
                 Text(
                     chat.hasCredentials
-                        ? "Ask for a scene, a thumbnail or a change. Every edit shows live and can be undone in Activity."
+                        ? "Ask for a new scene or a change. Every edit shows live and can be undone in Activity."
                         : "To chat here, add an API key (Anthropic or Vercel AI Gateway) or choose a local CLI below."
                 )
                 .font(UI.small).foregroundStyle(UI.dim).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 300)
             }
             HarnessMenu(selected: chat.kind)
-            if chat.kind == .cli, CLILocator.locate(custom: ChatSettings.cliPath) == nil {
+            if missing == chat.kind {
                 Label(
-                    "Claude CLI wasn't found. Set its path in Settings ▸ AI, or switch connection there.",
-                    systemImage: "exclamationmark.triangle.fill"
-                )
-                .font(UI.small).foregroundStyle(UI.warning).fixedSize(horizontal: false, vertical: true)
-            } else if let provider = chat.kind.acp,
-                CLILocator.locate(name: provider.command, custom: ChatSettings.acpPath) == nil
-            {
-                Label(
-                    "\(chat.kind.title) wasn't found. Set its path in Settings ▸ AI, or switch connection there.",
-                    systemImage: "exclamationmark.triangle.fill"
-                )
-                .font(UI.small).foregroundStyle(UI.warning).fixedSize(horizontal: false, vertical: true)
-            } else if chat.kind == .codex, CLILocator.locateCodex(custom: ChatSettings.codexPath) == nil {
-                Label(
-                    "Codex CLI wasn't found. Set its path in Settings ▸ AI, or switch connection there.",
+                    "\(chat.kind.title) wasn’t found. Check the path in Settings → Chat & AI.",
                     systemImage: "exclamationmark.triangle.fill"
                 )
                 .font(UI.small).foregroundStyle(UI.warning).fixedSize(horizontal: false, vertical: true)
             }
             if chat.hasCredentials {
                 VStack(spacing: 7) {
-                    ForEach(Array(Self.examples.enumerated()), id: \.offset) { i, s in
+                    ForEach(Array(Self.examples.prefix(thumbnails ? 3 : 2).enumerated()), id: \.offset) { i, s in
                         EmptyPromptCard(symbol: Self.icons[i], prompt: s) { chat.insert(s) }
                     }
                 }
@@ -62,8 +50,22 @@ struct ChatEmptyState: View {
                     .cursor(.pointingHand)
             }
         }
+        .task(id: chat.kind) { await checkConnection() }
+        .onReceive(NotificationCenter.default.publisher(for: .chatSettingsChanged)) { _ in
+            Task { await checkConnection() }
+        }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @MainActor private func checkConnection() async {
+        let kind = chat.kind
+        guard let (_, command, path) = ChatSettings.cliChecks.first(where: { $0.0 == kind }) else {
+            missing = nil
+            return
+        }
+        let found = await Task.detached { CLILocator.locate(name: command, custom: path) != nil }.value
+        if !Task.isCancelled && chat.kind == kind { missing = found ? nil : kind }
     }
 
     static let icons = ["textformat.size", "slider.horizontal.3", "photo.on.rectangle.angled"]

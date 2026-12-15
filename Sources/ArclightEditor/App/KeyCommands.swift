@@ -121,7 +121,7 @@ enum KeyCommands {
         case ("l", false): doc.toggleLoop(); return nil
         case ("/", _), ("?", _): NotificationCenter.default.post(name: .showShortcuts, object: doc); return nil
         case ("1", false): doc.switchWorkspace(.motion); return nil
-        case ("2", false): doc.switchWorkspace(.thumbnail); return nil
+        case ("2", false) where Pref.thumbnailsEnabled: doc.switchWorkspace(.thumbnail); return nil
         default: return e
         }
     }

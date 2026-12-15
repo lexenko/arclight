@@ -37,7 +37,7 @@ enum AppWindows {
 
     static func open<V: View>(
         width: CGFloat, height: CGFloat, resizable: Bool = false, title: String? = nil,
-        background: WindowBackground = .bg, content: V
+        background: WindowBackground = .bg, fillsTitlebar: Bool = false, content: V
     ) -> NSWindow {
         var style: NSWindow.StyleMask = [.titled, .closable, .fullSizeContentView]
         if resizable { style.insert(.resizable) }
@@ -45,7 +45,7 @@ enum AppWindows {
             contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: style, backing: .buffered,
             defer: false)
         if let title { w.title = title }
-        configure(w, background: background, content: content)
+        configure(w, background: background, fillsTitlebar: fillsTitlebar, content: content)
         w.center()
         w.makeKeyAndOrderFront(nil)
         return w

@@ -57,6 +57,10 @@ public enum EditorSnapshot {
 
     private static func rootView(_ o: Options, doc: EditorDocument) -> AnyView {
         switch o.panel {
+        case "visualstyle": return AnyView(VisualStyleEditor(doc: doc, close: {}).background(UI.panel))
+        case "script": return AnyView(ProjectScriptEditor(project: doc.url, close: {}))
+        case "tutorial": return AnyView(ReleaseGuide(news: false, close: {}, step: Int(o.tab ?? "") ?? 0))
+        case "news": return AnyView(ReleaseGuide(news: true, close: {}))
         case "settings": return AnyView(SettingsView(doc: doc, initialTab: o.tab))
         case "chats":
             return AnyView(ChatWindowView(doc: doc, chats: doc.chats).frame(width: CGFloat(o.width)))

@@ -5,6 +5,7 @@ import SwiftUI
 struct TopBar: View {
     let doc: EditorDocument
     let export: () -> Void
+    @Preference(Pref.thumbnails) private var thumbnails = false
     @State private var renamingProject = false
     @State private var width: CGFloat = 1600
     @State private var leading: CGFloat = TopBar.defaultLeading
@@ -33,7 +34,9 @@ struct TopBar: View {
                 own?.title = doc.project.name
             }
             .layoutPriority(1)
-            WorkspaceSwitch(doc: doc).fixedSize().layoutPriority(3)
+            if thumbnails || doc.isThumbnail {
+                WorkspaceSwitch(doc: doc).fixedSize().layoutPriority(3)
+            }
             if !doc.isEmptyWorkspace {
                 Text("/").foregroundStyle(UI.faint)
                 SceneNameRename(doc: doc)

@@ -11,29 +11,25 @@ struct WelcomeView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 12) {
                 Spacer().frame(height: 24)
                 HStack(spacing: 8) {
                     LogoMark(height: 20)
                     Text("Arclight").font(.system(size: 22, weight: .semibold)).foregroundStyle(UI.text)
                 }
-                Button("v\(ArclightVersion.number) · ALPHA") { (NSApp.delegate as? AppDelegate)?.showNews(nil) }
-                    .buttonStyle(.plain).font(UI.monoSmall).foregroundStyle(UI.accent)
-                    .padding(.horizontal, 8).padding(.vertical, 4).background(UI.raised, in: Capsule()).help(
-                        "What’s new")
+                Button("v\(ArclightVersion.number) · \(ArclightVersion.stage.uppercased())") {
+                    (NSApp.delegate as? AppDelegate)?.showNews(nil)
+                }
+                .buttonStyle(PillButtonStyle(compact: true)).help("What’s new")
                 Text("Motion graphics, built with AI.").font(UI.font).foregroundStyle(UI.dim)
                 Spacer()
                 Button("New Project", action: new).buttonStyle(PillButtonStyle(primary: true))
                 Button("Open…", action: open).buttonStyle(PillButtonStyle())
                 Button("Quick Start Tutorial") { (NSApp.delegate as? AppDelegate)?.showTutorial(nil) }
-                    .buttonStyle(.plain).font(UI.small).foregroundStyle(UI.accent)
-                HStack {
-                    Link("GitHub", destination: AlphaLinks.github)
-                    Link("Feedback", destination: AlphaLinks.issue(bug: true))
-                    Link("Email", destination: AlphaLinks.email)
-                }.font(UI.small)
+                    .buttonStyle(PillButtonStyle())
+                FeedbackButtons()
             }
-            .padding(28).frame(width: 240, alignment: .leading)
+            .padding(22).frame(width: 250, alignment: .leading)
             Hairline(vertical: true)
             VStack(alignment: .leading, spacing: 0) {
                 SectionHeader(title: "Recent").padding(.top, 20)

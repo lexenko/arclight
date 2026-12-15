@@ -12,11 +12,13 @@ struct SettingsView: View {
         self.doc = doc
         let tabs = Self.tabs(doc)
         _tab = State(
-            initialValue: initialTab.flatMap { w in tabs.first { $0.lowercased() == w.lowercased() } } ?? tabs[0])
+            initialValue: initialTab.flatMap { w in
+                tabs.first { $0.lowercased() == w.lowercased() || Self.label($0).lowercased() == w.lowercased() }
+            } ?? tabs[0])
     }
 
     private static func tabs(_ doc: EditorDocument?) -> [String] {
-        doc == nil ? ["Editor", "AI", "MCP"] : ["Project", "Scene", "Editor", "AI", "MCP"]
+        ["Editor", "AI", "MCP"] + (doc == nil ? [] : ["Project", "Scene"]) + ["About"]
     }
 
     var body: some View {
@@ -27,9 +29,9 @@ struct SettingsView: View {
                     Button {
                         select(t, in: tabs)
                     } label: {
-                        Text(t).font(.system(size: 12.5, weight: tab == t ? .semibold : .regular))
+                        Text(Self.label(t)).font(.system(size: 12.5, weight: tab == t ? .semibold : .regular))
                             .tabPill(
-                                selected: tab == t, padding: 12, height: 28, cornerRadius: 6, gap: 2, hitHeight: 40,
+                                selected: tab == t, padding: 9, height: 28, cornerRadius: 6, gap: 2, hitHeight: 40,
                                 id: "tab", in: tabNS)
                     }
                     .buttonStyle(.plain).cursor(.pointingHand).help(Self.help(t))
@@ -41,8 +43,12 @@ struct SettingsView: View {
             Hairline()
             ZStack {
                 ScrollView {
-                    Group {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(Self.help(tab)).font(UI.font).foregroundStyle(UI.label2).fixedSize(
+                            horizontal: false, vertical: true)
+                        Hairline()
                         switch tab {
+                        case "About": AboutSettings()
                         case "Project": if let doc { ProjectSettings(doc: doc) }
                         case "Scene": if let doc { SceneSettings(doc: doc) }
                         case "AI": AISettings()
@@ -69,13 +75,23 @@ struct SettingsView: View {
         DispatchQueue.main.async { withAnimation(Motion.snappy) { tab = t } }
     }
 
+    private static func label(_ tab: String) -> String {
+        switch tab {
+        case "Editor": "Appearance"
+        case "AI": "Chat & AI"
+        case "MCP": "External agents"
+        default: tab
+        }
+    }
+
     private static func help(_ tab: String) -> String {
         switch tab {
         case "Project": return "Name, canvas size, frame rate and folder of this project"
         case "Scene": return "Overrides for the current scene only"
         case "AI": return "In-app chat connections, models, and image generation"
         case "MCP": return "Connect external AI agents (Claude Code, Cursor, Codex…) through MCP"
-        default: return "Editor theme and preferences"
+        case "About": return "Version, guides and support"
+        default: return "Customize your workspace. These preferences apply to every project."
         }
     }
 }

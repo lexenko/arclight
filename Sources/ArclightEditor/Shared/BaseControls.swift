@@ -128,24 +128,31 @@ struct FieldBox<Content: View>: View {
 
 struct PillButtonStyle: ButtonStyle {
     var primary = false
+    var compact = false
     func makeBody(configuration: Configuration) -> some View {
-        PillButtonBody(configuration: configuration, primary: primary)
+        PillButtonBody(configuration: configuration, primary: primary, compact: compact)
     }
 
     private struct PillButtonBody: View {
         let configuration: Configuration
         let primary: Bool
+        let compact: Bool
+        @State private var hover = false
         @Environment(\.isEnabled) private var enabled
 
         var body: some View {
             configuration.label
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: compact ? 11.5 : 12, weight: .medium))
                 .foregroundStyle(primary ? UI.onAccent : UI.text)
-                .padding(.horizontal, 12).frame(height: 28)
-                .background(RoundedRectangle(cornerRadius: 6).fill(primary ? UI.accent : UI.raised))
+                .padding(.horizontal, compact ? 7 : 12).frame(height: compact ? 24 : 28)
+                .background(
+                    RoundedRectangle(cornerRadius: 6).fill(
+                        primary ? UI.accent : (hover && enabled ? UI.hover : UI.raised))
+                )
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(primary ? .clear : UI.border, lineWidth: 1))
                 .barHit()
-                .opacity(!enabled ? 0.45 : (configuration.isPressed ? 0.75 : 1))
+                .onHover { hover = $0 }
+                .opacity(!enabled ? 0.45 : (configuration.isPressed ? 0.75 : (primary && hover ? 0.88 : 1)))
                 .onChange(of: configuration.isPressed) { _, on in ClickTrace.pressed("pill button", on) }
                 .cursor(enabled ? .pointingHand : .arrow)
         }

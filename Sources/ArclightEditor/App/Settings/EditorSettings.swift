@@ -5,15 +5,20 @@ import SwiftUI
 struct EditorSettings: View {
     let doc: EditorDocument?
     @AppStorage(Pref.snapping) private var snapping = true
+    @Preference(Pref.thumbnails) private var thumbnails = false
     @AppStorage(Pref.theme) private var theme = AppTheme.dark.rawValue
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SettingRow(
-                label: "Theme", note: "Colours of the editor itself. Your video's colours are set by the project theme."
+                label: "Theme", note: "Change the editor colors. Use Visual Style for your animation."
             ) {
                 AppThemeGrid(
                     selection: Binding(get: { theme }, set: { if let t = AppTheme(rawValue: $0) { AppTheme.apply(t) } })
                 )
+            }
+            Hairline()
+            SettingRow(label: "Thumbnails", note: "Show the workspace for covers and still images next to Motion.") {
+                ThemedSwitch(isOn: $thumbnails)
             }
             Hairline()
             SettingRow(
@@ -49,7 +54,7 @@ struct EditorSettings: View {
 private struct AppThemeGrid: View {
     @Binding var selection: String
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 8)], spacing: 8) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 8)], spacing: 8) {
             ForEach(AppTheme.allCases) { t in
                 let p = t.palette, on = selection == t.rawValue
                 Button {

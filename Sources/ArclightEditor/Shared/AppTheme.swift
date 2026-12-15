@@ -20,15 +20,16 @@ enum AppTheme: String, CaseIterable, Identifiable {
         }
     }
 
-    private static var cached: AppTheme?
+    // Every UI color read participates in SwiftUI observation, even in nested hosting views.
+    @Observable fileprivate final class ThemeState {
+        var current: AppTheme
+        init(_ theme: AppTheme) { current = theme }
+    }
+    private static let state = ThemeState(stored)
+    private static let palettes = Dictionary(uniqueKeysWithValues: allCases.map { ($0, $0.makePalette()) })
     private static var applied: AppTheme?
 
-    static var current: AppTheme {
-        if let c = cached { return c }
-        let t = stored
-        cached = t
-        return t
-    }
+    static var current: AppTheme { state.current }
 
     static var stored: AppTheme { AppTheme(rawValue: Pref.store.string(forKey: Pref.theme) ?? "") ?? .dark }
 
@@ -37,7 +38,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
     static func apply(_ t: AppTheme) {
         let d = Pref.store
         if d.string(forKey: Pref.theme) != t.rawValue { d.set(t.rawValue, forKey: Pref.theme) }
-        cached = t
+        if current != t { state.current = t }
         guard applied != t else { return }
         applied = t
         NSApp?.appearance = t.appearance
@@ -47,7 +48,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
 
     static func syncFromDefaults() {
         let t = stored
-        if t != applied || t != cached { apply(t) }
+        if t != applied || t != current { apply(t) }
     }
 
     static func style(_ w: NSWindow) {
@@ -58,15 +59,11 @@ enum AppTheme: String, CaseIterable, Identifiable {
         }
     }
 
-    static func activate(_ t: AppTheme) {
-        if cached != t { cached = t }
-        guard applied != t else { return }
-        DispatchQueue.main.async { if applied != t, stored == t { apply(t) } }
-    }
+    static func resetForTesting() { state.current = stored; applied = nil }
 
-    static func resetForTesting() { cached = nil; applied = nil }
+    var palette: Palette { Self.palettes[self] ?? makePalette() }
 
-    var palette: Palette {
+    private func makePalette() -> Palette {
         func P(_ dark: Bool, _ c: [UInt32]) -> Palette {
             let k = c.map { Color(hex: $0) }
             return Palette(
@@ -145,11 +142,8 @@ enum AppTheme: String, CaseIterable, Identifiable {
 }
 
 private struct ThemedRoot: ViewModifier {
-    @Preference(Pref.theme) private var raw = AppTheme.dark.rawValue
     func body(content: Content) -> some View {
-        let t = AppTheme(rawValue: raw) ?? .dark
-        AppTheme.activate(t)
-        return content.id(t).preferredColorScheme(t.palette.isDark ? .dark : .light).defaultAppStorage(Pref.store)
+        content.preferredColorScheme(UI.scheme).tint(UI.accent).defaultAppStorage(Pref.store)
     }
 }
 

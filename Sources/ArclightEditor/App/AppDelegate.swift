@@ -32,8 +32,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keyMonitor = monitor
         if let p = initialPath { open(URL(fileURLWithPath: (p as NSString).expandingTildeInPath)) }
         if windows.isEmpty { showWelcome() }
-        if !UserDefaults.standard.bool(forKey: "didShowAlphaTutorial") {
-            UserDefaults.standard.set(true, forKey: "didShowAlphaTutorial")
+        if !UserDefaults.standard.bool(forKey: "didChooseEditorFeatures") {
+            UserDefaults.standard.set(true, forKey: "didChooseEditorFeatures")
             showTutorial(nil)
         }
         NSApp.activate(ignoringOtherApps: true)
@@ -145,24 +145,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func guide(news: Bool) {
         guideWindow?.close()
         guideWindow = AppWindows.open(
-            width: 520, height: news ? 510 : 320,
-            title: news ? "What’s New" : "Quick Start", background: .panel,
-            content: AlphaGuide(news: news, close: { [weak self] in self?.guideWindow?.close() }).themedRoot())
+            width: ReleaseGuide.width, height: ReleaseGuide.height,
+            title: news ? "What’s New" : "Quick Start", background: .panel, fillsTitlebar: true,
+            content: ReleaseGuide(news: news, close: { [weak self] in self?.guideWindow?.close() }).themedRoot())
     }
 
     @objc func showTutorial(_ sender: Any?) { guide(news: false) }
     @objc func showNews(_ sender: Any?) { guide(news: true) }
-    @objc func showRepo(_ sender: Any?) { NSWorkspace.shared.open(AlphaLinks.github) }
-    @objc func showDocs(_ sender: Any?) { NSWorkspace.shared.open(AlphaLinks.docs) }
-    @objc func reportBug(_ sender: Any?) { NSWorkspace.shared.open(AlphaLinks.issue(bug: true)) }
-    @objc func requestFeature(_ sender: Any?) { NSWorkspace.shared.open(AlphaLinks.issue(bug: false)) }
-    @objc func emailFeedback(_ sender: Any?) { NSWorkspace.shared.open(AlphaLinks.email) }
+    @objc func showRepo(_ sender: Any?) { NSWorkspace.shared.open(ReleaseLinks.github) }
+    @objc func showDocs(_ sender: Any?) { NSWorkspace.shared.open(ReleaseLinks.docs) }
+    @objc func reportBug(_ sender: Any?) { NSWorkspace.shared.open(ReleaseLinks.issue(bug: true)) }
+    @objc func requestFeature(_ sender: Any?) { NSWorkspace.shared.open(ReleaseLinks.issue(bug: false)) }
+    @objc func emailFeedback(_ sender: Any?) { NSWorkspace.shared.open(ReleaseLinks.email) }
 
     @objc func showAbout(_ sender: Any?) {
         NSApp.orderFrontStandardAboutPanel(options: [
             .applicationName: "Arclight", .applicationVersion: ArclightVersion.number,
             .version: ArclightVersion.stage,
-            .credits: NSAttributedString(string: "Arclight on GitHub", attributes: [.link: AlphaLinks.github]),
+            .credits: NSAttributedString(string: "Arclight on GitHub", attributes: [.link: ReleaseLinks.github]),
         ])
     }
 

@@ -16,14 +16,16 @@ struct VisualStyleButton: View {
             HStack(spacing: 5) {
                 Image(systemName: "paintpalette")
                 if !compact { Text(activeName ?? "Set style").lineLimit(1).frame(maxWidth: 94) }
-            }.font(UI.small.weight(.medium)).foregroundStyle(activeName == nil ? UI.accent : UI.text)
-                .padding(.horizontal, 7).frame(height: 24).background(UI.raised, in: RoundedRectangle(cornerRadius: 6))
-        }.buttonStyle(.plain).help("Visual Style · references, colors, fonts and motion for every scene")
-            .onReceive(NotificationCenter.default.publisher(for: .styleSaved)) { _ in refresh() }
-            .onAppear { refresh() }
-            .fastPopover(isPresented: $popover, edge: .bottom, align: .trailing) {
-                VisualStyleEditor(doc: doc, onSave: { activeName = $0 }) { popover = false }
             }
+        }.buttonStyle(PillButtonStyle(compact: true)).help(
+            "Visual Style · references, colors, fonts and motion for every scene"
+        )
+        .onReceive(NotificationCenter.default.publisher(for: .styleSaved)) { _ in refresh() }
+        .onAppear { refresh() }
+        .onChange(of: doc.chat.running) { _, running in if !running { refresh() } }
+        .fastPopover(isPresented: $popover, edge: .bottom, align: .trailing) {
+            VisualStyleEditor(doc: doc, onSave: { activeName = $0 }) { popover = false }
+        }
     }
 
     private func refresh() {
@@ -36,6 +38,8 @@ struct VisualStyleEditor: View {
     var onSave: (String?) -> Void = { _ in }
     let close: () -> Void
 
+    @State private var details = false
+    @State private var loaded = StyleProfile()
     @State private var style = StyleProfile()
     @State private var avoidText = ""
     @State private var presets: [StyleProfile] = []
@@ -47,50 +51,65 @@ struct VisualStyleEditor: View {
             header
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
-                    Menu("Start from a style…") {
+                    field(
+                        "Describe the look", placeholder: "Warm ink on paper, with slow camera moves",
+                        text: $style.summary)
+                    HStack(spacing: 6) {
                         ForEach(Self.starters) { starter in
                             Button(starter.name) {
                                 style.name = starter.name
                                 style.medium = starter.medium
                                 style.palette = starter.palette
                                 style.motion = starter.motion
-                            }
+                                style.summary = starter.medium + " · " + starter.palette
+                            }.buttonStyle(PillButtonStyle(compact: true)).help(starter.medium)
                         }
-                    }.fixedSize()
-                    field("Name", placeholder: "e.g. 1920s Berlin Woodcut", text: $style.name)
-                    field(
-                        "Medium & texture",
-                        placeholder: "e.g. Carved woodcut engraving, drypoint hatching on paper",
-                        text: $style.medium)
-                    field(
-                        "Palette",
-                        placeholder: "e.g. Deep black #000000, warm ivory #F2EAD8, burnt orange accent",
-                        text: $style.palette)
-                    field(
-                        "Composition & light",
-                        placeholder: "e.g. Broken perspective, oblique light beams, stark shadows",
-                        text: $style.composition)
-                    field(
-                        "Motion feel",
-                        placeholder: "e.g. Separate cut-out planes, dramatic shadow reveals, zero infographic slides",
-                        text: $style.motion)
-                    field(
-                        "Image prompt prefix",
-                        placeholder: "Prepended to generated illustrations",
-                        text: $style.promptPrefix)
-                    field(
-                        "Avoid (comma-separated)",
-                        placeholder: "e.g. neon gradients, flat silhouettes, glossy 3D, captions",
-                        text: $avoidText)
+                    }
                     referencesSection
+                    Hairline()
+                    Button {
+                        withMotion(Motion.snappy) { details.toggle() }
+                    } label: {
+                        Label(
+                            details ? "Hide details" : "Edit details",
+                            systemImage: details ? "chevron.up" : "chevron.down")
+                    }.buttonStyle(PillButtonStyle(compact: true))
+                    if details {
+                        field("Name", placeholder: "e.g. 1920s Berlin Woodcut", text: $style.name)
+                        field(
+                            "Medium & texture",
+                            placeholder: "e.g. Carved woodcut engraving, drypoint hatching on paper",
+                            text: $style.medium)
+                        field(
+                            "Palette",
+                            placeholder: "e.g. Deep black #000000, warm ivory #F2EAD8, burnt orange accent",
+                            text: $style.palette)
+                        field(
+                            "Composition & light",
+                            placeholder: "e.g. Broken perspective, oblique light beams, stark shadows",
+                            text: $style.composition)
+                        field(
+                            "Motion feel",
+                            placeholder:
+                                "e.g. Separate cut-out planes, dramatic shadow reveals, zero infographic slides",
+                            text: $style.motion)
+                        field(
+                            "Image prompt prefix",
+                            placeholder: "Prepended to generated illustrations",
+                            text: $style.promptPrefix)
+                        field(
+                            "Avoid (comma-separated)",
+                            placeholder: "e.g. neon gradients, flat silhouettes, glossy 3D, captions",
+                            text: $avoidText)
+                    }
                     ThemeEditor(doc: doc)
                 }
                 .padding(.vertical, 2)
             }
-            .frame(maxHeight: 340)
+            .frame(height: details ? 334 : 256)
 
             if let statusMessage {
-                Text(statusMessage).font(UI.small).foregroundStyle(UI.success)
+                Text(statusMessage).font(UI.small).foregroundStyle(UI.label2)
             }
             footer
         }
@@ -144,7 +163,7 @@ struct VisualStyleEditor: View {
                 }
             }
             Text(
-                "Sent to the AI in every chat of this project, and savable to your global library to carry illustration style into future projects."
+                "Choose a starting look, describe it, or add a reference. Ask AI drafts a request in chat for you to review."
             )
             .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
         }
@@ -156,10 +175,10 @@ struct VisualStyleEditor: View {
                 SmallCapsLabel("Reference images")
                 Spacer()
                 Button("+ Add image…") { pickReference() }
-                    .buttonStyle(HoverButtonStyle(name: "add style ref", height: 22))
+                    .buttonStyle(PillButtonStyle(compact: true))
             }
             if style.references.isEmpty {
-                Text("None yet — approved style frames or attached illustrations appear here.")
+                Text("Optional · add an example for the AI to follow.")
                     .font(UI.small).foregroundStyle(UI.faint)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -199,23 +218,34 @@ struct VisualStyleEditor: View {
 
     private var footer: some View {
         HStack(spacing: 6) {
+            Button {
+                guard saveProjectStyle() else { return }
+                close()
+                doc.chat.insert(
+                    "Help me set the visual style for this project. Inspect the current scenes, script and any style references. Propose a look with a palette, lighting and motion. After I approve, save the details with style_set for all scenes. Do not change the scenes yet."
+                )
+                DispatchQueue.main.async { doc.openChatWindow() }
+            } label: {
+                Label("Ask AI", systemImage: "sparkles")
+            }.buttonStyle(PillButtonStyle()).help("Prepare a message in chat without sending it")
             Button("Save to library") { saveToLibrary() }
                 .buttonStyle(PillButtonStyle())
-                .disabled(currentDraft().isEmpty || currentDraft().name.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(
+                    currentDraft().isEmpty
+                        || currentDraft().name.trimmingCharacters(in: .whitespaces).isEmpty && style.summary.isEmpty
+                )
                 .help("Save this style (and its reference images & theme) for use in new projects")
             if !currentDraft().isEmpty {
                 Button("Clear") {
                     style = StyleProfile()
                     avoidText = ""
-                    try? StyleLibrary.writeProject(nil, project: doc.url)
-                    onSave(nil)
+                    saveProjectStyle()
                 }
                 .buttonStyle(HoverButtonStyle(name: "clear visual style", height: 28))
             }
             Spacer()
             Button("Done") {
-                saveProjectStyle()
-                close()
+                if saveProjectStyle() { close() }
             }
             .buttonStyle(PillButtonStyle(primary: true)).keyboardShortcut(.defaultAction)
         }
@@ -231,10 +261,12 @@ struct VisualStyleEditor: View {
     private func load() {
         presets = StyleLibrary.all()
         if let cur = StyleLibrary.readProject(doc.url) {
+            loaded = cur
             style = cur
             avoidText = cur.avoid.joined(separator: ", ")
         } else {
             style = StyleProfile()
+            loaded = style
             avoidText = ""
         }
     }
@@ -249,22 +281,36 @@ struct VisualStyleEditor: View {
         return next
     }
 
-    private func saveProjectStyle() {
+    @discardableResult private func saveProjectStyle() -> Bool {
         let draft = currentDraft()
-        try? StyleLibrary.writeProject(draft, project: doc.url)
+        guard draft != loaded else { return true }
+        guard StyleLibrary.readProject(doc.url) == (loaded.isEmpty ? nil : loaded) else {
+            statusMessage = "Style changed elsewhere. Reopen to see the latest version."
+            return false
+        }
+        do { try StyleLibrary.writeProject(draft, project: doc.url) } catch {
+            statusMessage = "Could not save the project style."; return false
+        }
         NotificationCenter.default.post(name: .styleSaved, object: nil)
         let saved = StyleLibrary.readProject(doc.url)
+        loaded = saved ?? StyleProfile()
+        style = loaded
         onSave(saved.map { $0.name.isEmpty ? "Active" : $0.name })
+        return true
     }
 
     private func saveToLibrary() {
         var draft = currentDraft()
+        if draft.name.isEmpty { draft.name = String(draft.summary.prefix(40)) }
         if !doc.project.theme.isEmpty {
             draft.themeTokens = doc.project.theme
         }
         guard let saved = try? StyleLibrary.saveToLibrary(draft, fromProject: doc.url) else { return }
         style = saved
         try? StyleLibrary.writeProject(saved, project: doc.url)
+        loaded = StyleLibrary.readProject(doc.url) ?? saved
+        style = loaded
+        NotificationCenter.default.post(name: .styleSaved, object: nil)
         presets = StyleLibrary.all()
         onSave(saved.name)
         statusMessage = "Saved “\(saved.name)” to library"
@@ -273,7 +319,9 @@ struct VisualStyleEditor: View {
 
     private func applyPreset(_ p: StyleProfile) {
         guard let applied = try? StyleLibrary.applyToProject(p.id, store: doc.store, mergeTheme: false) else { return }
-        style = applied.style
+        loaded = StyleLibrary.readProject(doc.url) ?? applied.style
+        style = loaded
+        NotificationCenter.default.post(name: .styleSaved, object: nil)
         avoidText = applied.style.avoid.joined(separator: ", ")
         if let tokens = p.themeTokens, !tokens.isEmpty {
             doc.replaceTheme(doc.project.theme.merging(tokens) { _, new in new })

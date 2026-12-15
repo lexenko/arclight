@@ -38,7 +38,7 @@ body:
     attributes:
       label: Arclight version
       description: "`arclight --version`, Arclight ▸ About Arclight, or the commit you built."
-      placeholder: 0.1.0 (alpha)
+      placeholder: 0.1.10 (beta)
     validations:
       required: true
   - type: input

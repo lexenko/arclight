@@ -116,8 +116,9 @@ extension EditorDocument {
     func needKey(falOnly: Bool = false) {
         flash(
             falOnly
-                ? "This tool needs a fal.ai key — Settings ▸ AI ▸ Image generation"
-                : "Image generation needs an Alibaba Token Plan or fal.ai key — Settings ▸ AI ▸ Image generation")
+                ? "This tool needs a fal.ai key — Settings ▸ Chat & AI ▸ Image generation"
+                : "Image generation needs an Alibaba Token Plan or fal.ai key — Settings ▸ Chat & AI ▸ Image generation"
+        )
         (NSApp.delegate as? AppDelegate)?.showSettings(tab: "AI")
     }
 }
@@ -210,8 +211,8 @@ struct AIContextBar: View {
         let locked = (need == .fal && !doc.hasFal) || (need == .imageGen && !doc.hasImageGen)
         let helpNote: String
         switch need {
-        case .fal where locked: helpNote = " — needs a fal.ai key (Settings ▸ AI)"
-        case .imageGen where locked: helpNote = " — needs an Alibaba Token Plan or fal.ai key (Settings ▸ AI)"
+        case .fal where locked: helpNote = " — needs a fal.ai key (Settings ▸ Chat & AI)"
+        case .imageGen where locked: helpNote = " — needs an Alibaba Token Plan or fal.ai key (Settings ▸ Chat & AI)"
         default: helpNote = ""
         }
         return Button(action: { locked ? doc.needKey(falOnly: need == .fal) : run() }) {

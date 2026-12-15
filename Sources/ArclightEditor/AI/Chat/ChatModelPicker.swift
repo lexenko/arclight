@@ -210,7 +210,7 @@ struct HermesModelPickerContent: View {
                     if !loading, filtered.isEmpty {
                         Text(
                             catalog.models.isEmpty
-                                ? "No models found. Check connection in Settings ▸ AI."
+                                ? "No models found. Check connection in Settings ▸ Chat & AI."
                                 : "No matching models."
                         )
                         .font(UI.small).foregroundStyle(UI.dim).padding(.vertical, 8).padding(.horizontal, 6)
@@ -333,7 +333,7 @@ struct CodexModelPickerContent: View {
                     }
                 }
                 if !loading, filtered.isEmpty, q.isEmpty {
-                    Text("No models found. Check Codex CLI in Settings ▸ AI.")
+                    Text("No models found. Check Codex CLI in Settings ▸ Chat & AI.")
                         .font(UI.small).foregroundStyle(UI.dim).padding(.vertical, 8).padding(.horizontal, 6)
                 }
             }

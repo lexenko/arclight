@@ -106,9 +106,10 @@ import QuartzCore
 
     init(url: URL) throws {
         let st = try ProjectStore(url: url)
-        let ws: Workspace =
+        var ws: Workspace =
             Workspace(rawValue: st.project.workspace ?? "")
             ?? (st.orderedScenes.isEmpty && !st.orderedThumbnails.isEmpty ? .thumbnail : .motion)
+        if !Pref.thumbnailsEnabled && !st.orderedScenes.isEmpty { ws = .motion }
         if ws == .motion && st.orderedScenes.isEmpty {
             var s = Scene(id: "scene-1", duration: 5)
             s.name = "Scene 1"

@@ -12,7 +12,7 @@ struct ChatView: View {
         VStack(spacing: 0) {
             ChatProgress(chat: chat).animation(UI.fade, value: chat.transcript.plan == nil && chat.activity == nil)
             if chat.transcript.items.isEmpty {
-                ChatEmptyState(chat: chat).frame(maxHeight: .infinity, alignment: .top)
+                ScrollView { ChatEmptyState(chat: chat) }.frame(maxHeight: .infinity, alignment: .top)
             } else {
                 ChatMessageList(
                     doc: doc, chat: chat, items: chat.transcript.items, running: chat.running,
@@ -32,7 +32,7 @@ struct ChatView: View {
                     Label(doc.selectedLayerIds.sorted().joined(separator: ", "), systemImage: "scope")
                         .lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Button("Pin to message") { doc.pinSelectionToChat() }.buttonStyle(.plain).foregroundStyle(UI.accent)
+                    Button("Pin to message") { doc.pinSelectionToChat() }.buttonStyle(PillButtonStyle(compact: true))
                     Button {
                         doc.selection = nil
                     } label: {

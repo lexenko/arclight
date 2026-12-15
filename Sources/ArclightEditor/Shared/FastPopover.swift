@@ -148,7 +148,7 @@ private struct FastPopoverAnchor: NSViewRepresentable {
                 installMonitors(parentWindow: pw)
                 if !Motion.reduce {
                     NSAnimationContext.runAnimationGroup { ctx in
-                        ctx.duration = 0.09
+                        ctx.duration = Motion.popoverOpen
                         ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
                         panel.animator().alphaValue = 1
                         panel.animator().setFrame(target, display: true)
@@ -208,7 +208,7 @@ private struct FastPopoverAnchor: NSViewRepresentable {
             } else {
                 NSAnimationContext.runAnimationGroup(
                     { ctx in
-                        ctx.duration = 0.06
+                        ctx.duration = Motion.popoverClose
                         ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
                         panel.animator().alphaValue = 0
                     },

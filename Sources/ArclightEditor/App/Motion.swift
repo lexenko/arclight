@@ -2,6 +2,8 @@ import AppKit
 import SwiftUI
 
 enum Motion {
+    static let popoverOpen: TimeInterval = 0.16
+    static let popoverClose: TimeInterval = 0.10
     static var reduce: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     static func animation(_ a: Animation) -> Animation? { reduce ? nil : a }
 

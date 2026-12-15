@@ -123,8 +123,10 @@ struct EditorView: View {
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
             if w.ai > 0 {
-                SideResizeHandle(width: $aiW, range: 320...720, growsRight: false, defaultWidth: 420)
-                    .background(UI.panel).zIndex(12)
+                SideResizeHandle(
+                    width: $aiW, range: 320...w.aiMaximum, growsRight: false, defaultWidth: 420, previewWidth: w.ai
+                )
+                .background(UI.panel).zIndex(12)
                 DockedAIPane(doc: doc)
                     .frame(width: w.ai)
                     .clipped()
@@ -149,6 +151,7 @@ struct EditorView: View {
 
 struct PanelWidths: Equatable {
     var left: Double, right: Double, ai: Double = 0
+    var aiMaximum: Double = 720
 
     static let minCenter: Double = 440
     static let handle: Double = 7
@@ -157,6 +160,10 @@ struct PanelWidths: Equatable {
     static func fit(total: Double, left: Double, right: Double, ai: Double = 0) -> PanelWidths {
         var w = PanelWidths(left: left, right: right, ai: ai)
         let handles = (left > 0 ? handle : 0) + (right > 0 ? handle : 0) + (ai > 0 ? handle : 0)
+        if ai > 0 {
+            let reserved = minCenter + handles + (left > 0 ? mins.left : 0) + (right > 0 ? mins.right : 0)
+            w.aiMaximum = max(mins.ai, min(720, total - reserved))
+        }
         var over = w.left + w.right + w.ai + minCenter + handles - total
         func take(_ v: inout Double, _ min: Double) {
             guard over > 0, v > min else { return }

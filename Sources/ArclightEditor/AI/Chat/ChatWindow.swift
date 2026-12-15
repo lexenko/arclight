@@ -12,7 +12,7 @@ final class ChatWindowController: NSWindowController, NSWindowDelegate {
         w.title = "Chats — \(doc.project.name)"
         super.init(window: w)
         w.delegate = self
-        AppWindows.configure(w, background: .panel, content: ChatWindowView(doc: doc, chats: doc.chats))
+        AppWindows.configure(w, background: .panel, content: ChatWindowView(doc: doc, chats: doc.chats).themedRoot())
         w.titleVisibility = .visible
         w.setFrameAutosaveName("arclight.chats")
         if !w.setFrameUsingName("arclight.chats") { w.center() }

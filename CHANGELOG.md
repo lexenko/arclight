@@ -10,6 +10,12 @@ project format; older projects keep loading.
 
 ## [0.1.10] - 2026-12-15
 
+Beta for macOS. Quick Start lets you enable the optional Thumbnails workspace. You can change it later under Settings → Appearance.
+
+- Switch editor colors without losing the current settings page. Panels, dialogs and buttons follow the active palette.
+- Describe a look in your own words or use Ask AI to draft a style request. Detailed controls remain available.
+- Preview a new chat panel size while dragging and reflow the conversation once on release.
+
 ### Added
 
 - Switch connections in chat, including experimental Antigravity, OpenCode and Gemini CLI support.

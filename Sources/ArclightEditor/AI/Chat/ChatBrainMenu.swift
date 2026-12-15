@@ -206,9 +206,12 @@ struct HarnessMenu: View {
         Button {
             show.toggle()
         } label: {
-            Label(selected.title + " · Switch", systemImage: "arrow.triangle.2.circlepath")
-                .font(UI.small).foregroundStyle(UI.accent)
-        }.buttonStyle(.plain)
+            HStack(spacing: 5) {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                Text(selected.title).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 8))
+            }
+        }.buttonStyle(PillButtonStyle(compact: true)).help("Switch chat connection")
             .fastPopover(isPresented: $show, edge: .top, align: .leading) {
                 ConnectionPickerContent(selected: selected) { kind in
                     ChatSettings.backend = kind

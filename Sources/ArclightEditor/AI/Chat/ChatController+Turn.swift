@@ -301,7 +301,7 @@ extension ChatController {
         case .cli:
             guard let exe = CLILocator.locate(custom: setup.cliPath) else {
                 throw ChatAPIError.stream(
-                    "couldn't find Claude CLI (`claude`). Set its path in Settings ▸ AI.")
+                    "couldn't find Claude CLI (`claude`). Set its path in Settings ▸ Chat & AI.")
             }
             made = CLIChatBackend(
                 executable: exe, model: setup.model, effort: setup.effort, projectPath: path,
@@ -312,7 +312,7 @@ extension ChatController {
                 let exe = CLILocator.locate(name: provider.command, custom: setup.hermesPath)
             else {
                 throw ChatAPIError.stream(
-                    "couldn't find \(setup.kind.title). Set its path in Settings ▸ AI ▸ Chat.")
+                    "couldn't find \(setup.kind.title). Set its path in Settings ▸ Chat & AI.")
             }
             made = ACPChatBackend(
                 executable: exe, model: setup.hermesModel, effort: setup.effort, projectPath: path,
@@ -321,7 +321,7 @@ extension ChatController {
         case .codex:
             guard let exe = CLILocator.locateCodex(custom: setup.codexPath) else {
                 throw ChatAPIError.stream(
-                    "couldn't find Codex CLI (`codex`). Set its path in Settings ▸ AI.")
+                    "couldn't find Codex CLI (`codex`). Set its path in Settings ▸ Chat & AI.")
             }
             made = CodexChatBackend(
                 executable: exe, model: setup.codexModel, effort: setup.effort, projectPath: path,

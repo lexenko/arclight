@@ -1,6 +1,6 @@
 # Installing Arclight
 
-Arclight 0.1.10 is alpha software for macOS 14 or later on a Mac with Metal. There are two ways to install it:
+Arclight 0.1.10 is beta software for macOS 14 or later on a Mac with Metal. There are two ways to install it:
 download the release, or build it yourself.
 
 **The release is ad-hoc signed and not notarized.** Arclight isn't signed with a paid Apple Developer ID yet, so
@@ -73,7 +73,7 @@ claude mcp add -s user arclight -- /Applications/Arclight.app/Contents/MacOS/arc
 
 That's for Claude Code. Other MCP clients (Codex, Hermes, Cursor, VS Code and others) run the same command over stdio: command
 `/Applications/Arclight.app/Contents/MacOS/arclight`, arguments `["mcp"]`. The [README](../README.md#connect-an-ai-agent)
-has the configuration for each, and you can pick your agent/harness directly in the editor's AI panel, Settings ▸ AI ▸ MCP, or **Help ▸ Install & Security Guide…** to copy the exact command or config with the right path. If you move the app, register it again with the new path.
+has the configuration for each, and you can pick your agent/harness directly in the editor's AI panel, Settings ▸ External agents, or **Help ▸ Install & Security Guide…** to copy the exact command or config with the right path. If you move the app, register it again with the new path.
 
 ## Where Arclight keeps its files
 
@@ -108,10 +108,10 @@ With `DEVELOPER_ID` set, `bundle.sh` signs with the hardened runtime and a secur
 as well, it submits the app to Apple's notary service, waits for the result and staples the ticket to the app.
 Without either, it signs ad-hoc, which is what the release workflow (`.github/workflows/release.yml`) does today.
 
-## Getting started with 0.1.10 alpha
+## Getting started with 0.1.10 beta
 
-1. Open **Help → Quick Start Tutorial**. Sign in to your preferred CLI first or add an API key in AI Settings. Local ACP connections use `hermes acp`, `agy acp --stdio`, `opencode acp` or `gemini --acp`. CLI versions differ in model selection, approvals and session support.
-2. Create a project. Open **Set style**, add a reference or choose a starter, then review **Colors & Fonts**. A saved style can carry references to your next project.
+1. Open **Help → Quick Start Tutorial**. Enable Thumbnails for still images if you want it. You can change this in **Settings → Appearance**. Sign in to your preferred CLI first or add an API key in Settings ▸ Chat & AI. Local ACP connections use `hermes acp`, `agy acp --stdio`, `opencode acp` or `gemini --acp`. CLI versions differ in model selection, approvals and session support.
+2. Create a project. Open **Set style**, describe the look, add a reference or choose a starter. **Ask AI** prepares a request in chat for you to review and send. A saved style can carry references to your next project.
 3. In **Script**, paste text or import UTF-8 MD, TXT, SRT or VTT up to 2 MB. Save it. Use scene IDs as headings for longer scripts.
 4. Open chat. Select a layer and pin it to your prompt. Choose a different connection from the model menu if a provider hits its limit. You can keep drafting and retry when your limit resets.
 

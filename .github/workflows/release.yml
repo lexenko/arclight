@@ -92,5 +92,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --prerelease \
-            --title "Arclight $VERSION (alpha)" \
+            --title "Arclight $VERSION (beta)" \
             --notes-file "$RUNNER_TEMP/notes.md"

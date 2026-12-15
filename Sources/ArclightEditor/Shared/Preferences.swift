@@ -20,6 +20,8 @@ enum Pref {
     }
 
     static let theme = "ui.theme"
+    static let thumbnails = "ui.features.thumbnails"
+    static var thumbnailsEnabled: Bool { Pref.store.bool(forKey: thumbnails) }
     static let snapping = "ui.snapping"
 
     static let leftWidth = "ui.leftWidth"

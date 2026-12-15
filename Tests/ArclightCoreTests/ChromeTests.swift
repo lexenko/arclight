@@ -140,3 +140,82 @@ import Testing
         #expect(doc.scene.node("a")?.props["anchor"] == .value([0, 0]))
     }
 }
+
+extension ChromeTests {
+    @MainActor @Test func tutorialFitsWindowAndKeepsProgressAcrossThemes() {
+        let original = AppTheme.current
+        let w = Offscreen.window(
+            NSSize(width: ReleaseGuide.width, height: ReleaseGuide.height),
+            style: [.titled, .closable, .fullSizeContentView])
+        defer { w.orderOut(nil); AppTheme.apply(original) }
+        var finished = false
+        AppWindows.configure(
+            w, background: .panel, fillsTitlebar: true,
+            content: ReleaseGuide(news: false) { finished = true }.themedRoot())
+        w.orderFrontRegardless()
+        Offscreen.pump(0.25)
+        let mouse = SyntheticMouse(w)
+        for i in 0..<5 {
+            #expect(abs(w.frame.height - ReleaseGuide.height) < 2)
+            #expect(!finished)
+            let next = NSPoint(x: ReleaseGuide.width - 48, y: 29)
+            mouse.send(.mouseMoved, next, after: 0.02, clickCount: 0)
+            mouse.send(.leftMouseDown, next, after: 0.02, clickCount: 1)
+            mouse.send(.leftMouseUp, next, after: 0.05, clickCount: 1)
+            Offscreen.pump(0.18)
+            if i < 4 { AppTheme.apply(i.isMultiple(of: 2) ? .light : .vitesseDark) }
+            Offscreen.pump(0.12)
+        }
+        #expect(finished)
+    }
+}
+
+extension ChromeTests {
+    @MainActor @Test func chatResizeCommitsOnlyOnRelease() {
+        let w = Offscreen.window(NSSize(width: 100, height: 100), style: [.borderless])
+        defer { w.orderOut(nil) }
+        var writes: [Double] = []
+        let handle = SideResizeHandle(
+            width: Binding(get: { 520 }, set: { writes.append($0) }), range: 320...720, growsRight: false,
+            previewWidth: 420)
+        w.contentView = NSHostingView(rootView: handle.frame(width: 100, height: 100).themedRoot())
+        w.orderFrontRegardless()
+        Offscreen.pump(0.15)
+        let mouse = SyntheticMouse(w)
+        mouse.send(.leftMouseDown, NSPoint(x: 50, y: 50), after: 0.02, clickCount: 1)
+        for x in [30, 15] {
+            mouse.send(.leftMouseDragged, NSPoint(x: x, y: 50), after: 0.05, clickCount: 1)
+            #expect(writes.isEmpty)
+        }
+        mouse.send(.leftMouseUp, NSPoint(x: 15, y: 50), after: 0.05, clickCount: 1)
+        Offscreen.pump(0.1)
+        #expect(writes == [455])
+    }
+}
+
+extension ChromeTests {
+    @MainActor @Test func splitterGuttersFollowThemeWithoutReopening() throws {
+        let original = AppTheme.current
+        let w = Offscreen.window(NSSize(width: 70, height: 70))
+        defer { w.orderOut(nil); AppTheme.apply(original) }
+        let host = Offscreen.host(
+            ZStack {
+                Color(nsColor: .magenta)
+                SideResizeHandle(width: .constant(420), range: 320...720, growsRight: false)
+                ResizeHandle(height: .constant(240))
+            }.frame(width: 70, height: 70), in: w)
+        w.orderFrontRegardless()
+        for theme in [AppTheme.light, .vitesseDark, .light] {
+            AppTheme.apply(theme)
+            Offscreen.pump(0.1)
+            let image = try #require(Offscreen.settledDrawing(host, interval: 0.05, limit: 1))
+            // Sample two points away from the hairline, where the old transparent handles leaked the background.
+            for (x, y) in [(33, 15), (15, 33)] {
+                let pixel = try #require(
+                    image.colorAt(x: image.pixelsWide * x / 70, y: image.pixelsHigh * y / 70)?.usingColorSpace(.sRGB))
+                #expect(abs(pixel.redComponent - pixel.greenComponent) < 0.08)
+                #expect(theme == .light ? pixel.greenComponent > 0.85 : pixel.greenComponent < 0.25)
+            }
+        }
+    }
+}

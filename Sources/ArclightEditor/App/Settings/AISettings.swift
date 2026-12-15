@@ -7,7 +7,7 @@ struct AISettings: View {
             SettingRow(
                 label: "Chat",
                 note:
-                    "Connect the in-app chat using an Anthropic API key, Vercel AI Gateway, OpenAI Codex CLI, Hermes CLI, or your local Claude CLI."
+                    "Choose how Arclight talks to your AI. Use a signed-in command-line app or enter a provider API key."
             ) { ChatSettingsView() }
             Hairline()
             SettingRow(

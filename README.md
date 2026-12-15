@@ -12,7 +12,7 @@ and edits scenes through Arclight's MCP server while you watch the changes appea
 by hand with a timeline, keyframes and an inspector. Rendering is Metal; export is H.264, HEVC, ProRes 4444 with alpha or
 a PNG sequence.
 
-> **Alpha.** This is Arclight 0.1.10. Expect rough edges. The project format may still
+> **Beta.** This is Arclight 0.1.10. Expect rough edges. The project format may still
 > change before 1.0; older projects keep loading. See the [changelog](CHANGELOG.md).
 
 <p align="center"><img src="docs/assets/demo.gif" alt="The kinetic-type example, rendered by Arclight"><br>
@@ -189,7 +189,7 @@ steps are in the app under **Help ▸ Install & Security Guide…**.
 ## Chat in the editor
 
 The AI panel (**⌥⌘A**) has a **Chat** tab: ask for a scene or a change and watch it happen, without setting up
-another app. Choose the connection in **Settings ▸ AI ▸ Chat**:
+another app. Choose the connection in **Settings ▸ Chat & AI**:
 
 - **Anthropic API**: add your key (it stays in your Keychain; usage is billed to your API account) and pick the
   model and effort.
@@ -199,7 +199,7 @@ another app. Choose the connection in **Settings ▸ AI ▸ Chat**:
 - **OpenAI Codex CLI**: the chat runs through your local `codex` CLI (`codex exec`) using your ChatGPT or OpenAI
   login and inline Arclight MCP tools, with streaming reasoning, plans, frame previews and model selection from
   `~/.codex/config.toml` / `models_cache.json`.
-- **Antigravity, OpenCode and Gemini CLI** use local ACP connections. Install and sign in to your preferred CLI first. Select it from the chat model menu or AI Settings. Switching connections sends a bounded summary of earlier messages to the new provider on your next turn.
+- **Antigravity, OpenCode and Gemini CLI** use local ACP connections. Install and sign in to your preferred CLI first. Select it from the chat model menu or Settings ▸ Chat & AI. Switching connections sends a bounded summary of earlier messages to the new provider on your next turn.
 - **Hermes Agent**: the chat runs through the Hermes installed on your Mac, on the providers, models and
   credentials you set up there (OpenRouter, Alibaba Token Plan and others), so cheaper models work too. When Hermes
   wants to run one of its own tools (a shell command, a file write), the chat asks you first.
@@ -212,12 +212,12 @@ you answer with a click and an optional comment: a short **brief**, a few **look
 each with its own palette and type), a **storyboard** of still beats, and the **motion feel** (the hero element moving
 in two or three styles, on a loop). **View large** on a card opens the options full size to compare at leisure (← →
 to flip through them and the storyboard's beats, Space to pick, Return to go). Only then does it build the real scene. The steps are cheap draft scenes, kept out
-of the scene list and exports and deleted after the build. Choose which steps you want under **Settings ▸ AI ▸ Chat ▸
+of the scene list and exports and deleted after the build. Choose which steps you want under **Settings ▸ Chat & AI ▸
 Ask first**, or say "just build it". Outside agents get the same steps from `guide("direction")`.
 
 Experimental, off by default: the chat can run through your own installed Claude Code instead of an API key. Turn
 the option on with `defaults write com.xndrpr.arclight experimental.cliChat -bool true` (or
-`ARCLIGHT_EXPERIMENTAL_CLI_CHAT=1`), then choose it in **Settings ▸ AI ▸ Experimental**. It uses that install's
+`ARCLIGHT_EXPERIMENTAL_CLI_CHAT=1`), then choose it in **Settings ▸ Chat & AI ▸ Experimental**. It uses that install's
 login, is unsupported, and is meant for your own use only.
 
 ## Connect an AI agent
@@ -261,7 +261,7 @@ command = "/Applications/Arclight.app/Contents/MacOS/arclight"
 args = ["mcp"]
 ```
 
-You don't need to type these: pick your agent/harness in the AI panel, Settings ▸ AI ▸ MCP, or Help ▸ Install & Security
+You don't need to type these: pick your agent/harness in the AI panel, Settings ▸ External agents, or Help ▸ Install & Security
 Guide to copy the exact command or config with the right path for your copy of the app.
 
 Then start a new agent session and ask, for example: *"Create an Arclight project at ~/Movies/Arclight/Launch.arclight
