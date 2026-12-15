@@ -8,6 +8,28 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-15
+
+### Added
+
+- Codex CLI chat backend (`codex exec`) with catalog loading from `~/.codex/config.toml` and `models_cache.json`, MCP server auto-configuration, turn timing, usage reporting, and session resume.
+- Vercel AI Gateway chat backend (`VercelGatewayCatalog`) with model selector support and Keychain / `.env` credential resolution.
+- Multi-harness MCP connect selector (`MCPHarnessPicker`) in the AI panel's Activity guide, Settings ▸ AI ▸ MCP, and **Help ▸ Install & Security Guide…**, generating copy-ready commands or configs for Claude Code, Codex CLI, Hermes Agent, Cursor, VS Code, Claude Desktop, Codex `config.toml`, and generic stdio MCP clients.
+- `SceneCritic` scene layout/overlap/motion checks integrated into MCP scene operations, compact MCP tool annotations/harness descriptions, and the `studio-room` example project.
+
+### Changed
+
+- Motion feel (`ask_choice` stage `motion`) previews now default to looping playback when explicit timestamps aren't supplied, render smoother warmup frames at 15 fps with a subtle progress bar during frame generation, and support hover-to-play inline after a choice is answered.
+- `PillButtonStyle` now reflects disabled state cleanly (dimmed opacity and arrow cursor) and choice card confirmations work immediately even while a CLI/Codex turn is still finishing teardown in the background.
+
+### Fixed
+
+- Fixed Codex turn-local item and choice ID collisions (`item_1`, `item_2`, …) across resumed turns by scoping parser IDs per turn and deduplicating legacy transcripts on load.
+- Fixed Codex `ask_choice` and `update_plan` drops when `item.started` emitted empty `{}` arguments before `item.completed`.
+- Fixed Codex cumulative session token reporting (`turn.completed` totals are diffed into per-turn deltas across live turns and app restarts), resolved context windows from `models_cache.json` (e.g. `gpt-6.*` models), and suppressed benign `clamping ... hook timeout` notice spam.
+- Replaced synchronous `Process.waitUntilExit()` calls in `CodexChatBackend` and `CLIChatBackend` with an async `ProcessExitWaiter` + full stderr draining to eliminate cooperative thread-pool stalls on process exit.
+- Restored prior chat backend kind when reloading transcripts so switching backends reliably clears foreign `cliSession` IDs and injects `<arclight_instructions>`.
+
 ## [0.1.7] - 2026-12-13
 
 ### Fixed
@@ -367,7 +389,8 @@ Found while preparing the release and fixed before it:
 - Requires macOS 14 or later on a Mac with Metal.
 - The project format may still change before 1.0. Old projects will keep loading.
 
-[Unreleased]: https://github.com/xndrpr/arclight/compare/v0.1.7...HEAD
+[Unreleased]: https://github.com/xndrpr/arclight/compare/v0.1.8...HEAD
+[0.1.8]: https://github.com/xndrpr/arclight/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/xndrpr/arclight/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/xndrpr/arclight/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/xndrpr/arclight/compare/v0.1.4...v0.1.5
