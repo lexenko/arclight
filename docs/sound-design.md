@@ -1,6 +1,6 @@
 # Sound design for animation in Arclight
 
-Sound design is still in development. This exercise uses the audio tools available in the beta.
+Sound design support is incomplete. This exercise uses the audio tools available in the beta.
 
 Open a copy of [Alpes](../Examples/social-vertical.arclight) and play the eight-second scene. It starts silent. The goal is to make the train feel as if it passes you on the bridge, even with your eyes closed.
 

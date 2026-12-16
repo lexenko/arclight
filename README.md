@@ -13,7 +13,7 @@ for a video or export a single frame. Ask the built-in chat or an AI agent conne
 Model Context Protocol (MCP) to make a change, then fine-tune the layers and keyframes yourself.
 
 > **Arclight 0.1.10 is in beta.** The optional **Thumbnails (Preview)** workspace is at an earlier stage.
-> Its tools and layout may change. The project format may evolve before 1.0, and older projects keep loading.
+> Some features are incomplete, and the project format may change. Keep backups of important projects.
 > See the [changelog](CHANGELOG.md).
 
 ## Who it's for
@@ -93,22 +93,18 @@ from [Camera 01 by Rajil Jose Macatangay](https://polyhaven.com/a/Camera_01) und
   motion blur and fades.
 - **Animation**: keyframes with easing, JavaScript expressions (`wiggle`, `smoothstep`, live repeater statistics),
   markers, and reference audio with a waveform that is mixed into exports.
+- **Audio** — Import recordings, time effects to movement and mix clips. Sound design support is incomplete.
+  Try the [Alpes audio exercise](docs/sound-design.md).
 - **Design system**: theme tokens (`$fg`, `$accent`, `$display`, …), reusable Visual Style profiles, templates with
   parameters, and symbol packs made of SVG paths.
 - **No third-party packages**: Swift, Metal, AVFoundation and JavaScriptCore.
 
-## In development
-
-**Sound design is our main focus for the beta.** You can already import audio, time effects to movement
-and mix clips. We’re still working on how the AI handles timing, dialogue and silence across scenes.
-Try the [Alpes audio exercise](docs/sound-design.md) or follow the [roadmap](ROADMAP.md#current-focus-on-sound-design).
-
 ## Benchmarks: with vs. without Arclight
 
-Can an AI agent just write HTML/Canvas, Python scripts, or a custom renderer instead of using Arclight? We ran a
-fair head-to-head across **14 runs**: same prompt, same model (`qwen3.8-flash`, `deepseek-v4.1-flash`, and
-`qwen4-max` via Hermes Agent ACP), free tools and assets only (**$0** in paid APIs), 15-minute wall-clock cap,
-and the exact same required deliverable — a playable **1920×1080 H.264 `main.mp4` with an audible sound track**.
+This benchmark compares AI agents using Arclight with agents writing their own renderers. Across **14 runs**,
+each pair used the same prompt and model, free tools and assets, and a 15-minute time limit. The task was to
+deliver a playable **1920×1080 H.264 MP4 with audible sound**. The models were `qwen3.8-flash`,
+`deepseek-v4.1-flash` and `qwen4-max` via Hermes Agent ACP.
 
 <p align="center"><img src="docs/assets/bench-comparison.jpg" alt="Without Arclight versus With Arclight across 3D product spots and a kinetic explainer: failed C++ raymarchers and overlapping Python labels without Arclight versus finished MP4s with Poly Haven assets and zero critic errors in Arclight"></p>
 
