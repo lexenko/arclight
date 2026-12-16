@@ -1,6 +1,21 @@
 import Foundation
 
 public struct StyleProfile: Codable, Equatable, Identifiable, Sendable {
+    /// How image_generate picks a provider when no model is requested. Persisted with the project style.
+    public enum AssetStrategy: String, Codable, Sendable, CaseIterable {
+        case auto
+        case freeFirst = "free-first"
+        case quality
+
+        public var summary: String {
+            switch self {
+            case .auto: return "provider follows the image model setting"
+            case .freeFirst: return "prefer free Alibaba Token Plan generation; paid fal.ai only on an explicit model"
+            case .quality: return "prefer fal.ai quality models; every paid call still needs approval"
+            }
+        }
+    }
+
     public var id: String
     public var name: String
     public var summary: String
@@ -12,6 +27,11 @@ public struct StyleProfile: Codable, Equatable, Identifiable, Sendable {
     public var promptPrefix: String
     public var themeTokens: [String: JSONValue]?
     public var references: [String]
+    public enum Pipeline: String, Codable, Sendable, CaseIterable {
+        case sprites, cutouts, vector, stage3D, plates
+    }
+    public var pipeline: Pipeline?
+    public var assetStrategy: AssetStrategy
     public var updated: Date
 
     public init(
@@ -26,6 +46,7 @@ public struct StyleProfile: Codable, Equatable, Identifiable, Sendable {
         promptPrefix: String = "",
         themeTokens: [String: JSONValue]? = nil,
         references: [String] = [],
+        assetStrategy: AssetStrategy = .auto,
         updated: Date = Date()
     ) {
         self.id = id
@@ -39,11 +60,13 @@ public struct StyleProfile: Codable, Equatable, Identifiable, Sendable {
         self.promptPrefix = promptPrefix
         self.themeTokens = themeTokens
         self.references = references
+        self.assetStrategy = assetStrategy
         self.updated = updated
     }
 
     enum CodingKeys: String, CodingKey {
         case id, name, summary, medium, palette, composition, motion, avoid, promptPrefix, themeTokens, references
+        case assetStrategy, pipeline
         case updated
     }
 
@@ -60,6 +83,8 @@ public struct StyleProfile: Codable, Equatable, Identifiable, Sendable {
         promptPrefix = try c.decodeIfPresent(String.self, forKey: .promptPrefix) ?? ""
         themeTokens = try c.decodeIfPresent([String: JSONValue].self, forKey: .themeTokens)
         references = try c.decodeIfPresent([String].self, forKey: .references) ?? []
+        pipeline = try c.decodeIfPresent(Pipeline.self, forKey: .pipeline)
+        assetStrategy = try c.decodeIfPresent(AssetStrategy.self, forKey: .assetStrategy) ?? .auto
         updated = try c.decodeIfPresent(Date.self, forKey: .updated) ?? Date()
     }
 
@@ -68,6 +93,20 @@ public struct StyleProfile: Codable, Equatable, Identifiable, Sendable {
             $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
         return textEmpty && avoid.isEmpty && references.isEmpty && (themeTokens?.isEmpty ?? true)
+            && assetStrategy == .auto && pipeline == nil
+    }
+
+    /// Compose an image prompt from the persistent style. Explicit overrides replace the stored
+    /// values; an empty prefix or an empty avoid list means "none", not "use the stored one".
+    public func conditionedPrompt(_ prompt: String, prefix: String? = nil, avoid: [String]? = nil) -> String {
+        let p = (prefix ?? promptPrefix).trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanAvoid = (avoid ?? self.avoid)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        var out = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !p.isEmpty { out = p + "\n" + out }
+        if !cleanAvoid.isEmpty { out += "\nAvoid: " + cleanAvoid.joined(separator: "; ") }
+        return out
     }
 
     public func promptBlock(projectAssetsURL: URL?) -> String {
@@ -82,7 +121,11 @@ public struct StyleProfile: Codable, Equatable, Identifiable, Sendable {
         add("Palette", palette)
         add("Composition & lighting", composition)
         add("Motion feel", motion)
+        if let pipeline { add("Approved layer pipeline", pipeline.rawValue) }
         add("Image prompt prefix", promptPrefix)
+        if assetStrategy != .auto {
+            lines.append("- Asset strategy: \(assetStrategy.rawValue) — \(assetStrategy.summary)")
+        }
         let cleanAvoid = avoid.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         if !cleanAvoid.isEmpty {
             lines.append("- Avoid: " + cleanAvoid.joined(separator: "; "))

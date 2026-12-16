@@ -168,6 +168,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func showTutorial(_ sender: Any?) { guide(news: false) }
     @objc func showNews(_ sender: Any?) { guide(news: true) }
+    @objc func showSupport(_ sender: Any?) {
+        NSWorkspace.shared.open(ReleaseLinks.support)
+    }
+
     @objc func showRepo(_ sender: Any?) { NSWorkspace.shared.open(ReleaseLinks.github) }
     @objc func showDocs(_ sender: Any?) { NSWorkspace.shared.open(ReleaseLinks.docs) }
     @objc func reportBug(_ sender: Any?) { NSWorkspace.shared.open(ReleaseLinks.issue(bug: true)) }

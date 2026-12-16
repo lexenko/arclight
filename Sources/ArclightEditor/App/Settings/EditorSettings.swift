@@ -56,7 +56,7 @@ struct EditorSettings: View {
 private struct AppThemeGrid: View {
     @Binding var selection: String
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 8)], spacing: 8) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 8)], spacing: 8) {
             ForEach(AppTheme.allCases) { t in
                 let p = t.palette, on = selection == t.rawValue
                 Button {
@@ -72,6 +72,7 @@ private struct AppThemeGrid: View {
                         RoundedRectangle(cornerRadius: 3).fill(p.raised).frame(height: 12)
                             .overlay(RoundedRectangle(cornerRadius: 3).stroke(p.border))
                         Text(t.title).font(.system(size: 11, weight: .medium)).foregroundStyle(p.text)
+                            .lineLimit(1).minimumScaleFactor(0.9)
                     }
                     .padding(8)
                     .background(RoundedRectangle(cornerRadius: 7).fill(p.panel))
@@ -83,7 +84,6 @@ private struct AppThemeGrid: View {
                 .buttonStyle(.plain).cursor(.pointingHand).help(t.title)
             }
         }
-        .frame(maxWidth: 360)
     }
 }
 
@@ -98,7 +98,7 @@ struct WorkspaceOptions: View {
             option("Built-in chat", "Ask an AI to edit inside Arclight.", $chat)
             option("External agents", "Show activity from MCP apps. They connect separately.", $agents)
             option("Script", "Show narration and include it in chat context.", $script)
-            option("Thumbnails", "Design covers and still images.", $thumbnails)
+            option(Workspace.thumbnail.title, "Try designing covers and still images. Tools may change.", $thumbnails)
         }
     }
     private func option(_ title: String, _ note: String, _ value: Binding<Bool>) -> some View {

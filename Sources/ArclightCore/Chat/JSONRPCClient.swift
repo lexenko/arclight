@@ -9,6 +9,7 @@ final class JSONRPCClient: @unchecked Sendable {
     var isClosed: Bool { lock.withLock { closed } }
     private let makeClosedError: @Sendable () -> Error
     private let makeServerError: @Sendable (String) -> Error
+    private let makeTimeoutError: @Sendable () -> Error
 
     var onNotification: (@Sendable (String, JSONValue?) -> Void)?
     var onServerRequest: (@Sendable (JSONValue, String, JSONValue?) -> Void)?
@@ -18,16 +19,19 @@ final class JSONRPCClient: @unchecked Sendable {
     init(
         transport: MCPTransport,
         closedError: @escaping @Sendable () -> Error,
-        serverError: @escaping @Sendable (String) -> Error
+        serverError: @escaping @Sendable (String) -> Error,
+        timeoutError: @escaping @Sendable () -> Error = { MCPClientError.timedOut }
     ) {
         self.transport = transport
         self.makeClosedError = closedError
         self.makeServerError = serverError
+        self.makeTimeoutError = timeoutError
     }
 
     deinit { transport.close() }
 
     func start() throws {
+        lock.withLock { closed = false }
         try transport.start(
             onLine: { [weak self] in self?.received($0) },
             onClose: { [weak self] in self?.failAll() })
@@ -39,7 +43,7 @@ final class JSONRPCClient: @unchecked Sendable {
     }
 
     func request(
-        _ method: String, _ params: [String: JSONValue], cancelSession: String? = nil
+        _ method: String, _ params: [String: JSONValue], cancelSession: String? = nil, timeout: TimeInterval? = nil
     ) async throws -> JSONValue {
         let id = lock.withLock { () -> Int in
             nextId += 1
@@ -63,6 +67,13 @@ final class JSONRPCClient: @unchecked Sendable {
                 write([
                     "jsonrpc": "2.0", "id": .number(Double(id)), "method": .string(method), "params": .object(params),
                 ])
+                if let timeout {
+                    DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { [weak self] in
+                        guard let self, let c = self.lock.withLock({ self.pending.removeValue(forKey: id) })
+                        else { return }
+                        c.resume(throwing: self.makeTimeoutError())
+                    }
+                }
             }
         } onCancel: {
             if let cancelSession {

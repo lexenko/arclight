@@ -103,6 +103,7 @@ enum MainMenu {
             item("What’s New…", #selector(AppDelegate.showNews(_:))),
             item("Documentation", #selector(AppDelegate.showDocs(_:))),
             item("Arclight on GitHub", #selector(AppDelegate.showRepo(_:))),
+            item("Support Arclight on Ko-fi…", #selector(AppDelegate.showSupport(_:))),
             .separator(),
             item("Report a Bug on GitHub…", #selector(AppDelegate.reportBug(_:))),
             item("Request a Feature on GitHub…", #selector(AppDelegate.requestFeature(_:))),

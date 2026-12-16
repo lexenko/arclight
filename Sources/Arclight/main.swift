@@ -206,7 +206,7 @@ case "critique":
     }
     var hasError = false
     for sc in targets {
-        let issues = SceneCritic.analyze(sc, project: store.project, expr: engine)
+        let issues = SceneCritic.analyze(sc, project: store.project, expr: engine, assets: store.assetsURL)
         if targets.count > 1 { print("[\(sc.id)]") }
         print(SceneCritic.report(issues))
         if issues.contains(where: { $0.severity == .error }) { hasError = true }

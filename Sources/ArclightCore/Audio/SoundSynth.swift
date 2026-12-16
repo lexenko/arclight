@@ -105,7 +105,18 @@ public enum SoundSynth {
         return url.lastPathComponent
     }
 
-    static func saw(_ ph: Double) -> Double { 2 * (ph - floor(ph)) - 1 }
+    // Bandlimited sawtooth (polyBLEP): tames the aliasing of the naive saw at high pitches.
+    static func blSaw(_ ph: Double, _ dt: Double) -> Double {
+        let t = ph - floor(ph)
+        return 2 * t - 1 - polyBLEP(t, dt)
+    }
+
+    static func polyBLEP(_ t: Double, _ dt: Double) -> Double {
+        guard dt > 0, dt < 1 else { return 0 }
+        if t < dt { let x = t / dt; return x + x - x * x - 1 }
+        if t > 1 - dt { let x = (t - 1) / dt; return x * x + x + x + 1 }
+        return 0
+    }
 
     static func declick(_ s: [Float]) -> [Float] {
         var s = s

@@ -94,7 +94,7 @@ struct ChatConnectionButton: View {
     }
 
     private var providerStatus: String {
-        if !chat.hasCredentials { return "Add a key in AI settings." }
+        if !chat.hasCredentials { return "Set up this connection in Chat & AI settings." }
         if chat.limitedBackend == chat.kind { return "Usage limit reached. Switch connections or wait for the reset." }
         if chat.running { return chat.activity ?? "Waiting for a response…" }
         guard let turn = chat.transcript.turns.last, turn.backend == chat.kind else {

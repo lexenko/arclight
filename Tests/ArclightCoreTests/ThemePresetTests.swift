@@ -43,7 +43,7 @@ import Testing
             .deletingLastPathComponent().appendingPathComponent("Examples")
         let expected = [
             "data-bars": "midnight", "kinetic-type": "brutalist", "logo-sting": "glacier", "lower-third": "gruvbox",
-            "quote-card": "editorial", "social-vertical": "neon", "spotlight-crowd": "ember",
+            "quote-card": "editorial", "social-vertical": "editorial", "spotlight-crowd": "ember",
         ]
         for (name, preset) in expected {
             let store = try ProjectStore(url: examples.appendingPathComponent("\(name).arclight"))

@@ -43,6 +43,13 @@ public enum AudioAI {
             store, op: r.kind == .voice ? "voice" : "sound", model: made.model, prompt: prompt, source: nil,
             asset: asset)
         let d = SceneAudio.info(store.assetsURL.appendingPathComponent(asset))?.duration ?? 0
+        let pricing = AudioCatalog.priceInfo(made.model)
+        AudioJobLedger.record(
+            AudioJob(
+                time: Timestamp.string(), kind: r.kind.rawValue, model: made.model, asset: asset, duration: d,
+                price: pricing.price, priceNote: pricing.note,
+                fallbacks: made.failed.map { $0.components(separatedBy: ": ").first ?? $0 }),
+            in: store)
         return Result(asset: asset, model: made.model, duration: d, failed: made.failed)
     }
 }
@@ -88,6 +95,13 @@ public enum AudioCatalog {
 
     public static func entry(_ id: String) -> Entry? { all.first { $0.id == id } }
     public static func models(_ kind: AudioAI.Kind) -> [Entry] { all.filter { $0.kind == kind } }
+
+    /// List prices only where Arclight already lists them (ModelCatalog); audio models have no
+    /// list price in the code, so their cost stays unknown instead of invented.
+    public static func priceInfo(_ model: String) -> (price: Double?, note: String) {
+        if let e = ModelCatalog.entry(model) { return (e.price, e.priceNote) }
+        return (nil, "no list price in Arclight — see fal.ai pricing")
+    }
 
     public static var summary: String {
         AudioAI.Kind.allCases.map { k in

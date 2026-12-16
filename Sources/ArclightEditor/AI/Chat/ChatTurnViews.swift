@@ -85,19 +85,23 @@ struct ChatWorkGroup: View, Equatable {
             .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }
             .help(isOpen ? "Hide the steps" : "Show each step")
             if isOpen {
-                HStack(alignment: .top, spacing: 8) {
-                    Rectangle().fill(UI.border.opacity(0.85)).frame(width: 1).padding(.leading, 16)
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(steps) { s in
-                            if s.kind == .thinking {
-                                ChatThinkingRow(item: s, live: live && s.id == steps.last?.id && s.duration == nil)
-                            } else {
-                                ChatToolRow(item: s)
-                            }
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(steps) { step in
+                        if step.kind == .thinking {
+                            ChatThinkingRow(
+                                item: step, live: live && step.id == steps.last?.id && step.duration == nil)
+                        } else {
+                            ChatToolRow(item: step)
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 9)
+                // Draw the rule at the measured height of the rows.
+                .background(alignment: .leading) {
+                    Rectangle().fill(UI.border.opacity(0.85)).frame(width: 1)
+                }
+                .padding(.leading, 16)
                 .padding(.vertical, 2)
                 .transition(.opacity)
             }
@@ -156,7 +160,6 @@ struct ChatAssistantRow: View {
     @State private var copyConfirming = false
 
     var body: some View {
-        let statsShown = hover && !live
         let copyShown = (hover || copyConfirming) && !live
         VStack(alignment: .leading, spacing: 4) {
             if showsAuthor {
@@ -176,6 +179,13 @@ struct ChatAssistantRow: View {
                         Text(d.formatted(date: .omitted, time: .shortened)).font(.system(size: 10.5).monospacedDigit())
                             .foregroundStyle(UI.faint)
                     }
+                    Spacer(minLength: 0)
+                    CopyIconButton(help: "Copy message", onCopiedChange: { copyConfirming = $0 }) {
+                        ChatRow.copy(text)
+                    }
+                    .opacity(copyShown ? 1 : 0)
+                    .allowsHitTesting(copyShown)
+                    .animation(Motion.animation(UI.fade), value: copyShown)
                 }
                 .padding(.bottom, 2)
             }
@@ -187,25 +197,9 @@ struct ChatAssistantRow: View {
                     )
             }
             ChatMarkdown(text: text, live: live)
-            HStack(spacing: 6) {
-                if let turn {
-                    TurnOutcomeBadge(outcome: turn.outcome)
-                    ChatTurnFooter(turn: turn, includeOutcome: false)
-                        .opacity(statsShown ? 1 : 0)
-                        .offset(y: statsShown ? 0 : 2)
-                        .animation(Motion.animation(UI.fade), value: statsShown)
-                }
-                Spacer(minLength: 0)
-                CopyIconButton(help: "Copy message", onCopiedChange: { copyConfirming = $0 }) {
-                    ChatRow.copy(text)
-                }
-                .opacity(copyShown ? 1 : 0)
-                .offset(y: copyShown ? 0 : 2)
-                .animation(Motion.animation(UI.fade), value: copyShown)
-                .allowsHitTesting(copyShown)
-                .disabled(live)
+            if let turn {
+                ChatTurnFooter(turn: turn)
             }
-            .frame(height: 22)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())

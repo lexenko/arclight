@@ -163,7 +163,7 @@ extension Shortcuts {
         (
             "Project",
             [
-                (["⌘1", "⌘2"], "Motion / Thumbnails workspace"),
+                (["⌘1", "⌘2"], "Motion / \(Workspace.thumbnail.title)"),
                 (["⇧⌘N"], "New thumbnail page"),
                 (["⇧⌘H (Motion)"], "Back to projects — in Thumbnails it hides the layer"),
                 (["⌘E"], "Export thumbnails"),
@@ -223,8 +223,12 @@ struct ShortcutsSheet: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Keyboard shortcuts").font(.system(size: 15, weight: .semibold)).foregroundStyle(UI.text)
                 Spacer()
-                Text(thumbnail ? "Thumbnails · based on Figma & Photoshop" : "Motion · based on DaVinci Resolve")
-                    .font(UI.small).foregroundStyle(UI.dim)
+                Text(
+                    thumbnail
+                        ? "\(Workspace.thumbnail.title) · based on Figma & Photoshop"
+                        : "Motion · based on DaVinci Resolve"
+                )
+                .font(UI.small).foregroundStyle(UI.dim)
             }
             .padding(.horizontal, 24).padding(.top, 18)
             EditorSearchField(placeholder: "Search actions, categories or keys", autofocus: true, query: $query)

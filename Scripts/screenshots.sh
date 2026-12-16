@@ -19,15 +19,15 @@ set -euo pipefail
 # ------------------------------------------------------------------------------------------------ what to capture
 
 # The project the editor screenshots show by default. --select names a layer in its first scene; --time is in seconds.
-EDITOR_PROJECT="spotlight-crowd"
-EDITOR_SELECT="counter"
-EDITOR_TIME="7"
+EDITOR_PROJECT="night-watch"
+EDITOR_SELECT="light-cone"
+EDITOR_TIME="3.8"
 
 # Editor UI snapshots: "<output file>|<project, empty for EDITOR_PROJECT>|<snapshot arguments>".
 SNAPSHOTS=(
   "hero.jpg||--size 1600x1000 --theme dark --time $EDITOR_TIME --select $EDITOR_SELECT"
-  "ai-panel.jpg||--size 1600x1000 --theme dark --time $EDITOR_TIME --setup ai,agent:editing"
-  "editor-light.jpg|three-steps-light|--size 1600x1000 --theme light --time 6.4 --select headline"
+  "ai-panel.jpg|spotlight-crowd|--size 1600x1000 --theme dark --time 7 --setup ai,agent:editing"
+  "editor-light.jpg|still-life|--size 1600x1000 --theme light --time 3.8 --select rangefinder"
 )
 # Snapshots come out at 2x; wider ones are scaled down to this many pixels to keep the repository small.
 SNAPSHOT_MAX_WIDTH="1600"
@@ -36,10 +36,12 @@ SNAPSHOT_MAX_WIDTH="1600"
 # An empty scene id means the project's first scene.
 STILLS=(
   "example-spotlight-crowd.jpg|spotlight-crowd||7.0"
+  "example-night-watch.jpg|night-watch||3.8"
+  "example-still-life.jpg|still-life||0"
   "example-studio-room.jpg|studio-room||4.5"
   "example-kinetic-type.jpg|kinetic-type||6.8"
   "example-data-bars.png|data-bars||6.5"
-  "example-social-vertical.jpg|social-vertical||7.4"
+  "example-social-vertical.jpg|social-vertical||3.8"
   "example-three-steps-light.png|three-steps-light||6.4"
 )
 STILL_SCALE="0.5"
@@ -50,11 +52,11 @@ JPEG_QUALITY="88"
 
 # The demo clip: a looping GIF (frames via `arclight render`, assembled with ImageIO) for the README, and optionally
 # an MP4 of the same scene (via `arclight export`; off by default because it is large).
-DEMO_PROJECT="kinetic-type"
+DEMO_PROJECT="still-life"
 DEMO_SCENE=""          # empty: the first scene
 DEMO_GIF_FPS="10"
 DEMO_GIF_SCALE="0.28"
-DEMO_GIF_MAX_SECONDS="7.2"
+DEMO_GIF_MAX_SECONDS="8"
 DEMO_MP4="${DEMO_MP4:-0}"   # DEMO_MP4=1 Scripts/screenshots.sh --only demo  also writes demo.mp4
 DEMO_MP4_SCALE="0.5"
 

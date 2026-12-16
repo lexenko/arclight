@@ -5,7 +5,7 @@ import SwiftUI
 enum Workspace: String, CaseIterable, Identifiable {
     case motion, thumbnail
     var id: String { rawValue }
-    var title: String { self == .motion ? "Motion" : "Thumbnails" }
+    var title: String { self == .motion ? "Motion" : "Thumbnails (Preview)" }
     var symbol: String { self == .motion ? "film" : "photo.on.rectangle" }
 }
 

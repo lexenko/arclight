@@ -6,3 +6,12 @@ out/
 .state.json
 dist/
 .claude/
+
+# Local provider credentials and signing material
+.env
+.env.*
+!.env.example
+*.p8
+*.p12
+*.pfx
+*.key

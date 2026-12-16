@@ -10,6 +10,16 @@ public struct ClipFX: Equatable, Sendable {
     public var reverb = 0.0
     public var space = "hall"
     public var reverse = false
+    public var eq: [Double]?
+    public var width: Double?
+    public var automation: [(Double, Double)] = []
+
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.pitch == rhs.pitch && lhs.rate == rhs.rate && lhs.lowpass == rhs.lowpass
+            && lhs.highpass == rhs.highpass && lhs.reverb == rhs.reverb && lhs.space == rhs.space
+            && lhs.reverse == rhs.reverse && lhs.eq == rhs.eq && lhs.width == rhs.width
+            && lhs.automation.elementsEqual(rhs.automation, by: ==)
+    }
 
     public static let spaces = ["room", "hall", "plate", "cathedral"]
 
@@ -21,6 +31,18 @@ public struct ClipFX: Equatable, Sendable {
         if let r = a.reverb, r.isFinite, r > 0.005 { reverb = min(1, r) }
         if let s = a.space, Self.spaces.contains(s) { space = s }
         reverse = a.reverse == true
+        if let g = a.eq, g.count == 3, g.allSatisfy({ $0.isFinite }) {
+            let bands = g.map { min(24, max(-24, $0)) }
+            if bands.contains(where: { abs($0) >= 0.05 }) { eq = bands }
+        }
+        if let w = a.width, w.isFinite, abs(w - 1) >= 0.01 { width = min(2, max(0, w)) }
+        if let points = a.automation {
+            let pairs = points.compactMap { p -> (Double, Double)? in
+                guard p.count >= 2, p[0].isFinite, p[1].isFinite else { return nil }
+                return (max(0, p[0]), min(8, max(0, p[1])))
+            }.sorted { $0.0 < $1.0 }
+            if !pairs.isEmpty { automation = pairs }
+        }
         if self == Self.none { return nil }
     }
 
@@ -38,9 +60,26 @@ public struct ClipFX: Equatable, Sendable {
     }
 
     var key: String {
-        String(
+        let base = String(
             format: "p%.3f r%.3f lp%.0f hp%.0f rv%.3f %@ %@", pitch, rate, lowpass ?? 0, highpass ?? 0, reverb,
             reverb > 0 ? space : "-", reverse ? "rev" : "fwd")
+        let eqKey = eq.map { $0.map { String(format: "%.2f", $0) }.joined(separator: ",") } ?? "-"
+        let autoKey = automation.map { String(format: "%.3f:%.3f", $0.0, $0.1) }.joined(separator: ",")
+        return base + " eq\(eqKey) w\(width.map { String(format: "%.2f", $0) } ?? "-") a\(autoKey)"
+    }
+
+    func automationGain(at t: Double) -> Double {
+        guard let first = automation.first else { return 1 }
+        if t <= first.0 { return first.1 }
+        for k in 1..<automation.count {
+            let (t1, g1) = automation[k]
+            if t <= t1 {
+                let (t0, g0) = automation[k - 1]
+                let x = t1 > t0 ? (t - t0) / (t1 - t0) : 1
+                return g0 + (g1 - g0) * x
+            }
+        }
+        return automation[automation.count - 1].1
     }
 
     private static let lock = NSLock()
@@ -102,15 +141,31 @@ public struct ClipFX: Equatable, Sendable {
             u.overlap = 16
             chain.append(u)
         }
-        if lowpass != nil || highpass != nil {
-            let eq = AVAudioUnitEQ(numberOfBands: 4)
-            for (i, band) in eq.bands.enumerated() {
+        let hasToneEQ = eq != nil
+        if lowpass != nil || highpass != nil || hasToneEQ {
+            let filterBands = (lowpass != nil || highpass != nil) ? 4 : 0
+            let unit = AVAudioUnitEQ(numberOfBands: filterBands + (hasToneEQ ? 3 : 0))
+            for i in 0..<filterBands {
+                let band = unit.bands[i]
                 let f = i < 2 ? highpass : lowpass
                 band.filterType = i < 2 ? .highPass : .lowPass
                 band.frequency = Float(f ?? 1000)
                 band.bypass = f == nil
             }
-            chain.append(eq)
+            if let g = eq {
+                let specs: [(AVAudioUnitEQFilterType, Float)] = [
+                    (.lowShelf, 120), (.parametric, 1000), (.highShelf, 6500),
+                ]
+                for (j, spec) in specs.enumerated() {
+                    let band = unit.bands[filterBands + j]
+                    band.filterType = spec.0
+                    band.frequency = spec.1
+                    band.gain = Float(g[j])
+                    band.bandwidth = 1.0
+                    band.bypass = abs(g[j]) < 0.05
+                }
+            }
+            chain.append(unit)
         }
         if reverb > 0 {
             let u = AVAudioUnitReverb()
@@ -142,6 +197,7 @@ public struct ClipFX: Equatable, Sendable {
             guard let buf = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: block) else {
                 throw RenderError.setup("fx buffer")
             }
+            let post = width != nil || !automation.isEmpty
             var written = 0, idle = 0
             while written < wanted {
                 let status = try engine.renderOffline(block, to: buf)
@@ -154,6 +210,21 @@ public struct ClipFX: Equatable, Sendable {
                 if skip > 0 { let s = min(skip, n); from = s; n -= s; skip -= s }
                 n = min(n, wanted - written)
                 guard n > 0 else { continue }
+                if post, let d = buf.floatChannelData {
+                    for i in 0..<n {
+                        let idx = from + i
+                        var l = d[0][idx], r = d[1][idx]
+                        if let w = width {
+                            let m = (l + r) * 0.5, s = (l - r) * 0.5
+                            l = m + Float(w) * s; r = m - Float(w) * s
+                        }
+                        if !automation.isEmpty {
+                            let g = Float(automationGain(at: Double(written + i) / fmt.sampleRate))
+                            l *= g; r *= g
+                        }
+                        d[0][idx] = l; d[1][idx] = r
+                    }
+                }
                 if from > 0 || n < Int(buf.frameLength) {
                     guard let part = AVAudioPCMBuffer(pcmFormat: buf.format, frameCapacity: AVAudioFrameCount(n)) else {
                         throw RenderError.setup("fx buffer")

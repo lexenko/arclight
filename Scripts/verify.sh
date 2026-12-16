@@ -348,16 +348,16 @@ if want mcp; then
 {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"symbol_save","arguments":{"pack":"brand","id":"spark","name":"Spark","path":"M0 -40 L10 -10 L40 0 L10 10 L0 40 L-10 10 L-40 0 L-10 -10 Z"}}}
 {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"asset_write","arguments":{"name":"badge.png","svg":"$SVG_JSON","width":128}}}
 {"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"scene_apply","arguments":{"scene":"intro","ops":[{"op":"add","node":{"id":"logo","type":"symbol","symbol":"brand/spark","size":60,"x":120,"y":80}},{"op":"add","node":{"id":"badge","type":"image","src":"badge.png","x":540,"y":80,"width":64}}]}}}
-{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"render_frames","arguments":{"scene":"intro","times":[0.3,1.5],"scale":0.5,"save":"$M/sheet.png"}}}
-{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"export","arguments":{"format":"png","frame":1.5,"out_dir":"$M/exports"}}}
+{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"render_frames","arguments":{"scene":"intro","times":[0.3,1.5],"scale":0.5,"save":"$P/sheet.png"}}}
+{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"export","arguments":{"format":"png","frame":1.5,"out_dir":"$P/exports"}}}
 {"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"project_check","arguments":{}}}
 EOF
   cli mcp < "$M/requests.jsonl" > "$M/raw.jsonl" 2> "$M/stderr.txt"
   code=$?
   mkdir -p "$OUT/mcp"
   "$VT" mcpnorm "$WORK" "$OUT/mcp" < "$M/raw.jsonl" > "$OUT/mcp/transcript.txt"
-  cp "$M/sheet.png" "$OUT/mcp/sheet.png" 2>/dev/null || fail "mcp: render_frames did not save its sheet"
-  cp "$M/exports/intro@1.5s.png" "$OUT/mcp/export-intro@1.5s.png" 2>/dev/null || fail "mcp: export png missing"
+  cp "$P/sheet.png" "$OUT/mcp/sheet.png" 2>/dev/null || fail "mcp: render_frames did not save its sheet"
+  cp "$P/exports/intro@1.5s.png" "$OUT/mcp/export-intro@1.5s.png" 2>/dev/null || fail "mcp: export png missing"
   # Files the session wrote into the project (names only; contents are covered by the transcript and images).
   (cd "$P" && find . -type f ! -path "./.history/*" ! -name "activity.jsonl" | sort) > "$OUT/mcp/project-files.txt"
   if (( SMOKE )); then

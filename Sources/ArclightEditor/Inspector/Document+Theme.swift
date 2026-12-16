@@ -75,13 +75,6 @@ extension EditorDocument {
 
     var currentThemePreset: ThemePreset? { ThemePresets.current(project.theme) }
 
-    var themeSwatchColors: [String] {
-        let t = project.theme
-        return ["bg", "fg", "accent", "muted", "pool"].compactMap { k in
-            t[k]?.string.flatMap { RGBA.parse(.string($0)) != nil ? $0 : nil }
-        }
-    }
-
     private func writeTheme(_ theme: [String: JSONValue]) {
         if writeDetachedTheme(theme) { return }
         var p = store.project

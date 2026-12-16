@@ -1,0 +1,175 @@
+import CoreGraphics
+import Foundation
+import Testing
+
+@testable import ArclightCore
+@testable import ArclightEditor
+
+private func makeTestImage() -> CGImage {
+    let ctx = CGContext(
+        data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 8,
+        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    return ctx.makeImage()!
+}
+
+private final class LockedBox<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: T
+    init(_ value: T) { self.value = value }
+    func set(_ new: T) { lock.withLock { value = new } }
+    func get() -> T { lock.withLock { value } }
+}
+
+@MainActor
+private func eventually(_ timeout: TimeInterval = 2, _ condition: () -> Bool) async -> Bool {
+    let end = Date().addingTimeInterval(timeout)
+    while Date() < end {
+        if condition() { return true }
+        await withCheckedContinuation { c in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { c.resume() }
+        }
+    }
+    return condition()
+}
+
+struct FrameQueueTests {
+    @Test @MainActor func publishesSuccessfulRenders() async {
+        let q = FrameQueue(delay: 0, cap: 10)
+        let img = makeTestImage()
+        q.enqueue("a") { img }
+        #expect(await eventually { q.images["a"] != nil })
+        #expect(q.failed.isEmpty)
+    }
+
+    @Test @MainActor func failedRenderIsRecordedAndRetrySucceeds() async {
+        let q = FrameQueue(delay: 0, cap: 10, offMain: true)
+        let img = makeTestImage()
+        let attempts = LockedBox(0)
+        q.enqueue("a") {
+            let n = attempts.get() + 1
+            attempts.set(n)
+            return n == 1 ? nil : img
+        }
+        #expect(await eventually { q.failed.contains("a") })
+        #expect(q.images["a"] == nil)
+        // A failed key is not auto-retried in a spin; re-enqueue is a no-op.
+        #expect(attempts.get() == 1)
+        q.enqueue("a") { img }
+        #expect(attempts.get() == 1)
+
+        q.retry("a")
+        #expect(await eventually { q.images["a"] != nil })
+        #expect(!q.failed.contains("a"))
+        #expect(attempts.get() == 2)
+    }
+
+    @Test @MainActor func cancelRemovesQueuedJob() async {
+        let q = FrameQueue(delay: 0.05, cap: 10)
+        let img = makeTestImage()
+        var ran: [String] = []
+        q.enqueue("a") {
+            ran.append("a"); return img
+        }
+        q.enqueue("b") {
+            ran.append("b"); return img
+        }
+        q.cancel("b")
+        #expect(await eventually { q.images["a"] != nil })
+        #expect(!ran.contains("b"))
+        #expect(q.images["b"] == nil)
+    }
+
+    @Test @MainActor func cancelAllDropsPendingWork() async {
+        let q = FrameQueue(delay: 0.05, cap: 10)
+        let img = makeTestImage()
+        var ran = false
+        q.enqueue("a") {
+            ran = true; return img
+        }
+        q.cancelAll()
+        _ = await eventually(0.15) { false }
+        #expect(!ran)
+        #expect(q.images.isEmpty)
+    }
+
+    @Test @MainActor func offMainRendersAwayFromTheMainThread() async {
+        let q = FrameQueue(delay: 0, cap: 10, offMain: true)
+        let img = makeTestImage()
+        let wasMain = LockedBox(true)
+        q.enqueue("a") {
+            wasMain.set(Thread.isMainThread)
+            return img
+        }
+        #expect(await eventually { q.images["a"] != nil })
+        #expect(!wasMain.get())
+    }
+}
+
+@Suite(.serialized) struct ChatPendingReplyTests {
+    private func makeController() throws -> (ChatController, TempProject) {
+        let box = try TempProject("pending-reply")
+        var t = ChatTranscript()
+        let choice = ChatChoice(
+            id: "c1", stage: .look, question: "Which look?",
+            options: [ChatChoice.Option(id: "a", title: "Warm"), ChatChoice.Option(id: "b", title: "Cool")])
+        t.items.append(ChatItem(id: "u1", kind: .user, text: "Make an intro"))
+        t.apply(.choice(choice))
+        let ctrl = ChatSettings.withOverrideURL(box.url.appendingPathComponent("chat-settings.json")) {
+            ChatSettings.backend = .codex
+            return ChatController(project: box.url, transcript: t)
+        }
+        return (ctrl, box)
+    }
+
+    // run() is a no-op while the chat feature is off, so post() can be inspected without a backend.
+    private func withChatDisabled(_ body: () -> Void) {
+        let previous = Pref.store.object(forKey: Pref.chatFeature)
+        Pref.store.set(false, forKey: Pref.chatFeature)
+        body()
+        if let previous {
+            Pref.store.set(previous, forKey: Pref.chatFeature)
+        } else {
+            Pref.store.removeObject(forKey: Pref.chatFeature)
+        }
+    }
+
+    @Test @MainActor func separateMessageDoesNotAnswerPendingChoice() throws {
+        let (chat, box) = try makeController()
+        defer { box.remove() }
+        #expect(chat.transcript.pendingChoice?.id == "c1")
+        #expect(chat.pendingItemID == "c1")
+
+        chat.replyingToChoice = false
+        withChatDisabled { chat.post("what's the status?", files: []) }
+
+        let choiceItem = chat.transcript.items.first { $0.id == "c1" }
+        #expect(choiceItem?.choice?.answer == nil)
+        #expect(chat.pendingItemID == "c1")
+        #expect(chat.transcript.items.last?.kind == .user)
+        #expect(chat.transcript.items.last?.text == "what's the status?")
+        #expect(!chat.replyingToChoice)
+    }
+
+    @Test @MainActor func explicitReplyAnswersPendingChoice() throws {
+        let (chat, box) = try makeController()
+        defer { box.remove() }
+
+        chat.replyingToChoice = true
+        withChatDisabled { chat.post("go with the warm one", files: []) }
+
+        let answer = chat.transcript.items.first { $0.id == "c1" }?.choice?.answer
+        #expect(answer?.typed == true)
+        #expect(answer?.comment == "go with the warm one")
+        #expect(!chat.replyingToChoice)
+    }
+
+    @Test func choiceLineIDMatchesItemForScrollTargeting() {
+        let choice = ChatChoice(id: "c1", stage: .look, question: "Q")
+        let items = [
+            ChatItem(id: "u1", kind: .user, text: "hi"),
+            ChatItem(id: "c1", kind: .choice, text: "Q", choice: choice),
+        ]
+        let lines = ChatLine.lines(items, turns: [], running: false)
+        #expect(lines.contains { $0.id == "c1" })
+    }
+}

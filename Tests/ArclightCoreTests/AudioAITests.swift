@@ -274,12 +274,12 @@ func offPool<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async thro
         _ = try Exporter(renderer: try Renderer()).export(
             scene: s, project: Project(name: "p", size: [160, 90]), assets: dir, to: out, options: ExportOptions())
         let asset = AVURLAsset(url: out)
-        let tracks = try SceneAudio.sync { try await asset.loadTracks(withMediaType: .audio).count }
+        let tracks = try blocking { try await asset.loadTracks(withMediaType: .audio).count }
         #expect(tracks == 1)
         s.sounds![0].offset = 5
         _ = try Exporter(renderer: try Renderer()).export(
             scene: s, project: Project(name: "p", size: [160, 90]), assets: dir, to: out, options: ExportOptions())
-        let none = try SceneAudio.sync { try await AVURLAsset(url: out).loadTracks(withMediaType: .audio).count }
+        let none = try blocking { try await AVURLAsset(url: out).loadTracks(withMediaType: .audio).count }
         #expect(none == 0)
     }
 }

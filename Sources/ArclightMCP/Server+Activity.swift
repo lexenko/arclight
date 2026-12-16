@@ -19,6 +19,7 @@ extension MCPServer {
         }
         switch tool {
         case "scene_apply":
+            if let edits = a["edits"]?.array { return "edit \(edits.count) scenes" }
             let ops = a["ops"]?.array?.compactMap(\.object) ?? []
             let parts = ops.map { o -> String in
                 let op = o["op"]?.string ?? "?"
@@ -39,6 +40,9 @@ extension MCPServer {
         case "scene_delete":
             return a["drafts"]?.bool == true ? "delete drafts" : "delete scene \(a["scene"]?.string ?? "")"
         case "render_frames":
+            if let shots = a["shots"]?.array { return "preview \(shots.count) shots" }
+            if let focus = a["focus"]?.string { return "inspect \(focus)" }
+            if a["region"] != nil { return "inspect region at native resolution" }
             let t = a["times"]?.doubles?.map { String(format: "%g", $0) }.joined(separator: ", ") ?? "4 frames"
             return "preview at t = \(t)"
         case "export":

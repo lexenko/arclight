@@ -5,6 +5,8 @@ import Foundation
 /// A new decision for each invocation. No authority comes from tool arguments or client identity.
 struct AuthorizationPolicy: Sendable {
     enum Capability: String, Sendable {
+        case referenceUpload = "Allow upload of reference images?"
+        case audioReview = "Allow upload of this audio excerpt for review?"
         case paid = "Allow a paid fal.ai request?"
         case read = "Allow access to an external file?"
         case write = "Allow export outside this project?"
@@ -19,6 +21,17 @@ struct AuthorizationPolicy: Sendable {
     }
     var approve: @Sendable (Request) -> Bool = { _ in false }
     static let interactive = AuthorizationPolicy(approve: { nativeApproval($0) })
+
+    static func editor(_ url: URL) -> Self {
+        Self(approve: { request in
+            let cost =
+                request.capability == .paid ? "This sends data to fal.ai and charges the configured account. " : ""
+            return EditorApproval.ask(
+                project: url, title: request.capability.rawValue,
+                detail: cost + request.operation + " · " + request.detail + " · " + request.project)
+                ?? nativeApproval(request)
+        })
+    }
 
     func externalFile(_ file: URL, in store: ProjectStore, writing: Bool = false) throws -> URL {
         let resolved = URL(fileURLWithPath: PathGuard.resolvedPath(file))

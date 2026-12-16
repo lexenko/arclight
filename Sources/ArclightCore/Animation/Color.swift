@@ -1,7 +1,7 @@
 import Foundation
 import simd
 
-public struct RGBA: Equatable, Sendable {
+public struct RGBA: Hashable, Sendable {
     public var r, g, b, a: Double
     public init(_ r: Double, _ g: Double, _ b: Double, _ a: Double = 1) {
         self.r = r; self.g = g; self.b = b; self.a = a

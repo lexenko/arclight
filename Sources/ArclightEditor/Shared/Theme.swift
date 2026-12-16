@@ -22,7 +22,7 @@ enum UI {
     static var danger: Color { p.danger }
     static var warning: Color { p.warning }
     static var success: Color { p.success }
-    static var ai: Color { p.ai }
+    static var ai: Color { accent }
     static var isDark: Bool { p.isDark }
     static var scheme: ColorScheme { p.isDark ? .dark : .light }
 
@@ -40,8 +40,7 @@ struct Palette {
     var isDark: Bool
     var bg, panel, raised, field, border, fieldBorder, hover, selected: Color
     var text, label2, dim, faint, accent, onAccent: Color
-    var danger = Color(hex: 0xEF4444), warning = Color(hex: 0xEAB308), success = Color(hex: 0x22C55E),
-        ai = Color(hex: 0xA78BFA)
+    var danger = Color(hex: 0xEF4444), warning = Color(hex: 0xEAB308), success = Color(hex: 0x22C55E)
 }
 extension Color {
     init(hex: UInt32) {

@@ -34,7 +34,7 @@ extension MCPServer {
         }
         lines += SceneContinuity.hints(for: scene, in: s)
         let criticIssues = SceneCritic.analyze(
-            scene, project: s.project, expr: (try? renderer().evaluator.expr) ?? ExprEngine())
+            scene, project: s.project, expr: (try? renderer().evaluator.expr) ?? ExprEngine(), assets: s.assetsURL)
         if !criticIssues.isEmpty {
             lines.append("checks (fix errors before finishing):")
             for issue in criticIssues.prefix(8) {
@@ -53,6 +53,12 @@ extension MCPServer {
             "project \(p.name)  \(p.size.map(String.init).joined(separator: "x"))@\(String(format: "%g", p.fps))  \(s.url.path)",
             "theme: " + compactJSON(p.theme),
         ]
+        if let direction = p.audioDirection { lines.append("audioDirection " + compactJSON(direction)) }
+        if let tracks = p.soundtrack { lines.append("soundtrack " + compactJSON(tracks)) }
+        if let tail = p.soundTail { lines.append("soundTail " + Format.number(tail)) }
+        if let notes = try? ProjectNotes.load(s.url) {
+            lines.append(notes.isEmpty ? "notes: empty" : "notes: project_decision")
+        }
         if let language = p.language {
             lines.append("Preview and export language: " + language + ". Source layers are shared by all languages.")
         }
@@ -67,7 +73,8 @@ extension MCPServer {
         if s.orderedScenes.isEmpty { lines.append("no scenes yet") }
         for sc in s.orderedScenes {
             lines.append(
-                "scene \(sc.id)  \(String(format: "%g", sc.duration))s  \(sc.nodes.count) nodes  rev \(sc.rev)")
+                "scene \(sc.id)  \(String(format: "%g", sc.duration))s  \(sc.nodes.count) nodes  rev \(sc.rev)  audio=\(sc.audio == nil ? 0 : 1)+\(sc.sounds?.count ?? 0) clips"
+            )
         }
         let drafts = s.draftScenes
         if !drafts.isEmpty {

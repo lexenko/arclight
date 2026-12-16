@@ -10,6 +10,9 @@ public protocol ImageProvider: Sendable {
         prompt: String, width: Int, height: Int, seed: Int?, options: GenerateOptions
     ) async throws
         -> GeneratedImage
+    func generate(
+        prompt: String, width: Int, height: Int, seed: Int?, options: GenerateOptions, references: [CGImage]
+    ) async throws -> GeneratedImage
     func fill(image: CGImage, mask: CGImage, prompt: String, seed: Int?) async throws -> CGImage
     func removeBackground(image: CGImage) async throws -> CGImage
     func upscale(image: CGImage, factor: Int) async throws -> CGImage
@@ -23,12 +26,14 @@ public struct GenerateOptions: Sendable, Equatable {
     public var purpose: ModelCatalog.Purpose?
     public var extra: [String: JSONValue] = [:]
     public var fallback = true
+    /// Explicit user consent to upload reference images to the remote provider.
+    public var uploadReferences = false
     public init(
         transparent: Bool = false, quality: String? = nil, purpose: ModelCatalog.Purpose? = nil,
-        extra: [String: JSONValue] = [:], fallback: Bool = true
+        extra: [String: JSONValue] = [:], fallback: Bool = true, uploadReferences: Bool = false
     ) {
         self.transparent = transparent; self.quality = quality; self.purpose = purpose; self.extra = extra
-        self.fallback = fallback
+        self.fallback = fallback; self.uploadReferences = uploadReferences
     }
 }
 
@@ -36,6 +41,7 @@ public struct GeneratedImage: @unchecked Sendable {
     public var image: CGImage
     public var model: String
     public var failed: [String] = []
+    public var warnings: [String] = []
 }
 
 extension ImageProvider {
@@ -43,6 +49,18 @@ extension ImageProvider {
         prompt: String, width: Int, height: Int, seed: Int?, options: GenerateOptions
     ) async throws -> GeneratedImage {
         GeneratedImage(image: try await generate(prompt: prompt, width: width, height: height, seed: seed), model: name)
+    }
+
+    public func generate(
+        prompt: String, width: Int, height: Int, seed: Int?, options: GenerateOptions, references: [CGImage]
+    ) async throws -> GeneratedImage {
+        var g = try await generate(prompt: prompt, width: width, height: height, seed: seed, options: options)
+        if !references.isEmpty {
+            g.warnings.append(
+                "\(name) can't condition on reference images; generated from the prompt only — references were not uploaded"
+            )
+        }
+        return g
     }
 
     public func model3D(image: CGImage) async throws -> Data {

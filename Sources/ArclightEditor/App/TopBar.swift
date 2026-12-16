@@ -301,7 +301,7 @@ struct WorkspaceSwitch: View {
                 .help(
                     ws == .motion
                         ? "Motion: scenes and the timeline (⌘1)"
-                        : "Thumbnails: YouTube thumbnails and Shorts covers (⌘2)")
+                        : "\(ws.title) — YouTube thumbnails and Shorts covers (⌘2)")
             }
         }
         .padding(2)

@@ -131,9 +131,12 @@ struct ChatInput: View {
     }
 
     private var placeholder: String {
-        guard chat.hasCredentials else { return "Add an API key in Settings first" }
+        guard chat.hasCredentials else { return "Set up your connection in Chat & AI settings" }
         if chat.running { return "Write the next message — it is sent when the AI finishes…" }
-        return chat.transcript.pendingChoice != nil ? "Or answer in your own words…" : "Ask the AI…"
+        if chat.transcript.pendingChoice != nil {
+            return chat.replyingToChoice ? "Answer in your own words…" : "Send a separate message…"
+        }
+        return "Ask the AI…"
     }
 
     private func pickFiles() {

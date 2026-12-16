@@ -203,7 +203,7 @@ public struct MessagesAPIClient: MessageStreaming {
         async throws -> StreamedMessage
     {
         let req = try buildRequest(body, beta: beta)
-        let (bytes, response) = try await session.bytes(for: req)
+        let (bytes, response) = try await ProviderHTTP.bytes(for: req, session: session)
         let http = response as? HTTPURLResponse
         let status = http?.statusCode ?? 0
         if let http, let limits = ChatLimits(apiHeaders: Self.headers(http), httpStatus: status, source: limitsSource) {

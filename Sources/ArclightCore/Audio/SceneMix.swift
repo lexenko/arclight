@@ -16,6 +16,7 @@ public enum SceneMix {
         public var stems: [Stem]
         public var mix: Stereo
         public var missing: [String]
+        public var speech: [ClosedRange<Double>] = []
     }
 
     public static func render(_ scene: Scene, assets: URL?) -> Rendered {
@@ -24,7 +25,7 @@ public enum SceneMix {
         var missing: [String] = []
         let total = Int((scene.duration * Stereo.rate).rounded())
         var mix = Stereo(count: total)
-        let speech = SceneAudio.speech(scene, assets: assets)
+        let speech = SoundAudit.speechPhrases(scene, assets: assets)
         var clips: [(AudioRef, Bool)] = []
         if let a = scene.audio { clips.append((a, true)) }
         clips += (scene.sounds ?? []).map { ($0, false) }
@@ -54,7 +55,7 @@ public enum SceneMix {
                     id: isRef ? "audio" : (ref.id ?? ref.src), ref: ref, clip: clip, start: a, audio: out,
                     isReference: isRef))
         }
-        return Rendered(stems: stems, mix: mix, missing: missing)
+        return Rendered(stems: stems, mix: mix, missing: missing, speech: speech)
     }
 }
 
@@ -180,6 +181,9 @@ public struct MixReport: Sendable {
         public var reference: Double?
         public var isReference: Bool
         public var marker: String?
+        public var speechOverlap: Double = 0
+        public var overVoice: Double?
+        public var duck: Double = 0
     }
 
     public var duration: Double
@@ -189,12 +193,27 @@ public struct MixReport: Sendable {
     public var referenceLufs: Double?
     public var rows: [Row]
     public var warnings: [String]
+    public var masteredLufs: Double?
+    public var masteredTruePeakDB: Double?
+    public var masterTarget: Double?
+    public var masterLimited = false
+    public var masterClippedSamples = 0
 
     public static func make(
         _ scene: Scene, rendered r: SceneMix.Rendered, from: Double? = nil, to: Double? = nil
     ) -> MixReport {
         let kMix = Loudness.kWeighted(r.mix)
         let tp = Loudness.truePeak(r.mix)
+        let mastered = SceneMix.master(r.mix, loudness: scene.loudness)
+        let masteredLufs = Loudness.integrated(Loudness.kWeighted(mastered)).rounded(places: 1)
+        let masteredTP = Loudness.truePeak(mastered)
+        let limited = r.mix.peak > SceneMix.ceiling
+        var clippedSamples = 0
+        if limited {
+            for i in 0..<r.mix.count where max(abs(r.mix.l[i]), abs(r.mix.r[i])) > SceneMix.ceiling {
+                clippedSamples += 1
+            }
+        }
         var warnings: [String] = r.missing.map { "'\($0)' not found in assets/ — it is silent" }
         var refK: Stereo?
         var refLufs: Double?
@@ -213,6 +232,11 @@ public struct MixReport: Sendable {
             if let from, to0 < from { continue }
             if let to, from0 > to { continue }
             let k = Loudness.kWeighted(stem.audio)
+            let ov =
+                stem.isReference
+                ? SoundAudit.Overlap(seconds: 0, overVoice: nil)
+                : SoundAudit.overlap(
+                    start: stem.start, range: stem.range, k: k, speech: r.speech, voiceK: refK)
             var best = 0, bestLevel = -200.0
             if k.count <= win {
                 bestLevel = Loudness.level(k)
@@ -248,10 +272,18 @@ public struct MixReport: Sendable {
                 id: stem.id, src: stem.ref.src, from: AudioAnalysis.round2(from0), to: AudioAnalysis.round2(to0),
                 peakAt: AudioAnalysis.round2(peakAt), level: r1(bestLevel), rest: r1(Loudness.level(rest)),
                 reference: refHere.flatMap { v in refLufs.map { v > $0 - 20 } == true ? r1(v) : nil },
-                isReference: stem.isReference, marker: marker)
+                isReference: stem.isReference, marker: marker, speechOverlap: ov.seconds, overVoice: ov.overVoice,
+                duck: stem.clip.duck)
             rows.append(row)
 
             let name = stem.isReference ? "the scene audio" : "'\(stem.id)'"
+            if stem.audio.peak >= 0.999 {
+                let db = (20 * log10(Double(stem.audio.peak))).rounded(places: 1)
+                warnings.append(
+                    "\(name) clips on its own (peak \(Format.number(db)) dBFS after FX) — lower its gain; the master limiter cannot undo a clipped source"
+                )
+            }
+            var competes = false
             if !stem.isReference {
                 if bestLevel < -70 {
                     warnings.append(
@@ -263,12 +295,23 @@ public struct MixReport: Sendable {
                     )
                 }
                 if let v = row.reference, let rl = refLufs, bestLevel > max(v, rl - 6) - 3 {
+                    competes = true
                     warnings.append(
                         "\(name) at \(Format.number(row.peakAt))s competes with the scene audio: clip \(Format.number(row.level)) LUFS, scene audio \(Format.number(v)) there — effects usually sit 6–12 dB under a voice"
                     )
                 } else if row.reference == nil, let rl = refLufs, bestLevel > rl + 6 {
+                    competes = true
                     warnings.append(
                         "\(name) at \(Format.number(row.peakAt))s is \(Format.number(r1(bestLevel - rl))) dB louder than the scene audio's usual level — it will jump out"
+                    )
+                }
+                if !competes, stem.clip.duck == 0, ov.seconds > 0.05, let d = ov.overVoice, d > -3 {
+                    warnings.append(
+                        "\(name) plays over speech for \(Format.number(ov.seconds))s and reaches \(Format.number(d)) dB vs the voice there — add duck 8–12 or lower it"
+                    )
+                } else if !competes, stem.clip.duck == 0, ov.seconds >= 2, to0 - from0 >= 8 {
+                    warnings.append(
+                        "\(name) plays \(Format.number(ov.seconds))s under speech with no duck — add duck 8–12 so the voice stays on top"
                     )
                 }
             }
@@ -293,7 +336,8 @@ public struct MixReport: Sendable {
         return MixReport(
             duration: scene.duration, lufs: lufs.rounded(places: 1), truePeakDB: tp.db.rounded(places: 1),
             truePeakAt: AudioAnalysis.round2(tp.at), referenceLufs: refLufs.map { $0.rounded(places: 1) }, rows: rows,
-            warnings: warnings)
+            warnings: warnings, masteredLufs: masteredLufs, masteredTruePeakDB: masteredTP.db.rounded(places: 1),
+            masterTarget: scene.loudness, masterLimited: limited, masterClippedSamples: clippedSamples)
     }
 
     public var text: String {
@@ -301,8 +345,17 @@ public struct MixReport: Sendable {
             "mix: \(Format.number(lufs)) LUFS integrated, true peak \(Format.number(truePeakDB)) dBTP at \(Format.number(truePeakAt))s"
                 + (referenceLufs.map { "; scene audio \(Format.number($0)) LUFS" } ?? "; no scene audio")
         ]
+        if let ml = masteredLufs, let mp = masteredTruePeakDB {
+            lines.append(
+                "mastered: \(Format.number(ml)) LUFS, true peak \(Format.number(mp)) dBTP"
+                    + (masterTarget.map { " (target \(Format.number($0)))" } ?? " (no loudness target)")
+                    + (masterLimited
+                        ? "; limiter engaged (\(masterClippedSamples) samples over −1.5 dBFS before mastering)"
+                        : "; no limiting needed"))
+        }
         lines.append(
-            "clips (level = loudest 0.4s of the clip in LUFS; rest = everything else playing then; Δ = level − rest):")
+            "clips (post-FX; level = loudest 0.4s of the clip in LUFS; rest = everything else playing then; Δ = level − rest):"
+        )
         for r in rows {
             var l =
                 "  \(r.id)  \(Format.number(r.from))–\(Format.number(r.to))s  loudest at \(Format.number(r.peakAt))s  level \(Format.number(r.level))"
@@ -312,6 +365,11 @@ public struct MixReport: Sendable {
                 l += "  alone"
             }
             if let v = r.reference { l += "  vs scene audio \(Format.number((r.level - v).rounded(places: 1)))" }
+            if r.speechOverlap > 0 {
+                l += "  over speech \(Format.number(r.speechOverlap))s"
+                if let d = r.overVoice { l += " (worst \(Format.number(d)) dB vs voice)" }
+                if r.duck > 0 { l += ", ducked \(Format.number(r.duck)) dB" }
+            }
             if let m = r.marker { l += "  starts at \(m)" }
             lines.append(l)
         }

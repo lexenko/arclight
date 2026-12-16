@@ -26,21 +26,13 @@ struct ChatSettingsView: View {
     @State private var modelPopover = false
     @State private var connectionPopover = false
 
-    private func connectionLabel(_ k: ChatBackendKind) -> String {
-        switch k {
-        case .api: return "Anthropic API"
-        case .gateway: return "Vercel AI Gateway"
-        case .codex: return "Codex CLI"
-        case .hermes, .antigravity, .opencode, .gemini: return k.title
-        case .cli: return "Claude CLI"
-        }
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             connectionRow
             switch backend {
             case .hermes, .antigravity, .opencode, .gemini: hermesSection
+            case .openAI, .openRouter, .ollama, .lmStudio, .llamaCpp, .compatible:
+                EndpointSettings(kind: backend).id(backend)
             case .gateway: gatewaySection
             case .codex: codexSection
             case .api, .cli: anthropicSection
@@ -73,7 +65,7 @@ struct ChatSettingsView: View {
         HStack(spacing: 8) {
             Text("Connection").font(UI.small).foregroundStyle(UI.label2).frame(width: 68, alignment: .leading)
             FieldButton(spacing: 6, height: 26, action: { connectionPopover.toggle() }) {
-                Text(connectionLabel(backend)).font(UI.font).foregroundStyle(UI.text)
+                Text(backend.title).font(UI.font).foregroundStyle(UI.text)
                     .lineLimit(1).truncationMode(.tail)
             }
             .frame(maxWidth: 300)
@@ -414,6 +406,12 @@ struct ConnectionPickerContent: View {
 
     @State private var installed = Set<ChatBackendKind>()
     private let options: [(kind: ChatBackendKind, title: String, detail: String)] = [
+        (.openAI, "OpenAI API", "Direct OpenAI key"),
+        (.openRouter, "OpenRouter", "Hosted models via OpenRouter"),
+        (.compatible, "Custom OpenAI-compatible", "Your own server and model ID"),
+        (.ollama, "Ollama", "Local models · port 11434"),
+        (.lmStudio, "LM Studio", "Local models · port 1234"),
+        (.llamaCpp, "llama.cpp", "Local llama-server · port 8080"),
         (.api, "Anthropic API", "Direct Anthropic key with inline previews"),
         (.gateway, "Vercel AI Gateway", "One key for Anthropic, OpenAI, Google, DeepSeek, Qwen…"),
         (.codex, "Codex CLI", "Local OpenAI Codex CLI (codex exec) and its login"),
@@ -427,13 +425,19 @@ struct ConnectionPickerContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             SmallCapsLabel("Chat Connection").padding(.horizontal, 6).padding(.bottom, 2)
-            ForEach(options, id: \.kind) { o in
-                OptionRow(
-                    title: o.title + (installed.contains(o.kind) ? " · Detected" : ""), detail: o.detail,
-                    on: o.kind == selected
-                ) {
-                    onSelect(o.kind)
-                }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 2) {
+                        ForEach(options, id: \.kind) { o in
+                            OptionRow(
+                                title: o.title + (installed.contains(o.kind) ? " · Detected" : ""), detail: o.detail,
+                                on: o.kind == selected
+                            ) {
+                                onSelect(o.kind)
+                            }.id(o.kind)
+                        }
+                    }
+                }.frame(height: 320).onAppear { proxy.scrollTo(selected, anchor: .center) }
             }
         }
         .task {

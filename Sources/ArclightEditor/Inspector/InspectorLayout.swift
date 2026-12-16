@@ -10,12 +10,16 @@ enum InspectorLayout {
     static let groups: [String: [Group]] = [
         "text": [
             Group(
-                title: "Text", names: ["text", "font", "size", "color", "align", "tracking", "lineHeight", "uppercase"]),
+                title: "Text",
+                names: [
+                    "text", "font", "size", "color", "align", "tracking", "lineHeight", "uppercase", "maxWidth",
+                    "valign", "runs",
+                ]),
             Group(title: "Number", names: ["value", "decimals", "tabular", "thousands"]),
             Group(title: "Reveal", names: ["reveal"]),
         ],
         "shape": [
-            Group(title: "Shape", names: ["shape", "width", "height", "radius", "to", "cap"]),
+            Group(title: "Shape", names: ["shape", "width", "height", "radius", "c1", "c2", "to", "cap"]),
             Group(title: "Fill & stroke", names: ["fill", "stroke", "strokeWidth", "trim"]),
         ],
         "image": [
@@ -65,8 +69,9 @@ enum InspectorLayout {
         case "shape":
             let shape = mode("shape", "rect")
             switch f.name {
-            case "to", "trim", "cap": return shape == "line"
-            case "width", "height", "fill": return shape != "line"
+            case "c1", "c2": return shape == "bezier"
+            case "to", "trim", "cap": return shape == "line" || shape == "bezier"
+            case "width", "height", "fill": return shape != "line" && shape != "bezier"
             case "radius": return shape == "rect"
             default: return true
             }

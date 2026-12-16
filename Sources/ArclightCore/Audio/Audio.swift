@@ -88,16 +88,6 @@ public enum SceneAudio {
         return peaks
     }
 
-    static func sync<T>(_ f: @escaping @Sendable () async throws -> T) throws -> T {
-        let sem = DispatchSemaphore(value: 0)
-        var result: Result<T, Error>!
-        Task.detached {
-            do { result = .success(try await f()) } catch { result = .failure(error) }; sem.signal()
-        }
-        sem.wait()
-        return try result.get()
-    }
-
     public struct Placement: Equatable, Sendable {
         public var fileStart: Double
         public var at: Double
@@ -126,7 +116,7 @@ public enum SceneAudio {
         video: URL, clips: [AudioRef], assets: URL?, sceneDuration: Double, output: URL, fileType: AVFileType
     ) throws -> Bool {
         let vAsset = AVURLAsset(url: video)
-        let (vTrack, vFormat) = try sync { () -> (AVAssetTrack, CMFormatDescription?) in
+        let (vTrack, vFormat) = try blocking { () -> (AVAssetTrack, CMFormatDescription?) in
             guard let v = try await vAsset.loadTracks(withMediaType: .video).first else {
                 throw RenderError.setup("missing video track")
             }
@@ -144,7 +134,7 @@ public enum SceneAudio {
                 throw RenderError.setup("audio file not found: \(audioURL.path)")
             }
             let aAsset = AVURLAsset(url: audioURL)
-            let (srcTrack, aDur) = try sync { () -> (AVAssetTrack, Double) in
+            let (srcTrack, aDur) = try blocking { () -> (AVAssetTrack, Double) in
                 guard let s = try await aAsset.loadTracks(withMediaType: .audio).first else {
                     throw RenderError.setup("no audio in \(audioURL.lastPathComponent)")
                 }

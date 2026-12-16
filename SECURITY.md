@@ -42,6 +42,16 @@ Editor chat cannot export outside the project. These controls apply to specific 
 retains your OS permissions, and other tools available to a CLI agent have their own permission controls.
 Only open projects and connect agents you trust. Restricted project preview is still planned.
 
+## Provider connections
+
+Choose a server you trust. A chat provider can receive prompts, project context, attachments and tool results.
+Switching servers can share a summary of the previous conversation. Start a new chat to avoid that handoff.
+OpenAI-compatible connections accept HTTPS and allow HTTP for loopback servers. Authenticated provider
+requests reject redirects. Configure the final API address directly.
+
+The `audio_review` tool asks before sending each clip. Check the source, time range, review focus, model and
+destination in the approval prompt. Local mix checks do not require this upload.
+
 ## Scope
 
 Arclight runs locally on your Mac. It has no accounts, no telemetry and no network service of its own. The parts

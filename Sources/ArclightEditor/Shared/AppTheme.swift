@@ -87,21 +87,19 @@ enum AppTheme: String, CaseIterable, Identifiable {
                     0x666666, 0xA3A3A3, 0x000000, 0xFFFFFF,
                 ])
         case .vitesseDark:
-            var p = P(
+            return P(
                 true,
                 [
                     0x121212, 0x181818, 0x222222, 0x1B1B1B, 0x2A2A2A, 0x363636, 0x252525, 0x2F3A33, 0xDBD7CA, 0xBFBAAA,
                     0x959DA5, 0x5E6066, 0x4D9375, 0x121212,
                 ])
-            p.ai = Color(hex: 0xB8A965); return p
         case .vitesseLight:
-            var p = P(
+            return P(
                 false,
                 [
                     0xF4F4F2, 0xFFFFFF, 0xFFFFFF, 0xF7F7F7, 0xE7E7E7, 0xD8D8D8, 0xF0F0EE, 0xE2EDE6, 0x393A34, 0x4E4F47,
                     0x6F7069, 0xA0ADA0, 0x1C6B48, 0xFFFFFF,
                 ])
-            p.ai = Color(hex: 0x8C6C3E); return p
         case .gruvboxDark:
             return P(
                 true,

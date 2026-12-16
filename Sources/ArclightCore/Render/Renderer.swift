@@ -25,6 +25,7 @@ public final class Renderer {
     var meshes: [String: GPUMesh?] = [:]
     var posedCache: [String: MTLBuffer] = [:]
     let whiteTexture: MTLTexture
+    let zeroTexture: MTLTexture
     let depthTest, depthWrite: MTLDepthStencilState
     enum WorldStage { case off, color, depth }
     var worldStage = WorldStage.off
@@ -50,7 +51,7 @@ public final class Renderer {
     let textureLoader: MTKTextureLoader
     var images: [String: MTLTexture] = [:]
     var missingImages: Set<String> = []
-    var layouts: [String: TextLayout] = [:]
+    var layouts: [TextLayoutInput: TextLayout] = [:]
     var atlases: [String: SpriteAtlas] = [:]
     var frameInstances: [String: [Instance]] = [:]
     public var draft = false
@@ -81,6 +82,8 @@ public final class Renderer {
     }
 
     public internal(set) var currentAssets: URL?
+    var motionTime: Double = 0
+    var motionFps: Double = 30
     private var targets: RenderTargets?
 
     public static let hdrFormat: MTLPixelFormat = .rgba16Float
@@ -154,6 +157,13 @@ public final class Renderer {
         var px: [UInt8] = [255, 255, 255, 255]
         white.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &px, bytesPerRow: 4)
         whiteTexture = white
+        let zd = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba8Unorm, width: 1, height: 1, mipmapped: false)
+        zd.usage = [.shaderRead]; zd.storageMode = .shared
+        guard let zero = d.makeTexture(descriptor: zd) else { throw RenderError.setup("zero texture") }
+        var zp: [UInt8] = [0, 0, 0, 0]
+        zero.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &zp, bytesPerRow: 4)
+        zeroTexture = zero
         func depthState(write: Bool) throws -> MTLDepthStencilState {
             let ds = MTLDepthStencilDescriptor()
             ds.depthCompareFunction = .lessEqual
@@ -281,6 +291,7 @@ public final class Renderer {
         return RenderTargets(
             width: w, height: h, hdrA: try tex(Renderer.hdrFormat, w, h), hdrB: try tex(Renderer.hdrFormat, w, h),
             coc: try tex(Renderer.cocFormat, w, h), bloom: bloom, accum: try tex(Renderer.hdrFormat, w, h),
-            cover: try tex(Renderer.coverFormat, w, h), depth: depth)
+            cover: try tex(Renderer.coverFormat, w, h), depth: depth,
+            ovAccum: try tex(Renderer.hdrFormat, w, h), ovTmp: try tex(Renderer.hdrFormat, w, h))
     }
 }

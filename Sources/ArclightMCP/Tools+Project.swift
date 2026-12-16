@@ -31,21 +31,22 @@ extension MCPServer {
         Tool(
             name: "guide",
             description:
-                "Schema & workflow reference. Call ONCE with topic:\"quickstart\" (or comma-separated like \"quickstart,space\" / \"quickstart,sound\"). Topics: \(Guide.topicNames.joined(separator: ", ")); omit for full.",
+                "Schema & workflow reference. Call ONCE with topic:\"quickstart\" (or comma-separated like \"quickstart,space\" / \"quickstart,sound\"). Topics: \(Guide.topicNames.joined(separator: ", ")); omit for index, all for full.",
             schema: schema([
                 "topic": prop(
                     "string",
-                    "Topic or comma-separated topics (e.g. \"quickstart\", \"quickstart,space\", \"quickstart,sound\"); omit for full"
+                    "Topic or comma-separated topics (e.g. \"quickstart\", \"quickstart,space\", \"quickstart,sound\"); omit for index, all for full"
                 )
             ]), readOnly: true
         ) { a in
+            if a["topic"]?.string == "all" { return text(Guide.all) }
             if let t = a["topic"]?.string {
                 guard let g = Guide.topic(t) else {
                     throw ToolError("unknown topic '\(t)' — topics: \(Guide.topicNames.joined(separator: ", "))")
                 }
                 return text(g)
             }
-            return text(Guide.all)
+            return text("Choose topic (comma-separated, or all): " + Guide.topicNames.joined(separator: ", "))
         }
     }
 
@@ -107,8 +108,17 @@ extension MCPServer {
     private func projectUpdateTool() -> Tool {
         Tool(
             name: "project_update",
-            description: "Update project name, canvas size, or fps.",
+            description:
+                "Update project properties. soundtrack replaces all joined-export stems. audioDirection records confirmed sound preferences.",
             schema: schema([
+                "soundtrack": prop(
+                    "array", "Absolute timeline AudioRefs with role voice/music/ambience/sfx. [] clears.",
+                    extra: ["items": ["type": "object"]]),
+                "soundTail": prop("number", "Carry clip tails across cuts (0…10 seconds)"),
+                "audioDirection": prop(
+                    "object",
+                    "Replace confirmed preferences {mode: spots|soundscape, externalMusic:bool, externalVoice:bool, notes:string}. {} clears."
+                ),
                 "name": prop("string"),
                 "size": prop("array", "[w,h]", extra: ["items": ["type": "integer"]]),
                 "fps": prop("number"),
@@ -119,6 +129,28 @@ extension MCPServer {
             if let n = a["name"]?.string, !n.isEmpty { p.name = n }
             if let size = a["size"] { p.size = try MCPServer.canvasSize(size) }
             if let f = a["fps"] { p.fps = try MCPServer.frameRate(f) }
+            if let raw = a["soundtrack"] {
+                let tracks = try raw.decoded(as: [AudioRef].self)
+                p.soundtrack = tracks.isEmpty ? nil : tracks
+                if tracks.isEmpty && a["soundTail"] == nil { p.soundTail = nil }
+            }
+            if let tail = a["soundTail"] { p.soundTail = try tail.decoded(as: Double.self) }
+            if let direction = a["audioDirection"] {
+                guard let fields = direction.object,
+                    Set(fields.keys).isSubset(of: ["mode", "notes", "externalVoice", "externalMusic"])
+                else {
+                    throw ToolError("Expected audioDirection fields mode, notes, externalVoice or externalMusic")
+                }
+                p.audioDirection =
+                    fields.values.allSatisfy { $0 == .null } ? nil : try direction.decoded(as: AudioDirection.self)
+            }
+            try p.validateSoundtrack()
+            for clip in p.soundtrack ?? [] where a["soundtrack"] != nil {
+                let url = s.assetsURL.appendingPathComponent(clip.src)
+                guard PathGuard.isInside(url, root: s.url), PathGuard.isInside(url, root: s.assetsURL),
+                    FileManager.default.fileExists(atPath: url.path)
+                else { throw ToolError("Missing soundtrack asset: " + clip.src) }
+            }
             try s.update(project: p)
             return text(projectSummary(s))
         }

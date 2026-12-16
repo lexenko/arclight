@@ -1,6 +1,6 @@
 # Architecture
 
-Arclight is one Swift package with four targets. The same `arclight` executable is the editor app, the MCP server
+Arclight is one Swift package with four production targets and one test target. The same `arclight` executable is the editor app, the MCP server
 and the command-line renderer; which one runs depends on its arguments.
 
 ```
@@ -18,6 +18,28 @@ and the command-line renderer; which one runs depends on its arguments.
 `ArclightEditor` and `ArclightMCP` both depend on `ArclightCore` and never on each other. The test target,
 `ArclightCoreTests`, depends on all three libraries.
 
+## First read
+
+Start at [main.swift](../Sources/Arclight/main.swift). With no arguments it opens the welcome window. The same switch routes CLI commands and the MCP server. To follow one edit through the app, read these files in order.
+
+1. [EditorApp](../Sources/ArclightEditor/App/EditorApp.swift) starts AppKit. [AppDelegate](../Sources/ArclightEditor/App/AppDelegate.swift) opens a project and [EditorWindowController](../Sources/ArclightEditor/App/EditorWindowController.swift) hosts the SwiftUI [EditorView](../Sources/ArclightEditor/App/EditorView.swift).
+2. [EditorDocument](../Sources/ArclightEditor/Shared/EditorDocument.swift) owns the working scene. Its `apply` method runs [SceneOps](../Sources/ArclightCore/Model/SceneOps.swift). The `edit` method records undo and schedules a save. A drag can issue many edits within one gesture.
+3. [Document+Persistence](../Sources/ArclightEditor/Shared/Document+Persistence.swift) saves the working copy and polls for external edits. A change from an agent arrives through the project folder.
+4. [Document+Thumbnails](../Sources/ArclightEditor/App/Document+Thumbnails.swift) saves before switching workspaces and restores the last scene or artboard. The current workspace is stored on the project. Keep any future first-launch preference separate from that saved choice.
+
+## Start with a change
+
+| If you are changing… | Follow this path | Run a focused check |
+|---|---|---|
+| Text wrapping or styling | [TextLayoutInput](../Sources/ArclightCore/Text/TextLayoutInput.swift) → [TextLayout](../Sources/ArclightCore/Text/TextLayout.swift) → [drawing](../Sources/ArclightCore/Render/Renderer+Text.swift) and [bounds](../Sources/ArclightCore/Model/SceneCritic+Layout.swift) | `swift test --filter TextLayout` |
+| A visual warning | [SceneCritic](../Sources/ArclightCore/Model/SceneCritic.swift) → the matching layout, images, motion, space or contrast extension | `swift test --filter SceneCritic` |
+| Which chat server receives a turn | [BackendSetup](../Sources/ArclightEditor/AI/Chat/BackendSetup.swift) → [backend construction](../Sources/ArclightEditor/AI/Chat/ChatController+Backend.swift) → [provider HTTP policy](../Sources/ArclightCore/Support/ProviderHTTP.swift) | `swift test --filter 'ProviderBoundary|BetaChat'` |
+| What an audio review uploads | [Tool and approval](../Sources/ArclightMCP/Tools+AudioReview.swift) → [clip preparation](../Sources/ArclightMCP/AudioReview/AudioReviewPreparer.swift) → [upload](../Sources/ArclightMCP/AudioReview/AudioReviewUpload.swift) | `swift test --filter AudioReview` |
+
+Keep new behavior in the narrowest target that owns it. A renderer or model test should run without opening
+the editor. A tool test can inject a temporary project, a permission decision and a mock network session.
+The editor and MCP server communicate over stdio, so changes that cross that boundary need a protocol test too.
+
 ## Module map
 
 ### ArclightCore (`Sources/ArclightCore`)
@@ -33,9 +55,11 @@ The engine. No UI code; everything the editor, the MCP server and the CLI share.
 | `Render/` | The Metal renderer, split by area: `Renderer` (setup), `Renderer+Frame` (the frame pipeline), `+World` (3D floor and repeaters), `+Cones`, `+Shapes`, `+Text`, `+Image`, `+Post`, `+Bounds`; `Camera`, `Instancer` (repeater layout), `SVGPath`, `SymbolRaster`, `Shaders` (compiled at runtime), `ImageEncoding`, `ContactSheet` |
 | `Text/` | `TextLayout`: glyph layout and the glyph atlas |
 | `Export/` | `Exporter`: H.264, HEVC, ProRes 4444 and PNG sequences through AVFoundation |
-| `Audio/` | Waveforms and muxing the scene's audio into exports |
+| `Audio/` | Decoding, synthesis, effects, speech analysis, per-scene mixing and the joined project soundtrack |
 | `Library/` | Symbol packs (`Symbols`, `ChessPack`), templates (`Templates`, `BuiltInTemplates`), `ThemePresets`, `AssetWriter` (`symbol_save` / `asset_write`), `SymbolPreview` |
-| `Chat/` | The AI panel's chat: `MCPStdioClient` (an MCP client for a child `arclight mcp`), `MessagesAPIClient` + `MessageAssembler` (streaming Messages API), `APIChatBackend` (the tool loop), `CLIChatBackend` (experimental: the user's own command-line agent), `ChatPrompt`, `ChatTypes` (`ChatTranscript`, `ChatSettings`) |
+| `Generate/` | Image and model providers, model catalogs, credential lookup and generation logs |
+| `Model3D/` | GLB parsing, mesh loading and 3D geometry |
+| `Chat/` | `ChatTranscript` and `ChatSettings`, prompt construction, API and CLI backends, streaming codecs and the stdio client |
 | `Support/` | Small shared pieces: `AppPaths`, `JSONFormat` (`JSONFile`, `JSONL`), `Timestamp`, `Format`, `ChangeSource`, `Version`, `ProjectLayout`, `AssetPath`, `URL+ExpandingPath` |
 
 ### ArclightMCP (`Sources/ArclightMCP`)
@@ -52,6 +76,9 @@ The MCP server that `arclight mcp` runs: JSON-RPC 2.0 over stdio, one process pe
 | `Tools+Library.swift` | `template_list`, `template_instantiate`, `template_save`, `project_check`, `asset_write`, `symbol_save`, `symbol_list` |
 | `Tools+Themes.swift` | `theme_presets`, `theme_apply`, `theme_preset_save` |
 | `Tools+Editor.swift` | `editor_state`, `note_list`, `note_resolve`, `history` |
+| `Tools+Audio.swift`, `Tools+AudioAnalysis.swift` | Sound placement, measurements and mix checks |
+| `Tools+AudioReview.swift`, `AudioReview/` | Audio review input validation, clip preparation, consent and upload |
+| `Tools+Generate.swift`, `Tools+Style.swift` | Image generation, references and style settings |
 | `Tools+Shared.swift`, `ToolSupport.swift` | Validated saving, schema helpers, `ToolError` |
 | `Server+Activity.swift`, `Server+Presence.swift` | Logging each call to the project's activity feed; keeping this session's presence file up to date |
 | `Guide.swift` | The `guide` tool's text. Layer and scene references are generated from the schema; workflow, animation, ops, export and recipes are written by hand |
@@ -121,15 +148,32 @@ Argument parsing and the commands: `open`, `render`, `export`, `mcp`, `validate`
 - **Presence.** Each `arclight mcp` process keeps a small file in `agents/` (client name, current tool, project); the
   editor's `AgentMonitor` reads them to show who is connected and what they are doing. The editor writes `editors/`
   files and `<project>/.state.json` (current scene, selection, playhead), which `editor_state` reports to the agent.
-- **In-app chat.** The AI panel's Chat tab (`ArclightEditor/AI/Chat`) is one more agent: `ChatController` starts a
-  child `arclight mcp --project <path>` and talks to it with `MCPStdioClient`, so its calls are logged, revertible and
-  shown in presence like any outside agent's ("Arclight Chat"), and the editor still never links `ArclightMCP`. Turns
-  go to the Messages API with the user's key (Keychain), or, behind the `experimental.cliChat` flag, through the
-  user's own installed command-line agent with the same server attached. Transcripts live in `.arclight/chats/`. The editor migrates the legacy `.arclight/chat.json` on load.
-  Files the user attaches are copied to `.arclight/chat-files/` (`ChatAttachment`) and sent as image, document or
-  text blocks, with their paths so the AI can `asset_import` them.
+- **In-app chat.** The editor uses the same MCP protocol as external agents. API backends use
+  `MCPStdioClient` to run project tools. CLI backends configure the agent to use the project server.
+  Transcripts live in `.arclight/chats/` and attachments in `.arclight/chat-files/`.
 - **Notes.** Notes the user leaves for the agent are stored in `.arclight/notes.json`, pinned to a layer and a time;
   the agent reads them with `editor_state` / `note_list` and answers with `note_resolve`.
+
+### Chat connection lifetime
+
+1. `ChatController.noteBackendSwitch()` resolves a `BackendConnection` before recording the turn. The destination
+   fingerprint scopes raw conversation history to the server. A server change clears the raw history and session.
+   The next turn can still include a bounded conversation summary.
+2. `BackendSetup` captures the credential and prior session state. `BackendIdentity` compares only the selected
+   connection, effort and credential digest. The digest stays in memory. Transcript growth does not invalidate a client.
+3. `ChatController+Backend` creates the transport. `ChatController+Turn` consumes events, handles cancellation
+   and records the outcome. A failed connection can be replaced on the next turn. Never retry a project write
+   automatically after a lost response because the server may already have committed it.
+
+### Rendering and diagnostics
+
+`TextLayoutInput` resolves the font, formatting, runs, wrapping and alignment once per layout request.
+The renderer uses that value as a dictionary key. The critic constructs the same value for measuring text.
+Add layout-affecting fields there so the cache and the measurements stay consistent.
+
+`SceneCritic.analyze` evaluates the scene at a bounded set of times and shares samples between checks.
+Use the existing per-analysis state for deduplication. Image resolution checks need the project assets directory.
+Pixel contrast checks need rendered frames. A clean report covers only the supplied inputs and sampled times.
 
 ## Ownership and error handling
 
@@ -141,6 +185,9 @@ Argument parsing and the commands: `open`, `render`, `export`, `mcp`, `validate`
 - `AuthorizationPolicy` owns MCP decisions. Only the running stdio server enables native prompts. Tests inject
   decisions. Bind the policy before passing a provider into asynchronous work. Each billable submission checks
   permission immediately before sending, including fallback models. Agent arguments never grant approval.
+- `ProviderHTTP` applies the transport rules for authenticated API traffic. Keep queue polling and result
+  requests on the configured origin. Fetch generated media separately without the queue key. The audio review
+  tool prepares one immutable upload for both the approval prompt and the network request.
 - `CleanProject` builds an allowlist from the typed project records and shared `MediaInventory`. Export rechecks
   the reviewed manifest under a read lock and installs a staged folder without overwriting a destination.
   Scene data and embedded metadata are still user content. The export does not redact them.

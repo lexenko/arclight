@@ -146,6 +146,10 @@ public struct AudioRef: Codable, Equatable, Sendable {
     public var pan: Double?
     public var duck: Double?
     public var mute: Bool?
+    public var role: String?
+    public var eq: [Double]?
+    public var width: Double?
+    public var automation: [[Double]]?
     public init(src: String) { self.src = src }
 }
 
@@ -166,6 +170,9 @@ public struct Project: Codable, Equatable, Sendable {
     public var language: String?
     public var activeVariant: LanguageVariant? { language.flatMap { languages[$0] } }
     public var workspace: String?
+    public var soundtrack: [AudioRef]?
+    public var soundTail: Double?
+    public var audioDirection: AudioDirection?
 
     public init(
         name: String, size: [Int] = [1920, 1080], fps: Double = 30, theme: [String: JSONValue] = Project.defaultTheme
@@ -180,7 +187,8 @@ public struct Project: Codable, Equatable, Sendable {
     ]
 
     enum CodingKeys: String, CodingKey {
-        case name, size, fps, theme, scenes, thumbnails, workspace, languages, language
+        case name, size, fps, theme, scenes, thumbnails, workspace, languages, language, soundtrack, soundTail,
+            audioDirection
     }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -193,6 +201,10 @@ public struct Project: Codable, Equatable, Sendable {
         languages = try c.decodeIfPresent([String: LanguageVariant].self, forKey: .languages) ?? [:]
         language = try c.decodeIfPresent(String.self, forKey: .language)
         workspace = try c.decodeIfPresent(String.self, forKey: .workspace)
+        soundtrack = try c.decodeIfPresent([AudioRef].self, forKey: .soundtrack)
+        soundTail = try c.decodeIfPresent(Double.self, forKey: .soundTail)
+        audioDirection = try c.decodeIfPresent(AudioDirection.self, forKey: .audioDirection)
+        try validateSoundtrack()
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -206,6 +218,9 @@ public struct Project: Codable, Equatable, Sendable {
         if !languages.isEmpty { try c.encode(languages, forKey: .languages) }
         try c.encodeIfPresent(language, forKey: .language)
         try c.encodeIfPresent(workspace, forKey: .workspace)
+        try c.encodeIfPresent(soundtrack, forKey: .soundtrack)
+        try c.encodeIfPresent(soundTail, forKey: .soundTail)
+        try c.encodeIfPresent(audioDirection, forKey: .audioDirection)
     }
 
     public func size(for scene: Scene) -> (Int, Int) {

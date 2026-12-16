@@ -12,6 +12,7 @@ struct AssetsPanel: View {
     @State private var refresh = 0
     @State private var used = Set<String>()
     @State private var searchCollapsed = Set<String>()
+    @State private var preview = AssetAudioPreview()
 
     var body: some View {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -49,7 +50,7 @@ struct AssetsPanel: View {
                         ).padding(12)
                     }
                     section("Images", count: images.count) { ImagesSection(doc: doc, files: images) }
-                    section("Audio", count: audio.count) { AudioSection(doc: doc, files: audio) }
+                    section("Audio", count: audio.count) { AudioSection(doc: doc, files: audio, preview: preview) }
                     section("Fonts", count: fonts.count) { FontsSection(files: fonts) }
                     section("Symbols", count: symbols.count) { SymbolsSection(doc: doc, all: symbols) }
                     section("Templates", count: templates.count) { TemplatesSection(doc: doc, files: templates) }
@@ -58,6 +59,13 @@ struct AssetsPanel: View {
             }
         }
         .background(UI.panel)
+        .onDisappear { preview.stop() }
+        .onChange(of: doc.leftTab) { _, tab in
+            if tab != "assets" { preview.stop() }
+        }
+        .onChange(of: doc.playing) { _, playing in
+            if playing { preview.stop() }
+        }
         .task(id: [version, refresh]) {
             let project = doc.url
             let updated = await Task.detached(priority: .utility) { AssetIndex(project: project) }.value

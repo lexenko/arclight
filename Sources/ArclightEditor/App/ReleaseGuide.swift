@@ -2,80 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-enum ReleaseLinks {
-    static let github = URL(string: "https://github.com/xndrpr/arclight")!
-    static let email = URL(string: "mailto:axndrpr@gmail.com?subject=Arclight%20feedback")!
-    static let docs = github.appendingPathComponent("blob/main/docs/install.md")
-
-    static func issue(bug: Bool) -> URL {
-        var url = URLComponents(url: github.appendingPathComponent("issues/new"), resolvingAgainstBaseURL: false)!
-        url.queryItems = [URLQueryItem(name: "template", value: bug ? "bug_report.yml" : "feature_request.yml")]
-        if bug {
-            url.queryItems?.append(contentsOf: [
-                URLQueryItem(name: "version", value: ArclightVersion.display),
-                URLQueryItem(name: "macos", value: ProcessInfo.processInfo.operatingSystemVersionString),
-                URLQueryItem(name: "agent", value: ChatSettings.backend.title),
-            ])
-        }
-        return url.url ?? github
-    }
-}
-
-struct FeedbackButtons: View {
-    var body: some View {
-        HStack(spacing: 5) {
-            Button("GitHub") { NSWorkspace.shared.open(ReleaseLinks.github) }
-            Button("Feedback") { NSWorkspace.shared.open(ReleaseLinks.issue(bug: true)) }
-            Button("Email") { NSWorkspace.shared.open(ReleaseLinks.email) }
-        }.buttonStyle(PillButtonStyle(compact: true)).fixedSize()
-    }
-}
-
-struct AboutSettings: View {
-    @State private var copied = false
-    private var report: String {
-        let build = Bundle.main.object(forInfoDictionaryKey: "ArclightRevision") as? String ?? "local"
-        return [
-            "Arclight " + ArclightVersion.display + " (" + build + ")",
-            "macOS " + ProcessInfo.processInfo.operatingSystemVersionString,
-            "Appearance: " + AppTheme.current.rawValue,
-            "AI Chat: " + (Pref.chatEnabled ? ChatSettings.backend.title : "off"),
-            "External activity: " + (Pref.agentsEnabled ? "on" : "off"),
-            "Script: " + (Pref.scriptEnabled ? "on" : "off"),
-        ].joined(separator: "\n")
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                LogoMark(height: 22)
-                Text("Arclight " + ArclightVersion.display).font(.headline).foregroundStyle(UI.text)
-            }
-            Text(
-                "Create and edit motion graphics on your Mac. Projects stay on disk. When you use chat, your selected provider receives project context, including script excerpts and style notes."
-            )
-            .font(UI.font).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Button("Quick Start") { (NSApp.delegate as? AppDelegate)?.showTutorial(nil) }
-                Button("What’s new") { (NSApp.delegate as? AppDelegate)?.showNews(nil) }
-                Button("Install guide") { NSWorkspace.shared.open(ReleaseLinks.docs) }
-            }.buttonStyle(PillButtonStyle())
-            Hairline()
-            Text("Report a bug or suggest a feature on GitHub, or send private feedback by email.").font(UI.font)
-                .foregroundStyle(UI.label2)
-            FeedbackButtons()
-            Button(copied ? "Copied" : "Copy app details") {
-                NSPasteboard.general.copyText(report)
-                withMotion(Motion.snappy) { copied = true }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
-            }.buttonStyle(PillButtonStyle(compact: true)).help(report)
-            Text("Includes version, macOS, theme and enabled features. No project files, conversations or keys.").font(
-                UI.small
-            ).foregroundStyle(UI.dim)
-        }.padding(.vertical, 8)
-    }
-}
-
 struct ReleaseGuide: View {
     static let width: CGFloat = 560
     static let height: CGFloat = 480
@@ -138,7 +64,7 @@ struct ReleaseGuide: View {
             }
             Hairline()
             HStack(spacing: 8) {
-                if news { FeedbackButtons() } else { Button("Skip", action: close).buttonStyle(PillButtonStyle()) }
+                if news { SupportFooter() } else { Button("Skip", action: close).buttonStyle(PillButtonStyle()) }
                 Spacer()
                 if !news && index > 0 { Button("Back") { index -= 1 }.buttonStyle(PillButtonStyle()) }
                 Button(news || index == Self.pages.count - 1 ? "Done" : "Next") {
@@ -184,7 +110,7 @@ struct ReleaseGuide: View {
     private var changelog: String {
         if let url = Bundle.main.url(forResource: "CHANGELOG", withExtension: "md"),
             let source = try? String(contentsOf: url, encoding: .utf8),
-            let start = source.range(of: "## [\(ArclightVersion.number)]")
+            let start = source.range(of: "## [\(ArclightVersion.release)]")
         {
             let section = source[start.lowerBound...]
             let end = section.range(of: "\n## [")?.lowerBound ?? section.endIndex

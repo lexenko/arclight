@@ -68,7 +68,9 @@ body:
     attributes:
       label: Project, logs or screenshots
       description: |
-        A small project that shows the problem helps most: zip the `.arclight` folder and drag it here.
+        Use a synthetic example or File → Export Clean Project. Review the copy before attaching it.
+        Original projects can contain chats, drafts and private notes. Check media for metadata and remove
+        credentials, personal paths and private text from screenshots and logs.
         For rendering bugs, `arclight validate <project>` and `arclight check <project>` output is useful.
         For click or keyboard problems in the editor, Help ▸ Record Click Diagnostics writes a log you can attach.
     validations:

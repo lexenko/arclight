@@ -7,13 +7,13 @@ enum Guide {
         if extending an existing scene or style, visually inspect it first with render_frames / style_get → \
         scene_create with ALL layers in one call → fix any critic errors reported in checks via scene_apply → \
         one render_frames contact sheet (scale 0.25) across beat boundaries → export only if requested. For edits: scene_get ids → scene_apply → inspect checks and cut hints → preview.
-        Read scenes with scene_get (outline); use $fg/$accent/$display theme tokens. User notes live in editor_state (reply with note_resolve).
+        Use asset_list for existing artwork, dimensions and usage; pass name for cutout bounds. For batches use scene_get with scenes:["*"], detail:"tree", scene_apply edits with revisions, mix_check scenes:["*"] and render_frames shots. For tools listed under workspace_tool, request the name for its schema then supply arguments. Read scenes with scene_get (outline); use $fg/$accent/$display theme tokens. User notes live in editor_state (reply with note_resolve).
         Style memory: style_get / style_set keep illustration & look rules across chats (style_save / style_apply across projects).
         Thumbnails: thumbnail_create → thumbnail_render (feed:true) → thumbnail_apply → export {thumbnail, format:"youtube"} — see guide("thumbnails").
         Direction: settle brief → look → storyboard → motion feel via ask_choice unless <direction> turns stages off — see guide("direction").
         Paid AI: prefer on-device, free library, Alibaba Token Plan, or host native generation (Codex image_gen); always ask before paid fal.ai tools.
         3D spaces: box room (inside:true), furniture/props/models, light, fog, continuous camera — see guide("space").
-        Sound: sound_synth (free, on-device), sound_search/sound_import (free CC), voice_generate (local free; fal paid), sound_generate (paid). \
+        Sound: sound_synth (free, on-device), sound_search/sound_import (free CC), voice_generate (local free; fal paid), sound_generate and audio_transcribe (paid fal.ai). \
         You cannot hear: place by level (dB), read measurements, run mix_check after every sound edit, and see guide("sound").
         """
 
@@ -164,7 +164,10 @@ enum Guide {
         """
 
     static let ops = """
-        # scene_apply ops (atomic batch; nothing is saved if any op or validation fails)
+        scene_get {scenes:["*"],detail:"tree",section:"nodes"} also supports outline/full and sounds/meta.
+        scene_apply {edits:[{scene,rev,ops}],strict:true} prevalidates all. Default saves valid scenes and reports failures.
+        Retry only failed scenes with fresh revisions. Cancellation between saves leaves earlier commits intact.
+        # scene_apply ops (one scene, atomic)
         {"op":"add","node":{...},"before"|"after":"id"}            insert (default on top)
         {"op":"set","id":"x" | "ids":[..], "size":140, "fill":null}  merge properties/meta; null removes
         {"op":"key","id":"x","prop":"opacity","keys":[[0,0],[0.5,1,"outCubic"]],"replace":false}  merge keyframes by time
@@ -182,11 +185,25 @@ enum Guide {
           mp4: H.264, opaque. hevc: smaller files. prores: ProRes 4444 .mov with transparency for overlaying in an NLE.
           Files go to <project>/exports/<scene>.<ext> unless out_dir is given.
         render_frames {"scene":"id","times":[0,1,2.5],"scale":0.25} returns one labelled contact-sheet image.
+        Use shots:[{scene,times}] for up to 6 scenes and 12 frames. Inspect a scene at 1:1 with time and focus (node id)
+        or region:[x,y,w,h] in canvas pixels. Inline images are bounded to 1280 px. Save a sheet for full detail.
+        style_set stores pipeline and asset_strategy. image_generate applies promptPrefix and avoid unless use_style:false.
+        Reference files must be project assets. upload_references:true requests separate permission before uploading.
+        For text use maxWidth, valign and styled runs. Draw a cubic shape with shape:"bezier", c1, c2, to and trim.
+        A group camera uses zoom, center and x/y pan. Set child parallax for depth. step:2 holds poses on twos.
+        Try key (ink/luma), duotone, grain or boil. Use post.motionBlur {samples:4,shutter:0.5,overlay:true} for 2D.
         """
 
     static let sound = """
         # Sound
         You cannot hear. Work from measurements, check the mix after every edit, and let the user's ears decide taste.
+
+        Confirm external music and narration before adding beds or voice. Save agreed audioDirection with project_update.
+        Use audio_audit for cue timing and repeated endings. mix_check {scenes:["*"]} reports problems across cuts.
+        For a joined export, project_update replaces soundtrack with absolute-time clips (role voice, music, ambience or sfx).
+        Optional soundTail (0…10 s) extends audio across cuts and past the last frame. Check mix_check {joined:true}.
+        Use audio_review only on request. Specify src or scene, start and duration up to 15 s. Each excerpt needs upload approval.
+        Attribute that feedback to the audio model. Use audio_jobs for generation history and known price estimates.
 
         ## How a scene holds sound
         One reference track, audio (the voiceover, or music when there is no voice), and any number of sound clips, sounds, \
@@ -199,14 +216,15 @@ enum Guide {
           pitch −24…24 semitones (length kept) · rate 0.25…4 (stretch, pitch kept) · lowpass / highpass (Hz) ·
           reverb 0…1 + space room|hall|plate|cathedral (the tail rings past the file end; length cuts it) · reverse · pan −1…1 ·
           duck N (dB the clip drops while the scene audio is speaking — music or ambience under a voice: 6–12).
+          eq [low,mid,high] in dB (−18…18), width 0…2, automation [[seconds,gain],…] on the processed file before trim.
         These are real effects: never fake reverb with delayed copies or stretch by looping.
 
         ## The loop (every sound edit)
         1. Read the project's sound notes (shown in <sound>, or sound_notes) — what the user already liked and rejected.
-        2. Know the voice: audio_transcribe {scene} for the time of every word; audio_analyze {scene} for its loudness.
+        2. Know the voice: audio_analyze {scene, markers:"phrases"} for local timing and levels. Only request paid audio_transcribe after approval if word timings are needed.
         3. Get the sound; read what the tool measured (loudness, character, tone, faults) before placing it.
         4. Place it by level, not by a guessed gain: {level:-9} = 9 dB under the scene audio.
-        5. mix_check {scene}: fix every problem it lists, run it again. Look at the picture too.
+        5. mix_check {scene}: fix every problem it lists, run it again. Request image:true only for visual diagnosis.
         6. Tell the user what you measured and which timestamps to listen to. Record their reaction with sound_notes.
 
         ## Levels (loudest 0.4 s of each clip, against the voice's own level)
@@ -463,7 +481,7 @@ enum Guide {
         # AI pixels (image_status says what's available)
         - image_remove_bg {layer} — on-device and free: cut a person/object out of a photo, then add effects.outline for the sticker look.
         - image_select_subject {layer} — the subject's box in canvas px (place text beside it, or use it as an image_fill rect).
-        - If running inside Codex, prefer your native subscription `image_gen` tool (then save with `asset_write` / `asset_import`) or Alibaba Token Plan before calling paid `fal.ai` tools. Paid `fal.ai` calls (`image_generate`, `image_fill`, `image_expand`, `image_upscale`, `image_depth`, `model_generate`) require user confirmation in Arclight’s native dialog.
+        - If running inside Codex, prefer your native subscription `image_gen` tool (then prefer `asset_import` by path) or Alibaba Token Plan before calling paid `fal.ai` tools. Paid `fal.ai` calls (`image_generate`, `image_fill`, `image_expand`, `image_upscale`, `image_depth`, `model_generate`, `sound_generate`, `audio_transcribe`) require user confirmation in Arclight’s native dialog.
         - `image_generate` (Alibaba Token Plan or fal.ai): no words in generated art unless requested; pass `transparent:true` for separate moving sprites/cut-outs. Pass `model` only when needed. Also available: `image_fill`, `image_expand`, `image_upscale` (paid fal.ai).
         - All take scene, or thumbnail + artboard. Results are new assets plus normal layer edits (revertible via history).
 

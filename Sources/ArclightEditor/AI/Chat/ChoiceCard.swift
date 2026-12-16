@@ -72,7 +72,10 @@ struct ChoiceCard: View {
         .onChange(of: choice.answer) { _, next in
             if let next { picked = next.picked }
         }
-        .onDisappear { sounds.stop() }
+        .onDisappear {
+            sounds.stop()
+            if viewing == nil { frames.cancelAll() }
+        }
         .sheet(
             isPresented: Binding(get: { viewing != nil }, set: { if !$0 { viewing = nil } })
         ) {

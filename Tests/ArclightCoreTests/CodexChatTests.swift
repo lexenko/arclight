@@ -702,7 +702,7 @@ import os
         var p = CodexStreamParser()
         let clamped = p.feed(
             Data(
-                #"{"type":"item.completed","item":{"id":"e1","type":"error","message":"clamping SessionEnd hook timeout to 3s in /Users/x/.codex/plugins/cache/vercel/0.56.0/hooks/hooks.json"}}"#
+                #"{"type":"item.completed","item":{"id":"e1","type":"error","message":"clamping SessionEnd hook timeout to 3s in /Users/example/.codex/plugins/cache/vercel/0.56.0/hooks/hooks.json"}}"#
                     .utf8))
         #expect(clamped.isEmpty)
 

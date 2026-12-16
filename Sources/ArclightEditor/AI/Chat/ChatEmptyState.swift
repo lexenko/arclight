@@ -25,7 +25,7 @@ struct ChatEmptyState: View {
                 Text(
                     chat.hasCredentials
                         ? "Ask for a new scene or a change. Every edit shows live and can be undone in Activity."
-                        : "To chat here, add an API key (Anthropic or Vercel AI Gateway) or choose a local CLI below."
+                        : "Choose a connection below and configure its model and credentials in Chat & AI settings."
                 )
                 .font(UI.small).foregroundStyle(UI.dim).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 300)

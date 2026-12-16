@@ -1,0 +1,24 @@
+{
+  "name": "Night Watch",
+  "size": [
+    1920,
+    1080
+  ],
+  "fps": 30,
+  "scenes": [
+    "main"
+  ],
+  "theme": {
+    "bg": "#0b1635",
+    "fg": "#fff5d9",
+    "accent": "#ff653e",
+    "body": "Menlo-Bold",
+    "display": "HelveticaNeue-Bold",
+    "cliff": "#243973",
+    "sea": "#385cb2",
+    "mist": "#7797d5",
+    "lantern": "#ffdf94",
+    "sail": "#fff1cc",
+    "reflection": "#ffb39a"
+  }
+}

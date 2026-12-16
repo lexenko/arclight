@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ChatBrainMenu: View {
     @State private var backend = ChatSettings.backend
+    @State private var endpoint = ChatSettings.endpoint(ChatSettings.backend)
     @State private var model = ChatSettings.model
     @State private var hermesModel = ChatSettings.acpModel
     @State private var hermesPath = ChatSettings.acpPath
@@ -30,6 +31,7 @@ struct ChatBrainMenu: View {
             let active = gatewayModel.isEmpty ? ChatSettings.defaultGatewayModel : gatewayModel
             return gatewayCatalog.first(where: { $0.id == active })?.shortName ?? GatewayModelOption.shortId(active)
         }
+        if let endpoint { return endpoint.model.isEmpty ? backend.title : endpoint.model }
         return model.label
     }
 
@@ -37,9 +39,7 @@ struct ChatBrainMenu: View {
         HStack(spacing: 2) {
             modelButton
                 .layoutPriority(1)
-            effortButton
-                .fixedSize()
-                .layoutPriority(2)
+            if endpoint == nil { effortButton.fixedSize().layoutPriority(2) }
         }
         .onAppear {
             if backend.acp != nil { loadHermesModels() }
@@ -50,6 +50,7 @@ struct ChatBrainMenu: View {
             let backendChanged = backend != ChatSettings.backend || hermesPath != ChatSettings.acpPath
             if backendChanged { hermesCatalog = .init() }
             backend = ChatSettings.backend
+            endpoint = ChatSettings.endpoint(backend)
             model = ChatSettings.model
             hermesModel = ChatSettings.acpModel
             hermesPath = ChatSettings.acpPath
@@ -71,7 +72,7 @@ struct ChatBrainMenu: View {
                 if backend == .cli || backend.acp != nil || backend == .codex {
                     Image(systemName: "terminal").font(.system(size: 9.5, weight: .semibold))
                         .foregroundStyle(UI.dim)
-                } else if backend == .gateway {
+                } else if backend == .gateway || endpoint != nil {
                     Image(systemName: "network").font(.system(size: 9.5, weight: .semibold))
                         .foregroundStyle(UI.dim)
                 }
@@ -109,6 +110,8 @@ struct ChatBrainMenu: View {
                         modelPopover = false
                     }
                     .onAppear { codexCatalog = CodexModelCatalog.load() }
+                case .openAI, .openRouter, .ollama, .lmStudio, .llamaCpp, .compatible:
+                    EndpointSettings(kind: backend, compact: true).id(backend)
                 case .gateway:
                     GatewayModelPickerContent(
                         catalog: gatewayCatalog, selected: gatewayModel, loading: loadingGateway,
@@ -128,7 +131,8 @@ struct ChatBrainMenu: View {
                 }
             }
             .popoverChrome(
-                width: (backend.acp != nil || backend == .codex) ? 310 : backend == .gateway ? 340 : 250)
+                width: (backend.acp != nil || backend == .codex)
+                    ? 310 : (backend == .gateway || endpoint != nil) ? 340 : 250)
         }
     }
 
@@ -136,6 +140,8 @@ struct ChatBrainMenu: View {
         switch backend {
         case .hermes, .antigravity, .opencode, .gemini: return "Chat model: \(modelDisplayName) (\(backend.title))"
         case .codex: return "Chat model: \(modelDisplayName) (Codex CLI)"
+        case .openAI, .openRouter, .ollama, .lmStudio, .llamaCpp, .compatible:
+            return "Chat model: \(modelDisplayName) (\(backend.title))"
         case .gateway: return "Chat model: \(modelDisplayName) (Vercel AI Gateway)"
         case .api, .cli: return "Chat model: \(modelDisplayName)"
         }

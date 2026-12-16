@@ -3,6 +3,16 @@ import Foundation
 import Metal
 
 struct TextLayout {
+    struct Run: Hashable {
+        var text: String
+        var fontName: String?
+        var size: CGFloat?
+        var color: RGBA?
+        var bold: Bool = false
+        var italic: Bool = false
+        var tracking: CGFloat?
+    }
+
     struct Glyph {
         let font: CTFont
         let glyph: CGGlyph
@@ -12,16 +22,21 @@ struct TextLayout {
         let char: Int
         let word: Int
         let line: Int
+        var run: Int = 0
     }
     struct Line { let top: CGFloat; let bottom: CGFloat }
 
     var glyphs: [Glyph] = []
     var lines: [Line] = []
+    var runs: [Run] = []
     var unitCount: [String: Int] = [:]
     var unitCenter: [String: [Int: CGPoint]] = [:]
     var width: CGFloat = 0
     var height: CGFloat = 0
     var minInkGap: CGFloat = .infinity
+
+    private static let runAttribute = NSAttributedString.Key("arclightRun")
+    private static let kernAttribute = NSAttributedString.Key(kCTKernAttributeName as String)
 
     static func fontExists(_ name: String) -> Bool {
         let f = CTFontCreateWithName(name as CFString, 12, nil)
@@ -30,33 +45,128 @@ struct TextLayout {
         return ps == name || fam == name
     }
 
-    init(
-        text: String, fontName: String, size: CGFloat, tracking: CGFloat, lineHeight: CGFloat, align: String,
-        tabular: Bool = false
-    ) {
-        var base = CTFontCreateWithName(fontName as CFString, size, nil)
+    static func parseRuns(_ value: JSONValue?) -> [Run]? {
+        guard let items = value?.array, !items.isEmpty else { return nil }
+        var runs: [Run] = []
+        for item in items {
+            guard let o = item.object, let text = o["text"]?.string, !text.isEmpty else { continue }
+            runs.append(
+                Run(
+                    text: text, fontName: o["font"]?.string, size: o["size"]?.double.map { CGFloat($0) },
+                    color: RGBA.parse(o["color"]), bold: o["bold"]?.bool ?? false, italic: o["italic"]?.bool ?? false,
+                    tracking: o["tracking"]?.double.map { CGFloat($0) }))
+        }
+        return runs.isEmpty ? nil : runs
+    }
+
+    private static func makeFont(
+        name: String, size: CGFloat, tabular: Bool, bold: Bool = false, italic: Bool = false
+    ) -> CTFont {
+        var font = CTFontCreateWithName(name as CFString, size, nil)
         if tabular {
             let feature: [CFString: Any] = [kCTFontFeatureTypeIdentifierKey: 6, kCTFontFeatureSelectorIdentifierKey: 0]
             let desc = CTFontDescriptorCreateWithAttributes(
                 [kCTFontFeatureSettingsAttribute: [feature]] as CFDictionary)
-            base = CTFontCreateCopyWithAttributes(base, size, nil, desc)
+            font = CTFontCreateCopyWithAttributes(font, size, nil, desc)
         }
+        if bold || italic {
+            var traits: CTFontSymbolicTraits = []
+            if bold { traits.insert(.boldTrait) }
+            if italic { traits.insert(.italicTrait) }
+            if let styled = CTFontCreateCopyWithSymbolicTraits(font, size, nil, traits, traits) { font = styled }
+        }
+        return font
+    }
+
+    private static func isSpace(_ u: unichar) -> Bool { u == 32 || u == 9 || u == 0xA0 }
+
+    private static func wrap(_ para: NSAttributedString, maxWidth: CGFloat) -> [NSAttributedString] {
+        let ts = CTTypesetterCreateWithAttributedString(para)
+        let s = para.string as NSString
+        var out: [NSAttributedString] = []
+        var loc = 0
+        while loc < para.length {
+            var count = CTTypesetterSuggestLineBreak(ts, loc, Double(maxWidth))
+            if count <= 0 { count = 1 }
+            if loc + count > para.length { count = para.length - loc }
+            var a = loc, b = loc + count
+            while b > a, isSpace(s.character(at: b - 1)) { b -= 1 }
+            while a < b, isSpace(s.character(at: a)) { a += 1 }
+            if a < b {
+                out.append(para.attributedSubstring(from: NSRange(location: a, length: b - a)))
+            } else if out.isEmpty {
+                out.append(para.attributedSubstring(from: NSRange(location: loc, length: count)))
+            }
+            loc += count
+            while loc < para.length, isSpace(s.character(at: loc)) { loc += 1 }
+        }
+        return out
+    }
+
+    init(
+        text: String, fontName: String, size: CGFloat, tracking: CGFloat, lineHeight: CGFloat, align: String,
+        tabular: Bool = false, maxWidth: CGFloat = 0, valign: String = "top", runs: [Run]? = nil
+    ) {
+        let base = Self.makeFont(name: fontName, size: size, tabular: tabular)
         let cap = CTFontGetCapHeight(base), asc = CTFontGetAscent(base), desc = CTFontGetDescent(base)
+        let runs = runs.flatMap { $0.isEmpty ? nil : $0 }
+        self.runs = runs ?? []
+
+        let source: NSAttributedString
+        if let runs {
+            let m = NSMutableAttributedString()
+            for (i, r) in runs.enumerated() {
+                let f = Self.makeFont(
+                    name: r.fontName ?? fontName, size: r.size ?? size, tabular: tabular, bold: r.bold,
+                    italic: r.italic)
+                m.append(
+                    NSAttributedString(
+                        string: r.text,
+                        attributes: [
+                            NSAttributedString.Key(kCTFontAttributeName as String): f,
+                            Self.kernAttribute: r.tracking ?? tracking,
+                            Self.runAttribute: i,
+                        ]))
+            }
+            source = m
+        } else {
+            source = NSAttributedString(
+                string: text,
+                attributes: [
+                    NSAttributedString.Key(kCTFontAttributeName as String): base,
+                    Self.kernAttribute: tracking,
+                ])
+        }
+
+        var pieces: [NSAttributedString] = []
+        let ns = source.string as NSString
+        var start = 0
+        while true {
+            let found = ns.range(of: "\n", options: [], range: NSRange(location: start, length: ns.length - start))
+            let end = found.location == NSNotFound ? ns.length : found.location
+            let para = source.attributedSubstring(from: NSRange(location: start, length: end - start))
+            if maxWidth > 0, para.length > 0 {
+                pieces.append(contentsOf: Self.wrap(para, maxWidth: maxWidth))
+            } else {
+                pieces.append(para)
+            }
+            if found.location == NSNotFound { break }
+            start = found.location + 1
+        }
+
         var charIdx = 0, wordIdx = -1
         var bounds: [String: [Int: (CGFloat, CGFloat, CGFloat)]] = ["char": [:], "word": [:], "line": [:]]
 
-        for (li, lineText) in text.components(separatedBy: "\n").enumerated() {
+        for (li, piece) in pieces.enumerated() {
             let baseline = cap + CGFloat(li) * size * lineHeight
             lines.append(Line(top: baseline - asc, bottom: baseline + desc))
-            let attr = NSAttributedString(
-                string: lineText,
-                attributes: [
-                    NSAttributedString.Key(kCTFontAttributeName as String): base,
-                    NSAttributedString.Key(kCTKernAttributeName as String): tracking,
-                ])
-            let ctLine = CTLineCreateWithAttributedString(attr)
+            let ctLine = CTLineCreateWithAttributedString(piece)
             var w = CGFloat(CTLineGetTypographicBounds(ctLine, nil, nil, nil))
-            if !lineText.isEmpty { w -= tracking }
+            let lineText = piece.string
+            if !lineText.isEmpty {
+                let kern = piece.attribute(Self.kernAttribute, at: piece.length - 1, effectiveRange: nil) as? NSNumber
+                w -= CGFloat(kern?.doubleValue ?? 0)
+            }
             width = max(width, w)
             let offset: CGFloat = align == "center" ? -w / 2 : align == "right" ? -w : 0
 
@@ -64,7 +174,7 @@ struct TextLayout {
             var wordOf = [Int](repeating: 0, count: units.count + 1)
             var inWord = false
             for (k, u) in units.enumerated() {
-                let space = u == 32 || u == 9 || u == 0xA0
+                let space = Self.isSpace(u)
                 if !space && !inWord { wordIdx += 1 }
                 inWord = !space
                 wordOf[k] = wordIdx
@@ -75,6 +185,7 @@ struct TextLayout {
                 guard n > 0 else { continue }
                 let attrs = CTRunGetAttributes(run) as NSDictionary
                 let font = attrs[kCTFontAttributeName as String] as! CTFont
+                let runIdx = attrs[Self.runAttribute.rawValue] as? Int ?? 0
                 var gl = [CGGlyph](repeating: 0, count: n), pos = [CGPoint](repeating: .zero, count: n)
                 var adv = [CGSize](repeating: .zero, count: n), idx = [CFIndex](repeating: 0, count: n)
                 CTRunGetGlyphs(run, CFRange(location: 0, length: n), &gl)
@@ -84,10 +195,11 @@ struct TextLayout {
                 for k in 0..<n {
                     let si = idx[k]
                     let u = si < units.count ? units[si] : 32
-                    if u == 32 || u == 9 || u == 0xA0 { continue }
+                    if Self.isSpace(u) { continue }
                     let g = Glyph(
                         font: font, glyph: gl[k], x: offset + pos[k].x, baseline: baseline,
-                        advance: adv[k].width, char: charIdx, word: wordOf[min(si, units.count)], line: li)
+                        advance: adv[k].width, char: charIdx, word: wordOf[min(si, units.count)], line: li,
+                        run: runIdx)
                     glyphs.append(g)
                     for (mode, unit) in [("char", g.char), ("word", g.word), ("line", g.line)] {
                         let b = bounds[mode]![unit] ?? (g.x, g.x + g.advance, baseline)
@@ -102,11 +214,29 @@ struct TextLayout {
         glyphs = glyphs.map {
             Glyph(
                 font: $0.font, glyph: $0.glyph, x: $0.x, baseline: $0.baseline, advance: $0.advance,
-                char: $0.char, word: remap[$0.word]!, line: $0.line)
+                char: $0.char, word: remap[$0.word]!, line: $0.line, run: $0.run)
         }
         var wb: [Int: (CGFloat, CGFloat, CGFloat)] = [:]
         for (old, b) in bounds["word"]! { if let n = remap[old] { wb[n] = b } }
         bounds["word"] = wb
+
+        var shift: CGFloat = 0
+        if let first = lines.first, let last = lines.last {
+            switch valign {
+            case "middle": shift = -(first.top + (last.bottom - first.top) / 2)
+            case "bottom": shift = -last.bottom
+            default: break
+            }
+        }
+        if shift != 0 {
+            glyphs = glyphs.map {
+                Glyph(
+                    font: $0.font, glyph: $0.glyph, x: $0.x, baseline: $0.baseline + shift, advance: $0.advance,
+                    char: $0.char, word: $0.word, line: $0.line, run: $0.run)
+            }
+            lines = lines.map { Line(top: $0.top + shift, bottom: $0.bottom + shift) }
+            for mode in bounds.keys { bounds[mode] = bounds[mode]!.mapValues { ($0.0, $0.1, $0.2 + shift) } }
+        }
 
         for (mode, dict) in bounds {
             unitCount[mode] = dict.count

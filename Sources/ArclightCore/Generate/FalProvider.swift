@@ -52,19 +52,62 @@ public struct FalProvider: ImageProvider {
     public func generate(
         prompt: String, width: Int, height: Int, seed: Int?, options: GenerateOptions
     ) async throws -> GeneratedImage {
-        let first =
-            models.generate == ModelCatalog.auto
-            ? ModelCatalog.pick(options.purpose, transparent: options.transparent) : models.generate
+        try await generate(
+            prompt: prompt, width: width, height: height, seed: seed, options: options, references: [])
+    }
+
+    /// Models that accept reference images for conditioning. Keep conservative: an unlisted model
+    /// generates from the prompt only and says so, rather than silently dropping the references.
+    static let referenceEndpoints = [
+        "bytedance/seedream/v5.5/text-to-image": "bytedance/seedream/v5.5/edit",
+        "fal-ai/flux-2-pro": "fal-ai/flux-2-pro/edit",
+    ]
+
+    static func supportsReferences(_ model: String) -> Bool { referenceEndpoints[model] != nil }
+
+    public func generate(
+        prompt: String, width: Int, height: Int, seed: Int?, options: GenerateOptions, references: [CGImage]
+    ) async throws -> GeneratedImage {
+        var warnings: [String] = []
+        var refs = references
+        let auto = models.generate == ModelCatalog.auto
+        var first =
+            auto ? ModelCatalog.pick(options.purpose, transparent: options.transparent) : models.generate
+        if !refs.isEmpty {
+            if !Self.supportsReferences(first) {
+                if auto {
+                    first = ModelCatalog.defaultImage
+                    warnings.append("auto picked \(first) for reference conditioning")
+                } else {
+                    warnings.append(
+                        "model \(first) can't condition on reference images; generated from the prompt only — references were not uploaded"
+                    )
+                    refs = []
+                }
+            }
+            if !refs.isEmpty, !options.uploadReferences {
+                throw ImageAIError.failed(
+                    "conditioning on reference images uploads them to fal.ai — pass upload_references:true only with the user's explicit consent"
+                )
+            }
+        }
         var queue = [first]
-        if options.fallback { queue += ModelCatalog.fallbacks(after: first, transparent: options.transparent) }
+        if options.fallback {
+            let chain = ModelCatalog.fallbacks(after: first, transparent: options.transparent)
+            queue += refs.isEmpty ? chain : chain.filter(Self.supportsReferences)
+        }
         var failed: [String] = []
         var lastError: Error?
         for model in queue {
             do {
-                let body = Self.generateInput(
+                var body = Self.generateInput(
                     model: model, prompt: prompt, width: width, height: height, seed: seed, options: options)
-                let img = try await run(model, body)
-                return GeneratedImage(image: img, model: model, failed: failed)
+                if !refs.isEmpty {
+                    body["image_urls"] = .array(try refs.map { .string(try ImageData.dataURI($0)) })
+                }
+                let endpoint = refs.isEmpty ? model : (Self.referenceEndpoints[model] ?? model)
+                let img = try await run(endpoint, body)
+                return GeneratedImage(image: img, model: endpoint, failed: failed, warnings: warnings)
             } catch let e as ImageAIError {
                 guard case .http(let code, let body) = e, Self.isRequestError(code) else { throw e }
                 failed.append("\(model): HTTP \(code) \(Self.reason(body))")
@@ -180,7 +223,10 @@ public struct FalProvider: ImageProvider {
         return nil
     }
 
-    func request(_ url: URL, method: String = "GET", body: Data? = nil) -> URLRequest {
+    func request(_ url: URL, method: String = "GET", body: Data? = nil) throws -> URLRequest {
+        guard ProviderHTTP.sameOrigin(url, as: base) else {
+            throw ImageAIError.failed("fal.ai: refused a queue URL outside the configured origin")
+        }
         var r = URLRequest(url: url)
         r.httpMethod = method
         r.setValue("Key \(key)", forHTTPHeaderField: "Authorization")
@@ -193,7 +239,7 @@ public struct FalProvider: ImageProvider {
     }
 
     func json(_ r: URLRequest) async throws -> JSONValue {
-        let (data, resp) = try await session.data(for: r)
+        let (data, resp) = try await ProviderHTTP.data(for: r, session: session)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else {
             throw code == 401 || code == 403
@@ -245,22 +291,4 @@ public struct FalProvider: ImageProvider {
     static func imageURL(in v: JSONValue) -> String? {
         v["images"]?.array?.first?["url"]?.string ?? v["image"]?["url"]?.string
     }
-}
-
-public func blocking<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) throws -> T {
-    let box = ResultBox<T>()
-    let sem = DispatchSemaphore(value: 0)
-    Task.detached {
-        do { box.result = Result<T, Error>.success(try await work()) } catch {
-            box.result = Result<T, Error>.failure(error)
-        }
-        sem.signal()
-    }
-    sem.wait()
-    return try box.result!.get()
-}
-
-final class ResultBox<T>: @unchecked Sendable {
-    var result: Result<T, Error>?
-    init() {}
 }

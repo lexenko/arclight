@@ -13,13 +13,20 @@ extension Renderer {
         let (cw, ch) = project.size(for: scene)
         let W = Float(cw), H = Float(ch)
         let fps = scene.fps ?? project.fps
+        evaluator.fps = fps
+        motionTime = T
+        motionFps = fps
         let nodes = drawable(evaluator.evaluate(scene, T: T), scene)
         let overlay = nodes.filter { !$0.is3D }
         let post = evaluator.sceneValue(scene.post, scene, T: T)?.object ?? [:]
+        let proj = M.ortho(width: W, height: H)
+        let parentOf = Dictionary(scene.nodes.map { ($0.id, $0.parent) }, uniquingKeysWith: { a, _ in a })
 
         var cur: MTLTexture
         let mb = post["motionBlur"]
         let samples = draft ? 1 : max(1, min(16, Int(mb?.double ?? mb?["samples"]?.double ?? 1)))
+        let overlayBlur = samples > 1 && mb?["overlay"]?.bool == true
+        var ovTarget: MTLTexture
         if samples > 1 {
             let shutter = mb?["shutter"]?.double ?? 0.5
             var w = SIMD4<Float>(1 / Float(samples), 0, 0, 0)
@@ -32,65 +39,117 @@ extension Renderer {
                 fullscreen(
                     cb, target: t.accum, pso: scalePSO, textures: [src], params: &w, loadAction: i == 0 ? .clear : .load
                 )
+                if overlayBlur {
+                    motionTime = ti
+                    renderOverlay(
+                        sceneNodes.filter { !$0.is3D }, into: t.ovTmp, world: src, proj: proj, scale: scale,
+                        assets: assets, cb: cb, t: t, divisor: 1, parentOf: parentOf, depth: 0)
+                    fullscreen(
+                        cb, target: t.ovAccum, pso: scalePSO, textures: [t.ovTmp], params: &w,
+                        loadAction: i == 0 ? .clear : .load)
+                }
             }
             cur = t.accum
+            if overlayBlur {
+                ovTarget = t.ovAccum
+            } else {
+                ovTarget = cur === t.hdrA ? t.hdrB : t.hdrA
+                renderOverlay(
+                    overlay, into: ovTarget, world: cur, proj: proj, scale: scale, assets: assets, cb: cb, t: t,
+                    divisor: 1, parentOf: parentOf, depth: 0)
+            }
         } else {
             cur = renderWorld(
                 scene: scene, nodes: nodes.filter(\.is3D), T: T, W: W, H: H, scale: scale,
                 transparent: transparent, assets: assets, cb: cb, t: t)
+            ovTarget = cur === t.hdrA ? t.hdrB : t.hdrA
+            renderOverlay(
+                overlay, into: ovTarget, world: cur, proj: proj, scale: scale, assets: assets, cb: cb, t: t,
+                divisor: 1, parentOf: parentOf, depth: 0)
         }
+        motionTime = T
 
-        let ovTarget = cur === t.hdrA ? t.hdrB : t.hdrA
+        let bloomIntensity = encodeBloom(post["bloom"], source: cur, overlay: ovTarget, cb: cb, t: t)
+        var pu = grade(post, scene: scene, T: T, fps: fps, aspect: W / H, bloomIntensity: bloomIntensity)
+        fullscreen(cb, target: output, pso: finalPSO, textures: [cur, t.bloom[0], ovTarget], params: &pu)
+    }
+
+    // Draws a stack of 2D layers (a whole overlay, or one group's precomposed subtree) into target.
+    // `divisor` removes an ancestor group's baked opacity so a precomp can apply it once at composite time.
+    func renderOverlay(
+        _ stack: [EvalNode], into target: MTLTexture, world: MTLTexture, proj: simd_float4x4, scale: Double,
+        assets: URL?, cb: MTLCommandBuffer, t: RenderTargets, divisor: Double, parentOf: [String: String?], depth: Int
+    ) {
         var ou = FrameU()
         func overlayPass(clear: Bool) -> MTLRenderCommandEncoder? {
-            let enc = pass(cb, color: ovTarget, clear: clear ? .zero : nil, coc: t.coc, clearCoc: false)
+            let enc = pass(cb, color: target, clear: clear ? .zero : nil, coc: t.coc, clearCoc: false)
             enc?.setFragmentSamplerState(sampler, index: 0)
             enc?.setFragmentBytes(&ou, length: MemoryLayout<FrameU>.stride, index: 1)
             return enc
         }
         var enc = overlayPass(clear: true)
-        let proj = M.ortho(width: W, height: H)
-        let (maskIds, clipBases) = Renderer.maskAndClipBases(overlay)
-        let byId = Dictionary(overlay.map { ($0.node.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let (maskIds, clipBases) = Renderer.maskAndClipBases(stack)
+        let byId = Dictionary(stack.map { ($0.node.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let precompIds = Set(stack.filter { Renderer.groupNeedsPrecomp($0) }.map { $0.node.id })
+        var consumed = Set<String>()
+        for pid in precompIds {
+            for d in stack where Renderer.isUnder(d, ancestor: pid, parentOf: parentOf) {
+                consumed.insert(d.node.id)
+            }
+        }
         var hasBase = false
-        for n in overlay {
+        for n in stack {
             guard let e = enc else { break }
-            if maskIds.contains(n.node.id) { continue }
+            if consumed.contains(n.node.id) || maskIds.contains(n.node.id) { continue }
+            if precompIds.contains(n.node.id) {
+                let desc = stack.filter { Renderer.isUnder($0, ancestor: n.node.id, parentOf: parentOf) }
+                let isBase = clipBases.contains(n.node.id)
+                let clips = n.props["clip"]?.bool == true && hasBase
+                e.endEncoding()
+                if let gx = try? fx.groupTargets(device: device, width: t.width, height: t.height, depth: depth) {
+                    drawGroupPrecomp(
+                        n, descendants: desc, x: gx, into: target, world: world, divisor: divisor,
+                        clipBase: clips ? gx.base : nil,
+                        maskNode: n.props["mask"]?["node"]?.string.flatMap { byId[$0] },
+                        depth: depth, proj: proj, scale: scale, assets: assets, cb: cb, t: t, parentOf: parentOf)
+                    if isBase { blit(cb, from: gx.comp, to: gx.base); hasBase = true }
+                }
+                enc = overlayPass(clear: false)
+                continue
+            }
+            var m = n
+            m.opacity = n.opacity / divisor
             let isBase = clipBases.contains(n.node.id)
-            let clips = n.props["clip"]?.bool == true && hasBase
-            if isBase || clips || Renderer.needsEffects(n) {
+            let clips = m.props["clip"]?.bool == true && hasBase
+            if isBase || clips || Renderer.needsEffects(m) {
                 e.endEncoding()
                 let fxT = try? fx.targets(device: device, width: t.width, height: t.height)
                 drawWithEffects(
-                    n, proj: proj, scale: scale, assets: assets, cb: cb, t: t, target: ovTarget, world: cur,
+                    m, proj: proj, scale: scale, assets: assets, cb: cb, t: t, target: target, world: world,
                     clipBase: clips ? fxT?.base : nil,
-                    maskNode: n.props["mask"]?["node"]?.string.flatMap { byId[$0] })
+                    maskNode: m.props["mask"]?["node"]?.string.flatMap { byId[$0] })
                 if isBase, let x = fxT { blit(cb, from: x.comp, to: x.base); hasBase = true }
                 enc = overlayPass(clear: false)
                 continue
             }
-            if n.props["clip"]?.bool != true { hasBase = false }
-            let mvp = proj * n.world
-            let px = Float(scale) * M.maxScale(n.world)
-            if n.node.type == "text" && glyphsTouch(n, pxScale: px) {
+            if m.props["clip"]?.bool != true { hasBase = false }
+            let mvp = proj * m.world
+            let px = Float(scale) * M.maxScale(m.world)
+            if m.node.type == "text" && glyphsTouch(m, pxScale: px) {
                 e.endEncoding()
-                drawTextUnion(n, mvp: mvp, pxScale: px, cb: cb, t: t, target: ovTarget)
+                drawTextUnion(m, mvp: mvp, pxScale: px, cb: cb, t: t, target: target)
                 enc = overlayPass(clear: false)
                 continue
             }
-            switch n.node.type {
-            case "shape": drawShape(n, mvp: mvp, pxScale: px, enc: e)
-            case "text": drawText(n, mvp: mvp, pxScale: px, enc: e)
-            case "image": drawImage(n, mvp: mvp, assets: assets, enc: e)
-            case "symbol": drawSymbol(n, mvp: mvp, pxScale: px, assets: assets, enc: e)
+            switch m.node.type {
+            case "shape": drawShape(m, mvp: mvp, pxScale: px, enc: e)
+            case "text": drawText(m, mvp: mvp, pxScale: px, enc: e)
+            case "image": drawImage(m, mvp: mvp, assets: assets, enc: e)
+            case "symbol": drawSymbol(m, mvp: mvp, pxScale: px, assets: assets, enc: e)
             default: break
             }
         }
         enc?.endEncoding()
-
-        let bloomIntensity = encodeBloom(post["bloom"], source: cur, overlay: ovTarget, cb: cb, t: t)
-        var pu = grade(post, scene: scene, T: T, fps: fps, aspect: W / H, bloomIntensity: bloomIntensity)
-        fullscreen(cb, target: output, pso: finalPSO, textures: [cur, t.bloom[0], ovTarget], params: &pu)
     }
 
     func renderWorld(

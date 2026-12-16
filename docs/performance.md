@@ -180,3 +180,16 @@ The editor checks project.json and the scene and thumbnail directory timestamps 
 A changed timestamp triggers a file scan. A five-second fallback catches in-place file edits that leave directory
 timestamps unchanged. This reduces idle listings without a persistent filesystem event stream. Reconsider native
 events if profiling large working projects shows material idle cost or the fallback delay disrupts editing.
+
+## Layer filtering and selection in 0.1.10 beta
+
+Run `swift test -c release --filter LayerPerformanceTests` on its own. The [fixture](../Tests/ArclightCoreTests/LayerPerformanceTests.swift) creates 50 groups with 20 child shapes each. Each measurement reports the median of nine calls and checks the result count. The filter matches every child by ID. The selection includes every node.
+
+| Operation | Before | After | Speedup |
+| --- | ---: | ---: | ---: |
+| Build filtered layer rows | 4.258 ms | 0.535 ms | 8.0× |
+| Find the top-level selected layers | 3.780 ms | 0.306 ms | 12.3× |
+
+Measured locally on Apple Silicon with Xcode 27.2. [LayerTree](../Sources/ArclightEditor/Layers/LayerTree.swift) now indexes parents once per bulk operation. Filtering normalizes the query once and stops when a branch is already visible. No index survives a scene edit.
+
+These timings exclude SwiftUI layout, GPU rendering and export. Separate filtered `uibench` runs on copies of `Tests/Fixtures/UI.arclight` measured 75.1 ms median busy time to select a layer and 26.0 ms to move the paused playhead. The earlier run reported about 85 ms and 55 ms respectively. The runs differed in warm-up and action order, so use these as observations only. Layer selection still exceeds a 60 Hz frame budget.

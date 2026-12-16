@@ -8,9 +8,11 @@ extension MCPServer {
             templateInstantiateTool(),
             templateSaveTool(),
             projectCheckTool(),
+            assetListTool(),
             assetWriteTool(),
             symbolSaveTool(),
             symbolListTool(),
+            audioJobsTool(),
         ]
     }
 
@@ -137,10 +139,12 @@ extension MCPServer {
     private func assetWriteTool() -> Tool {
         Tool(
             name: "asset_write",
-            description: "Create an image asset in assets/ from svg (rasterized to PNG) or base64 image data.",
+            description:
+                "Create an image asset in assets/ from a file path (SVG rasterized to PNG, or an image file), inline svg or base64. Prefer path for anything large; external reads need user approval.",
             schema: schema(
                 [
                     "name": prop("string"),
+                    "path": prop("string", "Image or .svg file: an assets/ name or a full path"),
                     "svg": prop("string"),
                     "base64": prop("string"),
                     "width": prop("number", "SVG px (1024)"),
@@ -150,46 +154,104 @@ extension MCPServer {
             let s = try requireStore()
             let name = try SafeName.fileName(try a.str("name"))
             let w: AssetWriter.Written
-            if let svg = a["svg"]?.string {
+            if let path = a["path"]?.string {
+                guard a["svg"]?.string == nil, a["base64"]?.string == nil else {
+                    throw ToolError("send only one of path, svg or base64")
+                }
+                let url = try authorization.externalFile(
+                    path.contains("/") ? URL(expandingPath: path) : s.assetsURL.appendingPathComponent(path), in: s)
+                let data = try AssetSource.read(url)
+                if url.pathExtension.lowercased() == "svg" || AssetSource.isSVG(data) {
+                    w = try AssetWriter.writeSVG(
+                        try AssetSource.svgText(data), name: name,
+                        width: try SafeNumber.int(a["width"]?.double ?? 1024, "width", in: 1...8192), to: s)
+                } else {
+                    w = try AssetWriter.writeImage(data, name: name, to: s)
+                }
+            } else if let svg = a["svg"]?.string {
+                guard a["base64"]?.string == nil else { throw ToolError("send only one of path, svg or base64") }
+                try AssetSource.checkInline(
+                    svg, what: "svg", recovery: "save it to a .svg file and pass path: asset_write {name, path}")
                 w = try AssetWriter.writeSVG(
                     svg, name: name, width: try SafeNumber.int(a["width"]?.double ?? 1024, "width", in: 1...8192),
                     to: s)
             } else if let b64 = a["base64"]?.string {
+                try AssetSource.checkInline(
+                    b64, what: "base64",
+                    recovery: "save the image to a file and pass path: asset_write {name, path}")
                 let clean = b64.replacingOccurrences(of: "^data:[^,]*,", with: "", options: .regularExpression)
                 guard let data = Data(base64Encoded: clean, options: .ignoreUnknownCharacters) else {
                     throw ToolError("base64 is not valid")
                 }
                 w = try AssetWriter.writeImage(data, name: name, to: s)
             } else {
-                throw ToolError("send either svg or base64")
+                throw ToolError("send path, svg or base64")
             }
+            ImageAI.recordAsset(w.src, in: s, imported: false)
             return text(
-                "src: \(w.src)  (\(w.width)×\(w.height) px) — use {\"type\":\"image\",\"src\":\"\(w.src)\"}")
+                "src: \(w.src)\(rasterSummary(s.assetsURL.appendingPathComponent(w.src))) — use {\"type\":\"image\",\"src\":\"\(w.src)\"}"
+            )
         }
     }
 
     private func symbolSaveTool() -> Tool {
         Tool(
             name: "symbol_save",
-            description: "Save a vector SVG path symbol (pack/id) for symbol layers or repeaters.",
+            description:
+                "Save a vector SVG path symbol (pack/id) for symbol layers or repeaters. Give path (SVG d data) or svg_path (an SVG file to take the <path d> data from); external reads need user approval.",
             schema: schema(
                 [
                     "pack": prop("string"), "id": prop("string"),
                     "path": prop("string", "SVG d"),
+                    "svg_path": prop("string", "SVG file (or a file of raw d data): an assets/ name or a full path"),
                     "name": prop("string"),
                     "rim": prop("string"),
                     "evenodd": prop("boolean"),
                     "scope": prop("string", "project|library"),
                 ],
-                required: ["pack", "id", "path"])
+                required: ["pack", "id"])
         ) { [unowned self] a in
             let scope = AssetWriter.SymbolScope(rawValue: a["scope"]?.string ?? "project") ?? .project
             if scope == .project { _ = try requireStore() }
+            let inline = a["path"]?.string, file = a["svg_path"]?.string
+            guard (inline == nil) != (file == nil) else {
+                throw ToolError(
+                    inline != nil
+                        ? "send only one of path (SVG d data) or svg_path (an SVG file)"
+                        : "send path (SVG d data) or svg_path (an SVG file)")
+            }
+            let d: String
+            if let file {
+                let s = try requireStore()
+                let url = try authorization.externalFile(
+                    file.contains("/") ? URL(expandingPath: file) : s.assetsURL.appendingPathComponent(file), in: s)
+                let data = try AssetSource.read(url)
+                guard data.count <= AssetSource.maxInlineBytes else {
+                    throw ToolError(
+                        "SVG file is larger than \(AssetSource.maxInlineBytes / 1024 / 1024) MB — simplify it or pass path (the d data) directly"
+                    )
+                }
+                d = try AssetSource.symbolPath(fromFile: data)
+            } else {
+                d = try a.str("path")
+            }
             let id = try AssetWriter.saveSymbol(
                 pack: try SafeName.id(try a.str("pack"), what: "pack"), id: try SafeName.id(try a.str("id")),
-                name: a["name"]?.string, path: try a.str("path"),
+                name: a["name"]?.string, path: d,
                 rim: a["rim"]?.string, evenOdd: a["evenodd"]?.bool ?? false, scope: scope, project: store?.url)
             return text("symbol: \(id) (\(scope.rawValue)) — use {\"type\":\"symbol\",\"symbol\":\"\(id)\"}")
+        }
+    }
+
+    private func audioJobsTool() -> Tool {
+        Tool(
+            name: "audio_jobs",
+            description:
+                "Read-only summary of recorded audio generations: models, durations and known list prices. Metadata only — no prompts are stored.",
+            schema: schema([:]), readOnly: true
+        ) { [unowned self] _ in
+            let s = try requireStore()
+            return text(AudioJobLedger.summary(s))
         }
     }
 

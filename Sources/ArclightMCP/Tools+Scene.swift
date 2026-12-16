@@ -65,23 +65,44 @@ extension MCPServer {
     private func sceneGetTool() -> Tool {
         Tool(
             name: "scene_get",
-            description: "Read a scene outline (~ for animated props), selected full node JSON (ids), or full:true.",
+            description:
+                "Read a scene outline (~ for animated props), selected full node JSON (ids), or full:true. "
+                + "Batch: scenes:[ids] or [\"*\"] with detail tree|outline|full and section nodes|sounds|meta "
+                + "returns compact per-scene data (no cut hints). detail/section also work on a single scene.",
             schema: schema(
                 [
                     "scene": prop("string"),
+                    "scenes": prop(
+                        "array", "Batch ids, or [\"*\"] for every scene", extra: ["items": ["type": "string"]]),
                     "ids": prop("array", "Full node JSON", extra: ["items": ["type": "string"]]),
                     "full": prop("boolean"),
-                ], required: ["scene"]), readOnly: true
+                    "detail": prop("string", nil, extra: ["enum": ["tree", "outline", "full"]]),
+                    "section": prop("string", nil, extra: ["enum": ["nodes", "sounds", "meta"]]),
+                ]), readOnly: true
         ) { [unowned self] a in
             let s = try requireStore()
+            if a["scenes"] != nil {
+                if a["scene"] != nil { throw ToolError("use 'scene' or 'scenes', not both") }
+                if a["ids"] != nil { throw ToolError("'ids' needs a single 'scene'") }
+                let detail = try SceneBatch.detail(a) ?? .outline
+                let section = try SceneBatch.section(a)
+                let ids = try SceneBatch.resolve(a, store: s)
+                return text(SceneBatch.read(ids: ids, detail: detail, section: section, store: s))
+            }
             let scene = try s.scene(try a.str("scene"))
+            let detail = try SceneBatch.detail(a)
+            let section = try SceneBatch.section(a)
             if a["full"]?.bool == true { return text(compactJSON(scene)) }
             if let ids = a["ids"]?.array?.compactMap(\.string) {
+                if detail != nil || section != nil { throw ToolError("'ids' cannot combine with detail/section") }
                 let nodes = ids.compactMap { scene.node($0) }
                 let missing = ids.filter { scene.node($0) == nil }
                 return text(
                     "rev \(scene.rev)\n" + nodes.map(compactJSON).joined(separator: "\n")
                         + (missing.isEmpty ? "" : "\nnot found: \(missing.joined(separator: ", "))"))
+            }
+            if detail != nil || section != nil {
+                return text(SceneBatch.text(scene, detail: detail ?? .outline, section: section, project: s.project))
             }
             var out = Outline.scene(scene, project: s.project)
             for hint in SceneContinuity.hints(for: scene, in: s) { out += "\n" + hint }
@@ -102,16 +123,25 @@ extension MCPServer {
         Tool(
             name: "scene_apply",
             description:
-                "Atomic batch ops on a scene (add, set, key, remove, move, duplicate, shift, scene, sound). Returns rev, changed outlines, and critic checks.",
+                "Atomic batch ops on a scene (add, set, key, remove, move, duplicate, shift, scene, sound). Returns rev, changed outlines, and critic checks. "
+                + "Multi-scene: edits:[{scene,rev,ops}] prevalidates every edit, then saves the valid ones with per-scene results. "
+                + "rev is required per edit (optimistic lock); stale or invalid edits are reported, not saved — re-read and retry just those. "
+                + "strict:true saves nothing if any edit fails. Cancellation between scenes leaves saved scenes intact.",
             schema: schema(
                 [
                     "scene": prop("string"),
                     "ops": prop("array", nil, extra: ["items": ["type": "object"]]),
                     "rev": prop("integer"),
-                ],
-                required: ["scene", "ops"])
+                    "edits": prop(
+                        "array", "Per-scene {scene,rev,ops}", extra: ["items": ["type": "object"]]),
+                    "strict": prop("boolean", "Save nothing if any edit fails prevalidation"),
+                ])
         ) { [unowned self] a in
             let s = try requireStore()
+            if a["edits"] != nil {
+                if a["scene"] != nil || a["ops"] != nil { throw ToolError("use 'edits' or 'scene'+'ops', not both") }
+                return text(try applyBatch(a, store: s))
+            }
             let scene = try s.scene(try a.str("scene"))
             guard let ops = a["ops"]?.array, !ops.isEmpty else { throw ToolError("ops must be a non-empty array") }
             let r = try SceneOps.apply(ops, to: scene)
@@ -123,6 +153,36 @@ extension MCPServer {
                 summary: r.summary)
             return text(applyReport(saved, changed: r.changed, store: s))
         }
+    }
+
+    private func applyBatch(_ a: [String: JSONValue], store s: ProjectStore) throws -> String {
+        guard let edits = a["edits"]?.array, !edits.isEmpty else { throw ToolError("edits must be a non-empty array") }
+        let strict = a["strict"]?.bool == true
+        let expr = (try? renderer().evaluator.expr) ?? ExprEngine()
+        let (prepared, failures) = SceneBatch.prevalidate(edits, store: s, expr: expr)
+        if strict && !failures.isEmpty {
+            return SceneBatch.report(
+                saved: [], failures: failures, cancelled: [], total: edits.count, strict: true, store: s, expr: expr)
+        }
+        var saved: [(id: String, scene: Scene, changed: [String])] = []
+        var cancelled: [SceneBatch.Failure] = []
+        var saveFailures = failures
+        for p in prepared {
+            SceneBatchControl.beforeCommit?(p.id)
+            if SceneBatchControl.isCancelled || Task.isCancelled {
+                cancelled.append(.init(index: p.index, id: p.id, reason: "cancelled"))
+                continue
+            }
+            do {
+                let sc = try saveValidated(p.result.scene, store: s, expectedRev: p.rev, summary: p.result.summary)
+                saved.append((p.id, sc, p.result.changed))
+            } catch {
+                saveFailures.append(.init(index: p.index, id: p.id, reason: "\(error)"))
+            }
+        }
+        return SceneBatch.report(
+            saved: saved, failures: saveFailures, cancelled: cancelled, total: edits.count, strict: false,
+            store: s, expr: expr)
     }
 
     private func sceneDeleteTool() -> Tool {

@@ -30,6 +30,7 @@ public enum ChatEffort: String, CaseIterable, Codable, Sendable {
 }
 
 public enum ChatBackendKind: String, Codable, Sendable {
+    case openAI, openRouter, ollama, lmStudio, llamaCpp, compatible
     case api, gateway, cli, hermes, codex, antigravity, opencode, gemini
 }
 
@@ -80,6 +81,7 @@ public struct ChatItem: Codable, Equatable, Identifiable, Sendable {
     public var created: Date?
     public var checkpoint: [String: Int]?
     public var historyCount: Int?
+    public var preservesChoice: Bool?
 
     public init(
         id: String = UUID().uuidString, kind: Kind, text: String, tool: String? = nil, input: String? = nil,
@@ -93,6 +95,6 @@ public struct ChatItem: Codable, Equatable, Identifiable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case id, kind, text, tool, input, ok, choice, approval, attachments, started, duration, created, checkpoint
-        case historyCount
+        case historyCount, preservesChoice
     }
 }

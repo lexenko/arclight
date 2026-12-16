@@ -36,8 +36,8 @@ extension Schema {
     }
 
     public static var transformReference: String {
-        "# Common properties (every layer)\n" + fieldLines(transform)
-            + "\n\n# Effects (text, shape, symbol, image)\n" + fieldLines(layerEffects)
+        "# Common properties (every layer)\n" + fieldLines(transform + motionCommon)
+            + "\n\n# Effects (text, shape, symbol, image, group)\n" + fieldLines(layerEffects + motionEffects)
     }
 
     public static var sceneReference: String {
@@ -57,14 +57,17 @@ extension Schema {
                     "| `\(f.name)` | \(f.kind.name.replacingOccurrences(of: "|", with: "\\|")) | \(f.defaultValue.map { "`\($0.compactDescription)`" } ?? "") | \(f.doc)\(f.canDisable ? " `false` turns it off." : "")\(f.animatable ? "" : " Not animatable.") |"
                 }.joined(separator: "\n")
         }
-        md += "## Common properties\n\n" + table(transform) + "\n\n"
+        md += "## Common properties\n\n" + table(transform + motionCommon) + "\n\n"
+        md +=
+            "## Effects for text, shape, symbol, image and group layers\n\n" + table(layerEffects + motionEffects)
+            + "\n\n"
         for n in nodes {
             md +=
                 "## `\(n.type)` — \(n.label)\n\n\(n.doc)\n\n"
                 + (n.fields.isEmpty ? "_Only the common properties._" : table(n.fields)) + "\n\n"
         }
         md += "## Scene settings\n\n" + table(sceneFields) + "\n\n"
-        for o in nestedObjects(sceneFields + nodes.flatMap(\.fields)) {
+        for o in nestedObjects(sceneFields + nodes.flatMap(\.fields) + layerEffects + motionEffects) {
             md += "### `\(o.name)` object\n\n\(o.doc)\n\n" + table(o.fields) + "\n\n"
         }
         return md

@@ -75,7 +75,7 @@ public final class MCPServer {
     }
 
     public func run() {
-        authorization = .interactive
+        authorization = chat ? store.map { .editor($0.url) } ?? .interactive : .interactive
         if ProcessInfo.processInfo.environment["ARCLIGHT_CONNECTION_CHECK"] != "1" { startPresence() }
         while let line = readLine(strippingNewline: true) {
             if line.trimmingCharacters(in: .whitespaces).isEmpty { continue }
@@ -121,7 +121,7 @@ public final class MCPServer {
         case "tools/list":
             reply([
                 "tools": .array(
-                    tools.map {
+                    advertisedTools().map {
                         [
                             "name": .string($0.name),
                             "description": .string($0.description),
@@ -136,7 +136,8 @@ public final class MCPServer {
             ])
         case "tools/call":
             let name = params["name"]?.string ?? ""
-            guard let tool = tools.first(where: { $0.name == name }) else {
+            let available = name == "workspace_tool" ? advertisedTools() : tools
+            guard let tool = available.first(where: { $0.name == name }) else {
                 error(-32602, "unknown tool '\(name)'"); return
             }
             let args = params["arguments"]?.object ?? [:]

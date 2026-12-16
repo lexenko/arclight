@@ -1,0 +1,137 @@
+import Foundation
+
+public enum SoundAudit {
+    private static let lock = NSLock()
+    private static var phraseCache: [String: [ClosedRange<Double>]] = [:]
+
+    public static func speechPhrases(_ scene: Scene, assets: URL?) -> [ClosedRange<Double>] {
+        guard let a = scene.audio, a.mute != true, !a.src.isEmpty else { return [] }
+        let u = SceneAudio.url(a, assets: assets)
+        let key = "\(u.path)|\(FileStamp.of(u.path))"
+        lock.lock()
+        var phrases = phraseCache[key]
+        lock.unlock()
+        if phrases == nil {
+            guard let r = try? AudioAnalysis.analyze(u) else { return [] }
+            phrases = r.phrases
+            lock.lock()
+            if phraseCache.count >= 128 { phraseCache.removeAll(keepingCapacity: true) }
+            phraseCache[key] = r.phrases
+            lock.unlock()
+        }
+        guard let dur = SceneAudio.info(u)?.duration else { return [] }
+        let clip = AudioClip(a, fileDuration: dur, sceneDuration: scene.duration)
+        let shift = clip.offset - clip.trim
+        return (phrases ?? []).compactMap { p in
+            let lo = max(clip.audibleStart, p.lowerBound + shift)
+            let hi = min(clip.audibleEnd, p.upperBound + shift)
+            return hi > lo ? lo...hi : nil
+        }
+    }
+
+    public struct Overlap: Equatable, Sendable {
+        public var seconds: Double
+        public var overVoice: Double?
+    }
+
+    public static func overlap(
+        start: Int, range: Range<Int>, k: Stereo, speech: [ClosedRange<Double>], voiceK: Stereo?
+    ) -> Overlap {
+        guard let voiceK, !speech.isEmpty else { return Overlap(seconds: 0, overVoice: nil) }
+        var seconds = 0.0, worst: Double?
+        for p in speech {
+            let lo = max(start, Int((p.lowerBound * Stereo.rate).rounded()))
+            let hi = min(range.upperBound, Int((p.upperBound * Stereo.rate).rounded()))
+            guard hi > lo else { continue }
+            seconds += Double(hi - lo) / Stereo.rate
+            let d = Loudness.level(k, (lo - start)..<(hi - start)) - Loudness.level(voiceK, lo..<hi)
+            worst = max(worst ?? -.infinity, d)
+        }
+        return Overlap(seconds: seconds.rounded(places: 2), overVoice: worst.map { $0.rounded(places: 1) })
+    }
+
+    public static let endingWindow = 0.35, endingMaxLength = 4.0, extremePitch = 12.0
+
+    public static func crossScene(_ scenes: [Scene], assets: URL?) -> [String] {
+        struct Use {
+            var scene: String
+            var at: Double
+            var ending: Bool
+        }
+        var uses: [String: [Use]] = [:]
+        var out: [String] = []
+        for sc in scenes {
+            for ref in sc.sounds ?? [] where ref.mute != true && !ref.src.isEmpty {
+                let id = ref.id ?? ref.src
+                if let p = ref.pitch, abs(p) >= extremePitch {
+                    out.append(
+                        "'\(id)' in \(sc.id) is pitched \(p > 0 ? "+" : "−")\(Format.number(abs(p))) semitones — over an octave usually sounds unnatural; keep within ±12 unless deliberate"
+                    )
+                }
+                if let r = ref.rate, r < 0.5 || r > 2 {
+                    out.append(
+                        "'\(id)' in \(sc.id) plays at rate \(Format.number(r)) — far from natural speed; check it is deliberate"
+                    )
+                }
+                guard let d = SceneAudio.info(SceneAudio.url(ref, assets: assets))?.duration else { continue }
+                let clip = AudioClip(ref, fileDuration: d, sceneDuration: sc.duration)
+                let ending =
+                    clip.audibleEnd - clip.audibleStart <= endingMaxLength
+                    && clip.audibleEnd >= sc.duration - endingWindow
+                uses[ref.src, default: []].append(Use(scene: sc.id, at: clip.audibleStart, ending: ending))
+            }
+        }
+        for (src, list) in uses.sorted(by: { $0.key < $1.key }) {
+            let endings = list.filter(\.ending)
+            if endings.count >= 2 {
+                out.append(
+                    "'\(src)' ends \(endings.count) scenes (\(endings.map(\.scene).joined(separator: ", "))) — the same sting at every cut feels repetitive; vary it or let one music bed carry across"
+                )
+            } else if list.count >= 2 {
+                let shown = list.prefix(6).map { "\($0.scene)@\(Format.number($0.at.rounded(places: 1)))s" }
+                out.append(
+                    "'\(src)' repeats in \(list.count) scenes (\(shown.joined(separator: ", "))\(list.count > 6 ? ", …" : "")) — vary pitch, seed or choice if it marks the same kind of event"
+                )
+            }
+        }
+        return out
+    }
+
+    public static func cueNotes(_ scene: Scene, report: MixReport) -> [String] {
+        guard !(scene.markers ?? []).isEmpty else { return [] }
+        return report.rows.filter { !$0.isReference && $0.marker == nil }.map {
+            "'\($0.id)' at \(Format.number($0.from))s has no event marker within 0.5s — check the cue matches something on screen"
+        }
+    }
+
+    public static func suggestions(
+        _ m: AudioDescriptors, fields: [String: JSONValue], refLufs: Double?, isMusic: Bool
+    ) -> [String] {
+        var out: [String] = []
+        func unset(_ k: String) -> Bool { fields[k] == nil || fields[k] == .null }
+        if m.lead > 0.05, unset("trim") {
+            out.append(
+                "trim \(Format.number(m.lead)) or place it that much earlier — the sound starts \(Format.number(m.lead))s into the file"
+            )
+        }
+        if m.abruptStart, unset("fadeIn") { out.append("fadeIn 0.01–0.02 (it starts mid-wave)") }
+        if m.abruptEnd, unset("fadeOut") { out.append("fadeOut 0.02 or more (it ends mid-wave)") }
+        if m.clipped {
+            out.append("the file itself is clipped — gain cannot fix it; regenerate or pick another source")
+        }
+        if let ref = refLufs {
+            if unset("gain"), unset("level"), !isMusic {
+                let g = min(4, max(0, pow(10, (ref - 10 - m.momentaryMax) / 20)))
+                out.append("level:-10 sits 10 dB under the voice (gain \(Format.number(g.rounded(places: 3))))")
+            }
+            if isMusic, unset("duck") { out.append("duck 8–12 so the voice stays on top of the music") }
+            if !isMusic, m.bands.count > 3, m.bands[3] > 0.3, unset("lowpass") {
+                out.append("a lot of 2–5 kHz (harsh under a voice) — try lowpass 7000–9000")
+            }
+        }
+        if (m.bands.first ?? 0) > 0.3 {
+            out.append("sub-heavy — most of it vanishes on phone speakers; layer a mid-range click if it must read")
+        }
+        return out
+    }
+}

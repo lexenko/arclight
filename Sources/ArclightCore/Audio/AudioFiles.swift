@@ -59,7 +59,7 @@ public enum AudioFiles {
 
     public static func readAll(_ f: AVAudioFile) throws -> AVAudioPCMBuffer? {
         let fmt = f.processingFormat
-        let total = AVAudioFrameCount(max(0, f.length))
+        guard let total = AVAudioFrameCount(exactly: f.length) else { return nil }
         guard total > 0, let out = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: total),
             let chunk = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: min(total, 1 << 16)),
             let dst = out.floatChannelData
@@ -77,10 +77,76 @@ public enum AudioFiles {
         return done > 0 ? out : nil
     }
 
+    // AVAudioFile reports zero frames for some movie containers (mp4/mov); fall back to AVAssetReader.
+    static func decode(_ url: URL) throws -> AVAudioPCMBuffer {
+        if let f = try? AVAudioFile(forReading: url), let buf = try? readAll(f) { return buf }
+        return try decodeAsset(url)
+    }
+
+    static func decodeAsset(_ url: URL) throws -> AVAudioPCMBuffer {
+        let name = url.lastPathComponent
+        let asset = AVURLAsset(url: url)
+        let track = try blocking { () -> AVAssetTrack in
+            guard let t = try await asset.loadTracks(withMediaType: .audio).first else {
+                throw ImageAIError.failed("no audio track in '\(name)'")
+            }
+            return t
+        }
+        let reader = try AVAssetReader(asset: asset)
+        let out = AVAssetReaderTrackOutput(
+            track: track,
+            outputSettings: [
+                AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 32,
+                AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false,
+                AVLinearPCMIsNonInterleaved: false,
+            ])
+        guard reader.canAdd(out) else { throw ImageAIError.failed("can't decode audio from '\(name)'") }
+        reader.add(out)
+        guard reader.startReading() else { throw ImageAIError.failed("can't decode audio from '\(name)'") }
+        var pcm: [Float] = []
+        var rate = 0.0, channels = 0
+        while let sbuf = out.copyNextSampleBuffer() {
+            let frames = CMSampleBufferGetNumSamples(sbuf)
+            guard frames > 0, let bb = CMSampleBufferGetDataBuffer(sbuf) else { continue }
+            if channels == 0 {
+                guard let fd = CMSampleBufferGetFormatDescription(sbuf),
+                    let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(fd)?.pointee,
+                    asbd.mSampleRate > 0, asbd.mChannelsPerFrame > 0
+                else { throw ImageAIError.failed("can't decode audio from '\(name)'") }
+                rate = asbd.mSampleRate
+                channels = Int(asbd.mChannelsPerFrame)
+            }
+            let bytes = CMBlockBufferGetDataLength(bb)
+            guard bytes == frames * channels * MemoryLayout<Float>.stride else {
+                throw ImageAIError.failed("can't decode audio from '\(name)'")
+            }
+            var row = [Float](repeating: 0, count: frames * channels)
+            let ok = row.withUnsafeMutableBytes {
+                CMBlockBufferCopyDataBytes(bb, atOffset: 0, dataLength: bytes, destination: $0.baseAddress!)
+            }
+            guard ok == kCMBlockBufferNoErr else { throw ImageAIError.failed("can't decode audio from '\(name)'") }
+            pcm.append(contentsOf: row)
+        }
+        guard reader.status == .completed else { throw ImageAIError.failed("can't decode audio from '\(name)'") }
+        let frames = channels > 0 ? pcm.count / channels : 0
+        guard rate > 0, frames > 0, frames <= Int(AVAudioFrameCount.max),
+            let fmt = AVAudioFormat(standardFormatWithSampleRate: rate, channels: AVAudioChannelCount(channels)),
+            let buf = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: AVAudioFrameCount(frames)),
+            let dst = buf.floatChannelData
+        else { throw ImageAIError.failed("no audio could be decoded from '\(name)'") }
+        buf.frameLength = AVAudioFrameCount(frames)
+        for c in 0..<channels {
+            for i in 0..<frames { dst[c][i] = pcm[i * channels + c] }
+        }
+        return buf
+    }
+
     public static func mono(_ url: URL, rate: Double? = nil) throws -> (samples: [Float], rate: Double) {
-        let f = try AVAudioFile(forReading: url)
-        let fmt = f.processingFormat
-        guard let buf = try readAll(f) else { return ([], fmt.sampleRate) }
+        mono(try decode(url), rate: rate)
+    }
+
+    static func mono(_ buf: AVAudioPCMBuffer, rate: Double?) -> (samples: [Float], rate: Double) {
+        let fmt = buf.format
         let ch = Int(fmt.channelCount), len = Int(buf.frameLength)
         var out = [Float](repeating: 0, count: len)
         if let data = buf.floatChannelData {
@@ -89,9 +155,10 @@ public enum AudioFiles {
                 for i in 0..<len { out[i] += p[i] / Float(ch) }
             }
         }
-        guard let rate, rate < fmt.sampleRate else { return (out, fmt.sampleRate) }
+        guard let rate, rate > 0, rate < fmt.sampleRate else { return (out, fmt.sampleRate) }
         let step = fmt.sampleRate / rate
-        let m = Int(Double(len) / step)
+        let m = Int(Double(len) * rate / fmt.sampleRate)
+        guard m > 0 else { return (out, fmt.sampleRate) }
         var down = [Float](repeating: 0, count: m)
         for i in 0..<m {
             let a = Int(Double(i) * step), b = min(len, Int(Double(i + 1) * step))

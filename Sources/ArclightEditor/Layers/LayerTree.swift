@@ -30,38 +30,77 @@ enum LayerTree {
         return out
     }
 
-    static func subtree(_ s: Scene, _ id: String) -> [String] {
-        var set: Set<String> = [id], frontier = [id]
-        while let c = frontier.popLast() {
-            for n in s.nodes where n.parent == c && set.insert(n.id).inserted { frontier.append(n.id) }
+    // Build once per bulk operation. Single-row actions can use ancestors without indexing the scene.
+    private static func parentsByID(_ scene: Scene) -> [String: String] {
+        var parents: [String: String] = [:]
+        for node in scene.nodes {
+            if let parent = node.parent, parent != node.id { parents[node.id] = parent }
         }
-        return s.nodes.map(\.id).filter { set.contains($0) }
+        return parents
     }
 
-    static func topLevel(_ s: Scene, _ ids: Set<String>) -> [String] {
-        s.nodes.map(\.id).filter { ids.contains($0) && !ancestors(s, $0).contains(where: ids.contains) }
+    static func subtree(_ scene: Scene, _ id: String) -> [String] {
+        subtree(scene, id, childrenByParent: children(scene))
+    }
+
+    private static func subtree(_ scene: Scene, _ id: String, childrenByParent: [String: [Node]]) -> [String] {
+        var descendants: Set<String> = [id]
+        var pending = [id]
+        while let current = pending.popLast() {
+            for child in childrenByParent[current] ?? [] where descendants.insert(child.id).inserted {
+                pending.append(child.id)
+            }
+        }
+        return scene.nodes.compactMap { descendants.contains($0.id) ? $0.id : nil }
+    }
+
+    static func topLevel(_ scene: Scene, _ ids: Set<String>) -> [String] {
+        guard ids.count > 1 else { return scene.nodes.compactMap { ids.contains($0.id) ? $0.id : nil } }
+        let parents = parentsByID(scene)
+        let selected = Set(scene.nodes.lazy.map(\.id).filter(ids.contains))
+        return scene.nodes.compactMap { node in
+            guard selected.contains(node.id) else { return nil }
+            var seen: Set<String> = [node.id]
+            var current = node.id
+            while let parent = parents[current], seen.insert(parent).inserted {
+                if selected.contains(parent) { return nil }
+                current = parent
+            }
+            return node.id
+        }
     }
 
     static func matches(_ n: Node, _ query: String) -> Bool {
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !q.isEmpty else { return true }
-        var hay = [n.id, n.name ?? "", n.type, Schema.node(n.type)?.label ?? ""]
-        if case .value(let v)? = n.props["shape"], let k = v.string { hay.append(k) }
-        if case .value(let v)? = n.props["text"], let t = v.string { hay.append(t) }
-        if case .value(let v)? = n.props["src"], let t = v.string { hay.append(t) }
-        return hay.contains { $0.lowercased().contains(q) }
+        matches(n, normalized: query.trimmingCharacters(in: .whitespaces).lowercased())
+    }
+
+    private static func matches(_ node: Node, normalized query: String) -> Bool {
+        func contains(_ text: String?) -> Bool { text?.lowercased().contains(query) == true }
+        if query.isEmpty || contains(node.id) || contains(node.name) || contains(node.type) { return true }
+        if contains(Schema.node(node.type)?.label) { return true }
+        for key in ["shape", "text", "src"] {
+            if case .value(let value)? = node.props[key], contains(value.string) { return true }
+        }
+        return false
     }
 
     static func rows(
         _ s: Scene, selection: String?, collapsed: Set<String> = [], filter: String = "", pinned: Bool = true
     ) -> [TLRow] {
         let kids = children(s)
-        let q = filter.trimmingCharacters(in: .whitespaces)
+        let q = filter.trimmingCharacters(in: .whitespaces).lowercased()
         var keep: Set<String>?
         if !q.isEmpty {
-            var k = Set<String>()
-            for n in s.nodes where matches(n, q) { k.insert(n.id); k.formUnion(ancestors(s, n.id)) }
-            keep = k
+            let parents = parentsByID(s)
+            var visible = Set<String>()
+            for node in s.nodes where matches(node, normalized: q) {
+                var current = node.id
+                // A previously visited branch already includes all of its ancestors.
+                while visible.insert(current).inserted, let parent = parents[current] {
+                    current = parent
+                }
+            }
+            keep = visible
         }
         var out: [TLRow] = []
         func addProps(_ n: Node, _ depth: Int) {
@@ -71,7 +110,7 @@ enum LayerTree {
             }
         }
         if pinned {
-            for n in pseudoNodes(s) where q.isEmpty || matches(n, q) {
+            for n in pseudoNodes(s) where q.isEmpty || matches(n, normalized: q) {
                 out.append(TLRow(node: n, prop: nil, depth: 0)); addProps(n, 0)
             }
         }
@@ -99,8 +138,6 @@ enum LayerTree {
     }
 
     enum Drop: Equatable { case above(String), below(String), into(String) }
-
-    private static func idx(_ s: Scene, _ id: String) -> Int { s.nodes.firstIndex { $0.id == id } ?? -1 }
 
     static func dropZone(
         _ s: Scene, rows: [TLRow], y: CGFloat, rowH: CGFloat, collapsed: Set<String>, dragging: [String]
@@ -139,7 +176,11 @@ enum LayerTree {
         case .above(let t), .below(let t), .into(let t): target = t
         }
         guard let tn = s.node(target) else { return [] }
-        let block = roots.flatMap { subtree(s, $0) }
+        let childrenByParent = children(s)
+        func orderedSubtree(_ id: String) -> [String] {
+            subtree(s, id, childrenByParent: childrenByParent)
+        }
+        let block = roots.flatMap(orderedSubtree)
         guard !block.contains(target) else { return [] }
         let newParent: String?
         let first: JSONValue
@@ -147,15 +188,15 @@ enum LayerTree {
         switch drop {
         case .above(let t):
             newParent = parent(tn, in: s)
-            let anchor = subtree(s, t).max { idx(s, $0) < idx(s, $1) } ?? t
+            let anchor = orderedSubtree(t).last ?? t
             first = ["op": "move", "id": .string(head), "after": .string(anchor)]
         case .below(let t):
             newParent = parent(tn, in: s)
-            let anchor = subtree(s, t).min { idx(s, $0) < idx(s, $1) } ?? t
+            let anchor = orderedSubtree(t).first ?? t
             first = ["op": "move", "id": .string(head), "before": .string(anchor)]
         case .into(let g):
             newParent = g
-            let anchor = subtree(s, g).max { idx(s, $0) < idx(s, $1) } ?? g
+            let anchor = orderedSubtree(g).last ?? g
             first = ["op": "move", "id": .string(head), "after": .string(anchor)]
         }
         var ops: [JSONValue] = []
@@ -183,8 +224,8 @@ enum LayerTree {
     }
 
     static func groupOps(_ s: Scene, ids: Set<String>, groupId: String) -> [JSONValue] {
-        let roots = topLevel(s, ids.filter { s.node($0) != nil })
-        guard let top = roots.max(by: { idx(s, $0) < idx(s, $1) }) else { return [] }
+        let roots = topLevel(s, ids)
+        guard let top = roots.last else { return [] }
         let parents = Set(roots.map { s.node($0).flatMap { parent($0, in: s) } ?? "" })
         let p = parents.count == 1 ? parents.first! : ""
         var node: [String: JSONValue] = ["id": .string(groupId), "type": "group"]

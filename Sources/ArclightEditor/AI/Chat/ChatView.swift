@@ -8,6 +8,7 @@ struct ChatView: View {
     let doc: EditorDocument
     let chat: ChatController
     @State private var dropping = false
+    @State private var pendingJump = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -18,7 +19,7 @@ struct ChatView: View {
                 ChatMessageList(
                     doc: doc, chat: chat, items: chat.transcript.items, running: chat.running,
                     activity: chat.activity, liveSpeed: chat.liveTokensPerSecond, revision: chat.revision,
-                    turns: chat.transcript.turns
+                    turns: chat.transcript.turns, pendingScrollToken: pendingJump
                 )
                 .equatable()
             }
@@ -51,6 +52,7 @@ struct ChatView: View {
                     .buttonStyle(.plain).help("Clear selection")
                 }.font(UI.small).foregroundStyle(UI.label2).padding(.horizontal, 14).padding(.vertical, 5)
             }
+            waitingBanner
             ChatInput(chat: chat)
         }
         .frame(maxHeight: .infinity, alignment: .top)
@@ -60,6 +62,7 @@ struct ChatView: View {
         .task(id: chat.transcript.turns.last?.finished) {
             await chat.loadCodexMetrics()
         }
+        .onChange(of: chat.pendingItemID) { _, _ in chat.replyingToChoice = false }
         .onDrop(of: [.fileURL, .image], isTargeted: $dropping) { providers in
             guard chat.hasCredentials else { return false }
             Self.load(providers) { urls, images in
@@ -79,6 +82,41 @@ struct ChatView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .chatSettingsChanged)) { _ in chat.settingsChanged() }
+    }
+
+    @ViewBuilder
+    private var waitingBanner: some View {
+        if let choice = chat.transcript.pendingChoice {
+            HStack(spacing: 7) {
+                Image(systemName: "hand.raised.fill").font(.system(size: 10)).foregroundStyle(UI.warning)
+                Text("Waiting for your choice").font(UI.small.weight(.medium)).foregroundStyle(UI.label2)
+                Text(choice.question).font(UI.small).foregroundStyle(UI.dim).lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: 4)
+                Button(chat.replyingToChoice ? "Replying to choice" : "Reply to choice") {
+                    chat.replyingToChoice.toggle()
+                }
+                .buttonStyle(PillButtonStyle(primary: chat.replyingToChoice, compact: true))
+                .help("On: your next message answers this choice. Off: it is sent as a separate message.")
+                Button("Show") { pendingJump += 1 }.buttonStyle(PillButtonStyle(compact: true))
+                    .help("Scroll to the choice")
+            }
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            .background(UI.raised.opacity(0.6))
+            .overlay(alignment: .bottom) { Hairline() }
+        } else if let approval = chat.transcript.pendingApproval {
+            HStack(spacing: 7) {
+                Image(systemName: "lock.shield").font(.system(size: 10)).foregroundStyle(UI.warning)
+                Text("Approval needed").font(UI.small.weight(.medium)).foregroundStyle(UI.label2)
+                Text(approval.tool).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(UI.dim)
+                    .lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: 4)
+                Button("Show") { pendingJump += 1 }.buttonStyle(PillButtonStyle(compact: true))
+                    .help("Scroll to the approval")
+            }
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            .background(UI.raised.opacity(0.6))
+            .overlay(alignment: .bottom) { Hairline() }
+        }
     }
 
     private static let dateFormatter: DateFormatter = {
@@ -127,9 +165,9 @@ private struct ChatMessageList: View, Equatable {
     let liveSpeed: Double?
     let revision: Int
     let turns: [ChatTurn]
+    var pendingScrollToken: Int = 0
     @State private var pinned = true
     @State private var scrollCtrl = ChatScrollController()
-    @State private var hoveredLine: String?
     @State private var jumpHover = false
     @State private var editingItemID: String?
     @State private var editDraft = ""
@@ -140,30 +178,38 @@ private struct ChatMessageList: View, Equatable {
         a.revision == b.revision && a.running == b.running && a.activity == b.activity
             && a.liveSpeedInt == b.liveSpeedInt
             && a.items.count == b.items.count && a.chat === b.chat && a.turns.count == b.turns.count
+            && a.pendingScrollToken == b.pendingScrollToken
     }
 
     var body: some View {
         let lastId = items.last?.id
         let lines = ChatLine.lines(items, turns: turns, running: running)
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
-                ForEach(lines) { line in row(for: line, lastId: lastId) }
-                if running, case .item(let last)? = lines.last?.block, last.kind != .assistant {
-                    ChatWorking(label: activity, liveSpeed: liveSpeed)
+        GeometryReader { viewport in
+            ScrollViewReader { proxy in
+                ScrollView {
+                    // A live work group can grow by several screens. Lazy height estimates
+                    // move the bottom even when the last preview hasn't changed.
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(lines) { line in row(for: line, lastId: lastId).id(line.id) }
+                        if running, case .item(let last)? = lines.last?.block, last.kind != .assistant {
+                            ChatWorking(label: activity, liveSpeed: liveSpeed)
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 16).padding(.vertical, 14)
+                    .frame(maxWidth: 760).frame(maxWidth: .infinity)
+                    .frame(minHeight: viewport.size.height, alignment: .bottom)
+                    .background(
+                        ChatScrollObserver(controller: scrollCtrl) { atBottom in
+                            if pinned != atBottom { pinned = atBottom }
+                        })
                 }
-            }
-            .padding(.horizontal, 16).padding(.vertical, 14)
-            .frame(maxWidth: 760).frame(maxWidth: .infinity)
-            .background(
-                ChatScrollObserver(controller: scrollCtrl) { atBottom in
-                    if pinned != atBottom { pinned = atBottom }
-                })
-        }
-        .onChange(of: revision) { _, _ in
-            if scrollCtrl.isPinned, !scrollCtrl.isLiveScrolling {
-                DispatchQueue.main.async {
-                    if scrollCtrl.isPinned, !scrollCtrl.isLiveScrolling {
-                        scrollCtrl.scrollToBottom(animated: false)
+                .onChange(of: chat.pendingItemID) { _, id in
+                    if let id { withMotion(Motion.snappy) { proxy.scrollTo(id, anchor: .center) } }
+                }
+                .onChange(of: pendingScrollToken) { _, _ in
+                    if let id = chat.pendingItemID {
+                        withMotion(Motion.snappy) { proxy.scrollTo(id, anchor: .center) }
                     }
                 }
             }
@@ -197,7 +243,7 @@ private struct ChatMessageList: View, Equatable {
                     ChatRow(
                         item: item, live: running && item.id == lastId, author: line.author,
                         model: line.model,
-                        turn: item.kind == .assistant ? line.turn : nil,
+                        turn: item.kind == .assistant && line.endsTurn ? line.turn : nil,
                         canGoBack: !running && item.checkpoint != nil,
                         isEditing: !running && editingItemID == item.id,
                         editDraft: $editDraft,
@@ -219,14 +265,9 @@ private struct ChatMessageList: View, Equatable {
                 ChatWorkGroup(steps: steps, live: running && steps.last?.id == lastId, liveSpeed: liveSpeed)
                     .equatable()
             }
-            if let t = line.turn, !line.isReply {
-                Group { if hoveredLine == line.id { ChatTurnFooter(turn: t) } else { Color.clear } }
-                    .frame(height: 16)
+            if let t = line.turn, line.endsTurn, !line.isReply {
+                ChatTurnFooter(turn: t)
             }
-        }
-        .contentShape(Rectangle())
-        .onHover { inside in
-            if inside { hoveredLine = line.id } else if hoveredLine == line.id { hoveredLine = nil }
         }
     }
 

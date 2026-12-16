@@ -77,6 +77,7 @@ private struct ImageCell: View {
 struct AudioSection: View {
     let doc: EditorDocument
     let files: [URL]
+    let preview: AssetAudioPreview
     var body: some View {
         if files.isEmpty {
             EmptyNote(
@@ -85,7 +86,7 @@ struct AudioSection: View {
             )
         }
         VStack(spacing: 2) {
-            ForEach(files, id: \.self) { u in AudioRow(doc: doc, url: u) }
+            ForEach(files, id: \.self) { u in AudioRow(doc: doc, url: u, preview: preview) }
         }
     }
 }
@@ -93,40 +94,80 @@ struct AudioSection: View {
 private struct AudioRow: View {
     let doc: EditorDocument
     let url: URL
+    let preview: AssetAudioPreview
     @State private var duration: Double?
+    @State private var hover = false
 
     var body: some View {
-        let inUse = doc.scene.audio?.src == url.lastPathComponent
-        let asSound = doc.scene.sounds?.contains { $0.src == url.lastPathComponent } == true
-        HStack(spacing: 8) {
-            Image(systemName: "waveform").font(.system(size: 11)).foregroundStyle(inUse ? UI.text : UI.dim)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(url.lastPathComponent).font(UI.small).foregroundStyle(UI.text).lineLimit(1).truncationMode(.middle)
-                Text(duration.map { Self.time($0) } ?? "—").font(UI.monoSmall).foregroundStyle(UI.dim)
-            }
-            Spacer(minLength: 0)
-            IconButton(
-                symbol: "plus.circle",
-                help: asSound ? "Used as a sound — add it again at the playhead" : "Add as a sound clip at the playhead"
-            ) {
-                doc.addSound(url.lastPathComponent)
-            }
-            if inUse {
-                Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(UI.text).help(
-                    "Scene audio")
-            } else {
-                IconButton(symbol: "speaker.wave.2", help: "Use as scene audio") {
-                    doc.useAsSceneAudio(url.lastPathComponent)
+        let name = url.lastPathComponent
+        let inUse = doc.scene.audio?.src == name
+        let asSound = doc.scene.sounds?.contains { $0.src == name } == true
+        let playing = preview.isPlaying(url)
+        let failure = preview.failure(for: url)
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                IconButton(
+                    symbol: playing ? "stop.fill" : "play.fill",
+                    help: playing ? "Stop preview — \(name)" : "Preview \(name) (does not assign it)",
+                    active: playing
+                ) {
+                    preview.toggle(url)
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(name).font(UI.small).foregroundStyle(playing ? UI.accent : UI.text).lineLimit(1)
+                        .truncationMode(.middle)
+                    HStack(spacing: 3) {
+                        if playing { Circle().fill(UI.accent).frame(width: 4, height: 4) }
+                        Text(playing ? "Playing" : (duration.map { Self.time($0) } ?? "—")).font(UI.monoSmall)
+                            .foregroundStyle(playing ? UI.accent : UI.dim)
+                        if playing, let duration {
+                            Text("· \(Self.time(duration))").font(UI.monoSmall).foregroundStyle(UI.accent.opacity(0.8))
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+                IconButton(
+                    symbol: "plus.circle",
+                    help: asSound
+                        ? "Used as a sound — add it again at the playhead" : "Add as a sound clip at the playhead"
+                ) {
+                    doc.addSound(name)
+                }
+                if inUse {
+                    Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(UI.text)
+                        .frame(width: 24, height: 22).help("Scene audio: \(name)")
+                } else {
+                    IconButton(symbol: "waveform", help: "Use \(name) as scene audio") {
+                        doc.useAsSceneAudio(name)
+                    }
                 }
             }
+            if let failure {
+                Label(failure, systemImage: "exclamationmark.triangle.fill").font(UI.monoSmall).foregroundStyle(
+                    UI.danger
+                )
+                .lineLimit(2).fixedSize(horizontal: false, vertical: true).padding(.leading, 19)
+                .help("Preview failed for \(name): \(failure)")
+            }
         }
-        .padding(.horizontal, 4).frame(height: 34).hitArea()
+        .padding(.horizontal, 4).padding(.vertical, 2).frame(minHeight: 34, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 5).fill(playing ? UI.accent.opacity(0.12) : (hover ? UI.hover : .clear))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 5).strokeBorder(playing ? UI.accent.opacity(0.45) : .clear, lineWidth: 1)
+        )
+        .hitArea()
+        .onHover { h in withMotion(UI.fade) { hover = h } }
         .contextMenu {
-            Button("Use as scene audio") { doc.useAsSceneAudio(url.lastPathComponent) }
-            Button("Add as Sound at Playhead") { doc.addSound(url.lastPathComponent) }
+            Button(playing ? "Stop Preview" : "Preview") { preview.toggle(url) }
+            Divider()
+            Button(inUse ? "Used as Scene Audio" : "Use as Scene Audio") { doc.useAsSceneAudio(name) }.disabled(inUse)
+            Button("Add as Sound at Playhead") { doc.addSound(name) }
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         }
         .task(id: url) { duration = await Task.detached(priority: .utility) { SceneAudio.info(url)?.duration }.value }
+        .onDisappear { preview.stopIfPlaying(url) }
     }
 
     private static func time(_ d: Double) -> String {

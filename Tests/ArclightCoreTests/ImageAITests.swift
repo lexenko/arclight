@@ -9,6 +9,7 @@ final class FakeProvider: ImageProvider, @unchecked Sendable {
     var name: String { "fake" }
     var calls: [String] = []
     var lastMask: CGImage?
+    var onGenerate: (() throws -> Void)?
 
     func solid(_ w: Int, _ h: Int, _ r: CGFloat, _ g: CGFloat, _ b: CGFloat, alpha: CGFloat = 1) -> CGImage {
         let ctx = ImageData.context(w, h)!
@@ -18,6 +19,7 @@ final class FakeProvider: ImageProvider, @unchecked Sendable {
     }
 
     func generate(prompt: String, width: Int, height: Int, seed: Int?) async throws -> CGImage {
+        try onGenerate?()
         calls.append("generate \(width)x\(height) \(prompt)"); return solid(width, height, 1, 0, 0)
     }
     func fill(image: CGImage, mask: CGImage, prompt: String, seed: Int?) async throws -> CGImage {

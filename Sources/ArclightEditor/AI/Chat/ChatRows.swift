@@ -49,7 +49,7 @@ struct ChatRow: View, Equatable {
 
     var body: some View {
         switch item.kind {
-        case .user: userColumn
+        case .user: userColumn.environment(\.quoteChat, nil)
         case .assistant:
             ChatAssistantRow(
                 text: item.text, live: live, author: author ? item.created : nil, showsAuthor: author,

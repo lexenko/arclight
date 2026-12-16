@@ -7,6 +7,14 @@ import simd
 @testable import ArclightCore
 
 @Suite struct ModelTests {
+    @Test func numberToTextHandlesValuesBeyondIntegerRange() {
+        #expect(JSONValue.number(42).string == "42")
+        #expect(JSONValue.number(1.25).string == "1.25")
+        for value in [1e80, -1e80, Double(Int64.max), Double.greatestFiniteMagnitude] {
+            #expect(JSONValue.number(value).string == String(value))
+        }
+    }
+
     @Test func nodeRoundTrip() throws {
         let json =
             #"{"id":"a","type":"text","in":0.5,"text":"Hi","x":{"k":[[0,0],[1,100,"outExpo"]]},"y":{"expr":"t*2"}}"#
@@ -91,7 +99,7 @@ import simd
         let n = EvalNode(
             node: Node(id: "t", type: "text"), world: matrix_identity_float4x4, opacity: 1, t: 0,
             props: ["text": "{v} people", "value": 1234567.4, "thousands": " "])
-        #expect(Renderer.formatText(n) == "1 234 567 people")
+        #expect(TextLayoutInput.formatText(n) == "1 234 567 people")
     }
 }
 

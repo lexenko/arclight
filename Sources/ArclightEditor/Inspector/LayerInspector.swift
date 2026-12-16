@@ -29,14 +29,17 @@ struct LayerInspector: View {
             }
             InspectorSection(
                 doc: doc, title: "Transform", host: .node(node.id),
-                fields: Schema.transform.filter { expanded || !$0.advanced })
+                fields: (Schema.transform + Schema.motionCommon).filter { expanded || !$0.advanced })
             ForEach(InspectorLayout.sections(for: node.type), id: \.0) { title, fields in
                 section(title, fields.filter { InspectorLayout.relevant($0, node) })
             }
-            if expanded, Schema.effectTypes.contains(node.type),
-                query.isEmpty || "effects blend clip mask outline shadow glow blur adjust".contains(query)
+            if expanded, Schema.effectTypes.contains(node.type) || node.type == "group",
+                query.isEmpty
+                    || "effects blend clip mask outline shadow glow blur adjust grain key duotone boil".contains(query)
             {
-                InspectorSection(doc: doc, title: "Effects", host: .node(node.id), fields: Schema.layerEffects)
+                InspectorSection(
+                    doc: doc, title: "Effects", host: .node(node.id), fields: Schema.layerEffects + Schema.motionEffects
+                )
             }
             if expanded { CustomSection(doc: doc, node: node) }
         }

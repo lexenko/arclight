@@ -115,6 +115,20 @@ public enum KeychainStore {
         return readHermesEnv(key: "AI_GATEWAY_BASE_URL", path: hermesEnvPath)
     }
 
+    public static func endpointKey(
+        _ endpoint: ChatEndpoint, environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> String? {
+        guard let account = endpoint.destinationID else { return nil }
+        let env =
+            endpoint.kind == .openAI ? ["OPENAI_API_KEY"] : endpoint.kind == .openRouter ? ["OPENROUTER_API_KEY"] : []
+        return key(account, env: env, environment: environment)
+    }
+
+    public static func setEndpointKey(_ value: String?, for endpoint: ChatEndpoint) throws {
+        guard let account = endpoint.destinationID else { throw ChatAPIError.stream("Set a valid server URL first") }
+        try set(account, value)
+    }
+
     private static func key(_ account: String, env: [String], environment: [String: String]) -> String? {
         for k in env {
             if let v = environment[k]?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty { return v }

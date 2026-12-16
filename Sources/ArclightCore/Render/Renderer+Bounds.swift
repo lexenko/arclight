@@ -5,6 +5,7 @@ extension Renderer {
     public func localBounds(_ n: EvalNode) -> CGRect? {
         switch n.node.type {
         case "shape":
+            if n.str("shape", "rect") == "bezier" { return Self.bezierBounds(n) }
             if n.str("shape", "rect") == "line" {
                 let end = lineEnd(n)
                 let r = CGRect(x: 0, y: 0, width: end.dx, height: end.dy).standardized

@@ -1,40 +1,25 @@
 # Installing Arclight
 
 Arclight 0.1.10 is beta software for macOS 14 or later on a Mac with Metal. There are two ways to install it:
-download the release, or build it yourself.
+download the Apple Silicon release or build it yourself.
 
 **The release is ad-hoc signed and not notarized.** Arclight isn't signed with a paid Apple Developer ID yet, so
-macOS's protection (Gatekeeper) can't check who made it and warns the first time you open a downloaded copy. The app
-isn't damaged; the steps below tell macOS you trust it. Building it yourself avoids the warning entirely.
+macOS's protection (Gatekeeper) can't check who made it and warns the first time you open a downloaded copy. Check the source and integrity of the download before opening it.
 
 ## Download the release
 
-1. Download `Arclight-0.1.10.zip` (or `Arclight-0.1.10.dmg`) from the
-   [Releases page](https://github.com/xndrpr/arclight/releases). The release notes list the zip's SHA-256 checksum;
-   you can compare it with `shasum -a 256 Arclight-0.1.10.zip`.
-2. Unzip it (or open the DMG) and move `Arclight.app` to `/Applications`.
-3. Open Arclight once. macOS says it "cannot verify" the developer, or that it can't check the app for malicious
-   software. Click **Done** (or **OK**), not *Move to Trash*.
-4. Open **System Settings ▸ Privacy & Security**, scroll down to *Security*, and click **Open Anyway** next to
-   "Arclight was blocked…". Confirm with your password or Touch ID.
-5. If macOS asks once more, click **Open** (or **Open Anyway**). From now on Arclight opens normally.
-
-On macOS 15 and later, right-click ▸ Open no longer skips this; use **Open Anyway** as above.
-
-### If macOS says the app "is damaged" or offers "Move to Trash"
-
-macOS shows this for ad-hoc signed apps that come with the "downloaded from the internet" flag, for example from a
-browser, AirDrop, a zip or a chat message.
-
-1. Click **Cancel**, not *Move to Trash*.
-2. In Terminal, clear the flag and re-sign the app for your Mac:
+1. From the [official releases](https://github.com/xndrpr/arclight/releases), download the ZIP and its matching `.sha256` file into the same folder.
+2. In that folder, run the following command for the beta. Adjust the version for other releases.
 
    ```bash
-   xattr -cr /Applications/Arclight.app
-   codesign --force --sign - /Applications/Arclight.app
+   shasum -a 256 -c Arclight-0.1.10-beta.zip.sha256
    ```
 
-3. Open Arclight again.
+   Continue only if the named ZIP reports `OK`. This checks that the bytes match the release. It does not verify the developer’s identity.
+3. Unzip the archive and move `Arclight.app` to `/Applications`. Open the app once.
+4. If macOS cannot verify the developer and you trust this release, use **System Settings ▸ Privacy & Security ▸ Open Anyway** and confirm.
+
+If macOS reports damage or malware, stop. Discard that copy and check the release source. See [Apple’s guide to opening apps safely](https://support.apple.com/en-us/102445).
 
 ## Build and install it yourself
 
@@ -57,8 +42,7 @@ Run `Scripts/install.sh` again to update. Quit Arclight first; the script stops 
   Arclight, then run `Scripts/install.sh`, which replaces the app cleanly.
 - **Don't run Arclight from the `dist/` folder.** `Scripts/bundle.sh` deletes and rebuilds `dist/Arclight.app` every
   time. Install it to `/Applications` and run it from there.
-- **Third-party antivirus** (not Apple's) may quarantine unsigned apps. Add `/Applications/Arclight.app` to its
-  exclusions, then reinstall.
+- If security software quarantines the app, review its alert before reinstalling.
 
 The same troubleshooting steps are in the app under **Help ▸ Install & Security Guide…**.
 

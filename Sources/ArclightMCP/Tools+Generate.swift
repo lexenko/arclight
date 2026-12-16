@@ -44,11 +44,13 @@ extension MCPServer {
         return try authorized(p, operation: operation)
     }
 
-    func generateProvider(model: String?) throws -> ImageProvider {
-        try authorized(resolveImageProvider(model: model), operation: "image_generate")
+    func generateProvider(
+        model: String?, strategy: StyleProfile.AssetStrategy = .auto
+    ) throws -> ImageProvider {
+        try authorized(resolveImageProvider(model: model, strategy: strategy), operation: "image_generate")
     }
 
-    private func resolveImageProvider(model: String?) throws -> ImageProvider {
+    private func resolveImageProvider(model: String?, strategy: StyleProfile.AssetStrategy) throws -> ImageProvider {
         let requested = model?.trimmingCharacters(in: .whitespaces).lowercased()
         let active = (requested?.isEmpty == false ? requested : nil) ?? ImageSettings.models.generate.lowercased()
         if active == ModelCatalog.codexBuiltin {
@@ -75,10 +77,31 @@ extension MCPServer {
             }
             return p
         }
-        guard let p = KeychainStore.imageProvider(model: requested) else {
-            throw ToolError("\(ImageAIError.noKey)")
+        if let model = requested, !model.isEmpty, model != ModelCatalog.auto {
+            guard let p = KeychainStore.imageProvider(model: model) else {
+                throw ToolError("\(ImageAIError.noKey)")
+            }
+            return p
         }
-        return p
+        let configured = ImageSettings.models.generate
+        let alibabaModel =
+            ModelCatalog.isAlibabaModel(configured) ? configured : ModelCatalog.defaultAlibabaImage
+        switch strategy {
+        case .freeFirst:
+            if let p = KeychainStore.alibabaProvider(model: alibabaModel) { return p }
+            throw ToolError(
+                "asset strategy 'free-first' is set but no free image provider is available (Alibaba Token Plan key missing). Ask the user, then pass an explicit model or change asset_strategy with style_set — do not silently pay for fal.ai."
+            )
+        case .quality:
+            if let p = KeychainStore.falProvider() { return p }
+            if let p = KeychainStore.alibabaProvider(model: alibabaModel) { return p }
+            throw ToolError("\(ImageAIError.noKey)")
+        case .auto:
+            guard let p = KeychainStore.imageProvider(model: requested) else {
+                throw ToolError("\(ImageAIError.noKey)")
+            }
+            return p
+        }
     }
 
     private static let hostProps: [String: JSONValue] = [
@@ -117,7 +140,7 @@ extension MCPServer {
             var lines: [String] = []
             if hasNativeImageGen {
                 lines.append(
-                    "built-in (Codex subscription): Codex's native image_gen tool is available and included in the subscription — ALWAYS prefer it over paid fal.ai (supports reference images & transparent backgrounds), then save into assets/ with asset_write {name, base64} or asset_import {path}."
+                    "built-in (Codex subscription): Codex's native image_gen tool is available and included in the subscription — ALWAYS prefer it over paid fal.ai (supports reference images & transparent backgrounds), then save into assets/ with asset_import {path} when available, avoiding inline base64."
                 )
             }
             if m.generate == ModelCatalog.codexBuiltin {
@@ -147,6 +170,9 @@ extension MCPServer {
                         + AudioCatalog.summary)
             }
             if let s = store {
+                if let style = StyleLibrary.readProject(s.url), style.assetStrategy != .auto {
+                    lines.append("asset strategy: \(style.assetStrategy.rawValue) — \(style.assetStrategy.summary)")
+                }
                 let h = ImageAI.history(s).suffix(5)
                 if !h.isEmpty {
                     lines.append("recent: " + h.map { "\($0.op) → \($0.asset)" }.joined(separator: ", "))
@@ -175,7 +201,12 @@ extension MCPServer {
             let r = try blocking {
                 try await ImageAI.removeBackground(layer: layer, in: scene, store: s, engine: engine, fal: fal)
             }
-            return text("asset \(r.asset)\n" + (try h.save(r.ops, r.summary)))
+            let info = rasterSummary(s.assetsURL.appendingPathComponent(r.asset))
+            var report = "asset \(r.asset)\(info)"
+            if info.contains(" opaque") {
+                report += "\nWarning: background removal left an opaque image. Inspect it before use."
+            }
+            return text(report + "\n" + (try h.save(r.ops, r.summary)))
         }
     }
 
@@ -202,7 +233,7 @@ extension MCPServer {
         Tool(
             name: "image_generate",
             description:
-                "Generate an image via Alibaba Token Plan or fal.ai (needs key); optionally place in scene/thumbnail. No text in prompt—use text layers.",
+                "Generate an image via Alibaba Token Plan or fal.ai (needs key); optionally place in scene/thumbnail. Applies the persistent project style (prompt prefix, avoid, asset strategy) unless use_style:false or explicit overrides. No text in prompt—use text layers.",
             schema: schema(
                 MCPServer.with([
                     "prompt": prop("string"),
@@ -217,29 +248,108 @@ extension MCPServer {
                     "transparent": prop("boolean"),
                     "quality": prop("string", "low|medium|high"),
                     "options": prop("object"),
+                    "use_style": prop("boolean", "Apply the persistent project style (default true)"),
+                    "prompt_prefix": prop("string", "Override the style's image prompt prefix for this call"),
+                    "avoid": prop(
+                        "array", "Override the style's avoid list for this call",
+                        extra: ["items": ["type": "string"]]),
+                    "references": prop(
+                        "array",
+                        "Reference image asset names in assets/ (local project files only, max 4) to condition the result; defaults to the style's references when upload_references:true",
+                        extra: ["items": ["type": "string"]]),
+                    "upload_references": prop(
+                        "boolean",
+                        "Explicit user consent to upload the reference images to the remote provider (required for fal.ai conditioning; never set without asking)"
+                    ),
                 ]), required: ["prompt"])
         ) { [unowned self] a in
             let s = try requireStore()
-            let provider = try generateProvider(model: a["model"]?.string)
+            let style = StyleLibrary.readProject(s.url)
+            let strategy = a["use_style"]?.bool == false ? .auto : style?.assetStrategy ?? .auto
+            let cutout = a["use_style"]?.bool != false && (style?.pipeline == .sprites || style?.pipeline == .cutouts)
+            let provider = try generateProvider(model: a["model"]?.string, strategy: strategy)
             let place = a["scene"] != nil || a["thumbnail"] != nil
+            let uploadReferences = a["upload_references"]?.bool ?? false
             let options = GenerateOptions(
-                transparent: a["transparent"]?.bool ?? false, quality: a["quality"]?.string,
+                transparent: a["transparent"]?.bool ?? cutout, quality: a["quality"]?.string,
                 purpose: a["purpose"]?.string.flatMap(ModelCatalog.Purpose.init(rawValue:)),
-                extra: a["options"]?.object ?? [:])
+                extra: a["options"]?.object ?? [:], uploadReferences: uploadReferences)
             let h = place ? try layerHost(a, store: s) : nil
             let w = try SafeNumber.int(a["width"]?.double ?? 1280, "width", in: 64...4096)
             let hh = try SafeNumber.int(a["height"]?.double ?? 720, "height", in: 64...4096)
             let at: CGPoint? = a["x"]?.double.flatMap { x in a["y"]?.double.map { CGPoint(x: x, y: $0) } }
             let prompt = try a.str("prompt")
-            let seed = a["seed"]?.double.map { Int($0) }
-            let scene = h?.scene, project = h?.project
-            let r = try blocking {
-                try await ImageAI.generate(
-                    prompt: prompt, width: w, height: hh, in: scene, project: project, store: s, provider: provider,
-                    place: place, at: at, seed: seed, options: options)
+            let useStyle = a["use_style"]?.bool ?? true
+            let prefixArg = a["prompt_prefix"]?.string
+            let avoidArg = a["avoid"]?.array?.compactMap(\.string)
+            var sentPrompt = prompt
+            var styleLine = ""
+            if useStyle, let style {
+                sentPrompt = style.conditionedPrompt(prompt, prefix: prefixArg, avoid: avoidArg)
+                let prefix = (prefixArg ?? style.promptPrefix).trimmingCharacters(in: .whitespacesAndNewlines)
+                let avoid = (avoidArg ?? style.avoid).filter {
+                    !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                }
+                var applied: [String] = []
+                if !prefix.isEmpty { applied.append("prompt prefix") }
+                if !avoid.isEmpty { applied.append("avoid (\(avoid.count))") }
+                if !applied.isEmpty {
+                    styleLine =
+                        "\nstyle: applied project " + applied.joined(separator: " + ")
+                        + " (use_style:false to skip)"
+                }
+            } else if prefixArg != nil || avoidArg != nil {
+                sentPrompt = StyleProfile().conditionedPrompt(prompt, prefix: prefixArg, avoid: avoidArg)
             }
-            return text(
-                "asset \(r.asset) — \(r.note)" + (h.map { "\n" + ((try? $0.save(r.ops, r.summary)) ?? "") } ?? ""))
+            var refNames = a["references"]?.array?.compactMap(\.string) ?? []
+            if a["references"] == nil, uploadReferences, useStyle, let style, !style.references.isEmpty {
+                refNames = style.references
+            }
+            guard refNames.count <= 4 else { throw ToolError("at most 4 reference images per generation") }
+            var references: [CGImage] = []
+            for raw in refNames {
+                let name = try SafeName.fileName(
+                    raw.trimmingCharacters(in: .whitespacesAndNewlines), what: "reference asset")
+                let url = s.assetsURL.appendingPathComponent(name)
+                guard PathGuard.isInside(url, root: s.url), PathGuard.isInside(url, root: s.assetsURL),
+                    FileManager.default.fileExists(atPath: url.path)
+                else {
+                    throw ToolError("reference '\(name)' is not an asset in this project's assets/")
+                }
+                references.append(try ImageData.load(url))
+            }
+            let seed = try a["seed"]?.double.map { try SafeNumber.int($0, "seed", in: 0...4294967295) }
+            let scene = h?.scene, project = h?.project
+            if uploadReferences && !refNames.isEmpty {
+                try authorization.authorize(
+                    .init(
+                        capability: .referenceUpload, operation: "Share reference images",
+                        detail: "Send " + refNames.joined(separator: ", ") + " to " + provider.name,
+                        project: s.url.lastPathComponent))
+            }
+            let r = try blocking { [sentPrompt, references] in
+                try await ImageAI.generate(
+                    prompt: sentPrompt, width: w, height: hh, in: scene, project: project, store: s,
+                    provider: provider, place: place, at: at, seed: seed, options: options, references: references,
+                    namePrompt: prompt)
+            }
+            let info = rasterSummary(s.assetsURL.appendingPathComponent(r.asset))
+            var report = "asset \(r.asset)\(info) — \(r.note)"
+            if options.transparent && info.contains(" opaque") {
+                report += "\nWarning: requested cutout is opaque. Inspect it before use."
+            }
+            if strategy != .auto {
+                report += "\nasset strategy \(strategy.rawValue) → \(provider.name)"
+            }
+            report += styleLine
+            if let h {
+                do { report += "\n" + (try h.save(r.ops, r.summary)) } catch {
+                    throw ToolError(
+                        "\(report)\nPlacement failed in \(h.describe): \(error). Re-read the target and place the saved asset. Do not regenerate."
+                    )
+                }
+            }
+            return text(report)
         }
     }
 

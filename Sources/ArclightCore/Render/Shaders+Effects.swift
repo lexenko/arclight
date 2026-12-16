@@ -102,6 +102,62 @@ extension ShaderSource {
             return src.read(uint2(in.pos.xy)) * k;
         }
 
+        // ---- Motion / keying effects -------------------------------------------
+        // Boil: hand-drawn line wobble. The layer is sampled through a per-cell offset that re-rolls on a
+        // stepped clock, so edges "boil" like re-traced animation. p.x amplitude px, p.y stepped seed, p.zw texel.
+        struct FxBoil { float4 p; };
+        fragment float4 fx_boil_fs(FS in [[stage_in]], texture2d<float> src [[texture(0)]], sampler s [[sampler(0)]],
+                                   constant FxBoil& u [[buffer(0)]]) {
+            float cell = max(u.p.x * 4.0, 8.0);
+            float2 id = floor(in.pos.xy / cell);
+            float2 off = float2(hash(id, u.p.y) - 0.5, hash(id + 71.3, u.p.y + 13.7) - 0.5);
+            return src.sample(s, in.uv + off * (u.p.x * 2.0) * u.p.zw);
+        }
+
+        // Key: "ink" removes a paper colour leaving the dark ink; "luma" keeps the bright parts.
+        // color is the straight-linear key colour. p.x mode (0 ink, 1 luma), p.y tolerance/threshold,
+        // p.z softness, p.w invert.
+        struct FxKey { float4 color; float4 p; };
+        fragment float4 fx_key_fs(FS in [[stage_in]], texture2d<float> src [[texture(0)]],
+                                  constant FxKey& u [[buffer(0)]]) {
+            float4 c = src.read(uint2(in.pos.xy));
+            if (c.a <= 1e-5) return c;
+            float3 rgb = fxUnpremul(c);
+            float soft = max(u.p.z, 1e-3);
+            float k;
+            if (u.p.x < 0.5) {
+                k = smoothstep(u.p.y, u.p.y + soft, distance(rgb, u.color.rgb));
+            } else {
+                k = smoothstep(u.p.y, u.p.y + soft, dot(rgb, float3(0.2126, 0.7152, 0.0722)));
+            }
+            if (u.p.w > 0.5) k = 1.0 - k;
+            return float4(c.rgb * k, c.a * k);
+        }
+
+        // Duotone: map luminance onto a shadow→highlight ramp (straight-linear colours), keeping alpha.
+        struct FxDuotone { float4 shadow; float4 highlight; };
+        fragment float4 fx_duotone_fs(FS in [[stage_in]], texture2d<float> src [[texture(0)]],
+                                      constant FxDuotone& u [[buffer(0)]]) {
+            float4 c = src.read(uint2(in.pos.xy));
+            if (c.a <= 1e-5) return c;
+            float l = saturate(dot(fxUnpremul(c), float3(0.2126, 0.7152, 0.0722)));
+            return float4(mix(u.shadow.rgb, u.highlight.rgb, l) * c.a, c.a);
+        }
+
+        // Textured grain: clumped + fine noise so it reads as film stock, not per-pixel static.
+        // p.x amount, p.y clump size px, p.z seed (stepped by time).
+        struct FxGrain { float4 p; };
+        fragment float4 fx_grain_fs(FS in [[stage_in]], texture2d<float> src [[texture(0)]],
+                                    constant FxGrain& u [[buffer(0)]]) {
+            float4 c = src.read(uint2(in.pos.xy));
+            if (c.a <= 1e-5) return c;
+            float2 id = floor(in.pos.xy / max(u.p.y, 1.0));
+            float clump = hash(id, u.p.z) - 0.5;
+            float fine = hash(in.pos.xy, u.p.z + 5.0) - 0.5;
+            float g = (clump * 0.7 + fine * 0.3) * u.p.x;
+            return float4(max(fxUnpremul(c) + g, 0.0) * c.a, c.a);
+        }
+
         // Blend modes on premultiplied colour: result = s·(1−da) + d·(1−sa) + sa·da·B(cs, cd).
         // p.x: 1 multiply, 2 screen, 3 overlay, 4 soft light, 5 add, 6 colour.
         static float3 fxSoft(float3 b, float3 s) {

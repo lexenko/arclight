@@ -146,7 +146,9 @@ import Testing
 
         let mix = try call("mix_check", ["scene": "s"])
         let mixImage = mix.contains { $0.object?["type"]?.string == "image" }
-        #expect(mixImage)
+        #expect(!mixImage)
+        let visual = try call("mix_check", ["scene": "s", "image": true])
+        #expect(visual.contains { $0.object?["type"]?.string == "image" })
         let txt = mix.compactMap { $0.object?["text"]?.string }.joined()
         #expect(txt.contains("LUFS integrated") && txt.contains("pop") && txt.contains("no problems measured"))
 

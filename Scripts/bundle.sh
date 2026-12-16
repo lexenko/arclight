@@ -5,18 +5,30 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${VERSION:-0.1.10}"
-swift build -c release
-BIN="$(swift build -c release --show-bin-path)/arclight"
+VERSION="${VERSION:-0.1.10-beta}"
+BUNDLE_VERSION="${VERSION%%-*}"
+OUTPUT="dist"
+if [[ -n "${ARCLIGHT_PREVIEW:-}" ]]; then
+  # Keep development builds separate from installed or previously packaged previews.
+  [[ "$ARCLIGHT_PREVIEW" =~ '^[a-zA-Z0-9][a-zA-Z0-9._-]*$' ]] || exit 2
+  OUTPUT="dist/$ARCLIGHT_PREVIEW"
+  [[ ! -L "$OUTPUT" ]] || exit 2
+fi
+build_options=(-c release -Xswiftc -warnings-as-errors)
+if [[ -n "${ARCLIGHT_BUILD_PATH:-}" ]]; then
+  build_options+=(--scratch-path "$ARCLIGHT_BUILD_PATH")
+fi
+swift build "${build_options[@]}"
+BIN="$(swift build "${build_options[@]}" --show-bin-path)/arclight"
 
-APP="dist/Arclight.app"
+APP="$OUTPUT/Arclight.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp CHANGELOG.md LICENSE "$APP/Contents/Resources/"
 cp "$BIN" "$APP/Contents/MacOS/arclight"
 # Debug symbols are 60% of the binary: they go to dist/Arclight.dSYM (for crash reports), not into the app.
-rm -rf dist/Arclight.dSYM
-dsymutil "$BIN" -o dist/Arclight.dSYM
+rm -rf "$OUTPUT/Arclight.dSYM"
+dsymutil "$BIN" -o "$OUTPUT/Arclight.dSYM"
 strip "$APP/Contents/MacOS/arclight"
 
 # App icon from Resources/AppIcon.png (1024²).
@@ -40,9 +52,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>arclight</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>${VERSION}</string>
+  <key>CFBundleShortVersionString</key><string>${BUNDLE_VERSION}</string>
+  <key>ArclightRelease</key><string>${VERSION}</string>
   <key>ArclightRevision</key><string>${REVISION}</string>
-  <key>CFBundleVersion</key><string>${VERSION}</string>
+  <key>CFBundleVersion</key><string>${BUNDLE_VERSION}</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>

@@ -8,6 +8,7 @@ struct ChatLine: Identifiable {
     var model: String?
     var day: String?
     var turn: ChatTurn?
+    var endsTurn = false
     var isReply: Bool { if case .item(let i) = block { i.kind == .assistant } else { false } }
 
     static func lines(_ items: [ChatItem], turns: [ChatTurn], running: Bool, now: Date = Date()) -> [ChatLine] {
@@ -40,7 +41,9 @@ struct ChatLine: Identifiable {
                     default: break
                     }
                 }
-                if !out[start...].contains(where: { $0.turn != nil }) { out[out.count - 1].turn = t }
+                let last = out[start...].lastIndex(where: { $0.turn != nil }) ?? out.count - 1
+                out[last].turn = t
+                out[last].endsTurn = true
             }
             start = out.count
             open = nil
@@ -101,23 +104,8 @@ struct ChatDayDivider: View {
     }
 }
 
-struct TurnOutcomeBadge: View {
-    let outcome: ChatTurn.Outcome?
-    var body: some View {
-        switch outcome {
-        case .stopped?:
-            Text("Stopped").font(.system(size: 10.5, weight: .medium)).foregroundStyle(UI.warning)
-        case .failed?:
-            Text("Failed").font(.system(size: 10.5, weight: .medium)).foregroundStyle(UI.danger)
-        default:
-            EmptyView()
-        }
-    }
-}
-
 struct ChatTurnFooter: View {
     let turn: ChatTurn
-    var includeOutcome = true
 
     var body: some View {
         HStack(spacing: 6) {
@@ -125,8 +113,8 @@ struct ChatTurnFooter: View {
                 if i > 0 { Text("·").foregroundStyle(UI.faint.opacity(0.6)) }
                 Text(p)
             }
-            if includeOutcome, turn.outcome == .stopped { Text("· stopped").foregroundStyle(UI.warning) }
-            if includeOutcome, turn.outcome == .failed { Text("· failed").foregroundStyle(UI.danger) }
+            if turn.outcome == .stopped { Text("· stopped").foregroundStyle(UI.warning) }
+            if turn.outcome == .failed { Text("· failed").foregroundStyle(UI.danger) }
         }
         .font(.system(size: 10.5).monospacedDigit()).foregroundStyle(UI.faint)
         .help(details)

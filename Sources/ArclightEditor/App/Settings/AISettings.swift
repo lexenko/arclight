@@ -159,7 +159,7 @@ struct APIKeyField: View {
     let ready: String
     var on = true
     let missing: String
-    let link: (title: String, url: URL)
+    let link: (title: String, url: URL)?
     var changed: () -> Void = {}
     @State private var key = ""
     @State private var message: String?
@@ -181,7 +181,7 @@ struct APIKeyField: View {
             HStack(spacing: 6) {
                 StatusDot(color: saved && on ? UI.success : UI.faint)
                 Text(saved ? ready : missing).font(UI.small).foregroundStyle(UI.label2)
-                if !saved { Link(link.title, destination: link.url).font(UI.small) }
+                if !saved, let link { Link(link.title, destination: link.url).font(UI.small) }
             }
             if let message { Text(message).font(UI.small).foregroundStyle(UI.dim) }
         }

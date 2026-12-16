@@ -44,7 +44,10 @@ import Foundation
 
     @ObservationIgnored var tools: MCPStdioClient?
     @ObservationIgnored var backend: ChatBackend?
-    @ObservationIgnored var backendConfig = ""
+    @ObservationIgnored var backendConfig: BackendIdentity?
+    @ObservationIgnored var editorApproval: EditorApproval?
+    @ObservationIgnored var approvalReply: (String, EditorApproval.Reply)?
+    @ObservationIgnored var sentContext: TurnContext?
     @ObservationIgnored var lastKind: ChatBackendKind?
     @ObservationIgnored var task: Task<Void, Never>?
     let inbox = EventInbox()
@@ -102,6 +105,8 @@ import Foundation
     func settingsChanged() {
         kind = ChatSettings.backend
         switch kind {
+        case .openAI, .openRouter, .ollama, .lmStudio, .llamaCpp, .compatible:
+            hasCredentials = ChatSettings.endpoint(kind)?.ready == true
         case .api: hasCredentials = KeychainStore.chatKey() != nil
         case .gateway: hasCredentials = KeychainStore.vercelGatewayKey() != nil
         case .cli, .hermes, .codex, .antigravity, .opencode, .gemini: hasCredentials = true
@@ -120,9 +125,14 @@ import Foundation
 
     var queue: [Queued] = []
     var stopping = false
+    // When a choice is pending, the composer sends a separate message by default; the user
+    // opts in to answering the choice so a status question can't silently resolve it.
+    var replyingToChoice = false
     @ObservationIgnored var flushAfterStop = false
     @ObservationIgnored var pendingChoiceReply: (choiceID: String, text: String)?
     @ObservationIgnored var lastSave = Date.distantPast
+
+    var pendingItemID: String? { transcript.pendingChoice?.id ?? transcript.pendingApproval?.id }
 
     func send() {
         let text = composedText
@@ -165,21 +175,25 @@ import Foundation
     }
 
     func post(_ text: String, files: [ChatAttachment]) {
-        noteBackendSwitch()
+        let connection = noteBackendSwitch()
         let waiting = transcript.pendingChoice
+        let explicitReply = replyingToChoice
+        replyingToChoice = false
         transcript.plan?.waiting = false
         if transcript.plan?.isComplete == true { transcript.plan = nil }
         var mine = ChatItem(kind: .user, text: text, attachments: files.isEmpty ? nil : files)
+        if waiting != nil && !explicitReply { mine.preservesChoice = true }
         mine.checkpoint = checkpoint()
         mine.historyCount = transcript.history.count
         transcript.items.append(mine)
         persist()
-        if let c = waiting {
+        if let c = waiting, explicitReply {
             let a = ChatChoice.Answer(comment: text, typed: true)
             transcript.answer(c.id, a)
-            run(c.resultText(a), attachments: files, answering: mine.id)
+            persist()
+            run(c.resultText(a), attachments: files, answering: mine.id, connection: connection)
         } else {
-            run(text, attachments: files, answering: mine.id)
+            run(text, attachments: files, answering: mine.id, connection: connection)
         }
     }
 

@@ -30,11 +30,11 @@ extension MCPServer {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw ToolError("'\(ref.src)' not found in assets/")
         }
-        var r = try AudioAnalysis.analyze(url)
+        let (analysis, stereo) = try AudioAnalysis.analyzeWithStereo(url)
+        var r = analysis
         if let sc = scene {
             r = mapAnalysisToScene(r, ref: ref, scene: sc)
         }
-        let stereo = try Stereo.read(url)
         var out =
             AudioDescriptors.measure(stereo).summary + "\n"
             + (scene != nil ? "times are scene times\n" : "times are file times\n") + r.summary
@@ -234,17 +234,43 @@ extension MCPServer {
         Tool(
             name: "mix_check",
             description:
-                "Render and measure the scene's audio mix (LUFS, peak, per-clip vs voice balance, clipping/buried/click issues + lane image). Run after every sound edit.",
+                "Render and measure scene audio: post-FX LUFS/peaks, per-clip vs voice balance, speech overlap over the whole clip, clipping/buried/click issues, levels before and after mastering. One scene: full report. scenes:[ids] or [\"*\"]: compact failure-only batch plus cross-scene continuity (full:true for full reports). Run after every sound edit. image:true for a lane image (single scene).",
             schema: schema(
                 [
                     "scene": prop("string"),
+                    "scenes": prop(
+                        "array", "Batch: scene ids or [\"*\"] for all", extra: ["items": ["type": "string"]]),
                     "from": prop("number", "s"),
                     "to": prop("number", "s"),
-                    "image": prop("boolean"),
-                ], required: ["scene"]),
+                    "joined": prop(
+                        "boolean", "Measure the complete joined export with soundtrack and tails, no other options"),
+                    "full": prop("boolean", "Batch: full report per scene (default false)"),
+                    "image": prop("boolean", "Lane image (default false)"),
+                ]),
             readOnly: true
         ) { [unowned self] a in
             let s = try requireStore()
+            if a["joined"]?.bool == true {
+                guard a.count == 1 else { throw ToolError("Use joined alone for the full timeline") }
+                let scenes = s.orderedScenes
+                guard let first = scenes.first, ProjectSound.plan(s.project).enabled else {
+                    throw ToolError("Joined analysis requires scenes and a project soundtrack or soundTail")
+                }
+                let fps = first.fps ?? s.project.fps
+                let counts = scenes.map { max(1, Int(($0.duration * fps).rounded(.up))) }
+                guard
+                    let mix = try ProjectSound.checkedMix(
+                        scenes: scenes, counts: counts, fps: fps, project: s.project, assets: s.assetsURL)
+                else { return text("Joined mix has no audible clips") }
+                let level = Loudness.integrated(Loudness.kWeighted(mix))
+                let peak = Loudness.truePeak(mix).db
+                return text(String(format: "Joined master %.2fs · %.1f LUFS · %.1f dBTP", mix.duration, level, peak))
+            }
+            if let list = a["scenes"]?.array?.compactMap(\.string) {
+                guard a["scene"] == nil else { throw ToolError("Use scene or scenes") }
+                guard a["image"]?.bool != true else { throw ToolError("image needs a single 'scene'") }
+                return try mixCheckBatch(list, a: a, store: s)
+            }
             let scene = try s.scene(try a.str("scene"))
             let from = max(0, a["from"]?.double ?? 0)
             let to = min(scene.duration, a["to"]?.double ?? scene.duration)
@@ -259,7 +285,7 @@ extension MCPServer {
             let whole = from <= 0 && to >= scene.duration
             let report = MixReport.make(scene, rendered: rendered, from: whole ? nil : from, to: whole ? nil : to)
             var blocks: [JSONValue] = []
-            if a["image"]?.bool != false {
+            if a["image"]?.bool == true {
                 let i0 = Int(from * Stereo.rate), i1 = min(rendered.mix.count, Int(to * Stereo.rate))
                 let part = Stereo(l: Array(rendered.mix.l[i0..<i1]), r: Array(rendered.mix.r[i0..<i1]))
                 var phrases: [ClosedRange<Double>] = []
@@ -288,6 +314,126 @@ extension MCPServer {
             }
             return blocks
                 + text("\(scene.id) rev \(scene.rev), \(Format.number(from))–\(Format.number(to))s\n" + report.text)
+        }
+    }
+
+    private func batchScenes(_ list: [String], store s: ProjectStore) throws -> [Scene] {
+        let ids = list.contains("*") ? s.orderedScenes.map(\.id) : list
+        guard !ids.isEmpty else { throw ToolError("no scenes to check") }
+        var seen = Set<String>()
+        return try ids.filter { seen.insert($0).inserted }.map { try s.scene($0) }
+    }
+
+    private struct SceneCheck {
+        var scene: Scene
+        var missing: [String]
+        var report: MixReport?
+    }
+
+    private func checkScenes(
+        _ scenes: [Scene], store s: ProjectStore, from: Double?, to: Double?
+    ) -> [SceneCheck] {
+        scenes.map { sc in
+            let rendered = SceneMix.render(sc, assets: s.assetsURL)
+            guard !rendered.stems.isEmpty else { return SceneCheck(scene: sc, missing: rendered.missing, report: nil) }
+            let f = from.map { max(0, $0) }, t = to.map { min(sc.duration, $0) }
+            let whole = (f ?? 0) <= 0 && (t ?? sc.duration) >= sc.duration
+            let report = MixReport.make(sc, rendered: rendered, from: whole ? nil : f, to: whole ? nil : t)
+            return SceneCheck(scene: sc, missing: rendered.missing, report: report)
+        }
+    }
+
+    private func mixCheckBatch(
+        _ list: [String], a: [String: JSONValue], store s: ProjectStore
+    ) throws -> [JSONValue] {
+        let scenes = try batchScenes(list, store: s)
+        for scene in scenes {
+            guard min(scene.duration, a["to"]?.double ?? scene.duration) > max(0, a["from"]?.double ?? 0)
+            else { throw ToolError("Empty analysis range for " + scene.id) }
+        }
+        let checks = checkScenes(scenes, store: s, from: a["from"]?.double, to: a["to"]?.double)
+        let full = a["full"]?.bool == true
+        var lines: [String] = []
+        var clean: [String] = []
+        var failed = 0
+        for c in checks {
+            guard let report = c.report else {
+                if c.missing.isEmpty {
+                    clean.append(c.scene.id)
+                } else {
+                    failed += 1
+                    lines.append(
+                        "\(c.scene.id): ! files not found: \(c.missing.joined(separator: ", "))")
+                }
+                continue
+            }
+            if report.warnings.isEmpty {
+                clean.append(c.scene.id)
+                if full { lines.append("\(c.scene.id) rev \(c.scene.rev):\n" + report.text) }
+                continue
+            }
+            failed += 1
+            if full {
+                lines.append("\(c.scene.id) rev \(c.scene.rev):\n" + report.text)
+            } else {
+                lines.append(
+                    "\(c.scene.id) rev \(c.scene.rev):\n" + report.warnings.map { "  ! " + $0 }.joined(separator: "\n"))
+            }
+        }
+        var out = ["mix_check \(checks.count) scenes — \(failed) with problems, \(clean.count) clean"]
+        out += lines
+        if !clean.isEmpty { out.append("clean: " + clean.joined(separator: ", ")) }
+        let cross = SoundAudit.crossScene(scenes, assets: s.assetsURL)
+        if !cross.isEmpty { out.append("across scenes:\n" + cross.map { "  ! " + $0 }.joined(separator: "\n")) }
+        return text(out.joined(separator: "\n"))
+    }
+
+    func audioAuditTool() -> Tool {
+        Tool(
+            name: "audio_audit",
+            description:
+                "Compact deterministic audit of sound across scenes: cue fit (level vs voice, speech overlap, ducking, event markers), repeated cues and endings, extreme pitch/rate, clipping. Measurements only — it cannot listen; confirm taste by ear (ask_choice stage \"sound\"). Defaults to all scenes.",
+            schema: schema(
+                [
+                    "scene": prop("string", "One scene"),
+                    "scenes": prop("array", "Scene ids or [\"*\"]", extra: ["items": ["type": "string"]]),
+                ]),
+            readOnly: true
+        ) { [unowned self] a in
+            let s = try requireStore()
+            let scenes: [Scene]
+            if let list = a["scenes"]?.array?.compactMap(\.string) {
+                scenes = try batchScenes(list, store: s)
+            } else if let sid = a["scene"]?.string {
+                scenes = [try s.scene(sid)]
+            } else {
+                scenes = s.orderedScenes
+            }
+            guard !scenes.isEmpty else { return text("audio_audit: no scenes") }
+            let checks = checkScenes(scenes, store: s, from: nil, to: nil)
+            var lines = [
+                "audio_audit \(scenes.count) scenes — deterministic measurements, not a listening pass; confirm taste by ear"
+            ]
+            var clean: [String] = []
+            var failed = 0
+            for c in checks {
+                var warnings = c.report?.warnings ?? []
+                if c.report == nil {
+                    warnings += c.missing.map { "'\($0)' not found in assets/ — it is silent" }
+                }
+                let advice = c.report.map { SoundAudit.cueNotes(c.scene, report: $0) } ?? []
+                if warnings.isEmpty { clean.append(c.scene.id) } else { failed += 1 }
+                if warnings.isEmpty && advice.isEmpty { continue }
+                var block = "\(c.scene.id) rev \(c.scene.rev):"
+                block += warnings.map { "\n  ! " + $0 }.joined()
+                block += advice.map { "\n  ? " + $0 }.joined()
+                lines.append(block)
+            }
+            let cross = SoundAudit.crossScene(scenes, assets: s.assetsURL)
+            if !cross.isEmpty { lines.append("across scenes:\n" + cross.map { "  ! " + $0 }.joined(separator: "\n")) }
+            if !clean.isEmpty { lines.append("clean: " + clean.joined(separator: ", ")) }
+            if failed == 0 && cross.isEmpty { lines.append("no problems measured") }
+            return text(lines.joined(separator: "\n"))
         }
     }
 }

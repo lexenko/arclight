@@ -59,9 +59,10 @@ extension Schema {
             Field("levels", .integer(min: 1, max: 6), "Glow size.", default: 5, advanced: true),
         ])
     private static let motionBlur = ObjectSchema(
-        "motionBlur", "Averages several sub-frames for the 3D layer (export only; cost × samples).",
+        "motionBlur", "Average sub-frames in full-quality renders. Enable overlay for 2D motion.",
         [
-            Field("samples", .integer(min: 1, max: 16), "Sub-frames per frame.", default: 3),
+            Field("overlay", .bool, "Include 2D layers in sub-frame sampling.", default: false),
+            Field("samples", .integer(min: 1, max: 16), "Sub-frames per frame.", default: 1),
             Field("shutter", zeroToOne, "Shutter as a fraction of a frame (0.5 = 180°).", default: 0.5),
         ])
     private static let fade = ObjectSchema(
@@ -136,6 +137,10 @@ extension Schema {
             Field(
                 "duck", .number(min: 0, max: 40, step: 1, unit: "dB"),
                 "Lower this clip by so much while the scene audio is speaking (music under a voice: 6–12).", default: 0),
+            Field("role", .choice(["voice", "music", "ambience", "sfx"]), "Audio stem role."),
+            Field("eq", .vector(labels: ["low", "mid", "high"], unit: "dB"), "Three band gain, −18 to +18 dB."),
+            Field("width", .number(min: 0, max: 2, step: 0.05), "Stereo width, 0 mono, 1 original.", default: 1),
+            Field("automation", .json, "Gain envelope [[clip seconds, multiplier 0…4], …], strictly increasing times."),
             Field("mute", .bool, "Leave out of exports.", default: false),
         ])
 

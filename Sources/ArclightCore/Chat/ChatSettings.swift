@@ -10,6 +10,8 @@ public enum ChatSettings {
         var acpModels: [String: String]?
         var hermesPath: String?
         var hermesModel: String?
+        var chatBases: [String: String]?
+        var chatModels: [String: String]?
         var gatewayModel: String?
         var codexPath: String?
         var codexModel: String?
@@ -58,6 +60,8 @@ public enum ChatSettings {
         get { read().backend ?? .api }
         set { update { $0.backend = newValue } }
     }
+
+    public static var hasExplicitDirection: Bool { read().direction != nil }
 
     public static var directionStages: [ChatChoice.Stage] {
         get { (read().direction ?? ChatChoice.Stage.direction).filter(ChatChoice.Stage.direction.contains) }

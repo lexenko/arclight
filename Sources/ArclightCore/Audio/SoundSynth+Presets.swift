@@ -20,6 +20,22 @@ extension SoundSynth {
 
         func t(_ i: Int) -> Double { Double(i) / sr }
         func u(_ i: Int) -> Double { Double(i) / Double(max(1, n - 1)) }
+
+        // Small seed-driven timbre variation so repeated cues are not bit-identical while a
+        // given seed still renders deterministically. Magnitudes stay subtle to keep each
+        // preset's spectral character.
+        mutating func variation() -> Variation { Variation(&rng) }
+    }
+
+    struct Variation {
+        let detune: Double
+        let decay: Double
+        let tilt: Double
+        init(_ rng: inout SoundSynth.SplitMix) {
+            detune = pow(2, (rng.unit() * 2 - 1) * 0.08 / 12)
+            decay = 1 + (rng.unit() * 2 - 1) * 0.08
+            tilt = rng.unit() * 2 - 1
+        }
     }
 
     static func renderPreset(_ p: Preset, into c: inout RenderContext) {
@@ -63,7 +79,7 @@ extension SoundSynth {
             f.cutoff((400 + 7000 * x * x) * c.k, sr: c.sr, q: 1.5)
             let freq = (110 * pow(8, x)) * c.k
             ph += freq / c.sr; ph2 += freq * 1.007 / c.sr
-            let tone = (saw(ph) + saw(ph2)) * 0.25
+            let tone = (blSaw(ph, freq / c.sr) + blSaw(ph2, freq * 1.007 / c.sr)) * 0.25
             c.out[i] = Float((f.band(c.rng.noise()) * 0.8 + tone * 0.6) * pow(x, 1.6))
         }
     }
@@ -100,10 +116,11 @@ extension SoundSynth {
     }
 
     private static func renderPop(into c: inout RenderContext) {
+        let vary = c.variation()
         var ph = 0.0
         for i in 0..<c.n {
             let x = c.u(i)
-            ph += (220 + 900 * exp(-x * 9)) * c.k / c.sr
+            ph += (220 + 900 * exp(-x * 9 * vary.decay)) * c.k * vary.detune / c.sr
             c.out[i] = Float(sin(2 * .pi * ph) * pow(1 - x, 2.5) * min(1, c.t(i) / 0.002))
         }
     }
@@ -121,8 +138,9 @@ extension SoundSynth {
     }
 
     private static func renderBlipBeep(blip: Bool, into c: inout RenderContext) {
+        let vary = c.variation()
         var ph = 0.0
-        let freq = (blip ? 1320 : 880) * c.k
+        let freq = (blip ? 1320 : 880) * c.k * vary.detune
         for i in 0..<c.n {
             let x = c.u(i)
             ph += freq * (blip ? 1 + 0.25 * (1 - x) : 1) / c.sr
@@ -133,6 +151,7 @@ extension SoundSynth {
     }
 
     private static func renderChime(_ p: Preset, into c: inout RenderContext) {
+        let vary = c.variation()
         let partials: [(Double, Double, Double)] =
             p == .chime
             ? [(1, 1, 1.6), (2.76, 0.5, 2.4), (5.4, 0.25, 3.5), (8.93, 0.12, 5)]
@@ -142,21 +161,25 @@ extension SoundSynth {
             var s: [(Double, Double)] = []
             var at = 0.0
             while at < c.duration * 0.75 {
-                s.append((at, (1800 + c.rng.unit() * 2600) * c.k))
+                s.append((at, (1800 + c.rng.unit() * 2600) * c.k * vary.detune))
                 at += 0.04 + c.rng.unit() * 0.1
             }
             strikes = s
         } else {
-            strikes = [(0, (p == .chime ? 1046.5 : 1568) * c.k)]
+            strikes = [(0, (p == .chime ? 1046.5 : 1568) * c.k * vary.detune)]
         }
+        let nyquist = c.sr * 0.45
         for s in strikes {
             let start = Int(s.at * c.sr)
             let amp = p == .sparkle ? 0.35 + c.rng.unit() * 0.3 : 1
             for i in start..<c.n {
                 let tt = c.t(i - start)
                 var v = 0.0
-                for (ratio, a, dec) in partials {
-                    v += sin(2 * .pi * s.f * ratio * tt) * a * exp(-tt * dec * (p == .sparkle ? 3 : 1))
+                for (j, partial) in partials.enumerated() {
+                    let f = s.f * partial.0
+                    guard f < nyquist else { continue }
+                    let a = partial.1 * (1 + vary.tilt * 0.1 * Double(j))
+                    v += sin(2 * .pi * f * tt) * a * exp(-tt * partial.2 * vary.decay * (p == .sparkle ? 3 : 1))
                 }
                 c.out[i] += Float(v * amp * min(1, tt / 0.001))
             }
@@ -164,16 +187,18 @@ extension SoundSynth {
     }
 
     private static func renderDualNote(success: Bool, into c: inout RenderContext) {
-        let notes: [Double] = success ? [783.99, 1174.66] : [196, 174.6]
+        let vary = c.variation()
+        let notes: [Double] = (success ? [783.99, 1174.66] : [196, 174.6]).map { $0 * vary.detune }
         let len = c.duration / 2
         for (j, base) in notes.enumerated() {
             let start = Int(Double(j) * len * (success ? 0.6 : 0.9) * c.sr)
             var ph = 0.0
+            let dt = base * c.k / c.sr
             for i in start..<c.n {
                 let tt = c.t(i - start)
-                ph += base * c.k / c.sr
-                let wave = success ? sin(2 * .pi * ph) + 0.3 * sin(4 * .pi * ph) : tanh(saw(ph) * 3) * 0.6
-                let env = min(1, tt / 0.004) * exp(-tt * (success ? 6 : 9))
+                ph += dt
+                let wave = success ? sin(2 * .pi * ph) + 0.3 * sin(4 * .pi * ph) : tanh(blSaw(ph, dt) * 3) * 0.6
+                let env = min(1, tt / 0.004) * exp(-tt * (success ? 6 : 9) * vary.decay)
                 c.out[i] += Float(wave * env)
             }
         }
@@ -211,35 +236,39 @@ extension SoundSynth {
     }
 
     private static func renderDrop(into c: inout RenderContext) {
+        let vary = c.variation()
         var ph = 0.0
         for i in 0..<c.n {
             let x = c.u(i)
-            ph += (1400 * pow(0.06, x)) * c.k / c.sr
+            ph += (1400 * pow(0.06, x)) * c.k * vary.detune / c.sr
             c.out[i] = Float(sin(2 * .pi * ph) * (1 - x) * min(1, c.t(i) / 0.01))
         }
     }
 
     private static func renderBloop(into c: inout RenderContext) {
+        let vary = c.variation()
         var ph = 0.0
         for i in 0..<c.n {
             let x = c.u(i)
-            ph += (150 + 270 * exp(-x * 7)) * c.k / c.sr
+            ph += (150 + 270 * exp(-x * 7 * vary.decay)) * c.k * vary.detune / c.sr
             let env = min(1, c.t(i) / 0.014) * pow(1 - x, 1.6)
             c.out[i] = Float((sin(2 * .pi * ph) + 0.12 * sin(4 * .pi * ph)) * env)
         }
     }
 
     private static func renderSub(into c: inout RenderContext) {
+        let vary = c.variation()
         var ph = 0.0
         for i in 0..<c.n {
             let x = c.u(i)
-            ph += (48 + 22 * exp(-x * 10)) * c.k / c.sr
+            ph += (48 + 22 * exp(-x * 10)) * c.k * vary.detune / c.sr
             c.out[i] = Float(tanh(sin(2 * .pi * ph) * 1.4) * min(1, c.t(i) / 0.012) * pow(1 - x, 2))
         }
     }
 
     private static func renderPad(into c: inout RenderContext) {
-        let notes = [110.0, 164.81, 220, 261.63, 329.63].map { $0 * c.k }
+        let vary = c.variation()
+        let notes = [110.0, 164.81, 220, 261.63, 329.63].map { $0 * c.k * vary.detune }
         var phases = [Double](repeating: 0, count: notes.count * 2)
         var f = SVF()
         f.cutoff(900 * c.k, sr: c.sr, q: 0.6)
@@ -257,12 +286,19 @@ extension SoundSynth {
     }
 
     private static func renderBell(into c: inout RenderContext) {
-        let base = 261.63 * c.k
+        let vary = c.variation()
+        let base = 261.63 * c.k * vary.detune
+        let nyquist = c.sr * 0.45
         for i in 0..<c.n {
             let tt = c.t(i)
             var v = 0.0
-            for (ratio, a, dec) in [(1.0, 1.0, 1.6), (2.0, 0.35, 2.6), (2.76, 0.18, 4.0), (4.07, 0.06, 7.0)] {
-                v += sin(2 * .pi * base * ratio * tt) * a * exp(-tt * dec)
+            for (j, partial) in [(1.0, 1.0, 1.6), (2.0, 0.35, 2.6), (2.76, 0.18, 4.0), (4.07, 0.06, 7.0)]
+                .enumerated()
+            {
+                let f = base * partial.0
+                guard f < nyquist else { continue }
+                let a = partial.1 * (1 + vary.tilt * 0.1 * Double(j))
+                v += sin(2 * .pi * f * tt) * a * exp(-tt * partial.2 * vary.decay)
             }
             c.out[i] = Float(v * min(1, tt / 0.012))
         }

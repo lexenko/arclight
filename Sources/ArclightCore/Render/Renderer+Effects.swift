@@ -6,6 +6,7 @@ final class FxKit {
     static let jfaFormat: MTLPixelFormat = .rgba32Float
 
     let adjust, blur, tint, mask, blend, over, add, jfaInit, jfaStep, outline, resample: MTLRenderPipelineState
+    let boil, key, duotone, grain: MTLRenderPipelineState
     private var small: [String: (MTLTexture, MTLTexture)] = [:]
 
     init(
@@ -18,6 +19,10 @@ final class FxKit {
         mask = try plain("fx_mask_fs")
         blend = try plain("fx_blend_fs")
         resample = try plain("fx_resample_fs")
+        boil = try plain("fx_boil_fs")
+        key = try plain("fx_key_fs")
+        duotone = try plain("fx_duotone_fs")
+        grain = try plain("fx_grain_fs")
         self.over = try over("fx_layer_fs")
         self.add = try add("fx_layer_fs")
         outline = try over("fx_outline_fs")
@@ -70,17 +75,35 @@ final class FxKit {
     private var bySize: [String: Targets] = [:]
     private var order: [String] = []
 
-    func targets(device: MTLDevice, width w: Int, height h: Int) throws -> Targets {
-        let key = "\(w)x\(h)"
-        if let t = bySize[key] { return t }
-        let t = try Targets(width: w, height: h) { fmt in
+    private func makeTargets(device: MTLDevice, width w: Int, height h: Int) throws -> Targets {
+        try Targets(width: w, height: h) { fmt in
             let d = MTLTextureDescriptor.texture2DDescriptor(
                 pixelFormat: fmt, width: max(w, 1), height: max(h, 1), mipmapped: false)
             d.usage = [.renderTarget, .shaderRead]; d.storageMode = .private
             return device.makeTexture(descriptor: d)
         }
+    }
+
+    func targets(device: MTLDevice, width w: Int, height h: Int) throws -> Targets {
+        let key = "\(w)x\(h)"
+        if let t = bySize[key] { return t }
+        let t = try makeTargets(device: device, width: w, height: h)
         bySize[key] = t; order.append(key)
         if order.count > 3 { bySize[order.removeFirst()] = nil }
+        return t
+    }
+
+    private var groupBySize: [String: Targets] = [:]
+    private var groupOrder: [String] = []
+
+    // Isolated buffers for group precomps, keyed by nesting depth so an inner group never clobbers the
+    // outer group's in-progress layer. Groups at one depth run sequentially and share a set.
+    func groupTargets(device: MTLDevice, width w: Int, height h: Int, depth: Int) throws -> Targets {
+        let key = "\(w)x\(h)x\(depth)"
+        if let t = groupBySize[key] { return t }
+        let t = try makeTargets(device: device, width: w, height: h)
+        groupBySize[key] = t; groupOrder.append(key)
+        if groupOrder.count > 6 { groupBySize[groupOrder.removeFirst()] = nil }
         return t
     }
 }
@@ -91,9 +114,13 @@ enum FxBlend {
     ]
 }
 
+struct FxBoil { var p: SIMD4<Float> }
+struct FxKey { var color: SIMD4<Float>; var p: SIMD4<Float> }
+struct FxDuotone { var shadow: SIMD4<Float>; var highlight: SIMD4<Float> }
+struct FxGrain { var p: SIMD4<Float> }
+
 extension Renderer {
-    static func needsEffects(_ n: EvalNode) -> Bool {
-        guard Schema.effectTypes.contains(n.node.type) else { return false }
+    static func layerNeedsIsolation(_ n: EvalNode) -> Bool {
         if let b = n.props["blend"]?.string, b != "normal" { return true }
         if n.props["clip"]?.bool == true { return true }
         if n.props["mask"]?["node"]?.string != nil { return true }
@@ -102,7 +129,24 @@ extension Renderer {
             if (e["blur"]?.double ?? 0) > 0 { return true }
             for k in ["outline", "dropShadow", "glow"] where e[k]?.object != nil { return true }
         }
+        if n.props["key"]?.object != nil { return true }
+        if n.props["duotone"]?.object != nil { return true }
+        if (n.props["grain"]?["amount"]?.double ?? 0) > 0 { return true }
+        if (n.props["boil"]?["amount"]?.double ?? 0) > 0 { return true }
         return false
+    }
+
+    static func needsEffects(_ n: EvalNode) -> Bool {
+        guard Schema.effectTypes.contains(n.node.type) else { return false }
+        return layerNeedsIsolation(n)
+    }
+
+    static func groupNeedsPrecomp(_ n: EvalNode) -> Bool {
+        n.node.type == "group" && layerNeedsIsolation(n)
+    }
+
+    static func straightLinear(_ c: RGBA) -> SIMD4<Float> {
+        SIMD4(Float(RGBA.toLinear(c.r)), Float(RGBA.toLinear(c.g)), Float(RGBA.toLinear(c.b)), Float(c.a))
     }
 
     static func maskAndClipBases(_ overlay: [EvalNode]) -> (masks: Set<String>, bases: Set<String>) {
@@ -149,12 +193,23 @@ extension Renderer {
         target: MTLTexture, world: MTLTexture, clipBase: MTLTexture?, maskNode: EvalNode?
     ) {
         guard let x = try? fx.targets(device: device, width: t.width, height: t.height) else { return }
-        let s = Float(scale)
-        let texel = SIMD2<Float>(1 / Float(t.width), 1 / Float(t.height))
         drawIsolated(n, proj: proj, scale: scale, assets: assets, cb: cb, t: t, target: x.layer)
         let region = effectRegion(n, scale: scale, width: t.width, height: t.height)
+        compositeLayer(
+            n, layer: x.layer, region: region, x: x, target: target, world: world, clipBase: clipBase,
+            maskNode: maskNode, opacity: 1, proj: proj, scale: scale, assets: assets, cb: cb, t: t)
+    }
 
-        var cur = x.layer
+    // Effect chain over an already-rendered premultiplied layer, composited into target. Shared by single
+    // layers (opacity baked into the draw, opacity = 1) and group precomps (opacity applied here).
+    func compositeLayer(
+        _ n: EvalNode, layer: MTLTexture, region: MTLScissorRect, x: FxKit.Targets, target: MTLTexture,
+        world: MTLTexture, clipBase: MTLTexture?, maskNode: EvalNode?, opacity: Double, proj: simd_float4x4,
+        scale: Double, assets: URL?, cb: MTLCommandBuffer, t: RenderTargets
+    ) {
+        let s = Float(scale)
+        let texel = SIMD2<Float>(1 / Float(t.width), 1 / Float(t.height))
+        var cur = layer
         func other() -> MTLTexture { cur === x.a ? x.b : x.a }
         func blurred(_ src: MTLTexture, radius px: Float, into out: MTLTexture, via tmp: MTLTexture) {
             let sigma = max(px / 2, 0.5)
@@ -183,6 +238,34 @@ extension Renderer {
             fullscreen(cb, target: tmp, pso: fx.blur, textures: [src], params: &h, loadAction: .clear, scissor: region)
             var v = SIMD4<Float>(0, texel.y, sigma, stride)
             fullscreen(cb, target: out, pso: fx.blur, textures: [tmp], params: &v, loadAction: .clear, scissor: region)
+        }
+
+        if let b = n.props["boil"]?.object, (b["amount"]?.double ?? 0) > 0 {
+            let rate = b["rate"]?.double ?? 8
+            let seed = rate > 0 ? Float((motionTime * rate).rounded(.down)) : 0
+            var u = FxBoil(p: SIMD4(Float(b["amount"]?.double ?? 1.5) * s, seed, texel.x, texel.y))
+            let out = other()
+            fullscreen(cb, target: out, pso: fx.boil, textures: [cur], params: &u, loadAction: .clear, scissor: region)
+            cur = out
+        }
+        if let k = n.props["key"]?.object {
+            var u = FxKey(
+                color: Renderer.straightLinear(RGBA.parse(k["color"]) ?? RGBA(1, 1, 1)),
+                p: SIMD4(
+                    k["mode"]?.string == "luma" ? 1 : 0, Float(k["tolerance"]?.double ?? 0.1),
+                    Float(k["softness"]?.double ?? 0.1), k["invert"]?.bool == true ? 1 : 0))
+            let out = other()
+            fullscreen(cb, target: out, pso: fx.key, textures: [cur], params: &u, loadAction: .clear, scissor: region)
+            cur = out
+        }
+        if let d = n.props["duotone"]?.object {
+            var u = FxDuotone(
+                shadow: Renderer.straightLinear(RGBA.parse(d["shadows"]) ?? RGBA(0, 0, 0)),
+                highlight: Renderer.straightLinear(RGBA.parse(d["highlights"]) ?? RGBA(1, 1, 1)))
+            let out = other()
+            fullscreen(
+                cb, target: out, pso: fx.duotone, textures: [cur], params: &u, loadAction: .clear, scissor: region)
+            cur = out
         }
 
         if let a = n.props["adjust"]?.object, !a.isEmpty {
@@ -255,6 +338,22 @@ extension Renderer {
         fullscreen(cb, target: comp, pso: fx.over, textures: [cur], params: &one, loadAction: .load, scissor: region)
 
         var result = comp
+        if let g = n.props["grain"]?.object, (g["amount"]?.double ?? 0) > 0 {
+            let rate = g["rate"]?.double ?? 12
+            let seed = rate > 0 ? Float((motionTime * rate).rounded(.down)) : 0
+            var u = FxGrain(p: SIMD4(Float(g["amount"]?.double ?? 0.1), Float(g["size"]?.double ?? 2), seed, 0))
+            let out = result === x.b ? x.a : x.b
+            fullscreen(
+                cb, target: out, pso: fx.grain, textures: [result], params: &u, loadAction: .clear, scissor: region)
+            result = out
+        }
+        if opacity != 1 {
+            var w = SIMD4<Float>(Float(opacity), 0, 0, 0)
+            let out = result === x.b ? x.a : x.b
+            fullscreen(
+                cb, target: out, pso: scalePSO, textures: [result], params: &w, loadAction: .clear, scissor: region)
+            result = out
+        }
         if let base = clipBase {
             var p = SIMD4<Float>(0, 0, 0, 0)
             fullscreen(
@@ -285,6 +384,33 @@ extension Renderer {
                 scissor: region)
             blit(cb, from: x.tmp, to: target, region: region)
         }
+    }
+
+    // Precompose a group's 2D subtree into an isolated premultiplied buffer, run the group's effect chain over
+    // it, then composite once with the group's blend/opacity. Children are drawn relative to the group (their
+    // baked group opacity divided out) so the group opacity is applied exactly once, here.
+    func drawGroupPrecomp(
+        _ g: EvalNode, descendants: [EvalNode], x: FxKit.Targets, into target: MTLTexture, world: MTLTexture,
+        divisor: Double, clipBase: MTLTexture?, maskNode: EvalNode?, depth: Int, proj: simd_float4x4, scale: Double,
+        assets: URL?, cb: MTLCommandBuffer, t: RenderTargets, parentOf: [String: String?]
+    ) {
+        renderOverlay(
+            descendants, into: x.layer, world: zeroTexture, proj: proj, scale: scale, assets: assets, cb: cb, t: t,
+            divisor: g.opacity, parentOf: parentOf, depth: depth + 1)
+        let region = MTLScissorRect(x: 0, y: 0, width: t.width, height: t.height)
+        compositeLayer(
+            g, layer: x.layer, region: region, x: x, target: target, world: world, clipBase: clipBase,
+            maskNode: maskNode, opacity: g.opacity / divisor, proj: proj, scale: scale, assets: assets, cb: cb, t: t)
+    }
+
+    static func isUnder(_ n: EvalNode, ancestor: String, parentOf: [String: String?]) -> Bool {
+        var cur = n.node.parent, hops = 0
+        while let c = cur, hops < 64 {
+            if c == ancestor { return true }
+            cur = parentOf[c] ?? nil
+            hops += 1
+        }
+        return false
     }
 
     func clear(_ cb: MTLCommandBuffer, _ tex: MTLTexture) {

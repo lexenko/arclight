@@ -6,6 +6,8 @@ documentation, new layer types, MCP tools.
 Please read the [code of conduct](CODE_OF_CONDUCT.md) first. Report security problems privately, as described in
 [SECURITY.md](SECURITY.md), not in a public issue.
 
+For a new workspace or a change to startup preferences, read the [roadmap](ROADMAP.md) and describe a concrete workflow in an issue first. For smaller fixes, the [architecture guide](docs/architecture.md#start-with-a-change) pairs common changes with focused tests.
+
 ## Setup
 
 You need macOS 14 or later and full Xcode for the editor’s SwiftUI macros. CI uses Xcode 16.4 with Swift 6.1. This beta was also built locally with Xcode 27.2.
@@ -105,6 +107,11 @@ Either way, rerun before trusting the result.
 A difference isn't always a bug. If you changed behaviour on purpose (a new MCP tool changes the tool list, a new
 example adds renders, a UI change changes snapshots), look at the diff, say in the pull request what changed and why,
 and re-record that section (`Scripts/verify.sh --record --only mcp`). Refactors should produce no differences.
+
+See the [change guide](docs/architecture.md#start-with-a-change) for code paths and focused tests.
+For provider changes, use fixture keys and mock responses. Test denied uploads and redirects as well as success.
+For a local app build that leaves the default bundle untouched, run `ARCLIGHT_PREVIEW=local Scripts/bundle.sh`.
+The resulting app is in `dist/local/Arclight.app` and shares preferences with your regular app.
 
 ## Conventions
 

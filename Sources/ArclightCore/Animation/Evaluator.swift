@@ -19,6 +19,25 @@ public final class Evaluator {
     public let expr: ExprEngine
     public var variant: LanguageVariant?
     public var theme: [String: JSONValue]
+    public var fps: Double = 30
+
+    struct CamCtx {
+        let base: simd_float4x4
+        let props: [String: JSONValue]
+    }
+
+    // A 2D camera on a group: zoom about `center`, pan by x/y, with parallax. A child on plane `parallax`
+    // follows the camera by distance/(distance+parallax): farther planes lag, nearer planes lead.
+    static func cameraMatrix(_ c: [String: JSONValue], parallax: Double) -> simd_float4x4 {
+        let zoom = Float(c["zoom"]?.double ?? 1)
+        let center = c["center"]?.doubles ?? [0, 0]
+        let cx = Float(center.first ?? 0), cy = Float(center.count > 1 ? center[1] : 0)
+        let dist = c["distance"]?.double ?? 1000
+        let f = Float(dist / max(dist + parallax, 1))
+        let zd = 1 + (zoom - 1) * f
+        let px = Float(c["x"]?.double ?? 0) * f, py = Float(c["y"]?.double ?? 0) * f
+        return M.translate(cx + px, cy + py, 0) * M.scale(zd, zd, 1) * M.translate(-cx, -cy, 0)
+    }
 
     public init(theme: [String: JSONValue] = Project.defaultTheme, expr: ExprEngine = ExprEngine()) {
         self.theme = theme; self.expr = expr
@@ -117,6 +136,8 @@ public final class Evaluator {
     public func evaluate(_ scene: Scene, T: Double) -> [EvalNode] {
         let byId = Dictionary(scene.nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var memo: [String: EvalNode?] = [:]
+        var plainWorlds: [String: simd_float4x4] = [:]
+        var camCtxs: [String: CamCtx?] = [:]
 
         func eval(_ n: Node, depth: Int) -> EvalNode? {
             if let m = memo[n.id] { return m }
@@ -125,12 +146,25 @@ public final class Evaluator {
             guard T >= start, T < end || (end >= scene.duration && T >= end) else {
                 memo[n.id] = .some(nil); return nil
             }
-            var parentWorld = matrix_identity_float4x4, parentOpacity = 1.0, parent3D = false
+            var parentPlain = matrix_identity_float4x4, parentOpacity = 1.0, parent3D = false
+            var inheritedT = T
+            var camCtx: CamCtx?
             if let pid = n.parent, let p = byId[pid] {
                 guard let pe = eval(p, depth: depth + 1) else { memo[n.id] = .some(nil); return nil }
-                parentWorld = pe.world; parentOpacity = pe.opacity; parent3D = pe.is3D
+                parentPlain = plainWorlds[p.id] ?? pe.world
+                parentOpacity = pe.opacity; parent3D = pe.is3D
+                inheritedT = pe.t + Double(p.start ?? 0)
+                if p.type == "group", let c = pe.props["camera"]?.object, !c.isEmpty {
+                    camCtx = CamCtx(base: parentPlain, props: c)
+                } else {
+                    camCtx = camCtxs[p.id] ?? nil
+                }
             }
-            let t = T - start
+            var tAnim = inheritedT
+            if case .value(let sv)? = n.props["step"], let s = sv.double, s > 1 {
+                tAnim = (tAnim * fps / s).rounded(.down) * s / fps
+            }
+            let t = tAnim - start
             var props: [String: JSONValue] = [:]
             for (k, p) in n.props {
                 props[k] = value(p, t: t, T: T, duration: scene.duration)
@@ -147,9 +181,16 @@ public final class Evaluator {
                 }
             }
             if props["visible"]?.bool == false { memo[n.id] = .some(nil); return nil }
+            let plain = parentPlain * Evaluator.localMatrix(props)
+            plainWorlds[n.id] = plain
+            camCtxs[n.id] = camCtx
+            var world = plain
+            if let camCtx {
+                let mc = Evaluator.cameraMatrix(camCtx.props, parallax: props["parallax"]?.double ?? 0)
+                world = camCtx.base * mc * camCtx.base.inverse * plain
+            }
             var e = EvalNode(
-                node: n, world: parentWorld * Evaluator.localMatrix(props),
-                opacity: parentOpacity * (props["opacity"]?.double ?? 1), t: t, props: props)
+                node: n, world: world, opacity: parentOpacity * (props["opacity"]?.double ?? 1), t: t, props: props)
             e.is3D = props["3d"]?.bool ?? (parent3D || Schema.always3D.contains(n.type))
             memo[n.id] = e
             return e

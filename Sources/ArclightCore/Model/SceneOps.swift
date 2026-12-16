@@ -78,7 +78,7 @@ public enum SceneOps {
         guard var obj = try JSONValue(encoding: r).object else { return r }
         for k in [
             "src", "offset", "trim", "length", "gain", "fadeIn", "fadeOut", "mute", "pitch", "rate", "lowpass",
-            "highpass", "reverb", "space", "reverse", "pan", "duck",
+            "highpass", "reverb", "space", "reverse", "pan", "duck", "role", "eq", "width", "automation",
         ] {
             guard let v = o[k] else { continue }
             if k == "src", v == .null { continue }
@@ -100,7 +100,7 @@ public enum SceneOps {
         if let v = obj["space"]?.string, !ClipFX.spaces.contains(v) {
             throw ModelError.invalid("space must be one of \(ClipFX.spaces.joined(separator: ", "))")
         }
-        return try JSONValue.object(obj).decoded(as: AudioRef.self)
+        return try JSONValue.object(obj).decoded(as: AudioRef.self).checkingEffects()
     }
 
     static func ids(_ o: [String: JSONValue]) throws -> [String] {
@@ -248,7 +248,7 @@ public enum SceneOps {
             if let c = o["camera"] { s.camera = c == .null ? nil : try Prop(json: c) }
             if let f = o["fog"] { s.fog = f == .null ? nil : try Prop(json: f) }
             if let p = o["post"] { s.post = p == .null ? nil : try Prop(json: p) }
-            if let a = o["audio"] { s.audio = a == .null ? nil : try a.decoded(as: AudioRef.self) }
+            if let a = o["audio"] { s.audio = a == .null ? nil : try a.decoded(as: AudioRef.self).checkingEffects() }
             if let l = o["loudness"] {
                 if let v = l.double, !(-40 ... -6).contains(v) {
                     throw ModelError.invalid("loudness must be −40…−6 LUFS")
@@ -258,7 +258,7 @@ public enum SceneOps {
             if let list = o["sounds"] {
                 var out: [AudioRef] = []
                 for v in list.array ?? [] {
-                    var r = try v.decoded(as: AudioRef.self)
+                    var r = try v.decoded(as: AudioRef.self).checkingEffects()
                     if r.id?.isEmpty != false { r.id = uniqueSoundId(r.src, in: out) }
                     out.append(r)
                 }

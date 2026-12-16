@@ -1,4 +1,5 @@
 import ArclightCore
+import CoreGraphics
 import Foundation
 
 extension MCPServer {
@@ -14,40 +15,221 @@ extension MCPServer {
         Tool(
             name: "render_frames",
             description:
-                "Render up to 9 frames of a scene as one labelled JPEG contact sheet (default scale 0.25) plus critic errors.",
-            schema: schema(
-                [
-                    "scene": prop("string"),
-                    "times": prop("array", "s", extra: ["items": ["type": "number"]]),
-                    "scale": prop("number", "0.25"),
-                    "save": prop("string", "PNG path"),
-                ], required: ["scene"]), readOnly: true
+                "Render labelled contact sheets to check your work, plus critic errors. Single scene: "
+                + "{scene, times, scale} (default scale 0.25, up to 9 frames). Cross-scene: "
+                + "{shots:[{scene, times}]} (<=\(ContactSheet.maxScenes) scenes, <=\(ContactSheet.maxFrames) frames). "
+                + "Pixel inspection: add region:[x,y,w,h] or focus:nodeId for a native 1:1 lossless PNG crop "
+                + "(uncaptioned, bounded). The returned sheet's long edge is capped at \(ContactSheet.maxReturnEdge); "
+                + "save writes the full-resolution PNG.",
+            schema: schema([
+                "scene": prop("string", "Scene id (single-scene form)"),
+                "times": prop("array", "s", extra: ["items": ["type": "number"]]),
+                "shots": prop(
+                    "array", "Cross-scene: [{scene, times}]",
+                    extra: [
+                        "items": [
+                            "type": "object",
+                            "properties": [
+                                "scene": prop("string"),
+                                "times": prop("array", "s", extra: ["items": ["type": "number"]]),
+                            ],
+                            "required": ["scene"],
+                        ]
+                    ]),
+                "scale": prop("number", "0.25 (sheet scale; ignored for region/focus)"),
+                "save": prop("string", "PNG path (full resolution)"),
+                "region": prop("array", "Native 1:1 crop [x,y,w,h] in canvas px", extra: ["items": ["type": "number"]]),
+                "focus": prop("string", "Native 1:1 crop around this node id"),
+                "time": prop("number", "Second for region/focus (default: first time)"),
+            ]), readOnly: true
         ) { [unowned self] a in
             let s = try requireStore()
-            let scene = try s.scene(try a.str("scene"))
-            var times = a["times"]?.doubles ?? []
-            if times.isEmpty { times = [0.15, 0.4, 0.7, 0.98].map { ($0 * scene.duration).rounded(places: 2) } }
-            times = Array(times.prefix(9))
-            let scale = min(max(a["scale"]?.double ?? 0.25, 0.05), 1)
             let r = try renderer()
-            let img = try ContactSheet.render(
-                renderer: r, scene: scene, project: s.project, assets: s.assetsURL,
-                times: times, scale: scale)
-            if let path = a["save"]?.string { try ImageFile.writePNG(img, to: outputURL(path, in: s)) }
-            guard let jpg = ContactSheet.jpeg(img) else { throw ToolError("encode failed") }
-            var caption =
-                "\(scene.id) rev \(scene.rev) at t=\(times.map { String(format: "%g", $0) }.joined(separator: ", "))"
-            let errs = SceneCritic.analyze(scene, project: s.project, expr: r.evaluator.expr).filter {
-                $0.severity == .error
+            if a["region"] != nil || a["focus"] != nil {
+                return try renderPixelInspection(a, store: s, renderer: r)
             }
-            if !errs.isEmpty {
-                caption += "\ncritic errors (\(errs.count)): " + errs.prefix(4).map(\.line).joined(separator: " | ")
+            if let shots = a["shots"]?.array {
+                return try renderCrossSceneSheet(shots, a, store: s, renderer: r)
             }
-            return [
-                ["type": "image", "data": .string(jpg.base64EncodedString()), "mimeType": "image/jpeg"],
-                ["type": "text", "text": .string(caption)],
-            ]
+            return try renderSingleSceneSheet(a, store: s, renderer: r)
         }
+    }
+
+    private func defaultTimes(_ scene: Scene) -> [Double] {
+        [0.15, 0.4, 0.7, 0.98].map { ($0 * scene.duration).rounded(places: 2) }
+    }
+
+    private func sheetScale(_ a: [String: JSONValue]) -> Double {
+        min(max(a["scale"]?.double ?? 0.25, 0.05), 1)
+    }
+
+    private func criticCaption(
+        _ scene: Scene, store s: ProjectStore, renderer r: Renderer, frames: [(Double, CGImage)]
+    ) -> String {
+        let issues = SceneCritic.analyze(
+            scene, project: s.project, expr: r.evaluator.expr, assets: s.assetsURL, frames: frames)
+        let errs = issues.filter { $0.severity == .error }
+        let warnings = issues.filter {
+            $0.severity == .warning && $0.node.flatMap { scene.node($0) }?.type == "image"
+        }
+        var out = ""
+        if !warnings.isEmpty {
+            out += "\nimage warnings (\(warnings.count)): " + warnings.prefix(4).map(\.line).joined(separator: " | ")
+        }
+        let other = issues.filter { $0.severity == .warning && !warnings.contains($0) }
+        if !other.isEmpty {
+            out += "\nvisual warnings (\(other.count)): " + other.prefix(4).map(\.line).joined(separator: " | ")
+        }
+        if !errs.isEmpty {
+            out += "\ncritic errors (\(errs.count)): " + errs.prefix(4).map(\.line).joined(separator: " | ")
+        }
+        return out
+    }
+
+    private func sheetReturn(
+        _ img: CGImage, caption: String, save: String?, store s: ProjectStore
+    ) throws
+        -> [JSONValue]
+    {
+        if let path = save { try ImageFile.writePNG(img, to: outputURL(path, in: s)) }
+        let returned = ContactSheet.downscaled(img, maxEdge: ContactSheet.maxReturnEdge)
+        guard let jpg = ContactSheet.jpeg(returned) else { throw ToolError("encode failed") }
+        return [
+            ["type": "image", "data": .string(jpg.base64EncodedString()), "mimeType": "image/jpeg"],
+            ["type": "text", "text": .string(caption)],
+        ]
+    }
+
+    private func renderSingleSceneSheet(
+        _ a: [String: JSONValue], store s: ProjectStore, renderer r: Renderer
+    ) throws
+        -> [JSONValue]
+    {
+        let scene = try s.scene(try a.str("scene"))
+        var times = a["times"]?.doubles ?? []
+        if times.isEmpty { times = defaultTimes(scene) }
+        times = Array(times.prefix(9))
+        let samples = try times.map { t in
+            (t, try r.image(scene: scene, project: s.project, assets: s.assetsURL, time: t, scale: sheetScale(a)))
+        }
+        let img = try ContactSheet.tile(samples.map { $0.1 }, labels: times.map { String(format: "t=%.2fs", $0) })
+        var caption =
+            "\(scene.id) rev \(scene.rev) at t=\(times.map { String(format: "%g", $0) }.joined(separator: ", "))"
+        caption += criticCaption(scene, store: s, renderer: r, frames: samples)
+        return try sheetReturn(img, caption: caption, save: a["save"]?.string, store: s)
+    }
+
+    private func renderCrossSceneSheet(
+        _ shots: [JSONValue], _ a: [String: JSONValue], store s: ProjectStore, renderer r: Renderer
+    ) throws -> [JSONValue] {
+        guard !shots.isEmpty else { throw ToolError("shots is empty — pass [{scene, times}]") }
+        guard shots.count <= ContactSheet.maxScenes else {
+            throw ToolError(
+                "too many scenes (\(shots.count)); render_frames accepts at most \(ContactSheet.maxScenes) per sheet — split into multiple calls"
+            )
+        }
+        let scale = sheetScale(a)
+        var frames: [CGImage] = [], labels: [String] = [], header: [String] = []
+        var samples: [String: [(Double, CGImage)]] = [:]
+        var omitted = 0, seen = Set<String>()
+        for shot in shots {
+            guard let o = shot.object, let id = o["scene"]?.string, !id.isEmpty else {
+                throw ToolError("each shot needs a scene id")
+            }
+            let scene = try s.scene(id)
+            var times = o["times"]?.doubles ?? []
+            if times.isEmpty { times = defaultTimes(scene) }
+            if seen.insert(id).inserted {
+                let at = times.map { String(format: "%g", $0) }.joined(separator: ", ")
+                header.append("\(id) rev \(scene.rev) at t=\(at)")
+            }
+            for t in times {
+                guard frames.count < ContactSheet.maxFrames else { omitted += 1; continue }
+                frames.append(
+                    try r.image(scene: scene, project: s.project, assets: s.assetsURL, time: t, scale: scale))
+                samples[id, default: []].append((t, frames[frames.count - 1]))
+                labels.append("\(id) t=\(String(format: "%.2f", t))s")
+            }
+        }
+        guard !frames.isEmpty else { throw ToolError("no frames to render") }
+        let img = try ContactSheet.tile(frames, labels: labels)
+        var caption = header.joined(separator: "\n")
+        if omitted > 0 { caption += "\n… \(omitted) more frames omitted (budget \(ContactSheet.maxFrames))" }
+        for id in seen.sorted() {
+            if let scene = try? s.scene(id) {
+                caption += criticCaption(scene, store: s, renderer: r, frames: samples[id] ?? [])
+            }
+        }
+        return try sheetReturn(img, caption: caption, save: a["save"]?.string, store: s)
+    }
+
+    private func renderPixelInspection(
+        _ a: [String: JSONValue], store s: ProjectStore, renderer r: Renderer
+    ) throws
+        -> [JSONValue]
+    {
+        let id: String
+        if let scene = a["scene"]?.string, !scene.isEmpty {
+            id = scene
+        } else if let first = a["shots"]?.array?.first?.object?["scene"]?.string, !first.isEmpty {
+            id = first
+        } else {
+            throw ToolError("region/focus needs a scene (or shots) to inspect")
+        }
+        let scene = try s.scene(id)
+        let times = a["times"]?.doubles ?? []
+        let time = a["time"]?.double ?? times.first ?? defaultTimes(scene).first ?? 0
+        let (cw, ch) = s.project.size(for: scene)
+        let canvas = CGRect(x: 0, y: 0, width: cw, height: ch)
+
+        var rect: CGRect
+        var what: String
+        if let region = a["region"]?.doubles {
+            guard region.count == 4 else { throw ToolError("region must be [x, y, w, h]") }
+            let (x, y, w, h) = (region[0], region[1], region[2], region[3])
+            guard w.isFinite, h.isFinite, w > 0, h > 0 else { throw ToolError("region w and h must be above 0") }
+            rect = CGRect(x: x, y: y, width: w, height: h)
+            what = "region"
+        } else {
+            let nodeId = try a.str("focus")
+            guard scene.node(nodeId) != nil else { throw ToolError("no node '\(nodeId)' in scene \(id)") }
+            guard
+                let bounds = ContactSheet.nodeBounds(
+                    scene, project: s.project, node: nodeId, time: time, expr: r.evaluator.expr)
+            else {
+                throw ToolError(
+                    "node '\(nodeId)' has no visible 2D bounds at t=\(String(format: "%g", time)) — pick a time it is on screen"
+                )
+            }
+            let pad = max(8, (max(bounds.width, bounds.height) * 0.1).rounded())
+            rect = bounds.insetBy(dx: -pad, dy: -pad)
+            what = "focus:\(nodeId)"
+        }
+
+        rect = rect.intersection(canvas)
+        guard !rect.isNull, rect.width >= 1, rect.height >= 1 else {
+            throw ToolError("crop is outside the \(cw)x\(ch) canvas")
+        }
+        // Bound the output while staying 1:1: clamp the crop's long edge, never resample.
+        let long = max(rect.width, rect.height)
+        if long > CGFloat(ContactSheet.maxInspectionEdge) {
+            let k = CGFloat(ContactSheet.maxInspectionEdge) / long
+            rect = CGRect(x: rect.minX, y: rect.minY, width: rect.width * k, height: rect.height * k)
+        }
+        rect = rect.integral
+
+        let full = try r.image(scene: scene, project: s.project, assets: s.assetsURL, time: time, scale: 1)
+        guard let crop = ImageData.crop(full, rect) else { throw ToolError("crop failed") }
+        if let path = a["save"]?.string { try ImageFile.writePNG(crop, to: outputURL(path, in: s)) }
+        guard let png = ImageData.png(crop) else { throw ToolError("encode failed") }
+        let note =
+            "\(id) rev \(scene.rev) t=\(String(format: "%g", time)) \(what) "
+            + "[\(Int(rect.minX)),\(Int(rect.minY)),\(Int(rect.width)),\(Int(rect.height))] "
+            + "\(crop.width)x\(crop.height) native 1:1 PNG"
+        return [
+            ["type": "image", "data": .string(png.base64EncodedString()), "mimeType": "image/png"],
+            ["type": "text", "text": .string(note)],
+        ]
     }
 
     private func exportTool() -> Tool {
@@ -172,6 +354,7 @@ extension MCPServer {
                 return text("src: \(n) (exported from \(src.lastPathComponent) with Blender)\n\(info)")
             }
             let n = try s.importAsset(from: file, name: name, replace: a["replace"]?.bool == true)
+            ImageAI.recordAsset(n, in: s, imported: true)
             if AudioFiles.readable.contains(src.pathExtension.lowercased()),
                 let d = try? AudioDescriptors.measure(s.assetsURL.appendingPathComponent(n))
             {
@@ -179,7 +362,9 @@ extension MCPServer {
                     "src: \(n) (\(Format.number(d.duration.rounded(places: 2)))s)\nmeasured: \(d.line)\nPlace it with scene_apply {\"op\":\"sound\",\"src\":\"\(n)\",\"offset\":t}; audio_analyze {src, image:true} shows more."
                 )
             }
-            guard Mesh.extensions.contains(src.pathExtension.lowercased()) else { return text("src: " + n) }
+            guard Mesh.extensions.contains(src.pathExtension.lowercased()) else {
+                return text("src: " + n + rasterSummary(s.assetsURL.appendingPathComponent(n)))
+            }
             let mesh = try Mesh.load(s.assetsURL.appendingPathComponent(n))
             return text("src: \(n)\n\(mesh.summary)")
         }

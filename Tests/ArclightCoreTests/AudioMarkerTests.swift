@@ -53,7 +53,7 @@ import Testing
             let out = dir.appendingPathComponent("s.\(fmt.ext)")
             _ = try ex.export(scene: s, project: p, assets: dir, to: out, options: o)
             let asset = AVURLAsset(url: out)
-            let (aTracks, vTracks, dur, sub) = try SceneAudio.sync {
+            let (aTracks, vTracks, dur, sub) = try blocking {
                 let at = try await asset.loadTracks(withMediaType: .audio)
                 let vt = try await asset.loadTracks(withMediaType: .video)
                 let d = try await asset.load(.duration).seconds

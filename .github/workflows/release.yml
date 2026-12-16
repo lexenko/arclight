@@ -32,7 +32,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           Scripts/bundle.sh
-          plutil -extract CFBundleShortVersionString raw dist/Arclight.app/Contents/Info.plist | grep -qx "$VERSION" \
+          plutil -extract ArclightRelease raw dist/Arclight.app/Contents/Info.plist | grep -qx "$VERSION" \
             || { echo "::error::Info.plist version does not match the tag ($VERSION)"; exit 1; }
 
       - name: Zip (keeps the signature)
@@ -74,10 +74,8 @@ jobs:
             # Always say it, even if a future changelog section forgets to.
             if ! grep -qi "not notarized" "$RUNNER_TEMP/notes.md"; then
               echo
-              echo "**This build is ad-hoc signed and not notarized**, so macOS warns the first time you open it: open it"
-              echo "once, then click **Open Anyway** in **System Settings ▸ Privacy & Security**. If macOS says the app"
-              echo "\"is damaged\", click **Cancel** and run \`xattr -cr /Applications/Arclight.app\`. Full instructions:"
-              echo "[docs/install.md]($blob/docs/install.md)."
+              echo "**This build is ad-hoc signed and not notarized.** Verify the ZIP before opening."
+              echo "Follow the [installation guide]($blob/docs/install.md)."
             fi
           } >> "$RUNNER_TEMP/notes.md"
           cat "$RUNNER_TEMP/notes.md"
@@ -92,5 +90,5 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --prerelease \
-            --title "Arclight $VERSION (beta)" \
+            --title "Arclight $VERSION" \
             --notes-file "$RUNNER_TEMP/notes.md"

@@ -208,6 +208,39 @@ public final class APIChatBackend: ChatBackend, @unchecked Sendable {
         }
     }
 
+    static func trimOldToolImages(_ history: [JSONValue], keepingRecentRounds: Int = 2) -> [JSONValue] {
+        var rounds: [Int] = []
+        for (i, m) in history.enumerated()
+        where m["role"]?.string == "user"
+            && (m["content"]?.array ?? []).contains(where: { $0["type"]?.string == "tool_result" })
+        {
+            rounds.append(i)
+        }
+        let keep = Set(rounds.suffix(keepingRecentRounds))
+        return history.enumerated().map { i, m in
+            guard m["role"]?.string == "user", !keep.contains(i), let content = m["content"]?.array else { return m }
+            var changed = false
+            let trimmed = content.map { block -> JSONValue in
+                guard block["type"]?.string == "tool_result", let blocks = block["content"]?.array else { return block }
+                var hit = false
+                let newBlocks = blocks.map { b -> JSONValue in
+                    guard b["type"]?.string == "image" else { return b }
+                    hit = true
+                    return ["type": "text", "text": .string("[image trimmed from an earlier tool round]")]
+                }
+                guard hit else { return block }
+                changed = true
+                var copy = block.object ?? [:]
+                copy["content"] = .array(newBlocks)
+                return .object(copy)
+            }
+            guard changed else { return m }
+            var copy = m.object ?? [:]
+            copy["content"] = .array(trimmed)
+            return .object(copy)
+        }
+    }
+
     static func unanswered(_ history: [JSONValue]) -> [String] {
         guard let a = history.lastIndex(where: { $0["role"]?.string == "assistant" }) else { return [] }
         let calls = (history[a]["content"]?.array ?? []).filter { $0["type"]?.string == "tool_use" }
@@ -240,7 +273,8 @@ public final class APIChatBackend: ChatBackend, @unchecked Sendable {
         var attempt = 0
         while true {
             let (body, beta) = ChatPrompt.request(
-                style: requestStyle, effort: effort, system: system, tools: runner.tools, messages: history, web: web)
+                style: requestStyle, effort: effort, system: system, tools: runner.tools,
+                messages: ChatTranscript.compactHistory(history), web: web)
             do {
                 let start = Date()
                 let msg = try await client.stream(body, beta: beta, onEvent: onEvent)

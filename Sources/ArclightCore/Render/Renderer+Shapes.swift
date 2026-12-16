@@ -9,6 +9,7 @@ extension Renderer {
 
     func drawShape(_ n: EvalNode, mvp: simd_float4x4, pxScale: Float, enc: MTLRenderCommandEncoder) {
         let kind = n.str("shape", "rect")
+        if kind == "bezier" { drawBezier(n, mvp: mvp, pxScale: pxScale, enc: enc); return }
         let fg = foreground
         let aaPad = 2 / max(pxScale, 1e-3)
         var m = mvp, w: Float, h: Float, radius: Float, sw: Float

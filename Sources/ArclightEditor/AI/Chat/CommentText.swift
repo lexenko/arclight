@@ -52,6 +52,7 @@ struct CommentText: NSViewRepresentable {
         view.linkTextAttributes = [
             .foregroundColor: NSColor(UI.accent), .underlineStyle: NSUnderlineStyle.single.rawValue,
         ]
+        guard chat != nil else { view.comment = nil; return }
         view.comment = { [weak presenter, weak chat, weak view] text, point in
             guard let chat else { return }
             let original = view?.selectedRange()

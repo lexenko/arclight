@@ -137,16 +137,19 @@ public enum ImageAI {
     public static func generate(
         prompt: String, width: Int, height: Int, in scene: Scene?, project: Project?, store: ProjectStore,
         provider: ImageProvider, place: Bool, at: CGPoint? = nil, seed: Int? = nil,
-        options: GenerateOptions = GenerateOptions()
+        options: GenerateOptions = GenerateOptions(), references: [CGImage] = [], namePrompt: String? = nil
     ) async throws -> Result {
         func snap(_ v: Int) -> Int { max(256, min(2048, (v + 8) / 16 * 16)) }
         let g = try await provider.generate(
-            prompt: prompt, width: snap(width), height: snap(height), seed: seed, options: options)
-        let name = try write(g.image, base: "gen-" + slug(prompt), store: store)
+            prompt: prompt, width: snap(width), height: snap(height), seed: seed, options: options,
+            references: references)
+        let baseName = namePrompt ?? prompt
+        let name = try write(g.image, base: "gen-" + slug(baseName), store: store)
         log(store, op: "generate", model: g.model, prompt: prompt, source: nil, asset: name)
         let entry = ModelCatalog.entry(g.model)
         var note = "made with \(entry?.label ?? g.model)" + (entry.map { " (\($0.priceNote))" } ?? "")
         if !g.failed.isEmpty { note += "; fell back after " + g.failed.joined(separator: "; ") }
+        if !g.warnings.isEmpty { note += "; " + g.warnings.joined(separator: "; ") }
         guard place, let scene, let project else {
             return Result(asset: name, ops: [], summary: "generated \(name)", layer: "", note: note)
         }
@@ -156,12 +159,12 @@ public enum ImageAI {
         let add: JSONValue = [
             "op": "add",
             "node": [
-                "id": .string(id), "type": "image", "name": .string(String(prompt.prefix(40))), "src": .string(name),
+                "id": .string(id), "type": "image", "name": .string(String(baseName.prefix(40))), "src": .string(name),
                 "x": .number(c.x.rounded()), "y": .number(c.y.rounded()), "width": .number(Double(width)),
                 "height": .number(Double(height)), "fit": "cover",
             ],
         ]
-        return Result(asset: name, ops: [add], summary: "generated “\(prompt.prefix(40))”", layer: id, note: note)
+        return Result(asset: name, ops: [add], summary: "generated “\(baseName.prefix(40))”", layer: id, note: note)
     }
 
     public static func subjectRect(
@@ -213,13 +216,30 @@ public enum ImageAI {
 
     static func log(_ store: ProjectStore, op: String, model: String, prompt: String?, source: String?, asset: String) {
         let e = LogEntry(time: Timestamp.string(), op: op, model: model, prompt: prompt, source: source, asset: asset)
-        JSONL.append(e, to: ProjectLayout.hidden("generations.jsonl", in: store.url), encoder: JSONEncoder())
+        let url = ProjectLayout.hidden("generations.jsonl", in: store.url)
+        guard PathGuard.isInside(url, root: store.url) else { return }
+        JSONL.append(e, to: url, encoder: JSONEncoder())
+    }
+
+    public static func recordAsset(_ name: String, in store: ProjectStore, imported: Bool) {
+        log(store, op: imported ? "import" : "write", model: "", prompt: nil, source: nil, asset: name)
+    }
+
+    public static func assetOrigins(_ store: ProjectStore) -> [String: String] {
+        entries(store).reduce(into: [:]) { result, entry in
+            result[entry.asset] = entry.model.isEmpty ? entry.op : "\(entry.op) \(entry.model)"
+        }
     }
 
     public static func history(_ store: ProjectStore) -> [(op: String, prompt: String?, asset: String)] {
+        entries(store).map { ($0.op, $0.prompt, $0.asset) }
+    }
+
+    private static func entries(_ store: ProjectStore) -> [LogEntry] {
         let u = ProjectLayout.hidden("generations.jsonl", in: store.url)
-        guard let s = try? String(contentsOf: u, encoding: .utf8) else { return [] }
+        guard PathGuard.isInside(u, root: store.url), let s = try? String(contentsOf: u, encoding: .utf8) else {
+            return []
+        }
         return s.split(separator: "\n").compactMap { try? JSONDecoder().decode(LogEntry.self, from: Data($0.utf8)) }
-            .map { ($0.op, $0.prompt, $0.asset) }
     }
 }

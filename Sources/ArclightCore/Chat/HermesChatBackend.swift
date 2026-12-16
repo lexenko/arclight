@@ -32,6 +32,9 @@ public final class ACPChatBackend: ChatBackend, @unchecked Sendable {
     ) {
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = CLILocator.searchPath(env["PATH"])
+        if provider == .hermes {
+            env = EditorToolIsolation.hermesEnvironment(env)
+        }
         let t = ProcessTransport(executable: executable, arguments: provider.arguments, environment: env)
         self.init(
             transport: t, model: model, effort: effort, projectPath: projectPath, serverCommand: serverCommand,
@@ -71,16 +74,15 @@ public final class ACPChatBackend: ChatBackend, @unchecked Sendable {
         onEvent: @escaping @Sendable (ChatEvent) -> Void
     ) async throws {
         let sid = try await ensureSession()
-        let sys =
-            sentSystemPrompt
-            ? nil
-            : ChatPrompt.system(
-                instructions: ChatPrompt.workflowSummary
-                    + "\nUse Arclight MCP in this project. Never use session_search or scrape chat logs. Use one contact sheet for related visuals.",
-                projectPath: projectPath)
+        let instructions =
+            ChatPrompt.workflowSummary
+            + "\nUse Arclight MCP in this project. Never use session_search or scrape chat logs. Use one contact sheet for related visuals."
+            + (provider == .hermes ? "\n" + EditorToolIsolation.hermesInstructions : "")
+        let sys = sentSystemPrompt ? nil : ChatPrompt.system(instructions: instructions, projectPath: projectPath)
         let notes = [
             !sentSystemPrompt ? fallbackHandoff : nil, context,
             ChatPrompt.modelGuidance(activeModel ?? model, acp: true),
+            provider == .hermes ? EditorToolIsolation.hermesReminder : nil,
         ].compactMap { $0 }.joined(separator: "\n")
         let blocks = Self.promptBlocks(text, attachments: attachments, context: notes, systemPrompt: sys)
         var parser = HermesUpdateParser(model: activeModel)
@@ -144,10 +146,10 @@ public final class ACPChatBackend: ChatBackend, @unchecked Sendable {
             response = resumed
             sentSystemPrompt = true
         } else {
+            sentSystemPrompt = false
             lastSessionTokens = ChatTokens()
             cliSession = nil
             response = try await rpc.request("session/new", ["cwd": .string(projectPath), "mcpServers": mcpServers])
-            sentSystemPrompt = false
         }
         guard let sid = response["sessionId"]?.string ?? cliSession else {
             throw ChatAPIError.stream("Missing ACP session ID")
@@ -349,11 +351,17 @@ public final class ACPChatBackend: ChatBackend, @unchecked Sendable {
 
     static func permissionDecision(title: String, call: JSONValue?, projectPath: String) -> PermissionDecision {
         if isArclightTool(title) { return .allow }
+        if let blocked = EditorToolIsolation.blockedHermesTool(title: title) {
+            return .deny(blocked)
+        }
         let kind = call?["kind"]?.string ?? ""
         let toolPaths = paths(in: call)
         let outside = toolPaths.first { !insideProject($0, root: projectPath) }
         if kind == "think" && toolPaths.isEmpty { return .allow }
-        if ["read", "search"].contains(kind) { return outside == nil ? .allow : .ask }
+        if ["read", "search"].contains(kind) {
+            if outside != nil { return .ask }
+            return EditorToolIsolation.allowsHermesReadTool(title) ? .allow : .ask
+        }
         if kind == "fetch" { return .ask }
         let name = HermesUpdateParser.toolName(from: title.isEmpty ? "tool" : title)
         if let bad = outside {

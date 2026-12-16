@@ -60,8 +60,9 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
     func arguments(resume: String?, images: [String] = [], approveMCP: Bool = true) -> [String] {
         let mcpArgs = Self.editorArguments(projectPath: projectPath).map(Self.tomlString)
             .joined(separator: ",")
-        var a = [
-            "exec", "--json", "--skip-git-repo-check",
+        var a = ["exec", "--json", "--skip-git-repo-check"]
+        a += EditorToolIsolation.codexArguments()
+        a += [
             "-c", "sandbox_mode=\"read-only\"",
             "-c", "model_reasoning_effort=\(Self.tomlString(effort.rawValue))",
             "-c", "mcp_servers.arclight.command=\(Self.tomlString(serverCommand))",
@@ -139,13 +140,14 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         let codexCapability = """
             Codex image generation:
             - You have Codex's built-in `image_gen` tool included in the user's Codex subscription (supports reference images and transparent backgrounds).
-            - For illustrations, plates, textures, sprites, and look exploration on Codex, ALWAYS prefer your native `image_gen` tool (then save into the project with `asset_write` base64 or `asset_import` path) instead of Arclight's paid `fal.ai` `image_generate`.
+            - For illustrations, plates, textures, sprites, and look exploration on Codex, ALWAYS prefer your native `image_gen` tool (then save into the project with `asset_import` path when available, avoiding inline base64) instead of Arclight's paid `fal.ai` `image_generate`.
             - Never invoke paid `fal.ai` tools without explicitly asking the user first and receiving native approval.
             """
+        let instructions =
+            ChatPrompt.workflowSummary + "\n" + codexCapability + "\n" + EditorToolIsolation.codexInstructions
         let sys =
             cliSession == nil
-            ? ChatPrompt.system(
-                instructions: ChatPrompt.workflowSummary + "\n" + codexCapability, projectPath: projectPath)
+            ? ChatPrompt.system(instructions: instructions, projectPath: projectPath)
             : nil
         let (prompt, images) = Self.promptText(text, attachments: attachments, context: context, systemPrompt: sys)
         let input = Data(prompt.utf8)
@@ -162,6 +164,7 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
     private func turn(
         _ message: Data, images: [String], approveMCP: Bool, onEvent: @escaping @Sendable (ChatEvent) -> Void
     ) async throws {
+        let existingSession = cliSession
         let p = Process()
         p.executableURL = executable
         p.arguments = arguments(resume: cliSession, images: images, approveMCP: approveMCP)
@@ -205,10 +208,17 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         if !rest.isEmpty { stderr.append(rest) }
         if !parser.lastSessionTokens.isEmpty { sessionTokens = parser.lastSessionTokens }
         if let s = parser.sessionId { cliSession = s }
-        if Task.isCancelled { throw CancellationError() }
-        if let e = parser.error { throw ChatAPIError.stream(e) }
+        if Task.isCancelled {
+            if existingSession == nil { cliSession = nil }
+            throw CancellationError()
+        }
+        if let e = parser.error {
+            if existingSession == nil { cliSession = nil }
+            throw ChatAPIError.stream(e)
+        }
         if p.terminationStatus != 0 {
             let err = stderr.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if existingSession == nil { cliSession = nil }
             if approveMCP, !parser.started, err.contains("default_tools_approval_mode") {
                 throw UnsupportedApprovalConfig()
             }

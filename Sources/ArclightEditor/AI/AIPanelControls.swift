@@ -31,10 +31,12 @@ struct AIStatusText: View {
     var body: some View {
         SwiftUI.TimelineView(SecondsWhile(on: !monitor.agents.isEmpty)) { ctx in
             let s = AIStatus.compute(for: doc, agents: Pref.agentsEnabled ? monitor.agents : [], now: ctx.date)
-            Text(!Pref.agentsEnabled || (s.kind == .none && Pref.chatEnabled) ? "Chat" : s.text).font(UI.small)
-                .foregroundStyle(s.kind == .none ? UI.dim : UI.label2)
-                .lineLimit(1).truncationMode(.tail)
-                .layoutPriority(-1)
+            if Pref.agentsEnabled && s.kind != .none {
+                Text(s.text).font(UI.small)
+                    .foregroundStyle(s.kind == .none ? UI.dim : UI.label2)
+                    .lineLimit(1).truncationMode(.tail)
+                    .layoutPriority(-1)
+            }
         }
     }
 }
@@ -178,11 +180,9 @@ struct AILauncher: View {
                 withMotion(Motion.snappy) { open.toggle() }
             } label: {
                 HStack(spacing: 7) {
-                    Image(systemName: "sparkles").font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [UI.ai, UI.ai.opacity(0.65)], startPoint: .topLeading, endPoint: .bottomTrailing
-                            ))
+                    Image(systemName: Pref.chatEnabled ? "bubble.left" : "waveform.path.ecg")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(open ? UI.accent : UI.label2)
                     if !compact {
                         Text(title).font(UI.font.weight(.medium)).foregroundStyle(UI.text).lineLimit(1)
                         Spacer(minLength: 0)
@@ -196,10 +196,8 @@ struct AILauncher: View {
                         Text("⌥⌘A").font(UI.monoSmall).foregroundStyle(UI.dim)
                     }
                 }
-                .padding(.horizontal, 9).frame(height: 32)
-                .background(UI.ai.opacity(open ? 0.14 : hover ? 0.10 : 0.045), in: shape)
-                .background(UI.panel, in: shape)
-                .overlay { shape.strokeBorder(UI.ai.opacity(open || busy ? 0.55 : hover ? 0.4 : 0.2)) }
+                .padding(.horizontal, 9).frame(height: 30)
+                .background(open ? UI.selected : hover ? UI.hover : Color.clear, in: shape)
                 .contentShape(shape)
             }
             .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }

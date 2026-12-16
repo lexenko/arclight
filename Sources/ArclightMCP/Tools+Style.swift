@@ -43,7 +43,7 @@ extension MCPServer {
         Tool(
             name: "style_set",
             description:
-                "Save/update the project's persistent visual style guide across chats (medium, palette, composition, motion, prompt_prefix, avoid, reference images). Optionally save_to_library:true for reuse in new projects.",
+                "Save/update the project's persistent visual style guide across chats (medium, palette, composition, motion, prompt_prefix, avoid, reference images, asset strategy). Optionally save_to_library:true for reuse in new projects.",
             schema: schema([
                 "name": prop("string", "Style name"),
                 "summary": prop("string", "One-line look & mood summary"),
@@ -52,6 +52,12 @@ extension MCPServer {
                 "composition": prop("string", "Camera angle, perspective, framing, lighting"),
                 "motion": prop("string", "Preferred motion feel, rhythm, transitions"),
                 "prompt_prefix": prop("string", "Consistent style prefix to use in image generation prompts"),
+                "pipeline": prop(
+                    "string", "Layer strategy: sprites, cutouts, vector, stage3D, plates or auto to clear."),
+                "asset_strategy": prop(
+                    "string",
+                    "How image_generate picks a provider without an explicit model: auto (setting), free-first (Token Plan, never silently paid), quality (fal.ai first, still per-call approval)",
+                    extra: ["enum": .array(StyleProfile.AssetStrategy.allCases.map { .string($0.rawValue) })]),
                 "avoid": prop(
                     "array", "Replace list of rejected elements/styles", extra: ["items": ["type": "string"]]),
                 "add_avoid": prop("array", "Append rejected elements/styles", extra: ["items": ["type": "string"]]),
@@ -81,6 +87,19 @@ extension MCPServer {
             if let v = a["composition"]?.string { cur.composition = v }
             if let v = a["motion"]?.string { cur.motion = v }
             if let v = a["prompt_prefix"]?.string { cur.promptPrefix = v }
+            if let raw = a["pipeline"]?.string {
+                guard raw == "auto" || StyleProfile.Pipeline(rawValue: raw) != nil else {
+                    throw ToolError("Unknown layer pipeline")
+                }
+                cur.pipeline = StyleProfile.Pipeline(rawValue: raw)
+            }
+            if let raw = a["asset_strategy"]?.string {
+                let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                guard let strategy = StyleProfile.AssetStrategy(rawValue: clean) else {
+                    throw ToolError("asset_strategy must be auto, free-first or quality")
+                }
+                cur.assetStrategy = strategy
+            }
 
             if let arr = a["avoid"]?.array {
                 cur.avoid = Self.cleanStrings(arr.compactMap(\.string))

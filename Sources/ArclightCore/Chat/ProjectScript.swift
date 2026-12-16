@@ -61,8 +61,19 @@ public enum ProjectScript {
             let assets = sc.nodes.compactMap { $0.props["src"]?.json.string }.prefix(3).joined(separator: ",")
             let beats = [sc.markers?.first?.name, sc.markers?.last?.name].compactMap { $0 }.joined(separator: " → ")
             lines.append(
-                "\(i + 1). \(sc.id) \(sc.duration)s \(w)x\(h)@\(sc.fps ?? store.project.fps) \(assets.prefix(120)) \(beats.prefix(90))"
+                "\(i + 1). \(sc.id) rev=\(sc.rev) nodes=\(sc.nodes.count) audio=\(sc.audibleClips.count) \(sc.duration)s \(w)x\(h)@\(sc.fps ?? store.project.fps) \(assets.prefix(120)) \(beats.prefix(90))"
             )
+        }
+        if !store.draftScenes.isEmpty {
+            lines.append("Drafts: " + store.draftScenes.prefix(8).map(\.id).joined(separator: ", "))
+        }
+        if let direction = store.project.audioDirection {
+            lines.append(
+                "Confirmed audio direction " + ChatPrompt.compact((try? JSONValue(encoding: direction)) ?? .null))
+        }
+        if let clips = store.project.soundtrack {
+            lines.append(
+                "Joined soundtrack: " + clips.prefix(12).map { ($0.role ?? "") + "=" + $0.src }.joined(separator: ", "))
         }
         lines.append("</scene_continuity>")
         if includeScript, let script = read(store.url), let body = excerpt(script, scene: scene) {

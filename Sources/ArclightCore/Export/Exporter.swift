@@ -56,7 +56,10 @@ public final class Exporter {
         scene: Scene, project: Project, assets: URL?, to url: URL, options o: ExportOptions,
         progress: ((Int, Int) -> Void)? = nil
     ) throws -> ExportResult {
-        try export(scenes: [scene], project: project, assets: assets, to: url, options: o, progress: progress)
+        var single = project
+        single.soundtrack = nil
+        single.soundTail = nil
+        return try export(scenes: [scene], project: single, assets: assets, to: url, options: o, progress: progress)
     }
 
     public func export(
@@ -199,7 +202,14 @@ public final class Exporter {
         writer.finishWriting { done.signal() }
         done.wait()
         guard writer.status == .completed else { throw writer.error ?? RenderError.setup("export failed") }
-        if scenes.contains(where: { !$0.audibleClips.isEmpty }) {
+        let plan = ProjectSound.plan(project)
+        if plan.enabled {
+            if let mix = try ProjectSound.checkedMix(
+                scenes: scenes, counts: counts, fps: fps, project: project, assets: assets)
+            {
+                try muxAudio(mix, to: url, options: o, assets: assets, seconds: mix.duration)
+            }
+        } else if scenes.contains(where: { !$0.audibleClips.isEmpty }) {
             var mix = Stereo(count: 0)
             var any = false
             for (n, sc) in scenes.enumerated() {
@@ -217,20 +227,7 @@ public final class Exporter {
                 }
                 mix.l += part.l; mix.r += part.r
             }
-            if any {
-                let tmp = url.deletingLastPathComponent().appendingPathComponent(
-                    ".\(url.lastPathComponent).audio.\(o.format.ext)")
-                let wav = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).mix.wav")
-                defer { try? FileManager.default.removeItem(at: wav) }
-                try SceneMix.write(mix, to: wav)
-                if try SceneAudio.mux(
-                    video: url, clips: [AudioRef(src: wav.path)], assets: assets, sceneDuration: Double(frames) / fps,
-                    output: tmp, fileType: o.format.fileType)
-                {
-                    try FileManager.default.removeItem(at: url)
-                    try FileManager.default.moveItem(at: tmp, to: url)
-                }
-            }
+            if any { try muxAudio(mix, to: url, options: o, assets: assets, seconds: Double(frames) / fps) }
         }
         return ExportResult(
             url: url, frames: frames, width: w, height: h, fps: fps, seconds: Date().timeIntervalSince(start))
@@ -239,6 +236,23 @@ public final class Exporter {
     public static func joinedName(_ projectName: String) -> String {
         let base = AudioFiles.slug(projectName)
         return base == "sound" && !projectName.lowercased().contains("sound") ? "all-scenes" : base
+    }
+
+    private func muxAudio(
+        _ mix: Stereo, to url: URL, options o: ExportOptions, assets: URL?, seconds: Double
+    ) throws {
+        let tmp = url.deletingLastPathComponent().appendingPathComponent(
+            ".\(url.lastPathComponent).audio.\(o.format.ext)")
+        let wav = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).mix.wav")
+        defer { try? FileManager.default.removeItem(at: wav) }
+        try SceneMix.write(mix, to: wav)
+        if try SceneAudio.mux(
+            video: url, clips: [AudioRef(src: wav.path)], assets: assets, sceneDuration: seconds,
+            output: tmp, fileType: o.format.fileType)
+        {
+            try FileManager.default.removeItem(at: url)
+            try FileManager.default.moveItem(at: tmp, to: url)
+        }
     }
 
     static func checkNumbers(scene: Scene, project: Project, options o: ExportOptions) throws {

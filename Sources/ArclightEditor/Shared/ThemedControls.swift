@@ -112,27 +112,6 @@ struct ThemedCheckbox<Label: View>: View {
     }
 }
 
-struct ChipToggle: View {
-    let title: String
-    @Binding var isOn: Bool
-    @State private var hover = false
-
-    var body: some View {
-        Button {
-            isOn.toggle()
-        } label: {
-            HStack(spacing: 4) {
-                if isOn {
-                    Image(systemName: "checkmark").font(.system(size: 8.5, weight: .bold))
-                }
-                Text(title).font(UI.small.weight(isOn ? .medium : .regular))
-            }
-            .outlinedChip(hover: hover, on: isOn, padding: 8, height: 22, cornerRadius: 6)
-        }
-        .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }
-    }
-}
-
 struct HeaderChip<Label: View>: View {
     var raised = false
     var active = false

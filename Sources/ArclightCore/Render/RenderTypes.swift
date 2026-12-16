@@ -42,4 +42,5 @@ public struct RenderTargets {
     let accum: MTLTexture
     let cover: MTLTexture
     let depth: MTLTexture
+    let ovAccum: MTLTexture, ovTmp: MTLTexture
 }

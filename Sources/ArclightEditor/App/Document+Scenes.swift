@@ -107,7 +107,6 @@ extension EditorDocument {
     }
 
     func setSceneCanvas(_ size: [Int]?) { edit { $0.size = size } }
-    func setSceneFPS(_ f: Double?) { edit { $0.fps = f } }
 
     func renameProject(_ name: String) {
         let n = name.trimmingCharacters(in: .whitespaces)

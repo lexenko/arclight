@@ -30,15 +30,13 @@ struct InstallHelpView: View {
                         "Install from source (recommended)",
                         "Apps you build yourself aren't quarantined. In the Arclight folder run:",
                         "Scripts/install.sh")
-                    step(
-                        "“Arclight is damaged” or “Move to Trash”",
-                        "Click Cancel (not Move to Trash), then run this in Terminal and open Arclight again:",
-                        "xattr -cr \"\(appPath)\" && codesign --force --sign - \"\(appPath)\"")
+                    Text("If macOS reports damage or malware, stop. Discard the app and check the original release.")
+                        .font(UI.small).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
                     VStack(alignment: .leading, spacing: 6) {
                         Text("“Cannot verify the developer”").font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(UI.text)
                         Text(
-                            "Open System Settings ▸ Privacy & Security, scroll to Security and click Open Anyway next to Arclight."
+                            "If you trust the download and verified its checksum, open System Settings ▸ Privacy & Security and click Open Anyway next to Arclight."
                         )
                         .font(UI.small).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
                         Button("Open Privacy & Security") {
@@ -51,7 +49,7 @@ struct InstallHelpView: View {
                         Text("The app vanishes or quits after an update").font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(UI.text)
                         Text(
-                            "Quit Arclight before reinstalling, and don't run it from the dist/ build folder (each build deletes it). Third-party antivirus: add Arclight to its exclusions."
+                            "Quit Arclight before reinstalling, and don't run it from the dist/ build folder (each build deletes it). Check security alerts before reinstalling."
                         )
                         .font(UI.small).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
                     }

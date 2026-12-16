@@ -94,6 +94,12 @@ struct CodexStreamParser {
                 output: max(0, total.output - lastSessionTokens.output),
                 cacheRead: max(0, total.cacheRead - lastSessionTokens.cacheRead),
                 cacheWrite: max(0, total.cacheWrite - lastSessionTokens.cacheWrite))
+        } else if total.output >= lastSessionTokens.output {
+            // Prompt counters can reset (e.g. after compaction) while output keeps
+            // accumulating; count the new prompt in full but only the fresh output.
+            tokens = ChatTokens(
+                input: total.input, output: total.output - lastSessionTokens.output,
+                cacheRead: total.cacheRead, cacheWrite: total.cacheWrite)
         } else {
             tokens = total
         }

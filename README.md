@@ -1,41 +1,72 @@
 <p align="center"><img src="docs/assets/logo.png" width="120" alt="Arclight logo"></p>
 
-<h1 align="center">Arclight</h1>
+<h1 align="center">Arclight — Open-source AI creative editor for macOS</h1>
 
-<p align="center"><b>A native macOS motion-graphics editor, built to be driven by AI agents over MCP.</b></p>
+<p align="center"><b>Create illustrations, animations and 3D scenes by hand or with AI.</b></p>
 
-<p align="center"><img src="docs/assets/hero.jpg" alt="The Arclight editor with the spotlight-crowd example open: a 3D crowd under spotlights, the timeline and the inspector"></p>
+<p align="center"><img src="docs/assets/hero.jpg" alt="Night Watch in Arclight with the lighthouse beam selected, its rotation in the inspector and the scene layers on the timeline"></p>
 
-Arclight is an editor and renderer for animated explainers, statistics, kinetic typography and 3D crowd
-visuals. A scene is a small JSON file. An AI agent (Claude Code, Cursor, Codex, Hermes Agent or any other MCP client) builds
-and edits scenes through Arclight's MCP server while you watch the changes appear in the editor, and you refine them
-by hand with a timeline, keyframes and an inspector. Rendering is Metal; export is H.264, HEVC, ProRes 4444 with alpha or
-a PNG sequence.
+[Install](#install) · [Examples](#examples) · [Connect an AI agent](#connect-an-ai-agent) · [Roadmap](ROADMAP.md) · [Contribute](CONTRIBUTING.md)
 
-> **Beta.** This is Arclight 0.1.10. Expect rough edges. The project format may still
-> change before 1.0; older projects keep loading. See the [changelog](CHANGELOG.md).
+Start with a sketch, a prompt or a 3D model. Turn a poster into an animation, build motion graphics
+for a video or export a single frame. Ask the built-in chat or an AI agent connected through the
+Model Context Protocol (MCP) to make a change, then fine-tune the layers and keyframes yourself.
 
-<p align="center"><img src="docs/assets/demo.gif" alt="The kinetic-type example, rendered by Arclight"><br>
-<sub>The <code>kinetic-type</code> example, rendered by Arclight itself.</sub></p>
+> **Arclight 0.1.10 is in beta.** The optional **Thumbnails (Preview)** workspace is at an earlier stage.
+> Its tools and layout may change. The project format may evolve before 1.0, and older projects keep loading.
+> See the [changelog](CHANGELOG.md).
 
 ## Who it's for
 
-- People who make short videos with numbers, words and simple shapes (explainers, social clips, lower thirds,
-  product stings) and want to describe the change they need instead of hunting through keyframes.
-- People who already work with an AI coding agent and want it to produce video, not just code.
-- Developers who want a scriptable renderer: projects are plain folders of JSON, and the `arclight` command line
-  renders and exports them without opening a window.
+- **Illustrators and designers** can build a poster from vector shapes, type and colour palettes, then export a single frame as a PNG. A finished illustration can stay still.
+- **YouTubers, filmmakers and educators** can make the pieces that go into a longer story, from an illustrated cutaway or animated diagram to a title sequence or cover.
+- **Motion designers and 3D artists** can stage a model, light it, keyframe a camera move and export a clip or a transparent ProRes overlay.
+- **Developers and creative coders** can edit scene JSON, drive the editor from an AI agent or render a whole series from the command line.
 
-Asking an AI to "make an animation" usually means it regenerates a whole program every time you want a change.
-Arclight keeps the animation as structured data, so an agent changes only what you asked for ("make the number
-bigger" is one small edit), and your look lives in reusable theme tokens, templates and symbol packs.
+## Examples
+
+Each piece below comes with an editable project. Open a copy with **File → Open**. You can explore all three offline without an AI account.
+
+### Night Watch · 2D illustration
+
+[![Moonlit sailboat on a blue sea beneath a lighthouse and a flock of birds](docs/assets/example-night-watch.jpg)](Examples/night-watch.arclight)
+
+[Open Night Watch](Examples/night-watch.arclight) and scrub to **3.8 seconds**. The moonlight is a stack of short
+strokes that drift across the water. Select `light-cone` and change its rotation to aim the beam from the lantern.
+
+### Alpes · Animated travel poster
+
+<table>
+<tr>
+<td width="38%"><a href="Examples/social-vertical.arclight"><img src="docs/assets/example-social-vertical.jpg" alt="Swiss rail poster with a red train crossing a viaduct below a snow-covered summit"></a></td>
+<td valign="middle">
+
+A red train crosses a stone viaduct as the sun rises behind the mountains. The peaks, fir trees and arches are custom vector symbols.
+
+[Open Alpes](Examples/social-vertical.arclight) and select the `express` group. Move its last position keyframe earlier to speed up the whole train. Change the `alpineRed` theme colour to repaint the carriages and flag together.
+
+For a still poster, render **3.8 seconds** at **1080 × 1920**.
+
+</td>
+</tr>
+</table>
+
+### Still Life · 3D product animation
+
+[![A textured black rangefinder camera turns against a vermilion circle beside the words Still life](docs/assets/demo.gif)](Examples/still-life.arclight)
+
+[Open Still Life](Examples/still-life.arclight) and change `rotationY` on the `rangefinder` layer. Watch the
+lens move against the camera body while the typography stays fixed. The project includes a textured GLB adapted
+from [Camera 01 by Rajil Jose Macatangay](https://polyhaven.com/a/Camera_01) under [CC0](https://polyhaven.com/license).
+
+[Browse all 11 projects](Examples/README.md) · [Render a frame from the command line](Examples/README.md#render-from-the-command-line)
 
 ## Features
 
 - **Editor**: Metal viewport, timeline with keyframes and markers, a layer list with thumbnails, an inspector
   generated from the engine's schema, undo, autosave, revision history with restore, a cinema viewer, and
   landscape, vertical or square canvases. Keyboard shortcuts follow DaVinci Resolve (J/K/L, I/O, and so on).
-- **AI agents over MCP**: 58 tools to create projects and scenes, apply small atomic edits, preview frames,
+- **AI agents over MCP**: Create projects and scenes, apply small atomic edits, preview frames,
   check a project for problems, make artwork (`symbol_save` for vector shapes, `asset_write` for images from SVG or
   PNG/JPEG data), pull free assets and export. Every call shows up in the editor's AI panel with one-click revert,
   and you can leave notes for the agent pinned to a layer and a moment in time.
@@ -46,7 +77,8 @@ bigger" is one small edit), and your look lives in reusable theme tokens, templa
 - **Free asset library**: CC0 3D models and PBR textures from Poly Haven, CC sounds and music from Openverse, and
   motion sound effects synthesised on the device, with a `mix_check` for levels. No key, no cost.
 - **Chat in the editor**: talk to the AI inside the app, through the Anthropic API, Vercel AI Gateway, OpenAI Codex CLI (`codex exec`), Hermes Agent, Antigravity, OpenCode, Gemini CLI, or Claude CLI; it settles the brief, look, storyboard and motion with you before building a scene.
-- **YouTube thumbnails**: a second workspace (**⌘2**) with artboards, layer effects (blend modes, clipping, masks,
+- **YouTube thumbnails (Preview)** — Enable **Thumbnails (Preview)** in Quick Start or **Settings → Appearance**,
+  then press **⌘2**. Try artboards, layer effects (blend modes, clipping, masks,
   outline, shadow, glow, blur, colour adjustments), templates, A/B variants, frames pulled from your video and
   reference analysis, exported as PNG or JPG under YouTube's 2 MB limit.
 - **3D spaces**: rooms and furniture from boxes, lit 3D models (`.glb`, `.obj`, `.usdz`, pulled free from Poly
@@ -61,34 +93,15 @@ bigger" is one small edit), and your look lives in reusable theme tokens, templa
   motion blur and fades.
 - **Animation**: keyframes with easing, JavaScript expressions (`wiggle`, `smoothstep`, live repeater statistics),
   markers, and reference audio with a waveform that is mixed into exports.
-- **Sound**: sound-effect clips over the music or voiceover; the AI finds free CC sounds and music on the web,
-  synthesises motion effects (whoosh, pop, riser, impact…) on the device, speaks voiceovers, generates audio on
-  fal.ai, and marks beats and phrases to animate to.
 - **Design system**: theme tokens (`$fg`, `$accent`, `$display`, …), reusable Visual Style profiles, templates with
   parameters, and symbol packs made of SVG paths.
 - **No third-party packages**: Swift, Metal, AVFoundation and JavaScriptCore.
 
-## Examples
+## In development
 
-Nine example projects ship in [`Examples/`](Examples/README.md), each in a different style. These frames were
-rendered from them by `Scripts/screenshots.sh`.
-
-<p align="center"><img src="docs/assets/example-studio-room.jpg" alt="studio-room: an editorial 3D studio room with a sculpted monolith under a warm spotlight"><br>
-<sub><code>studio-room</code>: a 3D room built from boxes, a warm spotlight pool, fog and a smooth camera push-in</sub></p>
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/assets/example-spotlight-crowd.jpg" alt="spotlight-crowd: a 3D crowd where 38% light up"><br><sub><code>spotlight-crowd</code>: repeater, lights, fog, depth of field</sub></td>
-    <td width="50%"><img src="docs/assets/example-data-bars.png" alt="data-bars: a ridership report with counting bars"><br><sub><code>data-bars</code>: count-ups and growing bars</sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/assets/example-kinetic-type.jpg" alt="kinetic-type: bold red and white type"><br><sub><code>kinetic-type</code>: character, word and line reveals</sub></td>
-    <td><img src="docs/assets/example-three-steps-light.png" alt="three-steps-light: three cards on a light background"><br><sub><code>three-steps-light</code>: a light-theme explainer</sub></td>
-  </tr>
-</table>
-
-<p align="center"><img src="docs/assets/example-social-vertical.jpg" width="270" alt="social-vertical: a 9:16 story clip with a glowing call to action"><br>
-<sub><code>social-vertical</code>: a 1080×1920 story clip</sub></p>
+**Sound design is our main focus for the beta.** You can already import audio, time effects to movement
+and mix clips. We’re still working on how the AI handles timing, dialogue and silence across scenes.
+Try the [Alpes audio exercise](docs/sound-design.md) or follow the [roadmap](ROADMAP.md#current-focus-on-sound-design).
 
 ## Benchmarks: with vs. without Arclight
 
@@ -156,22 +169,13 @@ revision in the project's history, and stale writes are refused.
 
 ## Install
 
-Requirements: macOS 14 or later on a Mac with Metal.
+The beta ZIP targets Apple Silicon running macOS 14 or later. Building from source requires a Mac with Metal and Xcode.
 
 ### Download the release
 
-1. Download the latest `Arclight-*.zip` from the [Releases page](https://github.com/xndrpr/arclight/releases), unzip it and
-   move `Arclight.app` to `/Applications`.
-2. **The app is ad-hoc signed and not notarized**, so macOS warns the first time you open it. Open it once and
-   dismiss the warning. Then open **System Settings ▸ Privacy & Security**, scroll to *Security*, and click
-   **Open Anyway** next to "Arclight was blocked". Confirm with your password or Touch ID. (On macOS 15 and later,
-   right-click ▸ Open no longer skips this step.)
-3. If macOS says the app "is damaged" or offers *Move to Trash*, click **Cancel** and run:
-
-   ```bash
-   xattr -cr /Applications/Arclight.app
-   codesign --force --sign - /Applications/Arclight.app
-   ```
+1. Get the beta ZIP and matching SHA-256 file from [GitHub Releases](https://github.com/xndrpr/arclight/releases).
+2. [Verify the download and open the app](docs/install.md#download-the-release). The beta is ad-hoc signed and has no Apple notarization.
+3. Open a copy of [Night Watch](Examples/night-watch.arclight) and play the timeline. Try changing the colour of the moon, then render a frame. No AI account is required.
 
 ### Or build and install it yourself
 
@@ -203,6 +207,9 @@ from cumulative processing, including repeated cached input. For Codex, Arclight
 counts from the matching local session when available. It does not send that log to the provider.
 
 Choose a connection in **Settings ▸ Chat & AI**.
+
+- **OpenAI API and OpenRouter** use their own keys. Save a key in Settings or use `OPENAI_API_KEY` or `OPENROUTER_API_KEY`. Environment variables take priority.
+- **Ollama, LM Studio and llama.cpp** connect to a running local server. **Custom OpenAI-compatible** accepts an HTTPS base URL or loopback HTTP. The server must implement streaming Chat Completions. Select **Browse** to fetch models or enter an exact ID. Choose a model that supports tools for edits and vision for image previews. The server receives the conversation and project context when you send a message.
 
 - **Anthropic API**: add your key (it stays in your Keychain; usage is billed to your API account) and pick the
   model and effort.
@@ -283,7 +290,7 @@ it being built. To start the server on a particular project, pass `--project <pa
 
 ## A quick tour
 
-<p align="center"><img src="docs/assets/editor-light.jpg" alt="The editor in its light theme, with the three-steps-light example open and the headline selected"></p>
+<p align="center"><img src="docs/assets/editor-light.jpg" alt="Still Life in the light theme with the 3D camera model selected and its material settings visible"></p>
 
 - **Welcome window**: create a project, open one, or pick a recent one. New projects go to `~/Movies/Arclight` by
   default.
@@ -297,7 +304,7 @@ it being built. To start the server on a particular project, pass `--project <pa
   buttons on each row. With nothing selected it shows the scene: camera, look (post effects) and theme tokens.
 - **AI panel** (**⌥⌘A**): a floating panel with a chat, connected agents, notes for the agent, and the activity
   feed with revert.
-- **Export** (**⌘E**): H.264 or HEVC MP4, ProRes 4444 with alpha, or a PNG sequence, with the scene's audio and sound clips mixed in.
+- **Export** (**⌘E**): Export video with mixed audio as H.264, HEVC or ProRes 4444 with alpha. Choose a PNG sequence for silent frames.
 
 **Help ▸ Keyboard Shortcuts** (**?**) lists the rest. The editor comes in nine app themes (Dark, Light, Gruvbox,
 Nord, Tokyo Night and others), separate from the theme of your video.
@@ -346,6 +353,10 @@ Launch.arclight/
 
 The full property reference is generated from the engine's schema: [docs/scene-format.md](docs/scene-format.md).
 
+### Sharing a project
+
+Use **File → Export Clean Project** to make a copy without local chats, history, notes or drafts. Review media, metadata and licences before posting it. See [sharing and agent permissions](SECURITY.md#sharing-and-agent-permissions).
+
 ## Building from source
 
 You need macOS 14 or later and Xcode with the Swift 6 toolchain: the editor uses SwiftUI macros, which the
@@ -369,6 +380,8 @@ Pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, the 
 conventions, and how to add a layer type, an MCP tool, a panel or an example. Please follow the
 [code of conduct](CODE_OF_CONDUCT.md), and report security problems privately as described in
 [SECURITY.md](SECURITY.md).
+
+[Support Arclight on Ko-fi](https://ko-fi.com/ourodax)
 
 ## License
 

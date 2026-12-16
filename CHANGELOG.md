@@ -8,9 +8,25 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
-## [0.1.10] - 2026-12-15
+## [0.1.10-beta] - 2026-12-17
 
-Beta for macOS. Quick Start lets you enable the optional Thumbnails workspace. You can change it later under Settings → Appearance.
+### Highlights
+
+- Explore three editable examples. Night Watch is a moonlit coastal illustration, Alpes replaces the vertical call to action with a rail poster, and Still Life includes a textured 3D rangefinder.
+
+- Preview sounds in Assets with Play and Stop. Assigning a track to the scene is a separate action.
+- Connect OpenAI, OpenRouter, Ollama, LM Studio, llama.cpp or a custom OpenAI-compatible server. Browse available models or enter a model ID. Model support for tools and images varies.
+- Chat uses the theme accent, shows statistics once per turn and offers quote notes on assistant replies only. Asking a separate question keeps a pending choice open.
+- Inspect artwork at native resolution, compare shots across scenes and check contrast, scale and motion hierarchy.
+- Animate with group compositing, camera parallax, 2D motion blur, held poses, curved strokes, textured effects and wrapped styled text.
+- Check sound against narration and across cuts. Joined exports support project audio tracks, adjustable tails, EQ, width and gain automation.
+- Batch scene operations, shorter project updates and smaller saved transcripts reduce repeated work.
+
+See the [beta testing notes](docs/next-release.md) for examples and limitations.
+
+### Also in this beta
+
+**Thumbnails (Preview)** is an optional workspace at an earlier stage than the rest of the beta. Enable it in Quick Start or Settings → Appearance. Its tools and layout may change.
 
 - Review files with File → Export Clean Project before sharing. The copy leaves out chats, private notes, history and editor state.
 - Approve paid fal.ai jobs in a native prompt. External imports, asset replacement, scene and thumbnail deletion and exports outside the project also ask for approval through Arclight’s agent tools.
@@ -430,19 +446,15 @@ Found while preparing the release and fixed before it:
   2. Open it once and dismiss the warning. Then open **System Settings ▸ Privacy & Security**, scroll to
      *Security* and click **Open Anyway** next to "Arclight was blocked". Confirm with your password or Touch ID.
      (On macOS 15 and later, right-click ▸ Open no longer skips this step.)
-  3. If macOS says the app "is damaged" or offers *Move to Trash*, click **Cancel** and run:
-
-     ```bash
-     xattr -cr /Applications/Arclight.app
-     codesign --force --sign - /Applications/Arclight.app
-     ```
+  3. If macOS reports damage, stop and follow the [installation guide](docs/install.md).
 
   Building from source with `Scripts/install.sh` avoids the warning entirely. See
   [docs/install.md](docs/install.md). A Developer ID signed and notarized release is planned.
 - Requires macOS 14 or later on a Mac with Metal.
 - The project format may still change before 1.0. Old projects will keep loading.
 
-[Unreleased]: https://github.com/xndrpr/arclight/compare/v0.1.9...HEAD
+[Unreleased]: https://github.com/xndrpr/arclight/compare/v0.1.10-beta...HEAD
+[0.1.10-beta]: https://github.com/xndrpr/arclight/compare/v0.1.9...v0.1.10-beta
 [0.1.9]: https://github.com/xndrpr/arclight/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/xndrpr/arclight/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/xndrpr/arclight/compare/v0.1.6...v0.1.7

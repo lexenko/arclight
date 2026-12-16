@@ -37,9 +37,7 @@ extension ChatController {
                 + "Disregard your work after it and read scenes again before editing.]"
         }
         transcript.cliSession = nil
-        backend?.close()
-        backend = nil
-        backendConfig = ""
+        resetBackend()
         return files
     }
 

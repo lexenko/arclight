@@ -1,6 +1,10 @@
 # Arclight 0.1.10 beta review
 
-This is a review plan. Results have not been collected for the combined build.
+## Local checks on 2026-12-17
+
+The Apple Silicon release build passed strict Swift formatting and compiled with warnings treated as errors. The release suite reported 786 tests with one opt-in test skipped. That test passed separately with all 16 numeric edge cases enabled. Generated schema documentation matched. All 11 examples passed validation and project checks. The smoke run rendered 44 frames and completed 12 MCP requests. The ZIP passed its SHA-256 check and the extracted app passed strict signature verification.
+
+See [layer measurements](performance.md#layer-filtering-and-selection-in-0110-beta) for the scope of the speedups. The build is ad-hoc signed. Test a fresh download on a second Mac before announcing the beta. The manual editor and live provider checks below remain open.
 
 ## Editor pass
 

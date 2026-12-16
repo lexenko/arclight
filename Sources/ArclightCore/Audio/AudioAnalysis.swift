@@ -16,6 +16,13 @@ public struct AudioAnalysis: Equatable, Sendable {
     static let frame = 1024
     static let hop = 256
 
+    /// Decode the track once for both timing and full-band mix measurements.
+    public static func analyzeWithStereo(_ url: URL) throws -> (AudioAnalysis, Stereo) {
+        let buffer = try AudioFiles.decode(url)
+        let (samples, sr) = AudioFiles.mono(buffer, rate: rate)
+        return (analyze(samples: samples, sampleRate: sr), try Stereo.read(buffer, source: url))
+    }
+
     public static func analyze(_ url: URL) throws -> AudioAnalysis {
         let (x, sr) = try AudioFiles.mono(url, rate: rate)
         return analyze(samples: x, sampleRate: sr)

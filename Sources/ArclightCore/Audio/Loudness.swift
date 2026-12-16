@@ -12,9 +12,11 @@ public struct Stereo: Equatable, Sendable {
     public var duration: Double { Double(count) / Self.rate }
 
     public static func read(_ url: URL) throws -> Stereo {
-        let f = try AVAudioFile(forReading: url)
-        let src = f.processingFormat
-        guard let buf = try AudioFiles.readAll(f) else { return Stereo(count: 0) }
+        try read(AudioFiles.decode(url), source: url)
+    }
+
+    static func read(_ buf: AVAudioPCMBuffer, source url: URL) throws -> Stereo {
+        let src = buf.format
         let n = buf.frameLength
         var out = buf
         if src.sampleRate != rate {
@@ -33,7 +35,9 @@ public struct Stereo: Equatable, Sendable {
             out = o
         }
         let len = Int(out.frameLength)
-        guard let d = out.floatChannelData, len > 0 else { return Stereo(count: 0) }
+        guard let d = out.floatChannelData, len > 0 else {
+            throw RenderError.setup("no decoded samples in \(url.lastPathComponent)")
+        }
         let left = Array(UnsafeBufferPointer(start: d[0], count: len))
         let right = out.format.channelCount > 1 ? Array(UnsafeBufferPointer(start: d[1], count: len)) : left
         return Stereo(l: left, r: right)

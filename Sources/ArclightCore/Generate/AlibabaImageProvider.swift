@@ -7,6 +7,7 @@ public struct AlibabaImageProvider: ImageProvider {
     let model: String
     let endpoint: URL
     let session: URLSession
+    var cutout: @Sendable (CGImage) throws -> CGImage = { try LocalVisionProvider().removeBackground(image: $0) }
 
     public static let defaultBase = "https://token-plan.ap-southeast-1.maas.aliyuncs.com"
     public static let generationPath = "/api/v1/services/aigc/multimodal-generation/generation"
@@ -98,7 +99,7 @@ public struct AlibabaImageProvider: ImageProvider {
         req.timeoutInterval = 120
         req.httpBody = try JSONEncoder().encode(body)
 
-        let (data, resp) = try await session.data(for: req)
+        let (data, resp) = try await ProviderHTTP.data(for: req, session: session)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else {
             let msg = String(decoding: data, as: UTF8.self)
@@ -113,10 +114,15 @@ public struct AlibabaImageProvider: ImageProvider {
 
         let imgData = try await ImageHTTP.download(urlStr, session: session, provider: name)
         var image = try ImageData.decode(imgData)
+        var warnings: [String] = []
         if options.transparent {
-            image = (try? LocalVisionProvider().removeBackground(image: image)) ?? image
+            do {
+                image = try cutout(image)
+            } catch {
+                warnings.append("background removal failed (\(error)); the image is still opaque")
+            }
         }
-        return GeneratedImage(image: image, model: "alibaba/\(chosen)")
+        return GeneratedImage(image: image, model: "alibaba/\(chosen)", warnings: warnings)
     }
 
     public func fill(image: CGImage, mask: CGImage, prompt: String, seed: Int?) async throws -> CGImage {

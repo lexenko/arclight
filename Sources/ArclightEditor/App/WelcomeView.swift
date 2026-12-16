@@ -20,14 +20,21 @@ struct WelcomeView: View {
                 Button("v\(ArclightVersion.number) · \(ArclightVersion.stage.uppercased())") {
                     (NSApp.delegate as? AppDelegate)?.showNews(nil)
                 }
-                .buttonStyle(PillButtonStyle(compact: true)).help("What’s new")
-                Text("Motion graphics, with or without AI.").font(UI.font).foregroundStyle(UI.dim)
+                .font(UI.small).foregroundStyle(UI.dim).buttonStyle(.plain).cursor(.pointingHand).help("What’s new")
                 Spacer()
-                Button("New Project", action: new).buttonStyle(PillButtonStyle(primary: true))
-                Button("Open…", action: open).buttonStyle(PillButtonStyle())
-                Button("Quick Start Tutorial") { (NSApp.delegate as? AppDelegate)?.showTutorial(nil) }
+                Button(action: new) { Text("New Project").frame(maxWidth: .infinity) }
+                    .buttonStyle(PillButtonStyle(primary: true))
+                Button(action: open) { Text("Open Project…").frame(maxWidth: .infinity) }
                     .buttonStyle(PillButtonStyle())
-                FeedbackButtons()
+                Button {
+                    (NSApp.delegate as? AppDelegate)?.showTutorial(nil)
+                } label: {
+                    Label("Quick Start", systemImage: "book").font(UI.font).foregroundStyle(UI.label2)
+                        .frame(maxWidth: .infinity).frame(height: 26).contentShape(Rectangle())
+                }.buttonStyle(.plain).cursor(.pointingHand)
+                Spacer()
+                Hairline()
+                SupportFooter()
             }
             .padding(22).frame(width: 250, alignment: .leading)
             Hairline(vertical: true)

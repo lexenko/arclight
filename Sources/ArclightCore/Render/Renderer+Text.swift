@@ -4,39 +4,13 @@ import Metal
 import simd
 
 extension Renderer {
-    static func formatText(_ n: EvalNode) -> String {
-        var text = n.str("text", "")
-        if text.contains("{v}") {
-            let v = n.num("value", 0), dec = max(0, Int(n.num("decimals", 0)))
-            var s = String(format: "%.\(dec)f", v)
-            if let sep = n.props["thousands"]?.string, !sep.isEmpty {
-                let parts = s.split(separator: ".", maxSplits: 1).map(String.init)
-                var intPart = parts[0], neg = false
-                if intPart.hasPrefix("-") { neg = true; intPart.removeFirst() }
-                var grouped = ""
-                for (i, c) in intPart.reversed().enumerated() {
-                    if i > 0 && i % 3 == 0 { grouped.append(contentsOf: sep.reversed()) }; grouped.append(c)
-                }
-                s = (neg ? "-" : "") + String(grouped.reversed()) + (parts.count > 1 ? "." + parts[1] : "")
-            }
-            text = text.replacingOccurrences(of: "{v}", with: s)
-        }
-        return n.bool("uppercase", false) ? text.uppercased() : text
-    }
-
     func layout(_ n: EvalNode) -> TextLayout {
-        let text = Renderer.formatText(n)
-        let font = n.str("font", evaluator.resolve("$display").string ?? "Helvetica-Bold")
-        let size = n.num("size", 100), tracking = n.num("tracking", 0), lh = n.num("lineHeight", 1.1)
-        let align = n.str("align", "left")
-        let tabular = n.bool("tabular", false)
-        let key = "\(text)|\(font)|\(size)|\(tracking)|\(lh)|\(align)|\(tabular)"
-        if let l = layouts[key] { return l }
-        if layouts.count > 512 { layouts.removeAll() }
-        let l = TextLayout(
-            text: text, fontName: font, size: size, tracking: tracking, lineHeight: lh, align: align, tabular: tabular)
-        layouts[key] = l
-        return l
+        let input = TextLayoutInput(n, evaluator: evaluator)
+        if let cached = layouts[input] { return cached }
+        if layouts.count >= 512 { layouts.removeAll() }
+        let layout = input.layout()
+        layouts[input] = layout
+        return layout
     }
 
     struct GlyphQuad {
@@ -55,7 +29,11 @@ extension Renderer {
     }
 
     func glyphsTouch(_ n: EvalNode, pxScale: Float) -> Bool {
-        n.num("tracking", 0) < 0 && layout(n).minInkGap < 0.5 / CGFloat(max(pxScale, 1e-6))
+        let l = layout(n)
+        let nodeTracking = CGFloat(n.num("tracking", 0))
+        let tracking = l.runs.map { $0.tracking ?? nodeTracking }.min() ?? nodeTracking
+        guard tracking < 0, l.runs.allSatisfy({ $0.color == nil }) else { return false }
+        return l.minInkGap < 0.5 / CGFloat(max(pxScale, 1e-6))
     }
 
     func drawTextUnion(
@@ -85,7 +63,7 @@ extension Renderer {
         let l = layout(n)
         guard !l.glyphs.isEmpty else { return [] }
         let size = n.num("size", 100)
-        let color = textColor(n)
+        let nodeColor = textColor(n)
 
         let rv = n.props["reveal"]?.object
         let mode = rv?["by"]?.string ?? "char"
@@ -129,6 +107,7 @@ extension Renderer {
             }
             let alpha = n.opacity * unitAlpha
             guard alpha > 0.0001 else { continue }
+            let color = l.runs.isEmpty ? nodeColor : l.runs[g.run].color ?? nodeColor
             let rect = SIMD4<Float>(
                 Float(g.x + e.ox / e.scale), Float(g.baseline - (e.oy + CGFloat(e.h)) / e.scale),
                 Float(CGFloat(e.w) / e.scale), Float(CGFloat(e.h) / e.scale))

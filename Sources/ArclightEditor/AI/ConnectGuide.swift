@@ -121,7 +121,7 @@ enum MCPHarness: String, CaseIterable, Identifiable, Sendable {
         case .opencode: return .opencode
         case .codex: return .codexCLI
         case .hermes: return .hermes
-        case .api, .gateway, .cli: return .claudeCode
+        case .openAI, .openRouter, .ollama, .lmStudio, .llamaCpp, .compatible, .api, .gateway, .cli: return .claudeCode
         }
     }
 

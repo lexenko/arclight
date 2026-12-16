@@ -19,6 +19,22 @@ A colour is "#RRGGBB", "#RRGGBBAA", [r, g, b, a] (0–1), a name, a theme token 
 | `opacity` | number | `1` | 0 = invisible, 1 = solid. Multiplies down to children. |
 | `visible` | bool | `true` | Hide the layer without deleting it. Not animatable. |
 | `3d` | bool | `false` | Render through the scene camera into the 3D layer (inherited by children). Not animatable. |
+| `parallax` | number (px) | `0` | Depth on a 2D camera group's plane: 0 moves with the camera, positive lags (farther), negative leads (nearer). |
+| `step` | number | `1` | Hold each pose for N frames (2 = animate on twos). Applies to this layer and its children. Not animatable. |
+
+## Effects for text, shape, symbol, image and group layers
+
+| Property | Kind | Default | Description |
+|---|---|---|---|
+| `blend` | "normal"\|"multiply"\|"screen"\|"overlay"\|"softLight"\|"add"\|"color" | `"normal"` | How the layer mixes with what's under it (Photoshop blend modes). Not animatable. |
+| `clip` | bool | `false` | Clip to the layer below (Photoshop clipping mask): only shows where that layer is. Not animatable. |
+| `mask` | {mask} |  | Show this layer only where another layer is. `false` turns it off. |
+| `effects` | {effects} |  | Outline, drop shadow, glow, blur. |
+| `adjust` | {adjust} |  | Brightness, contrast, saturation, hue and temperature. `false` turns it off. |
+| `key` | {key} |  | Remove a background colour (ink) or key by brightness (luma). `false` turns it off. |
+| `duotone` | {duotone} |  | Map brightness onto two colours. `false` turns it off. |
+| `grain` | {grain} |  | Textured film grain on this layer. `false` turns it off. |
+| `boil` | {boil} |  | Hand-drawn line wobble (re-traced edges). `false` turns it off. |
 
 ## `text` — Text
 
@@ -31,6 +47,9 @@ Type with kinetic reveals and count-ups. x is the align point; y is the top of t
 | `size` | number (px) | `100` | Font size. |
 | `color` | color | `"$fg"` | Text colour. |
 | `align` | "left"\|"center"\|"right" | `"left"` | Alignment around x. |
+| `maxWidth` | number (px) | `0` | Wrap text at this width. Zero disables wrapping. |
+| `valign` | "top"\|"middle"\|"bottom" | `"top"` | Vertical anchor for the text block. |
+| `runs` | JSON |  | Inline spans [{text,font,size,bold,italic,tracking,color}]. Overrides plain text. |
 | `tracking` | number (px) | `0` | Extra space between letters. |
 | `lineHeight` | number | `1.1` | Line spacing as a multiple of size. |
 | `uppercase` | bool | `false` | Render in capitals. |
@@ -42,11 +61,11 @@ Type with kinetic reveals and count-ups. x is the align point; y is the top of t
 
 ## `shape` — Shape
 
-Rectangle, ellipse or line. Rect/ellipse are centred on x,y; a line starts at x,y.
+Rectangle, ellipse, line or cubic Bezier. Rect/ellipse are centred on x,y; a line or curve starts at x,y.
 
 | Property | Kind | Default | Description |
 |---|---|---|---|
-| `shape` | "rect"\|"ellipse"\|"line" | `"rect"` | Kind of shape. Not animatable. |
+| `shape` | "rect"\|"ellipse"\|"line"\|"bezier" | `"rect"` | Kind of shape. Not animatable. |
 | `width` | number (px) | `200` | Width (rect/ellipse). |
 | `height` | number (px) | `200` | Height (rect/ellipse). |
 | `radius` | number (px) | `0` | Corner radius (rect). |
@@ -54,7 +73,9 @@ Rectangle, ellipse or line. Rect/ellipse are centred on x,y; a line starts at x,
 | `stroke` | color |  | Outline colour (line colour for lines). |
 | `strokeWidth` | number (px) | `0` | Outline / line thickness. |
 | `to` | [dx, dy] | `[200,0]` | Line end, relative to its start. |
-| `trim` | [start, end] | `[0,1]` | Visible part of a line, 0–1 (animate to draw on). |
+| `trim` | [start, end] | `[0,1]` | Visible part of a line or curve, 0–1 (animate to draw on). |
+| `c1` | [dx, dy] | `[50,-50]` | First Bezier control relative to start. |
+| `c2` | [dx, dy] | `[150,50]` | Second Bezier control relative to start. |
 | `cap` | "butt"\|"round" | `"butt"` | Line ends. |
 
 ## `symbol` — Symbol
@@ -84,9 +105,11 @@ A picture from the project's assets/ folder, centred on x,y.
 
 ## `group` — Group
 
-Moves, fades and times its children together (children set "parent").
+Moves, fades and times its children together (children set "parent"). Add blend, mask, effects or a 2D camera to composite the whole group as one layer.
 
-_Only the common properties._
+| Property | Kind | Default | Description |
+|---|---|---|---|
+| `camera` | {camera2D} |  | 2D camera (zoom/pan) over the group's children, with parallax. `false` turns it off. |
 
 ## `repeater` — Repeater
 
@@ -267,11 +290,12 @@ Glow around bright areas (light pools, flashes).
 
 ### `motionBlur` object
 
-Averages several sub-frames for the 3D layer (export only; cost × samples).
+Average sub-frames in full-quality renders. Enable overlay for 2D motion.
 
 | Property | Kind | Default | Description |
 |---|---|---|---|
-| `samples` | integer | `3` | Sub-frames per frame. |
+| `overlay` | bool | `false` | Include 2D layers in sub-frame sampling. |
+| `samples` | integer | `1` | Sub-frames per frame. |
 | `shutter` | number | `0.5` | Shutter as a fraction of a frame (0.5 = 180°). |
 
 ### `fade` object
@@ -316,6 +340,10 @@ Reference audio (voiceover, music): plays with the scene and is mixed into expor
 | `reverse` | bool | `false` | Play backwards. |
 | `pan` | number | `0` | Stereo position: −1 left, 1 right. |
 | `duck` | number (dB) | `0` | Lower this clip by so much while the scene audio is speaking (music under a voice: 6–12). |
+| `role` | "voice"\|"music"\|"ambience"\|"sfx" |  | Audio stem role. |
+| `eq` | [low, mid, high] |  | Three band gain, −18 to +18 dB. |
+| `width` | number | `1` | Stereo width, 0 mono, 1 original. |
+| `automation` | JSON |  | Gain envelope [[clip seconds, multiplier 0…4], …], strictly increasing times. |
 | `mute` | bool | `false` | Leave out of exports. |
 
 ### `sound` object
@@ -341,6 +369,10 @@ A sound clip (whoosh, pop, stinger, extra voice line) mixed over the reference a
 | `reverse` | bool | `false` | Play backwards. |
 | `pan` | number | `0` | Stereo position: −1 left, 1 right. |
 | `duck` | number (dB) | `0` | Lower this clip by so much while the scene audio is speaking (music under a voice: 6–12). |
+| `role` | "voice"\|"music"\|"ambience"\|"sfx" |  | Audio stem role. |
+| `eq` | [low, mid, high] |  | Three band gain, −18 to +18 dB. |
+| `width` | number | `1` | Stereo width, 0 mono, 1 original. |
+| `automation` | JSON |  | Gain envelope [[clip seconds, multiplier 0…4], …], strictly increasing times. |
 | `mute` | bool | `false` | Leave out of exports. |
 
 ### `reveal` object
@@ -370,6 +402,18 @@ Where each unit starts before animating to its rest state.
 | `scale` | number | `1` | Starting scale. |
 | `rotation` | number (°) | `0` | Starting rotation. |
 | `skew` | number (°) | `0` | Starting slant, easing to upright. |
+
+### `camera2D` object
+
+A 2D camera over the group's children: zoom and pan, with per-child parallax.
+
+| Property | Kind | Default | Description |
+|---|---|---|---|
+| `zoom` | number | `1` | Magnification of the focal plane. |
+| `x` | number (px) | `0` | Horizontal pan. |
+| `y` | number (px) | `0` | Vertical pan. |
+| `center` | [x, y] | `[0,0]` | Zoom pivot in the group's pixels. |
+| `distance` | number (px) | `1000` | Parallax strength: larger = weaker depth effect. |
 
 ### `item` object
 
@@ -517,4 +561,109 @@ One face of a box.
 | `color` | color |  | Colour (tints the image when there is one). |
 | `src` | image file |  | Image stretched over the face (or tiled with tile). Not animatable. |
 | `tile` | [u, v] | `[1,1]` | How many times the image repeats across the face. |
+
+### `mask` object
+
+Another layer used as this layer's mask; the mask layer itself is not drawn.
+
+| Property | Kind | Default | Description |
+|---|---|---|---|
+| `node` | string |  | Id of the mask layer. Not animatable. |
+| `mode` | "alpha"\|"luma" | `"alpha"` | Use the mask's opacity, or its brightness. Not animatable. |
+| `invert` | bool | `false` | Show the layer where the mask is NOT. Not animatable. |
+
+### `effects` object
+
+Layer effects, drawn under the layer (blur applies to the layer itself).
+
+| Property | Kind | Default | Description |
+|---|---|---|---|
+| `outline` | {outline} |  | Outer stroke. `false` turns it off. |
+| `dropShadow` | {dropShadow} |  | Drop shadow. `false` turns it off. |
+| `glow` | {glow} |  | Outer glow. `false` turns it off. |
+| `blur` | number (px) | `0` | Gaussian blur of the layer. |
+
+### `outline` object
+
+Stroke around the layer's outer edge — the cut-out 'sticker' look of thumbnails.
+
+| Property | Kind | Default | Description |
+|---|---|---|---|
+| `color` | color | `"#FFFFFF"` | Outline colour. |
+| `width` | number (px) | `12` | Thickness. |
+| `opacity` | number | `1` | Opacity. |
+
+### `dropShadow` object
+
+Soft shadow behind the layer.
+
+| Property | Kind | Default | Description |
+|---|---|---|---|
+| `color` | color | `"#000000"` | Shadow colour. |
+| `x` | number (px) | `0` | Horizontal offset. |
+| `y` | number (px) | `12` | Vertical offset. |
+| `blur` | number (px) | `24` | Softness. |
+| `opacity` | number | `0.6` | Opacity. |
+
+### `glow` object
+
+Coloured light around the layer.
+
+| Property | Kind | Default | Description |
+|---|---|---|---|
+| `color` | color | `"$accent"` | Glow colour. |
+| `radius` | number (px) | `30` | Size. |
+| `intensity` | number | `1` | Strength. |
+
+### `adjust` object
+
+Colour adjustments for this layer only.
+
+| Property | Kind | Default | Description |
+|---|---|---|---|
+| `brightness` | number | `0` | Lighter / darker. |
+| `contrast` | number | `1` | 1 = unchanged. |
+| `saturation` | number | `1` | 0 = grey, 1 = unchanged. |
+| `hue` | number (°) | `0` | Hue rotation. |
+| `temperature` | number | `0` | Cooler (−) / warmer (+). |
+
+### `key` object
+
+Key out a colour or a brightness range.
+
+| Property | Kind | Default | Description |
+|---|---|---|---|
+| `mode` | "ink"\|"luma" | `"ink"` | ink: remove the key colour (paper) leaving the ink. luma: keep the bright areas. Not animatable. |
+| `color` | color | `"#FFFFFF"` | Key colour for ink (the paper to remove). |
+| `tolerance` | number | `0.1` | Ink: how close to the key colour still gets removed. Luma: brightness threshold. |
+| `softness` | number | `0.1` | Edge softness of the key. |
+| `invert` | bool | `false` | Keep what would be removed. Not animatable. |
+
+### `duotone` object
+
+Two-colour ramp by brightness.
+
+| Property | Kind | Default | Description |
+|---|---|---|---|
+| `shadows` | color | `"#000000"` | Colour for dark areas. |
+| `highlights` | color | `"#FFFFFF"` | Colour for bright areas. |
+
+### `grain` object
+
+Clumped film grain (reads as stock, not per-pixel static).
+
+| Property | Kind | Default | Description |
+|---|---|---|---|
+| `amount` | number | `0.1` | Grain strength. |
+| `size` | number (px) | `2` | Grain clump size. |
+| `rate` | number (fps) | `12` | How often the grain re-rolls (0 = static). |
+
+### `boil` object
+
+Hand-drawn wobble: edges re-roll on a stepped clock like re-traced animation.
+
+| Property | Kind | Default | Description |
+|---|---|---|---|
+| `amount` | number (px) | `1.5` | Wobble amplitude. |
+| `rate` | number (fps) | `8` | How often the wobble re-rolls (0 = static). |
 

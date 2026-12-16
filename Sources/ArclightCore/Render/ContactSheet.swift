@@ -4,6 +4,14 @@ import Foundation
 import ImageIO
 
 public enum ContactSheet {
+    /// Long edge of the inline sheet returned to the agent; the saved PNG keeps full resolution.
+    public static let maxReturnEdge = 1280
+    /// Cross-scene budget: at most this many scenes and this many total frames per sheet.
+    public static let maxScenes = 6
+    public static let maxFrames = 12
+    /// Long edge of a native 1:1 pixel-inspection crop.
+    public static let maxInspectionEdge = 1280
+
     public static func render(
         renderer: Renderer, scene: Scene, project: Project, assets: URL?,
         times: [Double], scale: Double
@@ -12,6 +20,30 @@ public enum ContactSheet {
             try renderer.image(scene: scene, project: project, assets: assets, time: $0, scale: scale)
         }
         return try tile(frames, labels: times.map { String(format: "t=%.2fs", $0) })
+    }
+
+    /// Screen-space bounds (canvas px, top-left origin) of a node at a time, for `focus` crops.
+    /// Returns nil when the node is not visible then or has no measurable 2D bounds.
+    public static func nodeBounds(
+        _ scene: Scene, project: Project, node id: String, time: Double, expr: ExprEngine = ExprEngine()
+    ) -> CGRect? {
+        let ev = Evaluator(theme: scene.theme(over: project.theme), expr: expr)
+        guard let n = ev.evaluate(scene, T: time).first(where: { $0.node.id == id }) else { return nil }
+        return SceneCritic.screenBounds(n, evaluator: ev)
+    }
+
+    /// High-quality downscale so the long edge is at most `maxEdge`; returns the image unchanged
+    /// when it already fits. Used only for the inline return, never for the saved file.
+    public static func downscaled(_ img: CGImage, maxEdge: Int) -> CGImage {
+        let long = max(img.width, img.height)
+        guard maxEdge > 0, long > maxEdge else { return img }
+        let k = Double(maxEdge) / Double(long)
+        let w = max(1, Int((Double(img.width) * k).rounded()))
+        let h = max(1, Int((Double(img.height) * k).rounded()))
+        guard let ctx = ImageData.context(w, h) else { return img }
+        ctx.interpolationQuality = .high
+        ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return ctx.makeImage() ?? img
     }
 
     public static func tile(_ frames: [CGImage], labels: [String]) throws -> CGImage {

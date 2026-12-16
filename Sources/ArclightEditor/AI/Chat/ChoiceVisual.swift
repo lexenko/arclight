@@ -18,7 +18,10 @@ struct ChoiceVisual: View {
                 } else {
                     HStack(spacing: 3) {
                         ForEach(Array((times ?? visual.times).enumerated()), id: \.offset) { _, t in
-                            frame(frames.image(doc, scene, t, width), aspect)
+                            frame(
+                                frames.image(doc, scene, t, width), aspect,
+                                failed: frames.isFailed(scene, t, width),
+                                retry: { frames.retryFrame(scene, t, width) })
                         }
                     }
                 }
@@ -38,31 +41,50 @@ struct ChoiceVisual: View {
                 let imgs = times.map { frames.image(doc, scene, $0, width) }
                 let ready = imgs.compactMap { $0 }.count
                 let picked = imgs[i] ?? imgs[..<i].reversed().compactMap { $0 }.first ?? imgs.compactMap { $0 }.first
-                frame(picked, aspect)
-                    .overlay(alignment: .bottomLeading) {
-                        if ready < times.count {
-                            GeometryReader { g in
-                                Rectangle()
-                                    .fill(UI.ai.opacity(0.75))
-                                    .frame(
-                                        width: g.size.width * CGFloat(ready) / CGFloat(max(1, times.count)),
-                                        height: 2)
-                            }
-                            .frame(height: 2)
-                            .allowsHitTesting(false)
+                frame(
+                    picked, aspect, failed: frames.isFailed(scene, times[i], width),
+                    retry: { frames.retryFrame(scene, times[i], width) }
+                )
+                .overlay(alignment: .bottomLeading) {
+                    if ready < times.count {
+                        GeometryReader { g in
+                            Rectangle()
+                                .fill(UI.ai.opacity(0.75))
+                                .frame(
+                                    width: g.size.width * CGFloat(ready) / CGFloat(max(1, times.count)),
+                                    height: 2)
                         }
+                        .frame(height: 2)
+                        .allowsHitTesting(false)
                     }
+                }
             } else {
-                frame(frames.image(doc, scene, times[i], width), aspect)
+                frame(
+                    frames.image(doc, scene, times[i], width), aspect,
+                    failed: frames.isFailed(scene, times[i], width),
+                    retry: { frames.retryFrame(scene, times[i], width) })
             }
         }
     }
 
-    private func frame(_ img: CGImage?, _ aspect: Double) -> some View {
+    private func frame(
+        _ img: CGImage?, _ aspect: Double, failed: Bool = false, retry: (() -> Void)? = nil
+    )
+        -> some View
+    {
         ZStack {
             Checker().opacity(0.5)
             if let img {
                 Image(decorative: img, scale: 1).resizable().interpolation(.medium).aspectRatio(contentMode: .fit)
+            } else if failed {
+                VStack(spacing: 4) {
+                    Image(systemName: "exclamationmark.triangle").font(.system(size: 11)).foregroundStyle(UI.warning)
+                    if let retry {
+                        Button("Retry", action: retry).buttonStyle(PillButtonStyle(compact: true))
+                    } else {
+                        Text("Preview failed").font(UI.small).foregroundStyle(UI.faint)
+                    }
+                }
             } else {
                 ProgressView().controlSize(.small)
             }

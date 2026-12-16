@@ -13,6 +13,14 @@ extension Schema {
                 Field("size", .number(min: 1, unit: "px"), "Font size.", default: 100),
                 Field("color", .color, "Text colour.", default: "$fg"),
                 Field("align", .choice(["left", "center", "right"]), "Alignment around x.", default: "left"),
+                Field(
+                    "maxWidth", .number(min: 0, unit: "px"), "Wrap text at this width. Zero disables wrapping.",
+                    default: 0),
+                Field(
+                    "valign", .choice(["top", "middle", "bottom"]), "Vertical anchor for the text block.",
+                    default: "top"),
+                Field(
+                    "runs", .json, "Inline spans [{text,font,size,bold,italic,tracking,color}]. Overrides plain text."),
                 Field("tracking", .number(step: 0.5, unit: "px"), "Extra space between letters.", default: 0),
                 Field("lineHeight", .number(min: 0.1, step: 0.05), "Line spacing as a multiple of size.", default: 1.1),
                 Field("uppercase", .bool, "Render in capitals.", default: false),
@@ -26,10 +34,12 @@ extension Schema {
             ], is3D: false),
         NodeSchema(
             type: "shape", label: "Shape", icon: "square.on.circle",
-            doc: "Rectangle, ellipse or line. Rect/ellipse are centred on x,y; a line starts at x,y.",
+            doc:
+                "Rectangle, ellipse, line or cubic Bezier. Rect/ellipse are centred on x,y; a line or curve starts at x,y.",
             fields: [
                 Field(
-                    "shape", .choice(["rect", "ellipse", "line"]), "Kind of shape.", default: "rect", animatable: false),
+                    "shape", .choice(["rect", "ellipse", "line", "bezier"]), "Kind of shape.", default: "rect",
+                    animatable: false),
                 Field("width", .number(min: 0, unit: "px"), "Width (rect/ellipse).", default: 200),
                 Field("height", .number(min: 0, unit: "px"), "Height (rect/ellipse).", default: 200),
                 Field("radius", .number(min: 0, unit: "px"), "Corner radius (rect).", default: 0),
@@ -40,8 +50,15 @@ extension Schema {
                     "to", .vector(labels: ["dx", "dy"], unit: "px"), "Line end, relative to its start.",
                     default: [200, 0]),
                 Field(
-                    "trim", .vector(labels: ["start", "end"]), "Visible part of a line, 0–1 (animate to draw on).",
+                    "trim", .vector(labels: ["start", "end"]),
+                    "Visible part of a line or curve, 0–1 (animate to draw on).",
                     default: [0, 1]),
+                Field(
+                    "c1", .vector(labels: ["dx", "dy"], unit: "px"), "First Bezier control relative to start.",
+                    default: [50, -50]),
+                Field(
+                    "c2", .vector(labels: ["dx", "dy"], unit: "px"), "Second Bezier control relative to start.",
+                    default: [150, 50]),
                 Field("cap", .choice(["butt", "round"]), "Line ends.", default: "butt"),
             ], is3D: false),
         NodeSchema(
@@ -86,7 +103,13 @@ extension Schema {
             ], is3D: false),
         NodeSchema(
             type: "group", label: "Group", icon: "folder",
-            doc: "Moves, fades and times its children together (children set \"parent\").", fields: [], is3D: false),
+            doc:
+                "Moves, fades and times its children together (children set \"parent\"). Add blend, mask, effects or a 2D camera to composite the whole group as one layer.",
+            fields: [
+                Field(
+                    "camera", .object(camera2D), "2D camera (zoom/pan) over the group's children, with parallax.",
+                    canDisable: true)
+            ], is3D: false),
         NodeSchema(
             type: "repeater", label: "Repeater", icon: "circle.grid.3x3",
             doc:
@@ -212,10 +235,86 @@ extension Schema {
     public static func node(_ type: String) -> NodeSchema? { nodes.first { $0.type == type } }
 
     public static func fields(for type: String) -> [Field] {
-        transform + (effectTypes.contains(type) ? layerEffects : []) + (node(type)?.fields ?? [])
+        var f = transform + motionCommon
+        if effectTypes.contains(type) || type == "group" { f += layerEffects + motionEffects }
+        return f + (node(type)?.fields ?? [])
     }
 
     public static let effectTypes: Set<String> = ["text", "shape", "symbol", "image"]
+
+    public static let motionCommon: [Field] = [
+        Field(
+            "parallax", .number(unit: "px"),
+            "Depth on a 2D camera group's plane: 0 moves with the camera, positive lags (farther), negative leads (nearer).",
+            default: 0, advanced: true),
+        Field(
+            "step", .number(min: 1, step: 1),
+            "Hold each pose for N frames (2 = animate on twos). Applies to this layer and its children.", default: 1,
+            animatable: false, advanced: true),
+    ]
+
+    public static let motionEffects: [Field] = [
+        Field(
+            "key", .object(keyObject), "Remove a background colour (ink) or key by brightness (luma).", canDisable: true
+        ),
+        Field("duotone", .object(duotoneObject), "Map brightness onto two colours.", canDisable: true),
+        Field("grain", .object(grainObject), "Textured film grain on this layer.", canDisable: true),
+        Field("boil", .object(boilObject), "Hand-drawn line wobble (re-traced edges).", canDisable: true),
+    ]
+
+    static let camera2D = ObjectSchema(
+        "camera2D", "A 2D camera over the group's children: zoom and pan, with per-child parallax.",
+        [
+            Field("zoom", .number(min: 0.01, step: 0.05), "Magnification of the focal plane.", default: 1),
+            Field("x", .number(unit: "px"), "Horizontal pan.", default: 0),
+            Field("y", .number(unit: "px"), "Vertical pan.", default: 0),
+            Field(
+                "center", .vector(labels: ["x", "y"], unit: "px"), "Zoom pivot in the group's pixels.", default: [0, 0]),
+            Field(
+                "distance", .number(min: 1, unit: "px"), "Parallax strength: larger = weaker depth effect.",
+                default: 1000, advanced: true),
+        ])
+
+    static let keyObject = ObjectSchema(
+        "key", "Key out a colour or a brightness range.",
+        [
+            Field(
+                "mode", .choice(["ink", "luma"]),
+                "ink: remove the key colour (paper) leaving the ink. luma: keep the bright areas.", default: "ink",
+                animatable: false),
+            Field("color", .color, "Key colour for ink (the paper to remove).", default: "#FFFFFF"),
+            Field(
+                "tolerance", .number(min: 0, max: 1, step: 0.01),
+                "Ink: how close to the key colour still gets removed. Luma: brightness threshold.", default: 0.1),
+            Field("softness", .number(min: 0, max: 1, step: 0.01), "Edge softness of the key.", default: 0.1),
+            Field("invert", .bool, "Keep what would be removed.", default: false, animatable: false),
+        ])
+
+    static let duotoneObject = ObjectSchema(
+        "duotone", "Two-colour ramp by brightness.",
+        [
+            Field("shadows", .color, "Colour for dark areas.", default: "#000000"),
+            Field("highlights", .color, "Colour for bright areas.", default: "#FFFFFF"),
+        ])
+
+    static let grainObject = ObjectSchema(
+        "grain", "Clumped film grain (reads as stock, not per-pixel static).",
+        [
+            Field("amount", .number(min: 0, max: 1, step: 0.01), "Grain strength.", default: 0.1),
+            Field("size", .number(min: 1, max: 16, step: 0.5, unit: "px"), "Grain clump size.", default: 2),
+            Field(
+                "rate", .number(min: 0, max: 60, step: 1, unit: "fps"), "How often the grain re-rolls (0 = static).",
+                default: 12),
+        ])
+
+    static let boilObject = ObjectSchema(
+        "boil", "Hand-drawn wobble: edges re-roll on a stepped clock like re-traced animation.",
+        [
+            Field("amount", .number(min: 0, max: 20, step: 0.5, unit: "px"), "Wobble amplitude.", default: 1.5),
+            Field(
+                "rate", .number(min: 0, max: 60, step: 1, unit: "fps"), "How often the wobble re-rolls (0 = static).",
+                default: 8),
+        ])
 
     public static func field(_ type: String, _ name: String) -> Field? { fields(for: type).first { $0.name == name } }
 

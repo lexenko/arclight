@@ -1,0 +1,19 @@
+{
+  "name": "Still Life",
+  "size": [
+    1920,
+    1080
+  ],
+  "fps": 30,
+  "scenes": [
+    "main"
+  ],
+  "theme": {
+    "bg": "#efdfc0",
+    "fg": "#211913",
+    "accent": "#ed4925",
+    "display": "HelveticaNeue-Bold",
+    "body": "Menlo-Bold",
+    "italic": "HelveticaNeue-BoldItalic"
+  }
+}

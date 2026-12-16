@@ -2,7 +2,7 @@ import Foundation
 
 public enum ChatPrompt {
     public static let workflowSummary = """
-        For scene edits use scene_get (outline or ids), scene_apply (batch only the changes), then inspect checks. For new scenes build all layers with scene_create. Use guide("quickstart") once if unfamiliar, then only missing topics. Fix critic errors and check one render_frames contact sheet at scale 0.25, or a single frame for a small edit.
+        Use workspace_tool for additional tools by name. For scene edits use scene_get (outline or ids), scene_apply (batch only the changes), then inspect checks. For new scenes build all layers with scene_create. Use guide("quickstart") once if unfamiliar, then only missing topics. Fix critic errors and check one render_frames contact sheet at scale 0.25, or a single frame for a small edit.
         """
 
     public static func system(instructions: String, projectPath: String) -> String {
@@ -16,7 +16,7 @@ public enum ChatPrompt {
             For a cut, inspect outgoing last frame and incoming first frame on both sides of the edit. Review continuity hints for scale, position, color and type. Preserve deliberate contrasts. Consult guide("patterns") for reusable compositions and transitions or guide("motion") for layered motion. Avoid invented captions, cards and static slides. Separate moving planes and use transparent cutouts.
             Top left origin, y down. Text anchors at alignment and cap top, shapes/images at center, line endpoints use relative offsets. Layer keys use local time T-in. Set out before the next beat. For 3D use guide("space").
             Check image_status before generation. Prefer existing assets, library_search/import, on-device tools, native image_gen or Alibaba Token Plan. Require explicit consent before paid fal.ai calls, then wait for native approval. Never silently switch to paid generation.
-            You cannot hear. Use guide("sound"), free sound_synth or licensed sound_search first. Measure levels and run mix_check after sound edits. For alternatives use ask_choice stage "sound" and record feedback via sound_notes.
+            You cannot hear. Before spotting, check project_get for audioDirection. Clarify unknown external voice/music and spots versus soundscape once when material. Respect intentional silence, vary cue families across cuts, and time attacks to movement. Use guide("sound"), free sound_synth or licensed sound_search first. Measure levels and run mix_check after sound edits. For alternatives use ask_choice stage "sound" and record feedback via sound_notes.
             \(notes)
             """
     }
@@ -92,7 +92,9 @@ public enum ChatPrompt {
         style: RequestStyle, effort: ChatEffort, system: String, tools: [MCPToolInfo], messages: [JSONValue],
         web: Bool = false
     ) -> (body: JSONValue, beta: [String]) {
-        let mappedTools = tools.sorted { $0.name < $1.name }.map { tool($0, eager: style.eagerInputStreaming) }
+        let mappedTools = tools.filter { $0.name != ChatChoice.toolName && $0.name != ChatPlan.toolName }.sorted {
+            $0.name < $1.name
+        }.map { tool($0, eager: style.eagerInputStreaming) }
         var body: [String: JSONValue] = [
             "model": .string(style.modelID),
             "max_tokens": .number(Double(style.maxTokens)),

@@ -44,9 +44,11 @@ struct SettingsView: View {
             ZStack {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(Self.help(tab)).font(UI.font).foregroundStyle(UI.label2).fixedSize(
-                            horizontal: false, vertical: true)
-                        Hairline()
+                        if tab != "About" {
+                            Text(Self.help(tab)).font(UI.font).foregroundStyle(UI.label2).fixedSize(
+                                horizontal: false, vertical: true)
+                            Hairline()
+                        }
                         switch tab {
                         case "About": AboutSettings()
                         case "Project": if let doc { ProjectSettings(doc: doc) }

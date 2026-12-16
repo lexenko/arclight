@@ -31,6 +31,16 @@ import Testing
         #expect(LayerTree.rows(s, selection: nil, pinned: false).isEmpty)
     }
 
+    @Test func selectionIgnoresMissingParentsAndStopsAtCycles() {
+        let s = scene([
+            Node(id: "a", type: "group", parent: "b"), Node(id: "b", type: "group", parent: "a"),
+            Node(id: "c", type: "shape", parent: "missing"),
+        ])
+        #expect(LayerTree.topLevel(s, ["a", "missing", "c"]) == ["a", "c"])
+        #expect(LayerTree.topLevel(s, ["a", "b", "c"]) == ["c"])
+        #expect(LayerTree.rows(s, selection: nil, filter: " SHAPE ", pinned: false).map(\.id) == ["c"])
+    }
+
     @Test func subtreeAndTopLevelKeepArrayOrder() {
         let s = scene([
             Node(id: "g", type: "group"), Node(id: "x", type: "shape"), Node(id: "a", type: "shape", parent: "g"),
