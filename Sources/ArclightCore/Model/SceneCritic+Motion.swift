@@ -29,7 +29,7 @@ extension SceneCritic {
                 guard let rect = screenBounds(n, evaluator: ev), rect.width > 0, rect.height > 0 else { continue }
                 let inter = rect.intersection(canvas)
                 guard !inter.isNull, inter.width > 0, inter.height > 0 else { continue }
-                let area = rect.width * rect.height
+                let area = Double(rect.width * rect.height)
                 guard (inter.width * inter.height) / area >= 0.5 else { continue }
                 guard !(rect.width >= 0.9 * W && rect.height >= 0.9 * H) else { continue }
                 guard area >= areaMin, max(rect.width, rect.height) >= longMin else { continue }
