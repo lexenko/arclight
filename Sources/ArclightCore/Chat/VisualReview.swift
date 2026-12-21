@@ -90,9 +90,11 @@ struct VisualReview {
         Set reject when a professional illustrator would need to redo that aspect before publication.
         Anatomy: inspect every visible body part, including partial figures at the edges. Trace joint to tip. \
         Can you distinguish the digits, their attachment and how they grip or bear weight? Reject fused or \
-        untraceable anatomy even in a recognisable pose. If absent say so and pass.
+        untraceable anatomy even in a recognisable pose. Check the load, pressure and scale at contact. \
+        Surface detail can disguise impossible weight or an artificial grip. If absent say so and pass.
         Drawing: trace silhouettes, connections, intersections and repeated forms. Look for stray fragments, \
-        false contacts, inconsistent construction and detail disguising crude shapes.
+        false contacts, inconsistent construction and detail disguising crude shapes. Check whether the \
+        subject and environment share a believable perspective, material response and lighting logic.
         Colour: judge hierarchy and readability. Reject competing accents, effects that obscure form or \
         violations of explicit colour constraints. Respect intentional abstraction.
         Put up to three separate staging or story defects in findings, each with a one-based frame number and \
@@ -176,23 +178,37 @@ struct VisualReview {
 
     init?(_ choice: ChatChoice, brief: String, firstPass: Bool = false) {
         guard choice.stage == .look || choice.stage == .storyboard,
-            !choice.options.isEmpty, choice.options.allSatisfy({ $0.visual?.loop == false })
+            !choice.options.isEmpty,
+            choice.options.allSatisfy({ $0.visual != nil && (choice.stage == .look || $0.visual?.loop == false) })
         else { return nil }
         pass = firstPass ? (choice.stage == .look ? .readLooks : .readStoryboard) : .verify
         self.choice = choice
         var samples: [(String, Double)] = []
         var groups: [String] = []
+        var motionGroups: [String] = []
         for visual in choice.options.compactMap(\.visual) {
             let start = samples.count + 1
             samples += visual.times.map { (visual.scene, $0) }
-            groups.append("\(start)–\(samples.count)")
+            let range = "\(start)–\(samples.count)"
+            groups.append(range)
+            if visual.loop { motionGroups.append(range) }
         }
         guard !samples.isEmpty, samples.count <= ContactSheet.maxFrames else { return nil }
         frames = samples
         let kind = choice.stage == .look ? "Alternative looks" : "Storyboard sequences"
         visibleBrief = firstPass ? "" : brief
         let palette = choice.stage == .look ? Self.paletteCheck + "\n" : ""
-        let order = "\(Self.craft)\n\(palette)\(kind), image groups: \(groups.joined(separator: ", ")).\n"
+        var order = "\(Self.craft)\n\(palette)\(kind), image groups: \(groups.joined(separator: ", ")).\n"
+        if !motionGroups.isEmpty {
+            order += """
+                Images \(motionGroups.joined(separator: ", ")) sample motion. Read each group in order. What changed, and \
+                what visible event caused it? Flag an unmoving illustration disguised by camera drift, broken \
+                contacts, or an unexplained jump in form. Respect purposeful holds, cuts and abstraction. \
+                You cannot judge playback smoothness from stills. Compare the staging without texture, \
+                palette and type. If alternatives repeat the camera, pose and reveal, report that in findings \
+                unless a controlled comparison is requested.
+                """ + "\n"
+        }
         switch pass {
         case .readLooks: prompt = order + Self.lookScreening
         case .readStoryboard: prompt = order + Self.screening

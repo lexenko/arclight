@@ -10,6 +10,8 @@ import Testing
         let system = ChatPrompt.system(instructions: Guide.instructions, projectPath: "test")
         #expect(system.contains(ArtDirection.standard))
         #expect(system.contains(ArtDirection.artwork))
+        #expect(system.contains(ArtDirection.motion))
+        #expect(ArtDirection.guide.contains(ArtDirection.motion))
         #expect(ArtDirection.guide.contains(ArtDirection.artwork))
         #expect(!system.contains("guide(\"patterns\")"))
         #expect(Guide.topic("patterns") != nil)
@@ -38,6 +40,9 @@ import Testing
             let study = ArtDirection.study(for: id)
             let prompt = ArtDirection.opening(for: id)
             #expect(study.technique != study.alternative)
+            #expect(study.action != study.otherAction)
+            #expect(prompt.contains(study.action))
+            #expect(prompt.contains(study.otherAction))
             #expect(prompt.contains(study.technique))
             #expect(prompt.contains(study.alternative))
             #expect(prompt.contains(study.light))
@@ -244,6 +249,76 @@ import Testing
         #expect(DraftImages.compositionHint([black, white, black]) == nil)
         #expect(DraftImages.compositionHint([white, white, white]) != nil)
         #expect(DraftImages.compositionHint([white, white, black, black, black]) != nil)
+    }
+
+    @Test func loopSamplingPreservesPlaybackTime() {
+        for duration in [0.5, 2.2, 5.0, 9.0] {
+            let times = ChatChoice.Visual.loopTimes(duration: duration)
+            #expect(times.count <= 40)
+            for (index, time) in times.enumerated() {
+                let t = time + duration / Double(times.count) / 2
+                #expect(ChatChoice.Visual.loopIndex(elapsed: t, duration: duration, count: times.count) == index)
+                #expect(
+                    ChatChoice.Visual.loopIndex(elapsed: duration + t, duration: duration, count: times.count) == index)
+            }
+            #expect(ChatChoice.Visual.loopIndex(elapsed: duration, duration: duration, count: times.count) == 0)
+        }
+    }
+
+    @Test func movingLooksRequireOneOrderedSheetAndReachTheIndependentReviewer() throws {
+        let project = try TempProject("loop-review")
+        defer { project.remove() }
+        let server = MCPServer(projectPath: project.url.path, chat: true)
+        @discardableResult func call(_ name: String, _ args: [String: JSONValue]) throws -> String {
+            let tool = try #require(server.tools.first { $0.name == name })
+            return try tool.run(args).compactMap { $0["text"]?.string }.joined()
+        }
+        try call(
+            "scene_create",
+            [
+                "id": "tilt", "draft": true, "duration": 2,
+                "nodes": [["type": "text", "id": "word", "text": "Turn", "x": 200, "y": 200]],
+            ])
+        func card(_ times: JSONValue) -> [String: JSONValue] {
+            [
+                "stage": "look", "question": "How does it feel?",
+                "options": [["id": "a", "title": "A", "visual": ["scene": "tilt", "loop": true, "times": times]]],
+            ]
+        }
+        for samples: JSONValue in [[0], [0, 1], [0, 1, 1], [1, 0, 1.5], [0, 1, 3]] {
+            #expect(throws: ToolError.self) { try call("ask_choice", card(samples)) }
+        }
+        let input = card([0, 0.6, 1.7])
+        try call("render_frames", ["scene": "tilt", "times": [0, 0.6]])
+        try call("render_frames", ["scene": "tilt", "time": 1.7])
+        #expect(throws: ToolError.self) { try call("ask_choice", input) }
+        try call("render_frames", ["scene": "tilt", "times": [1.7, 0.6, 0]])
+        #expect(throws: ToolError.self) { try call("ask_choice", input) }
+        try call("render_frames", ["scene": "tilt", "times": [0, 0.6, 1.7]])
+        #expect(try call("ask_choice", input).contains("Shown"))
+        let choice = try ChatChoice.parse(id: "x", input: input)
+        #expect(choice.resultText(.init(picked: ["a"])).contains("1.7"))
+        let blind = try #require(VisualReview(choice, brief: "secret", firstPass: true))
+        #expect(blind.frames.map(\.time) == [0, 0.6, 1.7])
+        #expect(!blind.prompt.contains("secret"))
+        #expect(blind.prompt.contains("What changed"))
+        #expect(VisualReview(choice, brief: "Action")?.frames.count == 3)
+        try call("scene_apply", ["scene": "tilt", "ops": [["op": "set", "id": "word", "text": "New"]]])
+        #expect(throws: ToolError.self) { try call("ask_choice", input) }
+    }
+
+    @Test func motionPreviewsRemainIndependentFromLookReview() throws {
+        let loop: JSONValue = ["title": "Test", "visual": ["scene": "draft", "loop": true]]
+        let motion = try ChatChoice.parse(
+            id: "m", input: ["stage": "motion", "question": "Timing?", "options": [loop]])
+        #expect(motion.options.first?.visual?.loop == true)
+        #expect(VisualReview(motion, brief: "") == nil)
+        let moving: JSONValue = ["title": "A", "visual": ["scene": "draft", "loop": true, "times": [0, 1, 2]]]
+        for options: JSONValue in [[loop], [moving, ["title": "Missing"]], [moving, moving, moving, moving, moving]] {
+            #expect(throws: ChatChoiceError.self) {
+                try ChatChoice.parse(id: "l", input: ["stage": "look", "question": "Which?", "options": options])
+            }
+        }
     }
 
     @Test func storyboardCannotSilentlyOmitFrames() {

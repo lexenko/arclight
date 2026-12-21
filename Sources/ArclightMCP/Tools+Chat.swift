@@ -26,7 +26,7 @@ extension MCPServer {
         var comparisons: [Set<UUID>] = []
         for visual in visuals {
             let scene = try store.scene(visual.scene)
-            if !visual.loop, let t = visual.times.first(where: { $0 > scene.duration }) {
+            if !visual.loop || choice.stage == .look, let t = visual.times.first(where: { $0 > scene.duration }) {
                 throw ToolError("\(scene.id): \(t)s is outside the preview. Pick a time from 0 to \(scene.duration)s.")
             }
             let times = visual.loop ? ChatChoice.Visual.loopTimes(duration: scene.duration) : visual.times
@@ -40,9 +40,9 @@ extension MCPServer {
             if choice.stage == .look, !visual.loop, times.count == 1, let time = times.first {
                 comparisons.append(review?.comparisons(at: time) ?? [])
             }
-            if choice.stage == .storyboard || (choice.stage == .look && !visual.loop) {
-                if review?.covers(times, together: choice.stage == .storyboard) != true {
-                    stale.insert("\(scene.id) at times \(times)")
+            if choice.stage == .storyboard || choice.stage == .look {
+                if review?.covers(visual.times, together: choice.stage == .storyboard || visual.loop) != true {
+                    stale.insert("\(scene.id) at times \(visual.times)")
                 }
             } else if review?.inspected == false {
                 stale.insert(scene.id)
@@ -62,7 +62,9 @@ extension MCPServer {
             let instruction =
                 choice.stage == .storyboard
                 ? "Render all proposed times in order on one full render_frames sheet per storyboard"
-                : "Use full render_frames sheets"
+                : visuals.contains(where: \.loop)
+                    ? "Use full render_frames sheets with all three times in order for each moving Look"
+                    : "Use full render_frames sheets"
             throw ToolError(
                 "\(instruction) to review the latest revision of \(stale.sorted().joined(separator: ", ")), then ask again."
             )

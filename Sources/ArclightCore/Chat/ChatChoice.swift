@@ -28,6 +28,14 @@ public struct ChatChoice: Codable, Equatable, Sendable {
 
         public static let loopFPS: Double = 15
 
+        // The 40-frame cache cap reduces sampling density, never the duration of the shot.
+        public static func loopIndex(elapsed: Double, duration: Double, count: Int) -> Int {
+            guard count > 1, elapsed.isFinite, elapsed > 0 else { return 0 }
+            let period = max(0.1, duration)
+            let phase = elapsed.truncatingRemainder(dividingBy: period) / period
+            return min(count - 1, Int(phase * Double(count)))
+        }
+
         public static func loopTimes(duration: Double) -> [Double] {
             let d = max(0.1, duration)
             let n = Int(max(2, min(40, (d * loopFPS).rounded())))
@@ -111,7 +119,8 @@ public struct ChatChoice: Codable, Equatable, Sendable {
                 ],
                 "loop": [
                     "type": "boolean",
-                    "description": "Play as a looping motion preview (use true for motion stage)",
+                    "description":
+                        "Play a preview. For a moving Look also supply three ordered times for review. Use loop:true for motion stage.",
                 ],
             ],
             "required": ["scene"],
@@ -194,6 +203,13 @@ public struct ChatChoice: Codable, Equatable, Sendable {
                 }
                 let loop = v["loop"]?.bool ?? (stage == .motion && !hasExplicitTimes)
                 guard times.count <= 8 else { throw ChatChoiceError("option \(oid): supply at most 8 times per strip") }
+                if stage == .look && loop {
+                    guard times.count == 3, times[0] < times[1], times[1] < times[2] else {
+                        throw ChatChoiceError(
+                            "option \(oid): for a moving Look supply three increasing times for setup, action and result"
+                        )
+                    }
+                }
                 visual = Visual(scene: scene, times: times, loop: loop)
             }
             var sound: Sound?
@@ -214,6 +230,15 @@ public struct ChatChoice: Codable, Equatable, Sendable {
         }
         if stage == .storyboard, options.isEmpty || options.contains(where: { $0.visual?.loop != false }) {
             throw ChatChoiceError("each storyboard needs a visual with still times")
+        }
+        if stage == .look, options.contains(where: { $0.visual?.loop == true }) {
+            guard options.allSatisfy({ $0.visual != nil }),
+                options.compactMap(\.visual).reduce(0, { $0 + $1.times.count }) <= ContactSheet.maxFrames
+            else {
+                throw ChatChoiceError(
+                    "moving Looks need a visual per option and at most \(ContactSheet.maxFrames) review frames in total"
+                )
+            }
         }
         if stage == .sound, !options.isEmpty, options.contains(where: { $0.sound == nil }) {
             throw ChatChoiceError("at the sound stage every option needs a sound to play")
@@ -263,6 +288,7 @@ public struct ChatChoice: Codable, Equatable, Sendable {
                     guard stage == .look, let visual = option.visual, let time = visual.times.first else {
                         return title
                     }
+                    if visual.loop { return "\(title) [scene \(visual.scene), motion at \(visual.times)s]" }
                     return "\(title) [scene \(visual.scene), t=\(time)s]"
                 }.joined(separator: " and ")
                 + "."

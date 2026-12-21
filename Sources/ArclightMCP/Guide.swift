@@ -6,9 +6,9 @@ enum Guide {
         a prop, time of day or light source to justify it? Keep the action and find a different pattern of \
         light, dark and saturation that makes it clear. Specify the new palette positively in generation \
         prompts. Leave the discarded palette out. Respect specified colours and references.
-        Before spending time on details, test the hardest part. If its pose, surface or anatomy carries the \
-        image, obtain that artwork first. Check silhouette and palette in the actual composition. Continue \
-        directly without another pitch.
+        Before making assets for an event, test the plan. What is the state before it happens? Which \
+        layer changes and what stays fixed? If your first pitch only describes the aftermath, revise the \
+        staging now. Keep any required still deliverables. Continue directly without another pitch.
         """
 
     static let instructions = """
@@ -403,11 +403,17 @@ enum Guide {
         approved brief require every version to convey. Vary what is open. For an open style, the alternatives should read as different films \
         even as small monochrome thumbnails. Respect an established look. If only one property is in question, \
         isolate it. Describe the visible difference and its effect in one short sentence per option.
-           - Use scene_create with draft:true per option. Test token changes in its scene-local theme. After the last edit \
-        compare the stills together at the exact card times with render_frames {shots:[{scene:"look-a",times:[0.5]},{scene:"look-b",times:[0.5]}]}. \
-        Check the small unlabelled images for hierarchy. Read required copy and inspect uncertain details in colour. \
-        Repair or replace weak options and recheck the full set before presenting. \
-        Use ask_choice with visual {scene:"look-a",time:0.5} for a still at 0.5s.
+           - Use scene_create with draft:true per option. Test token changes in its scene-local theme.
+           - For a film where the idea depends on motion, make a \
+        short playable study of ONE change (about 2 s). Animate the action in editable layers. Generate only the \
+        artwork you need for them. A camera drift over finished art cannot demonstrate a change in the subject. \
+        Show the lead-in, decisive instant and consequence. Hold the result. Render these three distinct times \
+        together in order with render_frames per draft, then ask_choice with visual \
+        {scene:"look-a",loop:true,times:[0.2,0.9,1.8]} using your actual times. In the note explain what carries \
+        into the next shot. Timing choices can wait for Motion. For open alternatives that share the same \
+        blocking after stripping away surface, font and palette, restage the weaker one before asking.
+           - For a still request or a static design decision use visual {scene:"look-a",time:0.5}. Compare all still \
+        drafts in one render_frames call with shots, one time per draft. After any repair inspect all card times again.
            - On feedback, preserve what worked and revise the disputed part. Keep tentative interpretations in the draft. \
         Use style_set for approved decisions. Use add_avoid only for explicit exclusions that apply across the project.
         3. Storyboard (stage "storyboard"): in the chosen look, 3–6 beats of the scene in order as ONE still draft ("board", 1s per beat for layout inspection only) \

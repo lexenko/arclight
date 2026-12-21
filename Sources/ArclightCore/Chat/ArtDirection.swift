@@ -3,10 +3,10 @@ public enum ArtDirection {
     /// Keep the initial instructions and standalone MCP guide in agreement.
     public static let artwork = """
         Choose the source of each visible part before drawing. Reuse good supplied or approved art first. \
-        For new figurative illustration, anatomy, organic detail or photographic material, check image_status \
-        and use an allowed image generator for the subject even in the first draft. Prefer native image_gen \
+        For new figurative illustration, anatomy, organic detail or photographic material, use an allowed \
+        image generator for the subject even in the first draft. Prefer native image_gen \
         when available. Import its saved path via asset_import. Never re-encode or retry after access is denied. \
-        Keep interacting parts together for a convincing pose. Request transparent cutouts for \
+        Group only parts that keep a fixed pose. Request transparent cutouts for \
         independently moving subjects. Build type, precise diagrams and continuous geometry with editor layers. \
         Reserve SVG for graphic shapes, patterns or requested vector work. Never approximate complex subjects \
         with piles of primitives or hand-coded paths. If generation is unavailable or disallowed, simplify the \
@@ -14,11 +14,26 @@ public enum ArtDirection {
         and cost limits. Never switch to a paid service without approval.
         """
 
+    public static let motion = """
+        For motion, design the change first. What can the viewer discover only as time passes? Which \
+        familiar shortcut would hide the hard part? Pick the instant most likely to look fake. If a pose, \
+        surface or environment depends on detail you cannot sustain, try another viewpoint, a graphic \
+        interpretation or the visible consequence. Preserve required subjects. Before adding a performer, \
+        ask what the object alone could express. Let an optional actor stay offscreen when the result tells \
+        us what they did. A rigid photographic cutout cannot act, flex or change perspective. \
+        Before generating, decide what must move relative to what. Keep those parts out of the same \
+        image. For an enabled Look stage, show the event happening in a loop with three review times. \
+        Reserve stills for static choices and still requests. Can the viewer follow the action without \
+        captions or a zoom?
+        """
+
     public static let standard = """
         For new open art direction call guide({topic:"direction", treatment:"…"}) before making assets. \
         Use topic "art_direction" for direct builds. State the intended visual idea and how the main subject \
-        will be made. For open colour identify the predictable stock palette to set aside in this \
-        treatment. Skip the pitch for edits, references and settled looks.
+        will be made. For motion include the change and riskiest detail. For open alternatives pitch two \
+        different actions or viewpoints before naming media. For open colour identify the \
+        predictable stock palette to set aside in this treatment. Skip the pitch for edits, references and settled looks.
+        \(motion)
         \(artwork)
         """
 
@@ -26,17 +41,21 @@ public enum ArtDirection {
         # Motion art direction
         Honour the brief, references and approved work. Find a specific visual idea for this moment. \
         Decide which silhouette the viewer should recognise first. Remove anything that competes with it.
+        \(motion)
         \(artwork)
 
         For open colour, test the proposed palette before generating. Why this hue? Try a concrete substitute \
         at equal lightness and contrast. What would the image lose? If the same answer fits both, you have \
         justified contrast alone. Find a colour decision in this scene's material, light or graphic process. \
         Specify that relationship in the image prompt and check that it survives the render. Preserve requested \
-        colours. Give each option its own staging and visual language unless comparing one controlled variation.
+        colours. For open alternatives describe each in verbs with all style adjectives removed. If the \
+        descriptions match, restage one. Change the viewer’s position, reveal or cause of the next shot. \
+        Respect requested comparisons and fixed action.
 
         Inspect every result at viewing size and close up. Trace edges, overlaps, joints, contacts and repeated \
-        structures. Replace a failing asset or change technique before presenting. Carry the approved artwork \
-        through the cuts. Check that the audience can see each change without captions.
+        structures. Would you believe the weight, grip, light and scale without the finish? Distrust \
+        convincing texture on unconvincing construction. Replace a failing asset or change technique \
+        before presenting. Carry the approved artwork through the cuts. Check that the audience can see each change without captions.
         """
 
     public static let stillReview = """
@@ -86,8 +105,9 @@ extension ArtDirection {
             Carry the selected relationship into generation prompts and the rendered scene. If the brief \
             fixes the palette or calls for controlled variants, follow it instead.
             Light study: \(start.light)
-            A possible hand: \(start.technique). Camera study: \(start.viewpoint)
-            If exploring another open Look, consider \(start.alternative).
+            A possible medium: \(start.technique). Camera study: \(start.viewpoint)
+            Motion study: \(start.action)
+            For another open Look, consider \(start.alternative). Try a different way of moving: \(start.otherAction)
             Never save these suggestions as preferences. Ignore for edits and nonvisual requests.
             </creative_direction>
             """
@@ -101,6 +121,8 @@ extension ArtDirection {
         let otherColour: String
         let alternative: String
         let story: String
+        let action: String
+        let otherAction: String
     }
 
     static func study(for conversation: String) -> Study {
@@ -151,6 +173,17 @@ extension ArtDirection {
             "Follow one distinctive movement. Find it again in a different subject at a different scale. Make the match in their silhouettes without adding a graphic symbol.",
             "Work backwards from a small, unexpected consequence. Plant its cause in the first image. Make the last shot change how we read the first.",
         ]
+        // Alternatives change how an event unfolds, independently of the drawing medium.
+        let actions = [
+            "Take the characteristic gesture of the subject. Let the whole composition adopt its rhythm and direction.",
+            "Make a path record the motion that generated it. Let the trace become the next shape.",
+            "Cut on a moving shape. Its contour and velocity carry the eye into a different scale or place.",
+            "Let an edge travel across the frame. The same edge means something else when it emerges.",
+            "Hold the world still. Move one rigid cutout past another and let the occlusion expose the event.",
+            "Accumulate a physical trace in uneven bursts. Pause where the pattern breaks.",
+            "Make a repeated action establish a rhythm. A single missed beat changes what we expect.",
+            "Let a material resist a force, yield abruptly, then settle with a visible consequence.",
+        ]
         var seed = conversation.utf8.reduce(UInt64(0)) { ($0 &* 31) &+ UInt64($1) }
         func pick(_ choices: [String]) -> String {
             let count = UInt64(choices.count)
@@ -164,8 +197,11 @@ extension ArtDirection {
         let alternative = pick(materials.filter { $0 != technique })
         let story = pick(stories)
         let colour = pick(colours)
+        let otherColour = pick(colours.filter { $0 != colour })
+        let action = pick(actions)
         return Study(
             technique: technique, viewpoint: viewpoint, light: light, colour: colour,
-            otherColour: pick(colours.filter { $0 != colour }), alternative: alternative, story: story)
+            otherColour: otherColour, alternative: alternative, story: story,
+            action: action, otherAction: pick(actions.filter { $0 != action }))
     }
 }

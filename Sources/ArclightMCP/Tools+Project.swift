@@ -39,7 +39,7 @@ extension MCPServer {
                 ),
                 "treatment": prop(
                     "string",
-                    "For open art direction, describe the idea, subject technique and, if colour is open, the stock palette to avoid. Omit for an established look."
+                    "For open art direction, describe the idea, technique, hardest visible change in a film and, if colour is open, the stock palette to avoid. Omit for an established look."
                 ),
             ]), readOnly: true
         ) { [unowned self] a in

@@ -9,6 +9,7 @@ struct ChoiceVisual: View {
     var width: Double = 320
     var times: [Double]?
     var inspectText = false
+    @State private var playbackStart: Date?
 
     var body: some View {
         Group {
@@ -48,17 +49,19 @@ struct ChoiceVisual: View {
     private func loop(_ scene: Scene, _ aspect: Double) -> some View {
         let times = ChoiceFrames.loopTimes(scene)
         return SwiftUI.TimelineView(.animation(minimumInterval: 1 / ChoiceFrames.loopFPS, paused: !playing)) { ctx in
-            let i =
-                playing
-                ? Int(ctx.date.timeIntervalSinceReferenceDate * ChoiceFrames.loopFPS) % times.count : times.count / 2
             if playing {
                 let imgs = times.map { frames.image(doc, scene, $0, width) }
                 let ready = imgs.compactMap { $0 }.count
-                let picked = imgs[i] ?? imgs[..<i].reversed().compactMap { $0 }.first ?? imgs.compactMap { $0 }.first
+                let elapsed = playbackStart.map { ctx.date.timeIntervalSince($0) } ?? 0
+                let i = ChatChoice.Visual.loopIndex(elapsed: elapsed, duration: scene.duration, count: times.count)
+                let failed = ready == times.count ? nil : times.first { frames.isFailed(scene, $0, width) }
                 frame(
-                    picked, aspect, failed: frames.isFailed(scene, times[i], width),
-                    retry: { frames.retryFrame(scene, times[i], width) }
+                    failed == nil ? imgs[i] : nil, aspect, failed: failed != nil,
+                    retry: { if let failed { frames.retryFrame(scene, failed, width) } }
                 )
+                .onChange(of: ready == times.count, initial: true) { _, complete in
+                    playbackStart = complete ? ctx.date : nil
+                }
                 .overlay(alignment: .bottomLeading) {
                     if ready < times.count {
                         GeometryReader { g in
@@ -73,6 +76,7 @@ struct ChoiceVisual: View {
                     }
                 }
             } else {
+                let i = times.count / 2
                 frame(
                     frames.image(doc, scene, times[i], width), aspect,
                     failed: frames.isFailed(scene, times[i], width),

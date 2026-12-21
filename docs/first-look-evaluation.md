@@ -19,6 +19,19 @@ Run an ordinary prompt through the configured editor backend with the actual gen
 - Replay identical Look images blind, with an open brief and with the same palette explicitly requested. Include a legible image with a generic grade, a restrained graphic treatment and a familiar palette with convincing reflected light. Keep the author’s descriptions out of the review.
 - Check the suggested equal-contrast substitution and the visible evidence separately. A possible alternative hue alone should never force a redraw. A stock grade needs a concrete objection. An exact palette requirement should preserve the colours while leaving anatomy, drawing and readability checks active. Record missed defects and false rejections separately.
 
+### Check the idea in motion
+
+For an event, keep the playable draft and the three inspection times. Ask a blind viewer to describe the change and what caused it. Check the full clip at speed for weight, contact, holds and the transition out. A three-frame reading cannot establish smoothness. Include a deliberately still graphic brief and a controlled comparison to check for unwanted animation or restaging.
+
+Compare alternatives using descriptions without colours, typefaces or media. If the same action, camera and reveal remain, record a repeated idea unless the brief fixed them. Record what the artist actually changed after critique. Keep failed attempts in the evaluation.
+
+#### Sources for motion studies
+
+- [Ordinary Folk’s process](https://www.ordinaryfolk.co/process) and [Animade’s production stages](https://archive.animade.tv/scoops/the-stages-of-animation-production-ultimate-guide) distinguish design exploration, an animatic and finished animation. Arclight’s short Look tests one uncertain action early. It leaves sequence and timing decisions open.
+- [Pentagram’s PayPal identity](https://www.pentagram.com/work/paypal/story) derives movement from everyday use. [EDP](https://www.pentagram.com/work/edp) builds a graphic mark from the trace of a motion. Test these as different ways of finding the underlying action.
+- [McLaren’s technical notes at the National Film Board of Canada](https://www3.nfb.ca/archives_mclaren/notech/NT_EN.pdf#page=31) describe independently animated paper elements. Ask which pieces must separate before generating a single illustration.
+- [Kuntzel and Deygas on title design](https://cdn.artofthetitle.com/title/catch-me-if-you-can/) provide a study in connecting graphic elements across shots. Identify what carries the eye forward without borrowing the original imagery.
+
 ## Capture the first delivery
 
 1. Send the original prompt exactly once. For a look-only experiment enable just Look in Ask first. For a normal workflow keep the default stages, confirm the initial brief unchanged, and record that extra interaction. Record an unnecessary clarification, failed tool, refusal to proceed or missing card as an outcome.
