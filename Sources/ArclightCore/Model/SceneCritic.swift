@@ -66,6 +66,8 @@ public enum SceneCritic {
         guard scene.duration > 0 else { return [] }
         let theme = scene.theme(over: project.theme)
         let ev = Evaluator(theme: theme, expr: expr)
+        ev.variant = project.activeVariant
+        ev.fps = scene.fps ?? project.fps
         let (cw, ch) = project.size(for: scene)
         let W = Double(cw), H = Double(ch)
         let times = sampleTimes(scene)

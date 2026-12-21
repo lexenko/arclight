@@ -576,7 +576,7 @@ import Testing
         #expect(turn.tokensPerSecond == nil)
         turn.tokens = ChatTokens(input: 100, output: 200)
         turn.finished = t0.addingTimeInterval(10)
-        #expect(abs((turn.tokensPerSecond ?? 0) - 20.0) < 1e-6)
+        #expect(turn.tokensPerSecond == nil)  // Wall time includes tools and user pauses.
         turn.modelTime = 4.0
         #expect(abs((turn.tokensPerSecond ?? 0) - 50.0) < 1e-6)
         turn.tokens.output = 0

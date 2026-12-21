@@ -64,8 +64,9 @@ public enum ProjectScript {
                 "\(i + 1). \(sc.id) rev=\(sc.rev) nodes=\(sc.nodes.count) audio=\(sc.audibleClips.count) \(sc.duration)s \(w)x\(h)@\(sc.fps ?? store.project.fps) \(assets.prefix(120)) \(beats.prefix(90))"
             )
         }
-        if !store.draftScenes.isEmpty {
-            lines.append("Drafts: " + store.draftScenes.prefix(8).map(\.id).joined(separator: ", "))
+        let previews = store.previewDrafts
+        if !previews.isEmpty {
+            lines.append("Preview drafts: " + previews.prefix(8).map(\.id).joined(separator: ", "))
         }
         if let direction = store.project.audioDirection {
             lines.append(
