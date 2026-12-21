@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${VERSION:-0.1.10-beta}"
+VERSION="${VERSION:-0.1.11-beta}"
 BUNDLE_VERSION="${VERSION%%-*}"
 OUTPUT="dist"
 APP_NAME="Arclight"

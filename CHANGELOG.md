@@ -8,10 +8,17 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
+## [0.1.11-beta] - 2026-12-21
+
+This maintenance update makes briefs easier to read and protects work when you restore a scene, share a project or export a new version.
+
+**For scripts and MCP clients** choose a fresh output path for every export. A file that already exists is now preserved.
+
 ### Chat
 
 - Briefs use larger, higher-contrast text and spaced paragraphs. The choice banner keeps Reply in chat and Show visible in narrow panels.
 - Live speed is marked as an estimate and appears only while enough text is streaming. The counter clears during tool calls, pauses and pending choices. Finished turns use output tokens and model time when available.
+- Local preview builds show a Preview label. The app and command line report the packaged version.
 
 ### Project and export safety
 
@@ -469,7 +476,8 @@ Found while preparing the release and fixed before it:
 - Requires macOS 14 or later on a Mac with Metal.
 - The project format may still change before 1.0. Old projects will keep loading.
 
-[Unreleased]: https://github.com/xndrpr/arclight/compare/v0.1.10-beta...HEAD
+[Unreleased]: https://github.com/xndrpr/arclight/compare/v0.1.11-beta...HEAD
+[0.1.11-beta]: https://github.com/xndrpr/arclight/compare/v0.1.10-beta...v0.1.11-beta
 [0.1.10-beta]: https://github.com/xndrpr/arclight/compare/v0.1.9...v0.1.10-beta
 [0.1.9]: https://github.com/xndrpr/arclight/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/xndrpr/arclight/compare/v0.1.7...v0.1.8
