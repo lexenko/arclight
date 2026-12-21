@@ -5,16 +5,21 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${VERSION:-0.1.11-beta}"
+# Release jobs supply the tag. Local builds follow the newest versioned changelog entry.
+VERSION="${VERSION:-$(awk '/^## \[[0-9]/ {print substr($2, 2, length($2)-2); exit}' CHANGELOG.md)}"
+[[ "$VERSION" =~ '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' ]] || { echo "Invalid version: $VERSION" >&2; exit 2; }
 BUNDLE_VERSION="${VERSION%%-*}"
 OUTPUT="dist"
 APP_NAME="Arclight"
-if [[ -n "${ARCLIGHT_PREVIEW:-}" ]]; then
-  # Keep development builds separate from installed or previously packaged previews.
-  [[ "$ARCLIGHT_PREVIEW" =~ '^[a-zA-Z0-9][a-zA-Z0-9._-]*$' ]] || exit 2
-  OUTPUT="dist/$ARCLIGHT_PREVIEW"
-  APP_NAME="Arclight Preview"
+# Keep local packages separate without changing the display name of a release candidate.
+PACKAGE="${ARCLIGHT_PREVIEW:-${ARCLIGHT_PACKAGE:-}}"
+if [[ -n "$PACKAGE" ]]; then
+  [[ "$PACKAGE" =~ '^[a-zA-Z0-9][a-zA-Z0-9._-]*$' ]] || exit 2
+  OUTPUT="dist/$PACKAGE"
   [[ ! -L "$OUTPUT" ]] || exit 2
+fi
+if [[ -n "${ARCLIGHT_PREVIEW:-}" ]]; then
+  APP_NAME="Arclight Preview"
 fi
 build_options=(-c release -Xswiftc -warnings-as-errors)
 if [[ -n "${ARCLIGHT_BUILD_PATH:-}" ]]; then
@@ -34,7 +39,9 @@ dsymutil "$BIN" -o "$OUTPUT/Arclight.dSYM"
 strip "$APP/Contents/MacOS/arclight"
 
 # App icon from Resources/AppIcon.png (1024²).
-ICONSET="$(mktemp -d)/AppIcon.iconset"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+ICONSET="$WORK/AppIcon.iconset"
 mkdir -p "$ICONSET"
 for s in 16 32 128 256 512; do
   sips -z $s $s Resources/AppIcon.png --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
@@ -93,11 +100,10 @@ xattr -cr "$APP"
 if [[ -n "${DEVELOPER_ID:-}" ]]; then
   codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID" "$APP"
   if [[ -n "${NOTARY_PROFILE:-}" ]]; then
-    ditto -c -k --keepParent "$APP" dist/Arclight-notarize.zip
-    xcrun notarytool submit dist/Arclight-notarize.zip --keychain-profile "$NOTARY_PROFILE" --wait
+    ditto -c -k --keepParent "$APP" "$WORK/Arclight-notarize.zip"
+    xcrun notarytool submit "$WORK/Arclight-notarize.zip" --keychain-profile "$NOTARY_PROFILE" --wait
     xcrun stapler staple "$APP"
     xcrun stapler validate "$APP"
-    rm dist/Arclight-notarize.zip
   fi
 else
   codesign --force --sign - --timestamp=none "$APP"

@@ -12,7 +12,7 @@ Start with a sketch, a prompt or a 3D model. Turn a poster into an animation, bu
 for a video or export a single frame. Ask the built-in chat or an AI agent connected through the
 Model Context Protocol (MCP) to make a change, then fine-tune the layers and keyframes yourself.
 
-> **Arclight 0.1.11 is in beta.** The optional **Thumbnails (Preview)** workspace is at an earlier stage.
+> **Arclight 0.2.0 is in beta.** The optional **Thumbnails (Preview)** workspace is at an earlier stage.
 > Some features are incomplete, and the project format may change. Keep backups of important projects.
 > See the [changelog](CHANGELOG.md).
 

@@ -8,6 +8,25 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
+## [0.2.0-beta.1] - 2026-12-22
+
+This first 0.2 beta focuses on the picture. The new sound design workflow is planned for a later beta.
+
+### Art direction
+
+- Chat compares draft stills together before asking you to choose a look. A small grayscale view helps the agent judge whether the compositions read differently. Edits invalidate earlier previews.
+- Storyboard review checks the proposed frames in order. The agent can inspect details at a larger scale and check for missing artwork before presenting a sequence.
+- Codex CLI users can enable **Independent art review** in **Settings → Chat & AI**. A separate session reads the images without the brief. The artist gets one revision before a check against the brief. This option is off by default and uses extra time and account quota.
+
+### Reviewing the work
+
+- Open chat images in a separate window, zoom in and pan across details.
+- Leave notes on individual storyboard frames in the chat or large viewer. Send them together so the artist can see which scene and time each note refers to.
+
+### Authoring
+
+- Inline SVG artwork supports repeated marks with variations in spacing, size and angle. See the Arclight `marks` guide for examples.
+
 ## [0.1.11-beta] - 2026-12-21
 
 This maintenance update makes briefs easier to read and protects work when you restore a scene, share a project or export a new version.
@@ -476,7 +495,8 @@ Found while preparing the release and fixed before it:
 - Requires macOS 14 or later on a Mac with Metal.
 - The project format may still change before 1.0. Old projects will keep loading.
 
-[Unreleased]: https://github.com/xndrpr/arclight/compare/v0.1.11-beta...HEAD
+[Unreleased]: https://github.com/xndrpr/arclight/compare/v0.2.0-beta.1...HEAD
+[0.2.0-beta.1]: https://github.com/xndrpr/arclight/compare/v0.1.11-beta...v0.2.0-beta.1
 [0.1.11-beta]: https://github.com/xndrpr/arclight/compare/v0.1.10-beta...v0.1.11-beta
 [0.1.10-beta]: https://github.com/xndrpr/arclight/compare/v0.1.9...v0.1.10-beta
 [0.1.9]: https://github.com/xndrpr/arclight/compare/v0.1.8...v0.1.9

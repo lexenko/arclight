@@ -1,6 +1,6 @@
 # Installing Arclight
 
-Arclight 0.1.11 is beta software for macOS 14 or later on a Mac with Metal. There are two ways to install it:
+Arclight 0.2.0 is beta software for macOS 14 or later on a Mac with Metal. There are two ways to install it:
 download the Apple Silicon release or build it yourself.
 
 **The release is ad-hoc signed and not notarized.** Arclight isn't signed with a paid Apple Developer ID yet, so
@@ -12,7 +12,7 @@ macOS's protection (Gatekeeper) can't check who made it and warns the first time
 2. In that folder, run the following command for the beta. Adjust the version for other releases.
 
    ```bash
-   shasum -a 256 -c Arclight-0.1.11-beta.zip.sha256
+   shasum -a 256 -c Arclight-0.2.0-beta.1.zip.sha256
    ```
 
    Continue only if the named ZIP reports `OK`. This checks that the bytes match the release. It does not verify the developer’s identity.
@@ -92,7 +92,7 @@ With `DEVELOPER_ID` set, `bundle.sh` signs with the hardened runtime and a secur
 as well, it submits the app to Apple's notary service, waits for the result and staples the ticket to the app.
 Without either, it signs ad-hoc, which is what the release workflow (`.github/workflows/release.yml`) does today.
 
-## Getting started with 0.1.11 beta
+## Getting started with 0.2.0 beta 1
 
 1. Choose the tools you want in **Help → Quick Start Tutorial** or **Settings → Appearance**. Motion editing and export work without AI. Built-in chat, external agent activity, scripts and thumbnails are independent options. Hiding external activity leaves separately configured MCP clients connected.
 2. Create a project. **Set style** lets you describe the look or add a reference image. The Library tab contains starting points and saved styles. Details includes colors and fonts.
