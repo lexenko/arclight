@@ -125,7 +125,7 @@ extension ChatController {
                 if let codex = b as? CodexChatBackend, ChatSettings.independentReview {
                     try await codex.send(
                         text, attachments: attachments, context: context,
-                        reviewBrief: transcript.visualBrief, onEvent: emit)
+                        reviewBrief: transcript.visualBrief(in: style), onEvent: emit)
                 } else {
                     try await b.send(text, attachments: attachments, context: context, onEvent: emit)
                 }

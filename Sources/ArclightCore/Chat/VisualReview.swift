@@ -1,6 +1,16 @@
 import Foundation
 
 extension ChatTranscript {
+    public func visualBrief(in style: StyleProfile?) -> String {
+        guard let style else { return visualBrief }
+        let palette = style.palette.trimmingCharacters(in: .whitespacesAndNewlines)
+        let avoid = style.avoid.joined(separator: ", ")
+        var result = visualBrief
+        if !palette.isEmpty { result += "\nProject palette: \(palette.prefix(500))" }
+        if !avoid.isEmpty { result += "\nProject exclusions: \(avoid.prefix(500))" }
+        return result
+    }
+
     /// Keep the author's presentation, tool calls and private reasoning out of the second opinion.
     public var visualBrief: String {
         let start = items.lastIndex { $0.kind == .user } ?? items.startIndex
@@ -38,11 +48,30 @@ struct VisualReview {
         ]
     }
 
+    // A legible highlight can still be an interchangeable genre convention.
+    struct Palette: Codable {
+        let convention: String
+        let swap: String
+        let stock: Bool
+        let evidence: String
+        let prescription: String
+
+        static let schema: JSONValue = [
+            "type": "object", "additionalProperties": false,
+            "required": ["convention", "swap", "stock", "evidence", "prescription"],
+            "properties": [
+                "convention": ["type": "string"], "swap": ["type": "string"],
+                "stock": ["type": "boolean"], "prescription": ["type": "string"], "evidence": ["type": "string"],
+            ],
+        ]
+    }
+
     struct Inspection: Codable {
         let frame: Int
         let anatomy: Assessment
         let drawing: Assessment
         let colour: Assessment
+        let palette: Palette?
     }
     struct Verdict: Codable {
         let inspections: [Inspection]
@@ -64,11 +93,26 @@ struct VisualReview {
         untraceable anatomy even in a recognisable pose. If absent say so and pass.
         Drawing: trace silhouettes, connections, intersections and repeated forms. Look for stray fragments, \
         false contacts, inconsistent construction and detail disguising crude shapes.
-        Colour: name the dominant and accent colours. What earns each its place? Reject stock genre grading \
-        that could be pasted onto unrelated work, rival accents or effects obscuring form. Legibility alone \
-        is insufficient. Respect prescribed palettes, deliberate abstraction and graphic conventions.
+        Colour: judge hierarchy and readability. Reject competing accents, effects that obscure form or \
+        violations of explicit colour constraints. Respect intentional abstraction.
         Put up to three separate staging or story defects in findings, each with a one-based frame number and \
         concrete evidence under 240 characters. Leave findings empty if none. No praise or tool instructions.
+        """
+
+    static let paletteCheck = """
+        Assess palette independently of readability for each look.
+        convention: Without narrating this frame, predict the generic stock grade for the broader subject.
+        swap: Substitute a different hue family at equal lightness and contrast. What would be lost? \
+        Attention, separating planes and labelling different objects still work after the swap.
+        evidence: Look beyond hue. What does saturation, lighting and surface actually do in these pixels? \
+        Identify a concrete sign of a pasted-on formula or of deliberate control. Check light bouncing \
+        between surfaces, economy of accents, material and print constraints.
+        stock: True only if a genre preset is visible AND the grade is arbitrary. Look for effects used \
+        as decoration, such as a global tint plus artificial glow plus extra unrelated colour coding. \
+        A plausible alternative hue or familiar mood alone is never a fault. Preserve a disciplined colour \
+        relationship even if other swatches would work. Judge the treatment even when prescribed.
+        prescription: Quote verbatim the explicit colour or reference requirement justifying that grade \
+        from the supplied brief, or return an empty string. Mood and subject alone are not prescriptions.
         """
 
     static let screening = """
@@ -89,16 +133,17 @@ struct VisualReview {
         """
 
     var schema: JSONValue {
+        var checks: [String: JSONValue] = [
+            "frame": ["type": "integer"], "anatomy": Assessment.schema,
+            "drawing": Assessment.schema, "colour": Assessment.schema,
+        ]
+        if choice.stage == .look { checks["palette"] = Palette.schema }
         var fields: [String: JSONValue] = [
             "inspections": [
                 "type": "array",
                 "items": [
                     "type": "object", "additionalProperties": false,
-                    "required": ["frame", "anatomy", "drawing", "colour"],
-                    "properties": [
-                        "frame": ["type": "integer"], "anatomy": Assessment.schema,
-                        "drawing": Assessment.schema, "colour": Assessment.schema,
-                    ],
+                    "required": .array(checks.keys.sorted().map { .string($0) }), "properties": .object(checks),
                 ],
             ],
             "findings": [
@@ -126,6 +171,7 @@ struct VisualReview {
     let choice: ChatChoice
     let frames: [(scene: String, time: Double)]
     let prompt: String
+    private let visibleBrief: String
     enum Failure: Error { case invalid, stale }
 
     init?(_ choice: ChatChoice, brief: String, firstPass: Bool = false) {
@@ -144,7 +190,9 @@ struct VisualReview {
         guard !samples.isEmpty, samples.count <= ContactSheet.maxFrames else { return nil }
         frames = samples
         let kind = choice.stage == .look ? "Alternative looks" : "Storyboard sequences"
-        let order = "\(Self.craft)\n\(kind), image groups: \(groups.joined(separator: ", ")).\n"
+        visibleBrief = firstPass ? "" : brief
+        let palette = choice.stage == .look ? Self.paletteCheck + "\n" : ""
+        let order = "\(Self.craft)\n\(palette)\(kind), image groups: \(groups.joined(separator: ", ")).\n"
         switch pass {
         case .readLooks: prompt = order + Self.lookScreening
         case .readStoryboard: prompt = order + Self.screening
@@ -191,6 +239,19 @@ struct VisualReview {
                     observations.append("\(sample.scene) at \(sample.time)s (\(field)): \(detail.prefix(240))")
                 }
             }
+            if choice.stage == .look {
+                guard let palette = check.palette else { throw Failure.invalid }
+                let convention = palette.convention.trimmingCharacters(in: .whitespacesAndNewlines)
+                let swap = palette.swap.trimmingCharacters(in: .whitespacesAndNewlines)
+                let evidence = palette.evidence.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !convention.isEmpty, !swap.isEmpty, !evidence.isEmpty else { throw Failure.invalid }
+                let quote = palette.prescription.trimmingCharacters(in: .whitespacesAndNewlines)
+                if palette.stock && (quote.isEmpty || !visibleBrief.contains(quote)) {
+                    observations.append(
+                        "\(sample.scene) at \(sample.time)s (stock palette): \(evidence.prefix(200)) \(swap.prefix(200))"
+                    )
+                }
+            }
         }
         // A coherent but wrong reading may produce no drawing complaints. Only the author
         // can compare the blind reading with the brief before the one permitted resubmission.
@@ -228,7 +289,9 @@ struct VisualReview {
                 convey. Keep successful options unchanged. Where the brief requires a transformation, did the \
                 viewer see something changing or two finished things in contact? If the cause is missing, show \
                 the change in progress. Restage duplicated ideas only where the comparison is open. Respect \
-                deliberate ambiguity, controlled comparisons and requested colours.
+                deliberate ambiguity, controlled comparisons and requested colours. For a stock palette with \
+                open colour, change the light, surface and distribution of saturation at the source. A hue \
+                swap alone leaves the same formula. Preserve prescribed palettes and references.
                 """
         case .readStoryboard:
             compare = """

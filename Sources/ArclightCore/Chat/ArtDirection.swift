@@ -17,7 +17,8 @@ public enum ArtDirection {
     public static let standard = """
         For new open art direction call guide({topic:"direction", treatment:"…"}) before making assets. \
         Use topic "art_direction" for direct builds. State the intended visual idea and how the main subject \
-        will be made. Skip the pitch for edits, references and settled looks.
+        will be made. For open colour identify the predictable stock palette to set aside in this \
+        treatment. Skip the pitch for edits, references and settled looks.
         \(artwork)
         """
 
@@ -27,10 +28,11 @@ public enum ArtDirection {
         Decide which silhouette the viewer should recognise first. Remove anything that competes with it.
         \(artwork)
 
-        For open looks, discard the most predictable genre palette before committing. Try different distributions \
-        of light and dark, surface and empty space. Choose colour from the actual environment, material or graphic \
-        process. Keep highlights subordinate to form. Preserve intentional colour choices. Give each option its \
-        own staging and visual language unless comparing one controlled variation.
+        For open colour, test the proposed palette before generating. Why this hue? Try a concrete substitute \
+        at equal lightness and contrast. What would the image lose? If the same answer fits both, you have \
+        justified contrast alone. Find a colour decision in this scene's material, light or graphic process. \
+        Specify that relationship in the image prompt and check that it survives the render. Preserve requested \
+        colours. Give each option its own staging and visual language unless comparing one controlled variation.
 
         Inspect every result at viewing size and close up. Trace edges, overlaps, joints, contacts and repeated \
         structures. Replace a failing asset or change technique before presenting. Carry the approved artwork \

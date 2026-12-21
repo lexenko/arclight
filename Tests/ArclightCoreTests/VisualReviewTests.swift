@@ -37,10 +37,13 @@ import Testing
                 """)
     }
 
+    private let palette =
+        #"{"convention":"Bright enamel","swap":"Loses the unpainted brass","stock":false,"evidence":"Reflected light","prescription":""}"#
+
     private func checked(_ verdict: String, count: Int = 3) -> String {
         let ok = #"{"reject":false,"evidence":"pass"}"#
         let inspections = (1...count).map {
-            #"{"frame":\#($0),"anatomy":\#(ok),"drawing":\#(ok),"colour":\#(ok)}"#
+            #"{"frame":\#($0),"anatomy":\#(ok),"drawing":\#(ok),"colour":\#(ok),"palette":\#(palette)}"#
         }.joined(separator: ",")
         return #"{"inspections":[\#(inspections)],"# + verdict.dropFirst()
     }
@@ -65,8 +68,8 @@ import Testing
         let ok = #"{"reject":false,"evidence":"Intentional silhouette"}"#
         let report = #"""
             {"inspections":[
-            {"frame":1,"anatomy":\#(ok),"drawing":\#(ok),"colour":{"reject":true,"evidence":"Background obscures subject"}},
-            {"frame":2,"anatomy":{"reject":true,"evidence":"Fused fingers"},"drawing":{"reject":true,"evidence":"Stray edges"},"colour":\#(ok)}],
+            {"frame":1,"anatomy":\#(ok),"drawing":\#(ok),"palette":\#(palette),"colour":{"reject":true,"evidence":"Background obscures subject"}},
+            {"frame":2,"anatomy":{"reject":true,"evidence":"Fused fingers"},"drawing":{"reject":true,"evidence":"Stray edges"},"colour":\#(ok),"palette":\#(palette)}],
             "findings":[{"frame":1,"problem":"One"},{"frame":1,"problem":"Two"},{"frame":1,"problem":"Three"}]}
             """#
         let revision = try #require(try review.revision(report))
@@ -74,6 +77,47 @@ import Testing
         #expect(revision.feedback.contains("two at 0.0s (anatomy): Fused fingers"))
         #expect(revision.feedback.contains("two at 0.0s (drawing): Stray edges"))
         #expect(revision.feedback.contains("Three"))
+    }
+
+    @Test func paletteIsIndependentOfContrastAndOnlyAppliesToLooks() throws {
+        var card = ChatChoice(
+            id: "l", stage: .look, question: "Which?",
+            options: [.init(id: "a", title: "A", visual: .init(scene: "shop"))])
+        let brief = ChatTranscript().visualBrief(
+            in: StyleProfile(palette: "Bright enamel", avoid: ["Glare"], references: ["private/file.png"]))
+        #expect(brief.contains("Glare"))
+        #expect(!brief.contains("private"))
+        let review = try #require(VisualReview(card, brief: brief))
+        let blind = try #require(VisualReview(card, brief: brief, firstPass: true))
+        #expect(!blind.prompt.contains("Bright enamel"))
+        let good = checked(#"{"findings":[],"readings":["A workshop"]}"#, count: 1)
+        let stock = good.replacingOccurrences(of: #""stock":false"#, with: #""stock":true"#)
+            .replacingOccurrences(of: "Loses the unpainted brass", with: "No loss on glazed tiles")
+        let requested = stock.replacingOccurrences(of: #""prescription":"""#, with: #""prescription":"Bright enamel""#)
+        #expect(try review.revision(good) == nil)
+        #expect(try review.revision(stock)?.feedback.contains("shop at 0.0s (stock palette)") == true)
+        #expect(try review.revision(requested) == nil)
+        let blindRevision = try #require(try blind.revision(requested))
+        #expect(blindRevision.feedback.contains("stock palette"))
+        #expect(blindRevision.prompt.contains("Reflected light"))
+        #expect(blindRevision.prompt.contains("No loss on glazed tiles"))
+        #expect(blindRevision.prompt.contains("Preserve prescribed palettes"))
+        #expect(try review.revision(requested.replacingOccurrences(of: "Bright enamel", with: "Invented")) != nil)
+        let dim = requested.replacingOccurrences(
+            of: #""colour":{"reject":false"#, with: #""colour":{"reject":true"#)
+        #expect(try review.revision(dim)?.feedback.contains("(colour)") == true)
+        let missing = good.replacingOccurrences(of: #","palette":\#(palette)"#, with: "")
+        for invalid in [
+            missing, good.replacingOccurrences(of: "Loses the unpainted brass", with: " "),
+            good.replacingOccurrences(of: "Reflected light", with: " "),
+            good.replacingOccurrences(of: "Bright enamel", with: " "),
+        ] {
+            #expect(throws: VisualReview.Failure.invalid) { try review.revision(invalid) }
+        }
+        card.stage = .storyboard
+        let board = try #require(VisualReview(card, brief: ""))
+        #expect(try board.revision(missing) == nil)
+        #expect(try board.revision(stock) == nil)
     }
 
     @Test func readOnlyReviewDoesNotPrimeTheReaderWithTheProposedAnswer() throws {
@@ -146,7 +190,7 @@ import Testing
         #expect(try second.revision(checked(#"{"findings":[]}"#)) == nil)
     }
 
-    @Test(arguments: ["accept", "revise", "misread", "look", "fail", "reject", "craft", "off"])
+    @Test(arguments: ["accept", "revise", "misread", "look", "palette", "fail", "reject", "craft", "off"])
     func isolatedCodexReview(_ mode: String) async throws {
         let temp = try TempProject("critic")
         defer { temp.remove() }
@@ -155,8 +199,11 @@ import Testing
         try temp.store.save(scene: board, summary: "draft", source: .editor)
         let mock = temp.url.appendingPathComponent("mock")
         let trace = temp.url.appendingPathComponent("trace")
-        func message(_ raw: String, rejectDrawing: Bool = false) -> String {
+        func message(_ raw: String, rejectDrawing: Bool = false, stock: Bool = false) -> String {
             var report = checked(raw, count: 2)
+            if stock {
+                report = report.replacingOccurrences(of: #""stock":false"#, with: #""stock":true"#)
+            }
             if rejectDrawing {
                 report = report.replacingOccurrences(
                     of: #""drawing":{"reject":false,"evidence":"pass"}"#,
@@ -182,10 +229,12 @@ import Testing
                     case "$input" in *'red herring'*) exit 12 ;; esac
                     if [ "$mode" = fail ]; then exit 13; fi
                     echo '{"type":"thread.started","thread_id":"review"}'
-                    if [ "$mode" = look ] && ! grep -q '^revised$' "$trace"; then
+                    if { [ "$mode" = look ] || [ "$mode" = palette ]; } && ! grep -q '^revised$' "$trace"; then
                         case "$input" in *Brief*) exit 15 ;; esac
                         grep -q '"readings"' response.json || exit 16
                         printf '%s\n' '\#(message(#"{"readings":["A sail","A wing"],"findings":[]}"#))'
+                    elif [ "$mode" = palette ]; then
+                        printf '%s\n' '\#(message(#"{"findings":[]}"#, stock: true))'
                     elif [ "$mode" = look ]; then
                         echo "$input" | grep -q 'Brief' || exit 17
                         printf '%s\n' '\#(message(#"{"findings":[]}"#))'
@@ -205,7 +254,7 @@ import Testing
                     version=initial
                     n=100
                     case "$*" in *'resume author'*)
-                        if [ "$mode" = look ]; then
+                        if [ "$mode" = look ] || [ "$mode" = palette ]; then
                             echo "$input" | grep -q 'A sail.*A wing' || exit 18
                         elif [ "$mode" = misread ]; then
                             echo "$input" | grep -q 'They leave together.' || exit 14
@@ -216,7 +265,7 @@ import Testing
                         version=revised ;;
                     esac
                     echo "$version" >>"$trace"
-                    if [ "$mode" = look ]; then
+                    if [ "$mode" = look ] || [ "$mode" = palette ]; then
                         card='"stage":"look","options":[{"title":"red herring","visual":{"scene":"draft","time":0.5}},{"title":"B","visual":{"scene":"draft","time":1.5}}]'
                     else
                         card='"stage":"storyboard","options":[{"title":"red herring","visual":{"scene":"draft","times":[0.5,1.5]}}]'
@@ -237,8 +286,8 @@ import Testing
         let cards = sink.events.compactMap { event -> String? in
             if case .choice(let c) = event { return c.question }; return nil
         }
-        let revised = ["revise", "reject", "misread", "look", "craft"].contains(mode)
-        let withheld = ["reject", "fail", "craft"].contains(mode)
+        let revised = ["revise", "reject", "misread", "look", "craft", "palette"].contains(mode)
+        let withheld = ["reject", "fail", "craft", "palette"].contains(mode)
         #expect(cards == (withheld ? [] : [revised ? "revised" : "initial"]))
         #expect(backend.cliSession == "author")
         #expect(
@@ -249,8 +298,8 @@ import Testing
             if case .notice = $0 { return true }; return false
         }
         #expect(notices.isEmpty == !withheld)
-        if mode == "reject" || mode == "craft" {
-            let reason = mode == "reject" ? "Missing consequence." : "Broken outline"
+        let reasons = ["palette": "stock palette", "reject": "Missing consequence.", "craft": "Broken outline"]
+        if let reason = reasons[mode] {
             #expect(
                 notices.contains {
                     if case .notice(let text) = $0 { return text.contains(reason) }

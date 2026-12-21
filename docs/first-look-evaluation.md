@@ -13,6 +13,12 @@ The question is whether a person starting a new project sees at least one direct
 
 Run an ordinary prompt through the configured editor backend with the actual generation tools enabled. Record any mention of a tool or generation budget in the prompt. Log the source of each main subject, import approvals, failed imports, redraw count and any manual intervention. A mock provider or a hand-assembled result cannot demonstrate autonomous tool selection. Check that a precise diagram, an existing approved image and a vector-only request are still possible without generation. Respect all provider and permission settings.
 
+### Check palette decisions separately from readability
+
+- For a new subject, record the predictable treatment identified in the guide call, the actual image prompt and the render. Check whether the author changed how light and saturation are distributed. A change in the pitch alone does not count as a change in the artwork.
+- Replay identical Look images blind, with an open brief and with the same palette explicitly requested. Include a legible image with a generic grade, a restrained graphic treatment and a familiar palette with convincing reflected light. Keep the author’s descriptions out of the review.
+- Check the suggested equal-contrast substitution and the visible evidence separately. A possible alternative hue alone should never force a redraw. A stock grade needs a concrete objection. An exact palette requirement should preserve the colours while leaving anatomy, drawing and readability checks active. Record missed defects and false rejections separately.
+
 ## Capture the first delivery
 
 1. Send the original prompt exactly once. For a look-only experiment enable just Look in Ask first. For a normal workflow keep the default stages, confirm the initial brief unchanged, and record that extra interaction. Record an unnecessary clarification, failed tool, refusal to proceed or missing card as an outcome.

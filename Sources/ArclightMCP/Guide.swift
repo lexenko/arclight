@@ -2,6 +2,10 @@ import ArclightCore
 
 enum Guide {
     static let developTreatment = """
+        For open colour, set aside the stock treatment identified in your pitch. Would you have to invent \
+        a prop, time of day or light source to justify it? Keep the action and find a different pattern of \
+        light, dark and saturation that makes it clear. Specify the new palette positively in generation \
+        prompts. Leave the discarded palette out. Respect specified colours and references.
         Before spending time on details, test the hardest part. If its pose, surface or anatomy carries the \
         image, obtain that artwork first. Check silhouette and palette in the actual composition. Continue \
         directly without another pitch.
