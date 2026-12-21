@@ -65,7 +65,9 @@ jobs:
         run: swift build -c release --scratch-path "$RELEASE_BUILD" -Xswiftc -warnings-as-errors
 
       - name: Test
-        run: swift test -Xswiftc -warnings-as-errors
+        # Match Scripts/verify.sh. Concurrent export and texture tests can block
+        # every test worker waiting for AVFoundation or MetalKit.
+        run: swift test --no-parallel -Xswiftc -warnings-as-errors
 
       # The CLI steps below run with an empty home folder and presence folder (CFFIXED_USER_HOME,
       # ARCLIGHT_PRESENCE_DIR), so they never read or write the runner's ~/Library (see CONTRIBUTING.md).

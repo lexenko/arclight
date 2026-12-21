@@ -16,7 +16,7 @@ You need macOS 14 or later and full Xcode for the editor’s SwiftUI macros. CI 
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer  # Adjust to your Xcode installation
 git clone https://github.com/xndrpr/arclight.git && cd arclight
 swift build                       # debug build
-swift test                        # unit, render and editor-model tests
+swift test --no-parallel          # unit, render and editor-model tests
 swift run arclight                # run the editor from the build folder
 ```
 
@@ -35,13 +35,15 @@ before you push:
 ```bash
 swift format lint --strict -r Sources Tests Scripts Package.swift    # formatting (config: .swift-format)
 swift build -c release -Xswiftc -warnings-as-errors                 # no warnings allowed
-swift test
+swift test --no-parallel -Xswiftc -warnings-as-errors
 # The CLI with an empty home folder, so it doesn't read or write your ~/Library (see below):
 arc() { mkdir -p /tmp/arclight-home; CFFIXED_USER_HOME=/tmp/arclight-home "$(swift build --show-bin-path)/arclight" "$@"; }
 swift build && arc docs --out docs/scene-format.md                  # must leave no diff
 for p in Examples/*.arclight; do arc validate "$p" && arc check "$p"; done
 Scripts/verify.sh --smoke                                           # renders every example, runs an MCP session
 ```
+
+Keep the full test suite serial. Running export and texture-loading tests concurrently can leave all workers waiting on AVFoundation or MetalKit. SwiftPM still builds in parallel.
 
 `swift format format --in-place -r Sources Tests Scripts Package.swift` fixes most lint findings.
 
@@ -74,7 +76,7 @@ GPU), so a green run there doesn't prove rendering works. Run the tests on your 
 | Section | What it checks |
 |---|---|
 | `build` | release build with warnings as errors (always runs; the other sections need the CLI) |
-| `test` | `swift test` passes, with no compiler warnings and no fewer tests than the baseline |
+| `test` | `swift test --no-parallel` passes, with no compiler warnings and no fewer tests than the baseline |
 | `docs` | `arclight docs` output is byte-identical |
 | `validate` | `arclight validate` and `arclight check` output for every example |
 | `render` | every example scene rendered at 0, 1.5 and 3 s and its last frame, compared pixel by pixel with a small tolerance |
