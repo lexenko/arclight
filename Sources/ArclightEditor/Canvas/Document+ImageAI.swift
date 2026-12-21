@@ -62,7 +62,8 @@ extension EditorDocument {
                 if self.busy == label { self.busy = nil }
                 switch result {
                 case .failure(let error): self.flash("\(error)")
-                case .success(let (asset, value)):
+                case .success(let output):
+                    let (asset, value) = output
                     self.poll(force: true)
                     guard self.target == origin, self.scene == s, self.project == p, self.selection == layer,
                         !self.inGesture, self.savePending == nil, self.reloadFailure == nil, self.saveFailure == nil,
