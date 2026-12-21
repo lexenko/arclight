@@ -36,16 +36,15 @@ extension MCPServer {
                 throw ToolError("Fix missing artwork and render again before asking.\n" + report)
             }
             guard scene.isDraft else { continue }
-            let review = draftReviews[scene.id]
+            let review = currentReview(scene)
             if choice.stage == .look, !visual.loop, times.count == 1, let time = times.first {
-                comparisons.append(review?.revision == scene.rev ? review?.comparisons(at: time) ?? [] : [])
+                comparisons.append(review?.comparisons(at: time) ?? [])
             }
             if choice.stage == .storyboard || (choice.stage == .look && !visual.loop) {
-                if review?.revision != scene.rev || review?.covers(times, together: choice.stage == .storyboard) != true
-                {
+                if review?.covers(times, together: choice.stage == .storyboard) != true {
                     stale.insert("\(scene.id) at times \(times)")
                 }
-            } else if let review, review.revision != scene.rev || !review.inspected {
+            } else if review?.inspected == false {
                 stale.insert(scene.id)
             }
         }

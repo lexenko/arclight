@@ -157,7 +157,7 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
             ? ChatPrompt.system(instructions: instructions, projectPath: projectPath)
             : nil
         let (prompt, images) = Self.promptText(text, attachments: attachments, context: context, systemPrompt: sys)
-        var delivery = Delivery(brief: reviewBrief)
+        var delivery = Delivery(reviewingEnabled: reviewBrief != nil)
         try await author(prompt, images: images, delivery: &delivery, onEvent: onEvent)
         guard let brief = reviewBrief else { return }
         // A single revision, then a second reading. Never let a critic approve a user decision.
@@ -209,12 +209,12 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
     }
 
     private struct Delivery {
-        let brief: String?
+        let reviewingEnabled: Bool
         var card: ChatChoice?
         var usage = ChatUsage(scope: .turn)
         var reviewerText = ""
         mutating func receive(_ event: ChatEvent, reviewing: Bool, emit: (ChatEvent) -> Void) {
-            guard brief != nil else { emit(event); return }
+            guard reviewingEnabled else { emit(event); return }
             switch event {
             case .choice(let c) where !reviewing: card = c
             case .text(let s) where reviewing: reviewerText += s

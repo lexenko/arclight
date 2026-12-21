@@ -116,21 +116,8 @@ struct ChoiceCard: View {
         .padding(isBrief ? 13 : 10)
         .background(RoundedRectangle(cornerRadius: 10).fill(UI.raised))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(waiting ? UI.ai.opacity(0.45) : UI.border))
-        .onAppear {
-            if let answered {
-                picked = answered.picked
-            } else if choice.options.count == 1, let sole = choice.options.first {
-                picked = [sole.id]
-            } else {
-                picked = []
-            }
-        }
-        .onChange(of: choice.answer) { _, next in
-            if let next {
-                picked = next.picked
-            } else if choice.options.count == 1, let sole = choice.options.first {
-                picked = [sole.id]
-            }
+        .onChange(of: choice.answer, initial: true) { _, answer in
+            picked = answer?.picked ?? (choice.options.count == 1 ? [choice.options[0].id] : [])
         }
         .onDisappear {
             sounds.stop()
@@ -345,31 +332,21 @@ struct ChoiceCard: View {
                 )
             HStack {
                 Spacer()
-                Button(buttonTitle, action: confirm).buttonStyle(PillButtonStyle(primary: true))
-                    .disabled(!canConfirm)
+                Button(submission.title, action: confirm).buttonStyle(PillButtonStyle(primary: true))
+                    .disabled(!submission.enabled)
             }
         }
     }
 
-    private var trimmed: String { comment.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    private var canConfirm: Bool {
-        choice.options.isEmpty || !picked.isEmpty || !trimmed.isEmpty || !frameNotes.isEmpty
-    }
-
-    private var buttonTitle: String {
-        if !frameNotes.isEmpty { return "Send feedback" }
-        if choice.options.isEmpty { return trimmed.isEmpty ? "Looks right" : "Send changes" }
-        if choice.options.count == 1 { return trimmed.isEmpty ? "Looks right" : "Send changes" }
-        if picked.isEmpty { return trimmed.isEmpty ? (choice.multiple ? "Pick options" : "Pick one") : "Send comment" }
-        if picked.count == 1, let o = choice.options.first(where: { $0.id == picked[0] }) { return "Go with \(o.id)" }
-        return "Go with these"
+    private var submission: ChoiceSubmission {
+        ChoiceSubmission(choice, picked: picked, comment: comment, hasNotes: !frameNotes.isEmpty)
     }
 
     private func confirm() {
-        guard canConfirm, waiting else { return }
+        let action = submission
+        guard waiting, action.enabled else { return }
         viewing = nil
-        chat.answer(choice, picked: picked, comment: trimmed)
+        chat.answer(choice, picked: picked, comment: action.comment)
     }
 
     private func summary(_ a: ChatChoice.Answer) -> some View {
@@ -400,6 +377,27 @@ struct ChoiceCard: View {
         case .storyboard: return "rectangle.split.3x1"
         case .motion: return "wind"
         case .sound: return "speaker.wave.2"
+        }
+    }
+}
+
+/// The sidebar and large viewer submit the same selection and feedback.
+struct ChoiceSubmission {
+    let comment: String
+    let enabled: Bool
+    let title: String
+
+    init(_ choice: ChatChoice, picked: [String], comment: String, hasNotes: Bool) {
+        self.comment = comment.trimmingCharacters(in: .whitespacesAndNewlines)
+        enabled = choice.options.isEmpty || !picked.isEmpty || !self.comment.isEmpty || hasNotes
+        if hasNotes {
+            title = "Send feedback"
+        } else if choice.options.count <= 1 {
+            title = self.comment.isEmpty ? "Looks right" : "Send changes"
+        } else if picked.isEmpty {
+            title = self.comment.isEmpty ? (choice.multiple ? "Pick options" : "Pick one") : "Send comment"
+        } else {
+            title = picked.count == 1 ? "Go with \(picked[0])" : "Go with these"
         }
     }
 }

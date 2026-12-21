@@ -86,24 +86,27 @@ extension MCPServer {
         if !errs.isEmpty {
             out += "\ncritic errors (\(errs.count)): " + errs.prefix(4).map(\.line).joined(separator: " | ")
         }
-        if chat && scene.isDraft, let hint = DraftReview.compositionHint(frames.map({ $0.1 })) {
+        if chat && scene.isDraft, let hint = DraftImages.compositionHint(frames.map({ $0.1 })) {
             out += "\n\(scene.id): " + hint
         }
         return out
     }
 
     private func sheetReturn(
-        _ img: CGImage, caption: String, save: String?, store s: ProjectStore
+        _ img: CGImage, caption: String, study: Data? = nil, save: String?, store s: ProjectStore
     ) throws
         -> [JSONValue]
     {
         if let path = save { try ImageFile.exportPNG(img, to: outputURL(path, in: s)) }
         let returned = ContactSheet.downscaled(img, maxEdge: ContactSheet.maxReturnEdge)
         guard let jpg = ContactSheet.jpeg(returned) else { throw ToolError("encode failed") }
-        return [
-            ["type": "image", "data": .string(jpg.base64EncodedString()), "mimeType": "image/jpeg"],
-            ["type": "text", "text": .string(caption)],
-        ]
+        func image(_ jpeg: Data) -> JSONValue {
+            ["type": "image", "data": .string(jpeg.base64EncodedString()), "mimeType": "image/jpeg"]
+        }
+        var content = [image(jpg)]
+        if let study { content.append(image(study)) }
+        content.append(["type": "text", "text": .string(caption)])
+        return content
     }
 
     private func renderSingleSceneSheet(
@@ -175,26 +178,19 @@ extension MCPServer {
                 if chat && scene.isDraft { largestDraft = max(largestDraft, frames.count) }
             }
         }
-        var comparison: UUID?
-        var study: Data?
+        let comparing =
+            largestDraft == 1 && samples.count > 1 && samples.keys.allSatisfy { rendered[$0]?.isDraft == true }
+        let comparison = comparing ? UUID() : nil
+        let study = comparing ? (try? DraftImages.valueStudy(frames)) : nil
+        if study != nil {
+            caption += "\nSecond image: small unlabelled grayscale studies in the same order."
+        }
         if largestDraft > 1 {
             caption += "\n" + ArtDirection.sequenceReview
         } else if largestDraft == 1 {
-            let alternatives = samples.keys.count > 1 && samples.keys.allSatisfy { rendered[$0]?.isDraft == true }
-            if alternatives {
-                comparison = UUID()
-                if let jpeg = try? DraftReview.valueStudy(frames) {
-                    study = jpeg
-                    caption += "\nSecond image: small unlabelled grayscale studies in the same order."
-                }
-            }
-            caption += "\n" + (alternatives ? ArtDirection.comparisonReview : ArtDirection.stillReview)
+            caption += "\n" + (comparing ? ArtDirection.comparisonReview : ArtDirection.stillReview)
         }
-        var result = try sheetReturn(img, caption: caption, save: a["save"]?.string, store: s)
-        if let study {
-            result.insert(
-                ["type": "image", "data": .string(study.base64EncodedString()), "mimeType": "image/jpeg"], at: 1)
-        }
+        let result = try sheetReturn(img, caption: caption, study: study, save: a["save"]?.string, store: s)
         for (id, frames) in samples {
             if let scene = rendered[id] { recordPreview(scene, times: frames.map { $0.0 }, comparison: comparison) }
         }

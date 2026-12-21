@@ -12,7 +12,7 @@ extension MCPServer {
     func saveValidated(_ scene: Scene, store s: ProjectStore, expectedRev: Int?, summary: String) throws -> Scene {
         try validate(scene)
         let saved = try s.save(scene: scene, expectedRev: expectedRev, summary: summary, source: .ai)
-        if chat && saved.isDraft { draftReviews[saved.id] = DraftReview(revision: saved.rev) }
+        invalidatePreview(saved)
         return saved
     }
 

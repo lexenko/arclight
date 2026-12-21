@@ -12,6 +12,31 @@ import Testing
         var events: [ChatEvent] { lock.withLock { list } }
     }
 
+    @Test func reviewKeepsFrameFeedbackInOrderAndDistinguishesOptions() {
+        var transcript = ChatTranscript()
+        let board = ChatChoice(
+            id: "board", stage: .storyboard, question: "Which sequence?",
+            answer: .init(
+                comment: "Keep the cut.",
+                frameNotes: [
+                    .init(optionID: "A", beat: 0, text: "Open wider."),
+                    .init(optionID: "A", beat: 1, text: "Hold here."),
+                    .init(optionID: "B", beat: 0, text: "Move closer."),
+                ]))
+        transcript.items = [
+            .init(kind: .user, text: "Old task"), .init(kind: .user, text: "Film a race."),
+            .init(kind: .choice, text: "Private pitch", choice: board),
+        ]
+        #expect(
+            transcript.visualBrief == """
+                Film a race.
+                Keep the cut.
+                Option A, frame 1: Open wider.
+                Option A, frame 2: Hold here.
+                Option B, frame 1: Move closer.
+                """)
+    }
+
     @Test func readOnlyReviewDoesNotPrimeTheReaderWithTheProposedAnswer() throws {
         var t = ChatTranscript()
         t.items = [

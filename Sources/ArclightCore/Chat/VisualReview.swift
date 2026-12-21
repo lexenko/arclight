@@ -3,20 +3,23 @@ import Foundation
 extension ChatTranscript {
     /// Keep the author's presentation, tool calls and private reasoning out of the second opinion.
     public var visualBrief: String {
+        let start = items.lastIndex { $0.kind == .user } ?? items.startIndex
         var notes: [String] = []
-        for item in items.reversed() {
+        for item in items[start...] {
             if item.kind == .user {
                 notes.append(String(item.text.prefix(3000)))
-                break
+                continue
             }
-            guard let choice = item.choice, let a = choice.answer else { continue }
-            if !a.comment.isEmpty { notes.append(String(a.comment.prefix(800))) }
-            for note in a.frameNotes ?? [] { notes.append("Frame \(note.beat + 1): \(note.text.prefix(300))") }
-            if choice.stage == .brief, let body = choice.body, !a.picked.isEmpty || a.comment.isEmpty {
+            guard let choice = item.choice, let answer = choice.answer else { continue }
+            if choice.stage == .brief, let body = choice.body, !answer.picked.isEmpty || answer.comment.isEmpty {
                 notes.append(String(body.prefix(1600)))
             }
+            if !answer.comment.isEmpty { notes.append(String(answer.comment.prefix(800))) }
+            for note in answer.frameNotes ?? [] {
+                notes.append("Option \(note.optionID), frame \(note.beat + 1): \(note.text.prefix(300))")
+            }
         }
-        return String(notes.reversed().joined(separator: "\n").suffix(5000))
+        return String(notes.joined(separator: "\n").suffix(5000))
     }
 }
 
@@ -90,9 +93,9 @@ struct VisualReview {
                 ],
             ]
         ]
-        if blind && choice.stage == .look {
+        if pass == .readLooks {
             fields["readings"] = ["type": "array", "items": ["type": "string"]]
-        } else if blind {
+        } else if pass == .readStoryboard {
             fields["reading"] = ["type": "string"]
             fields["weakest"] = ["type": "string"]
         }
@@ -102,7 +105,8 @@ struct VisualReview {
         ]
     }
 
-    private let blind: Bool
+    private enum Pass { case readLooks, readStoryboard, verify }
+    private let pass: Pass
     let choice: ChatChoice
     let frames: [(scene: String, time: Double)]
     let prompt: String
@@ -112,7 +116,7 @@ struct VisualReview {
         guard choice.stage == .look || choice.stage == .storyboard,
             !choice.options.isEmpty, choice.options.allSatisfy({ $0.visual?.loop == false })
         else { return nil }
-        blind = firstPass
+        pass = firstPass ? (choice.stage == .look ? .readLooks : .readStoryboard) : .verify
         self.choice = choice
         var samples: [(String, Double)] = []
         var groups: [String] = []
@@ -125,8 +129,11 @@ struct VisualReview {
         frames = samples
         let kind = choice.stage == .look ? "Alternative looks" : "Storyboard sequences"
         let order = "\n\(kind), image groups: \(groups.joined(separator: ", "))."
-        let screening = choice.stage == .look ? Self.lookScreening : Self.screening
-        prompt = blind ? screening + order : Self.rubric + order + "\nBrief:\n" + brief
+        switch pass {
+        case .readLooks: prompt = Self.lookScreening + order
+        case .readStoryboard: prompt = Self.screening + order
+        case .verify: prompt = Self.rubric + order + "\nBrief:\n" + brief
+        }
     }
 
     func render(project: URL, directory: URL) throws -> [String: Int] {
@@ -159,14 +166,15 @@ struct VisualReview {
         var observations: [String] = []
         // A coherent but wrong reading may produce no drawing complaints. Only the author
         // can compare the blind reading with the brief before the one permitted resubmission.
-        if blind && choice.stage == .look {
+        if pass == .readLooks {
             guard let readings = verdict.readings, readings.count == choice.options.count else { throw Failure.invalid }
             for (i, text) in readings.enumerated() {
                 let reading = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !reading.isEmpty, let visual = choice.options[i].visual else { throw Failure.invalid }
                 observations.append("Look \(i + 1) (\(visual.scene)), viewer saw: \(reading.prefix(350))")
             }
-        } else if blind, let reading = verdict.reading?.trimmingCharacters(in: .whitespacesAndNewlines),
+        } else if pass == .readStoryboard,
+            let reading = verdict.reading?.trimmingCharacters(in: .whitespacesAndNewlines),
             !reading.isEmpty
         {
             observations.append("What the viewer saw: \(reading.prefix(600))")
@@ -184,9 +192,9 @@ struct VisualReview {
         guard !observations.isEmpty else { return nil }
         let data = try JSONEncoder().encode(observations)
         let compare: String
-        if !blind {
-            compare = ""
-        } else if choice.stage == .look {
+        switch pass {
+        case .verify: compare = ""
+        case .readLooks:
             compare = """
                 The viewer did not see the brief. Check each reading separately against what this moment must \
                 convey. Keep successful options unchanged. Where the brief requires a transformation, did the \
@@ -194,7 +202,7 @@ struct VisualReview {
                 the change in progress. Restage duplicated ideas only where the comparison is open. Respect \
                 deliberate ambiguity, controlled comparisons and requested colours.
                 """
-        } else {
+        case .readStoryboard:
             compare = """
                 The viewer did not see the brief. Compare their reading with the user's required events. If a necessary \
                 cause or outcome was missed, show the missing evidence in the artwork. Preserve deliberate ambiguity. \

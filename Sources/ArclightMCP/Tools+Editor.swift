@@ -138,7 +138,7 @@ extension MCPServer {
             if let r = a["revert_to"]?.double {
                 let rev = try SafeNumber.int(r, "revert_to", in: 0...SafeNumber.maxCount)
                 let saved = try s.revert(id, to: rev, source: .ai)
-                if chat && saved.isDraft { draftReviews[saved.id] = DraftReview(revision: saved.rev) }
+                invalidatePreview(saved)
                 return text(
                     "restored rev \(rev) as rev \(saved.rev)\n" + Outline.scene(saved, project: s.project))
             }

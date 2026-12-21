@@ -12,6 +12,25 @@ import Testing
             .init(id: "B", title: "Close up", visual: .init(scene: "board-b", times: [0.5, 1.5])),
         ])
 
+    @Test func sidebarAndViewerUseTheSameSubmissionRules() {
+        func action(_ picked: [String], _ comment: String = "", notes: Bool = false) -> ChoiceSubmission {
+            ChoiceSubmission(board, picked: picked, comment: comment, hasNotes: notes)
+        }
+        #expect(!action([], "  \n").enabled)
+        #expect(action([]).title == "Pick one")
+        #expect(action(["A"]).title == "Go with A")
+        #expect(action([], "  New idea  ").comment == "New idea")
+        #expect(action([], "New idea").title == "Send comment")
+        #expect(action([], notes: true).enabled)
+        #expect(action(["A"], notes: true).title == "Send feedback")
+        var single = board
+        single.options.removeLast()
+        #expect(ChoiceSubmission(single, picked: ["A"], comment: "Edit", hasNotes: false).title == "Send changes")
+        single.options = []
+        let brief = ChoiceSubmission(single, picked: [], comment: "", hasNotes: false)
+        #expect(brief.enabled && brief.title == "Looks right")
+    }
+
     @Test func commentsStayWithTheirOptionAndFrameInStoryboardOrder() {
         let notes = ChoiceFrameNotes()
         notes.set("Less light", for: board, option: "B", beat: 1)

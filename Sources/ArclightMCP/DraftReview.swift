@@ -16,28 +16,34 @@ struct DraftReview {
         if sheets.count > 32 { sheets.removeFirst() }
     }
 
+    private func sameTime(_ sample: Double, _ proposed: Double) -> Bool {
+        abs(sample - proposed) < 0.000001
+    }
+
     func comparisons(at time: Double) -> Set<UUID> {
         Set(
             sheets.compactMap { sheet in
-                guard let t = sheet.times.first, abs(t - time) < 0.000001 else { return nil }
+                guard let t = sheet.times.first, sameTime(t, time) else { return nil }
                 return sheet.comparison
             })
     }
 
     func covers(_ times: [Double], together: Bool) -> Bool {
         if !together {
-            return times.allSatisfy { time in sheets.contains { $0.times.contains { abs($0 - time) < 0.000001 } } }
+            return times.allSatisfy { time in sheets.contains { $0.times.contains { sameTime($0, time) } } }
         }
         // The reviewer must see the proposed cuts in order. Extra samples are fine.
         return sheets.contains { sheet in
             var pending = times[...]
             for sample in sheet.times {
-                if let next = pending.first, abs(next - sample) < 0.000001 { pending = pending.dropFirst() }
+                if let next = pending.first, sameTime(sample, next) { pending = pending.dropFirst() }
             }
             return pending.isEmpty
         }
     }
+}
 
+enum DraftImages {
     /// A second, uncaptioned view of the same pixels. Reduce before tiling so that
     /// a narrow portrait and a widescreen draft remain equally easy to inspect.
     static func valueStudy(_ frames: [CGImage]) throws -> Data {
@@ -103,12 +109,22 @@ struct DraftReview {
 }
 
 extension MCPServer {
+    func invalidatePreview(_ scene: Scene) {
+        guard chat else { return }
+        draftReviews[scene.id] = scene.isDraft ? DraftReview(revision: scene.rev) : nil
+    }
+
+    /// A revision made outside this chat also invalidates the prior inspection.
+    func currentReview(_ scene: Scene) -> DraftReview? {
+        guard let prior = draftReviews[scene.id] else { return nil }
+        return prior.revision == scene.rev ? prior : DraftReview(revision: scene.rev)
+    }
+
     func recordPreview(_ scene: Scene, times: [Double], comparison: UUID? = nil) {
         guard chat && scene.isDraft else { return }
         if draftReviews[scene.id]?.revision != scene.rev {
-            draftReviews[scene.id] = DraftReview(revision: scene.rev)
+            invalidatePreview(scene)
         }
         draftReviews[scene.id]?.record(times, comparison: comparison)
     }
-
 }

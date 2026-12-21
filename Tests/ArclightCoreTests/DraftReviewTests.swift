@@ -96,7 +96,7 @@ import Testing
         context.setFillColor(CGColor(red: 0.9, green: 0.3, blue: 0.1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: 240, height: 480))
         let image = try #require(context.makeImage())
-        let proof = try ImageData.decode(DraftReview.valueStudy([image]))
+        let proof = try ImageData.decode(DraftImages.valueStudy([image]))
         #expect(proof.width == 90)
         #expect(proof.height == 180)
         let pixels = try #require(ImageData.context(proof.width, proof.height))
@@ -233,10 +233,10 @@ import Testing
             return try #require(context.makeImage())
         }
         let black = try solid(0), white = try solid(1)
-        #expect(DraftReview.compositionHint([black, black]) == nil)
-        #expect(DraftReview.compositionHint([black, white, black]) == nil)
-        #expect(DraftReview.compositionHint([white, white, white]) != nil)
-        #expect(DraftReview.compositionHint([white, white, black, black, black]) != nil)
+        #expect(DraftImages.compositionHint([black, black]) == nil)
+        #expect(DraftImages.compositionHint([black, white, black]) == nil)
+        #expect(DraftImages.compositionHint([white, white, white]) != nil)
+        #expect(DraftImages.compositionHint([white, white, black, black, black]) != nil)
     }
 
     @Test func storyboardCannotSilentlyOmitFrames() {

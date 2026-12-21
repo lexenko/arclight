@@ -39,7 +39,7 @@ struct ChoiceViewer: View {
                     return .handled
                 }
                 .onKeyPress(.return) {
-                    if reviewing && waiting { frameFocused = true } else if canConfirm { confirm() }
+                    if reviewing && waiting { frameFocused = true } else if waiting && submission.enabled { confirm() }
                     return .handled
                 }
             if reviewing, beats.count > 1 { beatStrip }
@@ -233,8 +233,8 @@ struct ChoiceViewer: View {
                     Text(notes.count == 1 ? "1 frame comment" : "\(notes.count) frame comments")
                         .font(UI.small).foregroundStyle(UI.label2)
                 }
-                Button(goTitle, action: confirm).buttonStyle(PillButtonStyle(primary: true))
-                    .disabled(!canConfirm)
+                Button(submission.title, action: confirm).buttonStyle(PillButtonStyle(primary: true))
+                    .disabled(!submission.enabled)
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
@@ -281,17 +281,7 @@ struct ChoiceViewer: View {
         }
     }
 
-    private var canConfirm: Bool {
-        waiting
-            && (!notes.isEmpty || !picked.isEmpty || !comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-    }
-
-    private var goTitle: String {
-        if !notes.isEmpty { return "Send feedback" }
-        if reviewing && options.count == 1 {
-            return comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Looks right" : "Send changes"
-        }
-        if picked.count == 1 { return "Go with \(picked[0])" }
-        return picked.isEmpty ? "Send comment" : "Go with these"
+    private var submission: ChoiceSubmission {
+        ChoiceSubmission(choice, picked: picked, comment: comment, hasNotes: !notes.isEmpty)
     }
 }
