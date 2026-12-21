@@ -24,6 +24,10 @@ struct TopBar: View {
     var body: some View {
         HStack(spacing: 8) {
             HomeLogoButton()
+            if let preview = ArclightVersion.preview {
+                Text("PREVIEW").font(UI.monoSmall).foregroundStyle(UI.accent)
+                    .fixedSize().help(preview).accessibilityLabel("Preview build \(preview)")
+            }
             Text("/").foregroundStyle(UI.faint)
             InlineRename(
                 text: doc.project.name, placeholder: "Project name", bold: true, editing: $renamingProject,

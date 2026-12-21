@@ -23,6 +23,7 @@ extension MCPServer {
         let store = try requireStore()
         let expr = try renderer().evaluator.expr
         var stale = Set<String>()
+        var comparisons: [Set<UUID>] = []
         for visual in visuals {
             let scene = try store.scene(visual.scene)
             if !visual.loop, let t = visual.times.first(where: { $0 > scene.duration }) {
@@ -36,6 +37,9 @@ extension MCPServer {
             }
             guard scene.isDraft else { continue }
             let review = draftReviews[scene.id]
+            if choice.stage == .look, !visual.loop, times.count == 1, let time = times.first {
+                comparisons.append(review?.revision == scene.rev ? review?.comparisons(at: time) ?? [] : [])
+            }
             if choice.stage == .storyboard || (choice.stage == .look && !visual.loop) {
                 if review?.revision != scene.rev || review?.covers(times, together: choice.stage == .storyboard) != true
                 {
@@ -44,6 +48,16 @@ extension MCPServer {
             } else if let review, review.revision != scene.rev || !review.inspected {
                 stale.insert(scene.id)
             }
+        }
+        // A single sheet must be possible. Keep individual coverage for strips, loops,
+        // reused scenes, mixed real/draft cards and sets larger than the rendering budget.
+        if comparisons.count == visuals.count, (2...ContactSheet.maxScenes).contains(visuals.count),
+            Set(visuals.map(\.scene)).count == visuals.count, let first = comparisons.first,
+            comparisons.dropFirst().reduce(first, { $0.intersection($1) }).isEmpty
+        {
+            throw ToolError(
+                "Compare all still Look drafts together after the last edit. Use one render_frames call with shots, one entry per draft with just its proposed time, then ask again."
+            )
         }
         if !stale.isEmpty {
             let instruction =

@@ -51,7 +51,36 @@ import Testing
         #expect(VisualReview(other, brief: "") == nil)
     }
 
-    @Test(arguments: ["accept", "revise", "misread", "fail", "reject", "off"])
+    @Test func blindLookReviewRequiresAnIndependentReadingOfEveryOption() throws {
+        let choice = ChatChoice(
+            id: "l", stage: .look, question: "Which rescue?",
+            options: [
+                .init(id: "A", title: "Lifeline", visual: .init(scene: "a", times: [0.3, 0.7])),
+                .init(id: "B", title: "Net", visual: .init(scene: "b", times: [0.5])),
+            ])
+        let first = try #require(VisualReview(choice, brief: "Show a storm", firstPass: true))
+        for word in ["storm", "rescue", "Lifeline", "Net"] { #expect(!first.prompt.contains(word)) }
+        #expect(first.prompt.contains("1–2, 3–3"))
+        #expect(first.schema["properties"]?["readings"] != nil)
+        for result in [
+            #"{"findings":[]}"#, #"{"findings":[],"readings":["One"]}"#, #"{"findings":[],"readings":["One"," "]}"#,
+        ] {
+            #expect(throws: VisualReview.Failure.invalid) { try first.revision(result) }
+        }
+        let revision = try #require(
+            try first.revision(
+                #"{"readings":["Tug of war","Trampoline"],"findings":[{"frame":3,"problem":"Detached"}]}"#))
+        #expect(revision.feedback.contains("Look 1 (a), viewer saw: Tug of war"))
+        #expect(revision.feedback.contains("Look 2 (b), viewer saw: Trampoline"))
+        #expect(revision.feedback.contains("b at 0.5s: Detached"))
+        #expect(revision.prompt.contains("Keep successful options unchanged"))
+        let second = try #require(VisualReview(choice, brief: "Show a storm"))
+        #expect(second.prompt.contains("Show a storm"))
+        #expect(second.schema["properties"]?["readings"] == nil)
+        #expect(try second.revision(#"{"findings":[]}"#) == nil)
+    }
+
+    @Test(arguments: ["accept", "revise", "misread", "look", "fail", "reject", "off"])
     func isolatedCodexReview(_ mode: String) async throws {
         let temp = try TempProject("critic")
         defer { temp.remove() }
@@ -74,7 +103,14 @@ import Testing
                     case "$input" in *'red herring'*) exit 12 ;; esac
                     if [ "$mode" = fail ]; then exit 13; fi
                     echo '{"type":"thread.started","thread_id":"review"}'
-                    if [ "$mode" = misread ] && ! grep -q '^revised$' "$trace"; then
+                    if [ "$mode" = look ] && ! grep -q '^revised$' "$trace"; then
+                        case "$input" in *Brief*) exit 15 ;; esac
+                        grep -q '"readings"' response.json || exit 16
+                        echo '{"type":"item.completed","item":{"type":"agent_message","id":"text","text":"{\"readings\":[\"A sail\",\"A wing\"],\"findings\":[]}"}}'
+                    elif [ "$mode" = look ]; then
+                        echo "$input" | grep -q 'Brief' || exit 17
+                        echo '{"type":"item.completed","item":{"type":"agent_message","id":"text","text":"{\"findings\":[]}"}}'
+                    elif [ "$mode" = misread ] && ! grep -q '^revised$' "$trace"; then
                         echo '{"type":"item.completed","item":{"type":"agent_message","id":"text","text":"{\"reading\":\"They leave together.\",\"weakest\":\"Last shot\",\"findings\":[]}"}}'
                     elif [ "$mode" = accept ] || [ "$mode" = misread ] || { [ "$mode" = revise ] && grep -q '^revised$' "$trace"; }; then
                         echo '{"type":"item.completed","item":{"type":"agent_message","id":"text","text":"{\"findings\":[]}"}}'
@@ -88,7 +124,9 @@ import Testing
                     version=initial
                     n=100
                     case "$*" in *'resume author'*)
-                        if [ "$mode" = misread ]; then
+                        if [ "$mode" = look ]; then
+                            echo "$input" | grep -q 'A sail.*A wing' || exit 18
+                        elif [ "$mode" = misread ]; then
                             echo "$input" | grep -q 'They leave together.' || exit 14
                         else
                             echo "$input" | grep -q 'Missing consequence.' || exit 14
@@ -97,7 +135,12 @@ import Testing
                         version=revised ;;
                     esac
                     echo "$version" >>"$trace"
-                    echo '{"type":"item.completed","item":{"id":"m1","type":"mcp_tool_call","server":"arclight","tool":"ask_choice","arguments":{"stage":"storyboard","question":"'"$version"'","options":[{"title":"red herring","visual":{"scene":"draft","times":[0.5,1.5]}}]},"status":"completed","result":{"content":[{"type":"text","text":"Shown"}]}}}'
+                    if [ "$mode" = look ]; then
+                        card='"stage":"look","options":[{"title":"red herring","visual":{"scene":"draft","time":0.5}},{"title":"B","visual":{"scene":"draft","time":1.5}}]'
+                    else
+                        card='"stage":"storyboard","options":[{"title":"red herring","visual":{"scene":"draft","times":[0.5,1.5]}}]'
+                    fi
+                    echo '{"type":"item.completed","item":{"id":"m1","type":"mcp_tool_call","server":"arclight","tool":"ask_choice","arguments":{"question":"'"$version"'",'"$card"'},"status":"completed","result":{"content":[{"type":"text","text":"Shown"}]}}}'
                     echo '{"type":"turn.completed","usage":{"input_tokens":'"$n"',"output_tokens":10}}'
                     ;;
             esac
@@ -113,7 +156,7 @@ import Testing
         let cards = sink.events.compactMap { event -> String? in
             if case .choice(let c) = event { return c.question }; return nil
         }
-        let revised = mode == "revise" || mode == "reject" || mode == "misread"
+        let revised = ["revise", "reject", "misread", "look"].contains(mode)
         #expect(cards == [revised ? "revised" : "initial"])
         #expect(backend.cliSession == "author")
         #expect(

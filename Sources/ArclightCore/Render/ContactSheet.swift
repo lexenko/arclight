@@ -174,6 +174,7 @@ public enum ContactSheet {
             let x = cx + (fw - img.width) / 2, y = cy + (fh - img.height) / 2
             ctx.draw(img, in: CGRect(x: x, y: y, width: img.width, height: img.height))
             let label = i < labels.count ? labels[i] : ""
+            guard !label.isEmpty else { continue }
             let attr = NSAttributedString(
                 string: label,
                 attributes: [

@@ -175,15 +175,28 @@ extension MCPServer {
                 if chat && scene.isDraft { largestDraft = max(largestDraft, frames.count) }
             }
         }
+        var comparison: UUID?
+        var study: Data?
         if largestDraft > 1 {
             caption += "\n" + ArtDirection.sequenceReview
         } else if largestDraft == 1 {
             let alternatives = samples.keys.count > 1 && samples.keys.allSatisfy { rendered[$0]?.isDraft == true }
+            if alternatives {
+                comparison = UUID()
+                if let jpeg = try? DraftReview.valueStudy(frames) {
+                    study = jpeg
+                    caption += "\nSecond image: small unlabelled grayscale studies in the same order."
+                }
+            }
             caption += "\n" + (alternatives ? ArtDirection.comparisonReview : ArtDirection.stillReview)
         }
-        let result = try sheetReturn(img, caption: caption, save: a["save"]?.string, store: s)
+        var result = try sheetReturn(img, caption: caption, save: a["save"]?.string, store: s)
+        if let study {
+            result.insert(
+                ["type": "image", "data": .string(study.base64EncodedString()), "mimeType": "image/jpeg"], at: 1)
+        }
         for (id, frames) in samples {
-            if let scene = rendered[id] { recordPreview(scene, times: frames.map { $0.0 }) }
+            if let scene = rendered[id] { recordPreview(scene, times: frames.map { $0.0 }, comparison: comparison) }
         }
         return result
     }

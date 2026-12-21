@@ -6,28 +6,60 @@ import Foundation
 /// Track successful full-frame samples independently of any detail inspections.
 struct DraftReview {
     let revision: Int
-    private var sheets: [[Double]] = []
+    private var sheets: [(times: [Double], comparison: UUID?)] = []
     private(set) var inspected = false
 
-    mutating func record(_ times: [Double]) {
+    mutating func record(_ times: [Double], comparison: UUID? = nil) {
         inspected = true
         guard !times.isEmpty else { return }
-        sheets.append(times)
+        sheets.append((times, comparison))
         if sheets.count > 32 { sheets.removeFirst() }
+    }
+
+    func comparisons(at time: Double) -> Set<UUID> {
+        Set(
+            sheets.compactMap { sheet in
+                guard let t = sheet.times.first, abs(t - time) < 0.000001 else { return nil }
+                return sheet.comparison
+            })
     }
 
     func covers(_ times: [Double], together: Bool) -> Bool {
         if !together {
-            return times.allSatisfy { time in sheets.contains { $0.contains { abs($0 - time) < 0.000001 } } }
+            return times.allSatisfy { time in sheets.contains { $0.times.contains { abs($0 - time) < 0.000001 } } }
         }
         // The reviewer must see the proposed cuts in order. Extra samples are fine.
         return sheets.contains { sheet in
             var pending = times[...]
-            for sample in sheet {
+            for sample in sheet.times {
                 if let next = pending.first, abs(next - sample) < 0.000001 { pending = pending.dropFirst() }
             }
             return pending.isEmpty
         }
+    }
+
+    /// A second, uncaptioned view of the same pixels. Reduce before tiling so that
+    /// a narrow portrait and a widescreen draft remain equally easy to inspect.
+    static func valueStudy(_ frames: [CGImage]) throws -> Data {
+        let thumbnails = try frames.map { image -> CGImage in
+            let scale = min(1, 180 / Double(max(image.width, image.height)))
+            let width = max(1, Int((Double(image.width) * scale).rounded()))
+            let height = max(1, Int((Double(image.height) * scale).rounded()))
+            guard
+                let context = CGContext(
+                    data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                    space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+            else { throw RenderError.readback }
+            context.setFillColor(gray: 0.5, alpha: 1)
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            context.interpolationQuality = .high
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            guard let result = context.makeImage() else { throw RenderError.readback }
+            return result
+        }
+        let sheet = try ContactSheet.tile(thumbnails, labels: [])
+        guard let jpeg = ContactSheet.jpeg(sheet) else { throw RenderError.readback }
+        return jpeg
     }
 
     /// Compare downsampled pixels, including artwork contained inside bitmaps.
@@ -71,12 +103,12 @@ struct DraftReview {
 }
 
 extension MCPServer {
-    func recordPreview(_ scene: Scene, times: [Double]) {
+    func recordPreview(_ scene: Scene, times: [Double], comparison: UUID? = nil) {
         guard chat && scene.isDraft else { return }
         if draftReviews[scene.id]?.revision != scene.rev {
             draftReviews[scene.id] = DraftReview(revision: scene.rev)
         }
-        draftReviews[scene.id]?.record(times)
+        draftReviews[scene.id]?.record(times, comparison: comparison)
     }
 
 }

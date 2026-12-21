@@ -2,10 +2,9 @@ import ArclightCore
 
 enum Guide {
     static let developTreatment = """
-        Keep the necessary clue. Imagine a competing studio's first sketch. Which casting, pose and props \
-        could you predict? Replace the weakest invented choice with something observed in this particular \
-        world. Honour the user's decisions. At thumbnail size, check the image itself rules out the misreading \
-        you named. Continue directly without another pitch or user checkpoint.
+        Imagine a competing studio's first sketch. Which staging and colour scheme could you predict from \
+        the genre alone? Replace that reflex with a choice specific to this subject. Keep the necessary clue \
+        large enough to survive reduction. Honour the user's decisions. Continue directly without another pitch.
         """
 
     static let instructions = """
@@ -401,12 +400,10 @@ enum Guide {
         approved brief require every version to convey. Vary what is open. For an open style, the alternatives should read as different films \
         even as small monochrome thumbnails. Respect an established look. If only one property is in question, \
         isolate it. Describe the visible difference and its effect in one short sentence per option.
-           - Use scene_create with draft:true per option. Test token changes in its scene-local theme. Inspect alternatives side by side \
-        at the exact card times with render_frames {shots:[{scene:"look-a",times:[0.5]},{scene:"look-b",times:[0.5]}]}. \
-        At card size, what comes across without the description? If the idea depends \
-        on an action or relationship, can you see how it works and where it happens? Read any required copy. Inspect uncertain \
-        details up close. Judge each alternative as if it were the only one the user would see. Which visible cues carry \
-        the essential qualities in this treatment? Repair or replace weak options and recheck changes before presenting. \
+           - Use scene_create with draft:true per option. Test token changes in its scene-local theme. After the last edit \
+        compare the stills together at the exact card times with render_frames {shots:[{scene:"look-a",times:[0.5]},{scene:"look-b",times:[0.5]}]}. \
+        Check the small unlabelled images for hierarchy. Read required copy and inspect uncertain details in colour. \
+        Repair or replace weak options and recheck the full set before presenting. \
         Use ask_choice with visual {scene:"look-a",time:0.5} for a still at 0.5s.
            - On feedback, preserve what worked and revise the disputed part. Keep tentative interpretations in the draft. \
         Use style_set for approved decisions. Use add_avoid only for explicit exclusions that apply across the project.

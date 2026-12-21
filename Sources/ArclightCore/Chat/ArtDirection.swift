@@ -2,23 +2,28 @@
 public enum ArtDirection {
     public static let standard = """
         For new work with open art direction call guide({topic:"direction", treatment:"…"}) before drawing. \
-        Use topic "art_direction" for direct builds. In treatment name the easiest way to misread the brief \
-        and the visible detail that will rule it out. Skip treatment for edits, references and settled looks.
+        Use topic "art_direction" for direct builds. In treatment name the likely misreading, the visible clue \
+        that rules it out and how light or contrast will reveal it. Skip treatment for edits, references and settled looks.
         """
 
     public static let guide = """
         # Motion art direction
-        Keep every user constraint and approved decision. For an open brief, find the smallest observation \
-        that makes this unmistakably their story. Give it space to register. Choose a specific place, an \
-        unexpected behaviour or a revealing physical detail. Let it determine where the camera belongs.
+        Keep every user constraint and approved decision. Find a detail you could only have noticed here. \
+        Build the shot around it. For an action, catch the instant when we can see what acts on what and \
+        the first trace of the change. For a transformation, could we mistake the result for something \
+        already there? Show where the change is still happening. Leave enough context to recognise the parts.
 
-        Each open Look should discover a different way to show the same event. Change the action you catch \
-        and how the subject is drawn. Two views of the same invented gesture count as one idea.
+        For open Looks, imagine two different pieces of evidence for the same event before drawing either. \
+        Choose a frame around each. Give the literal one as much invention as the wildest. If the wild \
+        one needs explaining, keep its idea and restage it.
 
-        Let the medium shape the silhouette, light and transitions. Inspect anatomy and points of contact. \
-        For illustration see guide("marks") for compact inline SVG strokes in asset_write. Separate moving \
-        parts and respect cost approvals. Question unrequested defaults like centred badges, interchangeable \
-        figures, retro posters and teal with amber.
+        Design the light before picking hues. What catches the light first? What stays in shadow? Carry \
+        the light across neighbouring surfaces. For graphic work, use the ground and the weight of the \
+        marks. If another subject could inherit the whole palette unchanged, look again at this setting, \
+        its materials and the mood. Preserve prescribed colours and deliberate graphic conventions.
+
+        Check anatomy and points of contact. For illustration see guide("marks") for compact inline SVG \
+        strokes in asset_write. Separate moving parts and respect cost approvals.
 
         For a sequence revisit the chosen artwork. Keep its hand and colour logic. Give each cut a job. \
         Read the renders without captions. Redraw weak shots and check the result before presenting.
@@ -30,9 +35,11 @@ public enum ArtDirection {
         """
 
     public static let comparisonReview = """
-        If these are open Look alternatives, cover the stronger one. Would you deliver the other on its own? \
-        Compare the shapes and the way each image makes light and volume. Redraw a weaker or interchangeable \
-        option and inspect the pair again. Preserve a requested comparison of one property.
+        Read each small image alone. What do you actually see doing what? Locate the clue that rules out \
+        the wrong reading. If it vanishes, change the crop, separation or moment of contact. Check the \
+        colour originals for finish. For open Looks, describe the staging without style words or left/right. \
+        If both descriptions match, restage the weaker one. Would you send each alone? Recheck the set \
+        after edits. Respect intentional ambiguity, colour as evidence and requested single-property comparisons.
         """
 
     public static let sequenceReview = """
@@ -64,7 +71,8 @@ extension ArtDirection {
             <creative_direction>
             Optional starting points for a new, open commission. First decide what the audience must see. \
             Keep only ideas that serve it. User requests, references and approved choices always win.
-            A possible hand: \(start.technique). Camera study: \(start.viewpoint) For a sequence: \(start.payoff)
+            Light study: \(start.light)
+            A possible hand: \(start.technique). Camera study: \(start.viewpoint)
             If exploring another open Look, consider \(start.alternative).
             Never save these suggestions as preferences. Ignore for edits and nonvisual requests.
             </creative_direction>
@@ -74,7 +82,7 @@ extension ArtDirection {
     struct Study {
         let technique: String
         let viewpoint: String
-        let payoff: String
+        let light: String
         let alternative: String
         let story: String
     }
@@ -103,12 +111,12 @@ extension ArtDirection {
             "Open looking along the axis of motion. Stage the action coming right at us through deep space.",
             "Open from inside the subject looking out. Let its structure shape the frame.",
         ]
-        let payoffs = [
-            "Pull back at the end. Reveal how the event changes a whole place, with activity at several depths.",
-            "End on an absence. Show the trace left behind so we can reconstruct the event.",
-            "Make two apparently unrelated shapes resolve into one meaningful image in the last shot.",
-            "End on a small physical consequence in the surroundings. Keep the source just out of frame.",
-            "End in a wide shot. Let an exchange between figures tell the story entirely through their body language.",
+        let lighting = [
+            "Try a bright field with very little pure dark. Spend the deepest dark where two things meet.",
+            "Let low, raking light pick out the evidence in relief. Carry the colour of the ground into the shadows.",
+            "Try broad, soft light. Separate neighbouring forms by their surfaces. Give the sharpest edge to the action.",
+            "Give the shadows a single connected shape. Let reflected colour inside that shape reveal a crucial detail.",
+            "Start from the local colour of a large surface. Mix it into everything, then break that family once, where the eye needs to go.",
         ]
         // With no Look exploration, vary what carries the story as well as how it is drawn.
         let stories = [
@@ -127,9 +135,9 @@ extension ArtDirection {
         }
         let technique = pick(materials)
         let viewpoint = pick(viewpoints)
-        let payoff = pick(payoffs)
+        let light = pick(lighting)
         let alternative = pick(materials.filter { $0 != technique })
         return Study(
-            technique: technique, viewpoint: viewpoint, payoff: payoff, alternative: alternative, story: pick(stories))
+            technique: technique, viewpoint: viewpoint, light: light, alternative: alternative, story: pick(stories))
     }
 }
