@@ -12,7 +12,7 @@ Start with a sketch, a prompt or a 3D model. Turn a poster into an animation, bu
 for a video or export a single frame. Ask the built-in chat or an AI agent connected through the
 Model Context Protocol (MCP) to make a change, then fine-tune the layers and keyframes yourself.
 
-> **Arclight 0.1.10 is in beta.** The optional **Thumbnails (Preview)** workspace is at an earlier stage.
+> **Arclight 0.1.11 is in beta.** The optional **Thumbnails (Preview)** workspace is at an earlier stage.
 > Some features are incomplete, and the project format may change. Keep backups of important projects.
 > See the [changelog](CHANGELOG.md).
 
@@ -68,7 +68,7 @@ from [Camera 01 by Rajil Jose Macatangay](https://polyhaven.com/a/Camera_01) und
   landscape, vertical or square canvases. Keyboard shortcuts follow DaVinci Resolve (J/K/L, I/O, and so on).
 - **AI agents over MCP**: Create projects and scenes, apply small atomic edits, preview frames,
   check a project for problems, make artwork (`symbol_save` for vector shapes, `asset_write` for images from SVG or
-  PNG/JPEG data), pull free assets and export. Every call shows up in the editor's AI panel with one-click revert,
+  PNG/JPEG data), pull free assets and export. The editor’s AI panel records tool calls,
   and you can leave notes for the agent pinned to a layer and a moment in time.
 - **Scene critic**: every scene write is checked for layout and spatial mistakes — text clipped off the frame or
   overlapping other text, low contrast, objects sinking through the floor or floating above it, a camera inside a
@@ -134,7 +134,7 @@ deliver a playable **1920×1080 H.264 MP4 with audible sound**. The models were 
   device, and gets exact spatial/layout fixes from the scene critic (which eliminated overlaps and clipping across all
   7 Arclight runs).
 - **An editable project, not throwaway scripts.** With Arclight you can adjust the counter, swap a theme token or tweak
-  keyframes in the timeline and inspector, and revert any AI change in one click. On the targeted edit, DeepSeek
+  keyframes in the timeline and inspector, and restore saved scene revisions. On the targeted edit, DeepSeek
   used **59% fewer tokens** (`367k` vs `887k`) and **half the tool calls** (`15` vs `33`) because it edited structured
   JSON rather than rebuilding a headless Chrome render loop.
 - **Where raw HTML/Canvas is better (honest caveats).** If you only want a silent animation running inside a web page
@@ -156,12 +156,16 @@ deliver a playable **1920×1080 H.264 MP4 with audible sound**. The models were 
    `project_check` (missing fonts, assets, symbols or theme tokens), then fixes things with small `scene_apply`
    operations.
 4. If the project is open in the editor, every change appears live. The AI panel shows which agent is connected,
-   what it is doing, and each change it made, with a revert button. You can keep editing by hand, or leave a note
+   what it is doing, and its recorded changes. You can keep editing by hand, or leave a note
    ("make the counter orange") for the agent to pick up.
 5. The agent, or you, exports the video.
 
 The editor and the agent never edit the same copy: both read and write the project folder, every save is a new
 revision in the project's history, and stale writes are refused.
+
+If a scene conflicts with another edit, **Keep as Draft** saves the editor’s version under **Recovery drafts**
+in the Scenes sidebar. You can reopen it later. It stays out of all-scenes exports and clean copies until
+you select **Include in Scenes**. Keep the original project folder until you have resolved the conflict.
 
 ## Install
 
@@ -220,15 +224,17 @@ Choose a connection in **Settings ▸ Chat & AI**.
   credentials you set up there (OpenRouter, Alibaba Token Plan and others), so cheaper models work too. When Hermes
   wants to run one of its own tools (a shell command, a file write), the chat asks you first.
 
-The chat uses the same tools as an outside agent, so every change is listed under **Activity** with one-click
-revert.
+Review chat edits under **Activity**. Chat can restore existing scenes when the checkpoint, history and
+ending revisions agree. It leaves project settings, media files and thumbnails alone. Changes to scene
+membership or conflicting edits block restoration. If a write fails after other scenes were restored, the
+editor reports the partial result and keeps the conversation.
 
-Before building a new scene from a description, the chat settles the direction with you in quick steps, each a card
-you answer with a click and an optional comment: a short **brief**, a few **looks** (style frames of the key moment,
-each with its own palette and type), a **storyboard** of still beats, and the **motion feel** (the hero element moving
-in two or three styles, on a loop). **View large** on a card opens the options full size to compare at leisure (← →
-to flip through them and the storyboard's beats, Space to pick, Return to go). Only then does it build the real scene. The steps are cheap draft scenes, kept out
-of the scene list and exports and deleted after the build. Choose which steps you want under **Settings ▸ Chat & AI ▸
+Before building a new scene, the chat can ask you to review a short **brief**, a few **looks**, a **storyboard**
+and the **motion feel**. Each look shows the same key moment at the level of finish your brief calls for.
+The agent explores decisions that are still open and keeps approved elements consistent. For example, with a
+palette already chosen, you might compare different compositions. Use **View large** to compare the options
+and comment on individual storyboard frames. Drafts stay out of the scene list and exports and are deleted
+after the build. Choose which steps you want under **Settings ▸ Chat & AI ▸
 Ask first**, or say "just build it". Outside agents get the same steps from `guide("direction")`.
 
 Experimental, off by default: the chat can run through your own installed Claude Code instead of an API key. Turn
@@ -299,7 +305,7 @@ it being built. To start the server on a particular project, pass `--project <pa
 - **Inspector**: every property of the selected layer, generated from the schema, with keyframe and expression
   buttons on each row. With nothing selected it shows the scene: camera, look (post effects) and theme tokens.
 - **AI panel** (**⌥⌘A**): a floating panel with a chat, connected agents, notes for the agent, and the activity
-  feed with revert.
+  feed with scene history.
 - **Export** (**⌘E**): Export video with mixed audio as H.264, HEVC or ProRes 4444 with alpha. Choose a PNG sequence for silent frames.
 
 **Help ▸ Keyboard Shortcuts** (**?**) lists the rest. The editor comes in nine app themes (Dark, Light, Gruvbox,
@@ -325,6 +331,11 @@ arclight mcp [--project <project>] [--chat]
                                          run the MCP server on stdio
 arclight --version
 ```
+
+The editor keeps existing exports and numbers new copies. CLI and MCP exports and saved renders stop if
+the destination exists. Choose a fresh path for each run. Movies include unmuted scene audio, and
+`--join` also includes the project soundtrack and audio tails, even for a single scene. Missing or unreadable
+required audio stops movie export. PNG sequences are silent and use a separate `<name>_png` folder.
 
 `arclight snapshot` (renders the editor UI off-screen to a PNG) and `arclight clickprobe` (replays clicks into
 off-screen views) are development tools; see [CONTRIBUTING.md](CONTRIBUTING.md).

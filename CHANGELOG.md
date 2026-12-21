@@ -8,6 +8,29 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
+## [0.1.11-beta] - 2026-12-21
+
+This maintenance update makes briefs easier to read and protects work when you restore a scene, share a project or export a new version.
+
+**For scripts and MCP clients** choose a fresh output path for every export. A file that already exists is now preserved.
+
+### Chat
+
+- Briefs use larger, higher-contrast text and spaced paragraphs. The choice banner keeps Reply in chat and Show visible in narrow panels.
+- Live speed is marked as an estimate and appears only while enough text is streaming. The counter clears during tool calls, pauses and pending choices. Finished turns use output tokens and model time when available.
+- Local preview builds show a Preview label. The app and command line report the packaged version.
+
+### Project and export safety
+
+- The editor keeps existing exports and numbers new copies. CLI and MCP exports and saved renders now refuse to overwrite an existing destination. A failed or cancelled export leaves earlier files intact.
+- Movie exports stop on missing narration or sound effects. Use a joined master for the project soundtrack and tails. PNG sequences preserve dots in scene names.
+- Clean copies include project music and check referenced files before sharing. Dropping several sounds adds clips without replacing narration.
+- Opening an empty or draft-only project no longer creates a starter record. A missing indexed scene or thumbnail blocks loading until repaired. Indexes with an unsupported format version are left untouched.
+- Keep a conflicting scene as a recovery draft, then add it to the scene order when ready. The editor asks before deleting a scene, thumbnail page or artboard.
+- Undo respects detached thumbnail themes. External edits invalidate stale Redo. Delayed image jobs leave results in Assets if the original edit is no longer current.
+- Chat checks saved scene revisions before restoring and reports partial writes. Conflicts keep the conversation intact.
+- Panel shortcuts no longer trim a layer. Unsupported Cut commands leave sounds and keyframes in place. Agents see the selected artboard layer when editing thumbnails.
+
 ## [0.1.10-beta] - 2026-12-17
 
 ### Highlights
@@ -453,7 +476,8 @@ Found while preparing the release and fixed before it:
 - Requires macOS 14 or later on a Mac with Metal.
 - The project format may still change before 1.0. Old projects will keep loading.
 
-[Unreleased]: https://github.com/xndrpr/arclight/compare/v0.1.10-beta...HEAD
+[Unreleased]: https://github.com/xndrpr/arclight/compare/v0.1.11-beta...HEAD
+[0.1.11-beta]: https://github.com/xndrpr/arclight/compare/v0.1.10-beta...v0.1.11-beta
 [0.1.10-beta]: https://github.com/xndrpr/arclight/compare/v0.1.9...v0.1.10-beta
 [0.1.9]: https://github.com/xndrpr/arclight/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/xndrpr/arclight/compare/v0.1.7...v0.1.8

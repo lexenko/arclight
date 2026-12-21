@@ -91,7 +91,7 @@ extension MCPServer {
     ) throws
         -> [JSONValue]
     {
-        if let path = save { try ImageFile.writePNG(img, to: outputURL(path, in: s)) }
+        if let path = save { try ImageFile.exportPNG(img, to: outputURL(path, in: s)) }
         let returned = ContactSheet.downscaled(img, maxEdge: ContactSheet.maxReturnEdge)
         guard let jpg = ContactSheet.jpeg(returned) else { throw ToolError("encode failed") }
         return [
@@ -220,7 +220,7 @@ extension MCPServer {
 
         let full = try r.image(scene: scene, project: s.project, assets: s.assetsURL, time: time, scale: 1)
         guard let crop = ImageData.crop(full, rect) else { throw ToolError("crop failed") }
-        if let path = a["save"]?.string { try ImageFile.writePNG(crop, to: outputURL(path, in: s)) }
+        if let path = a["save"]?.string { try ImageFile.exportPNG(crop, to: outputURL(path, in: s)) }
         guard let png = ImageData.png(crop) else { throw ToolError("encode failed") }
         let note =
             "\(id) rev \(scene.rev) t=\(String(format: "%g", time)) \(what) "

@@ -26,18 +26,12 @@ public enum AudioFiles {
         guard let ext = sniff(data) else {
             throw ImageAIError.failed("that isn't a sound file Arclight can play (wav, mp3, m4a, aiff, flac)")
         }
-        let url = try freeName(base, ext: ext, store: store)
-        try data.write(to: url, options: .atomic)
-        guard let info = SceneAudio.info(url), info.duration > 0 else {
-            try? FileManager.default.removeItem(at: url)
-            throw ImageAIError.failed("the sound came back unreadable")
+        return try store.createAsset(name: base + "." + ext) { url in
+            try data.write(to: url, options: .withoutOverwriting)
+            guard let info = SceneAudio.info(url), info.duration > 0 else {
+                throw ImageAIError.failed("the sound came back unreadable")
+            }
         }
-        return url.lastPathComponent
-    }
-
-    static func freeName(_ base: String, ext: String = "wav", store: ProjectStore) throws -> URL {
-        try FileManager.default.createDirectory(at: store.assetsURL, withIntermediateDirectories: true)
-        return store.assetsURL.appendingPathComponent(Naming.freeFile(base, ext: ext, in: store.assetsURL))
     }
 
     public static func writeWAV(_ samples: [Float], sampleRate: Double, to url: URL) throws {

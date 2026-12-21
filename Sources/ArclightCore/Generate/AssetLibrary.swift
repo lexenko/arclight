@@ -97,9 +97,7 @@ public struct AssetLibrary: Sendable {
         else { throw ImageAIError.failed("asset library: '\(id)' has no colour map") }
         let data = try await download(url)
         _ = try ImageData.decode(data)
-        try FileManager.default.createDirectory(at: store.assetsURL, withIntermediateDirectories: true)
-        let name = Naming.freeFile(ImageAI.slug(id), ext: "jpg", in: store.assetsURL)
-        try data.write(to: store.assetsURL.appendingPathComponent(name), options: .atomic)
+        let name = try store.createAsset(data, name: ImageAI.slug(id) + ".jpg")
         ImageAI.log(store, op: "library", model: "polyhaven", prompt: id, source: nil, asset: name)
         return name
     }

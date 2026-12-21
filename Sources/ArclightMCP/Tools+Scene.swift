@@ -188,7 +188,8 @@ extension MCPServer {
     private func sceneDeleteTool() -> Tool {
         Tool(
             name: "scene_delete",
-            description: "Delete a scene (history kept) or all drafts (drafts:true).",
+            description:
+                "Delete one scene by ID (history kept). drafts:true deletes preview drafts and preserves recovery copies.",
             schema: schema([
                 "scene": prop("string"),
                 "drafts": prop("boolean"),
@@ -196,15 +197,15 @@ extension MCPServer {
         ) { [unowned self] a in
             let s = try requireStore()
             if a["drafts"]?.bool == true {
-                let ids = s.draftScenes.map(\.id)
+                let ids = s.previewDrafts.map(\.id)
                 if !ids.isEmpty {
                     try authorization.authorize(
                         .init(
-                            capability: .delete, operation: "Delete all draft scenes (\(ids.count))",
+                            capability: .delete, operation: "Delete preview drafts (\(ids.count))",
                             detail: ids.joined(separator: ", "), project: s.url.lastPathComponent))
                 }
                 for id in ids { try s.deleteScene(id) }
-                return text(ids.isEmpty ? "no drafts" : "deleted drafts: \(ids.joined(separator: ", "))")
+                return text(ids.isEmpty ? "no preview drafts" : "deleted drafts: \(ids.joined(separator: ", "))")
             }
             let id = try a.str("scene")
             _ = try s.scene(id)

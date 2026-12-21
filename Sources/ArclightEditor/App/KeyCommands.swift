@@ -29,6 +29,12 @@ enum KeyCommands {
             return handled
         }
         if let fr = routeResponderGuard(e, chars: chars, mods: mods) { return fr.passThrough ? e : nil }
+        return routeEditorKey(e, doc: doc, setCinema: wc.setCinema)
+    }
+
+    static func routeEditorKey(_ e: NSEvent, doc: EditorDocument, setCinema: (Bool) -> Void) -> NSEvent? {
+        let mods = e.modifierFlags.intersection([.command, .option, .control, .shift])
+        let chars = (e.charactersIgnoringModifiers ?? "").lowercased()
         if mods.subtracting(.shift) == .command, (123...126).contains(e.keyCode) {
             let k: Double = mods.contains(.shift) ? 10 : 1
             let d: (Double, Double) =
@@ -39,8 +45,10 @@ enum KeyCommands {
         if mods.contains(.command) && !mods.contains(.control) && !mods.contains(.option) {
             return routeCommandKey(e, chars: chars, mods: mods, doc: doc)
         }
-        if doc.isThumbnail { return thumbnailKey(e, doc: doc, wc: wc, mods: mods) }
-        return routeMotionKey(e, chars: chars, mods: mods, doc: doc, wc: wc)
+        // Leave unhandled menu shortcuts (including Option-Command-I) to AppKit.
+        guard !mods.contains(.command) else { return e }
+        if doc.isThumbnail { return thumbnailKey(e, doc: doc, setCinema: setCinema, mods: mods) }
+        return routeMotionKey(e, chars: chars, mods: mods, doc: doc, setCinema: setCinema)
     }
 
     private static func routeSpaceKey(_ e: NSEvent) -> (passThrough: Bool, Void)? {
@@ -128,7 +136,7 @@ enum KeyCommands {
     }
 
     private static func routeMotionKey(
-        _ e: NSEvent, chars: String, mods: NSEvent.ModifierFlags, doc: EditorDocument, wc: EditorWindowController
+        _ e: NSEvent, chars: String, mods: NSEvent.ModifierFlags, doc: EditorDocument, setCinema: (Bool) -> Void
     ) -> NSEvent? {
         guard !mods.contains(.control) else { return e }
         let shift = mods.contains(.shift), opt = mods.contains(.option)
@@ -146,7 +154,7 @@ enum KeyCommands {
         case 53:
             if AIPanelState.handleEscape(in: NSApp.keyWindow) { return nil }
             if doc.cinema {
-                wc.setCinema(false)
+                setCinema(false)
             } else if doc.viewerOnly {
                 doc.viewerOnly = false
             } else {
@@ -166,8 +174,8 @@ enum KeyCommands {
         case "m" where !shift && !opt: doc.addMarkerAtPlayhead()
         case "n": doc.snapping.toggle(); doc.flash("Snapping \(doc.snapping ? "on" : "off")")
         case "z" where shift: doc.zoomToFit()
-        case "p": wc.setCinema(!doc.cinema)
-        case "f" where shift: wc.setCinema(!doc.cinema)
+        case "p": setCinema(!doc.cinema)
+        case "f" where shift: setCinema(!doc.cinema)
         case "?": NotificationCenter.default.post(name: .showShortcuts, object: doc)
         default: return e
         }
@@ -203,7 +211,7 @@ enum KeyCommands {
     }
 
     private static func thumbnailKey(
-        _ e: NSEvent, doc: EditorDocument, wc: EditorWindowController, mods: NSEvent.ModifierFlags
+        _ e: NSEvent, doc: EditorDocument, setCinema: (Bool) -> Void, mods: NSEvent.ModifierFlags
     ) -> NSEvent? {
         guard mods.intersection([.control, .option, .command]).isEmpty else { return e }
         let shift = mods.contains(.shift)
@@ -217,7 +225,7 @@ enum KeyCommands {
         case 53:
             if AIPanelState.handleEscape(in: NSApp.keyWindow) { return nil }
             if doc.cinema {
-                wc.setCinema(false)
+                setCinema(false)
             } else if doc.viewerOnly {
                 doc.viewerOnly = false
             } else if doc.aiPrompt != nil {
@@ -259,7 +267,7 @@ enum KeyCommands {
                     preset: ArtboardPresets.all.first { $0.size == ab.size }
                         ?? .init(id: "artboard", title: "Artboard", size: ab.size), to: p)
             }
-        case "p": wc.setCinema(!doc.cinema)
+        case "p": setCinema(!doc.cinema)
         case "?": NotificationCenter.default.post(name: .showShortcuts, object: doc)
         default: return e
         }

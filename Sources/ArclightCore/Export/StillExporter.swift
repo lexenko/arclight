@@ -58,7 +58,11 @@ public struct StillExporter {
     }
 
     let renderer: Renderer
-    public init(renderer: Renderer) { self.renderer = renderer }
+    private let collisionPolicy: ExportCollisionPolicy
+    public init(renderer: Renderer, collisionPolicy: ExportCollisionPolicy = .fail) {
+        self.renderer = renderer
+        self.collisionPolicy = collisionPolicy
+    }
 
     public func export(
         artboard: Artboard, thumbnail: Thumbnail, project: Project, assets: URL?, to url: URL, options o: Options
@@ -66,17 +70,21 @@ public struct StillExporter {
         let saved = (renderer.draft, renderer.only)
         renderer.draft = false; renderer.only = nil
         defer { renderer.draft = saved.0; renderer.only = saved.1 }
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let destination = try ExportDestination(url, policy: collisionPolicy)
+        defer { destination.cleanup() }
         let scene = artboard.asScene(thumbnail: thumbnail.id, rev: thumbnail.rev)
+        let renderedProject = project.rendering(thumbnail)
+        try MediaInventory.checkVisualInputs(
+            scene, project: renderedProject, assets: assets, expr: renderer.evaluator.expr)
         let img = try renderer.image(
-            scene: scene, project: project.rendering(thumbnail), assets: assets, time: 0, scale: o.scale,
+            scene: scene, project: renderedProject, assets: assets, time: 0, scale: o.scale,
             transparent: o.transparent && o.format == .png)
         switch o.format {
         case .png:
-            try ImageFile.writePNG(img, to: url)
-            let n = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+            try ImageFile.writePNG(img, to: destination.staged)
+            let n = (try? FileManager.default.attributesOfItem(atPath: destination.staged.path)[.size] as? Int) ?? 0
             return Result(
-                url: url, width: img.width, height: img.height, bytes: n, quality: nil,
+                url: try destination.publish(), width: img.width, height: img.height, bytes: n, quality: nil,
                 overLimit: o.maxBytes.map { n > $0 } ?? false)
         case .jpg:
             let enc: (data: Data, quality: Double)?
@@ -88,9 +96,10 @@ public struct StillExporter {
                 enc = ImageFile.jpegData(img, quality: 0.92).map { ($0, 0.92) }
             }
             guard let enc else { throw RenderError.readback }
-            try enc.data.write(to: url, options: .atomic)
+            try enc.data.write(to: destination.staged, options: .atomic)
             return Result(
-                url: url, width: img.width, height: img.height, bytes: enc.data.count, quality: enc.quality,
+                url: try destination.publish(), width: img.width, height: img.height, bytes: enc.data.count,
+                quality: enc.quality,
                 overLimit: o.maxBytes.map { enc.data.count > $0 } ?? false)
         }
     }

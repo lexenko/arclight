@@ -20,6 +20,16 @@ public enum Doctor {
         var out: [Problem] = []
         let theme = store.project.theme
         let ev = Evaluator(theme: theme, expr: expr)
+        for track in Set((store.project.soundtrack ?? []).map(\.src)).sorted() {
+            let src = store.assetsURL.appendingPathComponent(track)
+            guard let info = SceneAudio.info(src), info.duration > 0 else {
+                out.append(
+                    Problem(
+                        severity: .error, kind: "asset", scene: "project", node: nil,
+                        message: "soundtrack '\(track)' missing or unreadable in assets/"))
+                continue
+            }
+        }
         for scene in store.orderedScenes {
             for i in Validator.validate(scene, expr: expr) {
                 out.append(

@@ -124,5 +124,52 @@ extension EditorDocumentTests {
         try box.store.reload()
         #expect(try box.store.scene(doc.scene.id).node("title")?.props["x"] == .value(200))
         #expect(try box.store.scene("s").duration == 6)
+        let recovery = doc.scene.id
+        #expect(box.store.orderedScenes.map(\.id) == ["s"])
+        #expect(box.store.draftScenes.map(\.id) == [recovery])
+        let share = try CleanProject(project: box.url)
+        #expect(!share.files.contains("scenes/\(recovery).json"))
+        let reopened = try EditorDocument(url: box.url)
+        #expect(reopened.recoveryDrafts.map(\.id) == [recovery])
+        reopened.timelineUI.focused = true
+        reopened.timelineUI.selectedKeys = [KeyRef(node: "title", prop: "opacity", t: 0)]
+        reopened.open(scene: recovery)
+        #expect(reopened.timelineUI.selectedKeys.isEmpty && !reopened.timelineUI.focused)
+        reopened.includeRecoveryDraft(recovery)
+        try box.store.reload()
+        #expect(box.store.orderedScenes.map(\.id) == ["s", recovery])
+        #expect(reopened.recoveryDrafts.isEmpty)
+    }
+}
+
+extension StorageCoordinationTests {
+    @Test func saveAfterSameRevisionExternalEditKeepsBothSnapshots() throws {
+        let p = try TempProject(scenes: [Scene(id: "a", duration: 1)])
+        defer { p.remove() }
+        let original = try p.store.scene("a")
+        var external = original
+        external.name = "External"
+        try JSONEncoder().encode(external).write(to: p.url.appendingPathComponent("scenes/a.json"), options: .atomic)
+        try p.store.reload()
+        var next = external
+        next.name = "Edited"
+        let saved = try p.store.save(scene: next, expectedRev: original.rev)
+        let reopened = try ProjectStore(url: p.url)
+        #expect(saved.rev == original.rev + 2)
+        #expect(reopened.snapshot("a", rev: original.rev) == original)
+        external.rev += 1
+        #expect(reopened.snapshot("a", rev: external.rev) == external)
+        #expect(try reopened.scene("a") == saved)
+    }
+
+    @Test func unsupportedProjectFormatCannotBeRewritten() throws {
+        let p = try TempProject()
+        defer { p.remove() }
+        let index = p.url.appendingPathComponent("project.json")
+        let bytes = Data(#"{"name":"newer","formatVersion":999,"futureMetadata":{"owner":"fixture"}}"#.utf8)
+        try bytes.write(to: index, options: .atomic)
+        #expect(throws: (any Error).self) { try p.store.reload() }
+        #expect(throws: (any Error).self) { try p.store.update(project: Project(name: "New")) }
+        #expect(try Data(contentsOf: index) == bytes)
     }
 }

@@ -27,7 +27,12 @@ extension EditorDocument {
     }
 
     func deleteSelectedKeys() -> Bool {
-        guard let keys = activeKeys else { return false }
+        guard let keys = activeKeys else {
+            // A stale key selection must not turn Delete into a layer deletion.
+            guard timelineUI.focused && !timelineUI.selectedKeys.isEmpty else { return false }
+            timelineUI.selectedKeys = []
+            return true
+        }
         edit { $0 = KeyEdit.delete($0, keys) }
         timelineUI.selectedKeys = []
         flash(keys.count == 1 ? "Deleted keyframe" : "Deleted \(keys.count) keyframes")

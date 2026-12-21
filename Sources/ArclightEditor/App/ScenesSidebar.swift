@@ -7,6 +7,7 @@ struct ScenesSidebar: View {
     @State private var compact = false
     @State private var agentScene: String?
     @State private var hover: String?
+    @State private var pendingDeletion: ArclightCore.Scene?
     @State private var renaming: String?
     @Namespace private var ns
     @State private var dragging: String?
@@ -49,6 +50,25 @@ struct ScenesSidebar: View {
                 .padding(.horizontal, 6)
                 .animation(Motion.snappy, value: doc.target)
                 .animation(Motion.snappy, value: scenes.map(\.id))
+                if !doc.recoveryDrafts.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Recovery drafts").font(UI.font.weight(.semibold)).foregroundStyle(UI.text)
+                        Text("Excluded from all-scenes exports.").font(UI.small).foregroundStyle(UI.dim)
+                        ForEach(doc.recoveryDrafts, id: \.id) { draft in
+                            Button {
+                                doc.open(scene: draft.id)
+                            } label: {
+                                Label(draft.name ?? draft.id, systemImage: "doc.on.doc").lineLimit(1)
+                            }
+                            .buttonStyle(.plain).help(draft.id)
+                            .foregroundStyle(doc.target == .scene(draft.id) ? UI.accent : UI.text)
+                            if doc.target == .scene(draft.id) {
+                                Button("Include in Scenes") { doc.includeRecoveryDraft(draft.id) }
+                                    .buttonStyle(PillButtonStyle(compact: true))
+                            }
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                }
                 if scenes.count == 1 {
                     Text(
                         "A video can have several scenes. Add one with + (⇧⌘N); double-click a scene to rename it, drag it to change the order."
@@ -59,6 +79,19 @@ struct ScenesSidebar: View {
             }
         }
         .background(UI.panel)
+        .confirmationDialog(
+            "Delete scene “\(pendingDeletion?.name ?? pendingDeletion?.id ?? "")”?",
+            isPresented: Binding(get: { pendingDeletion != nil }, set: { if !$0 { pendingDeletion = nil } }),
+            titleVisibility: .visible, presenting: pendingDeletion
+        ) { scene in
+            Button("Delete Scene", role: .destructive) {
+                guard doc.scenes.contains(scene) else { doc.flash("Scene changed. Review it before deleting."); return }
+                doc.deleteScene(scene.id)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { scene in
+            Text("This removes \(scene.id) from the project. You can’t undo this action.")
+        }
         .onGeometryChange(for: Bool.self) {
             $0.size.width < 202
         } action: {
@@ -136,7 +169,7 @@ struct ScenesSidebar: View {
             Button("Duplicate") { doc.duplicateScene(s.id) }
             Button("Save as Template…") { LibrarySheets.saveTemplate(doc, scene: s.id) }
             Divider()
-            Button("Delete") { doc.deleteScene(s.id) }.disabled(count < 2)
+            Button("Delete…") { pendingDeletion = s }.disabled(count < 2)
         }
     }
 

@@ -15,30 +15,80 @@ extension EditorDocument {
         return id
     }
 
+    private struct ImageSource: Equatable {
+        let modified: Date?
+        let size: Int?
+        let inode: UInt64?
+
+        init?(layer: String?, scene: Scene, assets: URL) {
+            guard let layer, case .value(let value)? = scene.node(layer)?.props["src"],
+                let path = value.string
+            else { return nil }
+            let file = AssetPath.url(path, assets: assets)
+            let attributes = try? FileManager.default.attributesOfItem(atPath: file.path)
+            modified = attributes?[.modificationDate] as? Date
+            size = attributes?[.size] as? Int
+            inode = attributes?[.systemFileNumber] as? UInt64
+        }
+    }
+
+    func cancelAssetJob() {
+        guard assetTask != nil else { return }
+        assetTask?.cancel()
+        assetTask = nil
+        busy = nil
+    }
+
+    /// The worker may finish writing an asset after navigation. Only its original inputs can receive the edit.
+    func runAssetJob<Value: Sendable>(
+        _ label: String,
+        work: @escaping @Sendable (Scene, Project, ProjectStore) async throws -> (String, Value),
+        apply: @escaping @MainActor @Sendable (EditorDocument, Value) -> Void
+    ) {
+        guard assetTask == nil, busy == nil else { flash("Still working on the last one…"); return }
+        guard target != .none, !inGesture, saveNow().succeeded else { return }
+        let s = scene, p = project, st = store, origin = target, layer = selection
+        let source = ImageSource(layer: layer, scene: s, assets: assets)
+        busy = label
+        assetTask = Task.detached { [weak self] in
+            let result: Result<(String, Value), Error>
+            do {
+                try Task.checkCancellation()
+                result = .success(try await work(s, p, st))
+            } catch { result = .failure(error) }
+            await MainActor.run { [weak self] in
+                guard let self, !Task.isCancelled else { return }
+                self.assetTask = nil
+                if self.busy == label { self.busy = nil }
+                switch result {
+                case .failure(let error): self.flash("\(error)")
+                case .success(let (asset, value)):
+                    self.poll(force: true)
+                    guard self.target == origin, self.scene == s, self.project == p, self.selection == layer,
+                        !self.inGesture, self.savePending == nil, self.reloadFailure == nil, self.saveFailure == nil,
+                        ImageSource(layer: layer, scene: s, assets: self.assets) == source
+                    else {
+                        self.libraryVersion += 1
+                        self.flash("Saved \(asset) to Assets. The original edit is no longer current.")
+                        return
+                    }
+                    apply(self, value)
+                }
+            }
+        }
+    }
+
     func runImageAI(
         _ label: String, _ work: @escaping @Sendable (Scene, Project, ProjectStore) async throws -> ImageAI.Result
     ) {
-        guard busy == nil else { flash("Still working on the last one…"); return }
-        guard saveNow().succeeded else { return }
-        let s = scene, p = project, st = store
-        busy = label
-        Task.detached {
-            do {
-                let r = try await work(s, p, st)
-                await MainActor.run {
-                    self.busy = nil
-                    self.libraryVersion += 1
-                    guard !r.ops.isEmpty else { self.flash("Saved \(r.asset) to assets"); return }
-                    self.apply(r.ops)
-                    if !r.layer.isEmpty { self.selection = r.layer }
-                    guard self.saveNow().succeeded else { return }
-                    self.flash(r.summary.prefix(1).uppercased() + r.summary.dropFirst())
-                }
-            } catch {
-                await MainActor.run {
-                    self.busy = nil; self.flash("\(error)")
-                }
-            }
+        runAssetJob(label) { s, p, st in
+            let result = try await work(s, p, st)
+            return (result.asset, result)
+        } apply: { doc, result in
+            guard !result.ops.isEmpty else { doc.flash("Saved \(result.asset) to Assets"); return }
+            guard doc.apply(result.ops), doc.saveNow().succeeded else { return }
+            if !result.layer.isEmpty { doc.selection = result.layer }
+            doc.flash(result.summary.prefix(1).uppercased() + result.summary.dropFirst())
         }
     }
 
@@ -96,10 +146,11 @@ extension EditorDocument {
     func generativeFill(prompt: String) {
         guard let rect = marquee else { flash("Draw a marquee first (M)"); return }
         guard let fal = falProvider else { needKey(falOnly: true); return }
-        let r = renderer, above = selection
+        let above = selection
         runImageAI("Generative fill…") { s, p, st in
             try await ImageAI.fill(
-                rect: rect, prompt: prompt, in: s, project: p, store: st, renderer: r, provider: fal, above: above)
+                rect: rect, prompt: prompt, in: s, project: p, store: st, renderer: Renderer(), provider: fal,
+                above: above)
         }
         marquee = nil
     }

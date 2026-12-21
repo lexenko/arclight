@@ -28,6 +28,45 @@ import Testing
         return url
     }
 
+    @Test func repeatedWritesReturnUniqueNamesAndPreserveReferencedBytes() throws {
+        let image = Node(id: "icon", type: "image", props: ["src": .value("icon.png")])
+        let box = try TempProject(scenes: [Scene(id: "s", duration: 3, nodes: [image])])
+        defer { box.remove() }
+        let server = MCPServer(projectPath: box.url.path)
+        let first = try Self.run(server, "asset_write", ["name": "icon.png", "svg": .string(Self.svg), "width": 16])
+        #expect(first.contains("src: icon.png"))
+        let original = box.store.assetsURL.appendingPathComponent("icon.png")
+        let before = try Data(contentsOf: original)
+        let blue = Self.svg.replacingOccurrences(of: "#f00", with: "#00f")
+        let second = try Self.run(server, "asset_write", ["name": "icon.svg", "svg": .string(blue), "width": 16])
+        #expect(second.contains("src: icon-2.png"))
+        let png = try Self.pngData()
+        let third = try Self.run(
+            server, "asset_write", ["name": "icon.png", "base64": .string(png.base64EncodedString())])
+        #expect(third.contains("src: icon-3.png"))
+        #expect(try Data(contentsOf: original) == before)
+        #expect(try Data(contentsOf: box.store.assetsURL.appendingPathComponent("icon-2.png")) != before)
+        #expect(try Data(contentsOf: box.store.assetsURL.appendingPathComponent("icon-3.png")) == png)
+    }
+
+    @Test func concurrentImageWritesRetainEveryAsset() async throws {
+        let box = try TempProject()
+        defer { box.remove() }
+        let url = box.url, png = try Self.pngData()
+        let names = try await withThrowingTaskGroup(of: String.self) { group in
+            for _ in 0..<8 {
+                group.addTask {
+                    try AssetWriter.writeImage(png, name: "badge.png", to: ProjectStore(url: url)).src
+                }
+            }
+            var results = Set<String>()
+            for try await name in group { results.insert(name) }
+            return results
+        }
+        #expect(names.count == 8)
+        #expect(try Set(FileManager.default.contentsOfDirectory(atPath: box.store.assetsURL.path)) == names)
+    }
+
     @Test func externalImagePathNeedsReadApproval() throws {
         let tp = try TempProject("aw-path")
         defer { tp.remove() }

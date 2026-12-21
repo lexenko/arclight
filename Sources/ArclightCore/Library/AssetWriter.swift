@@ -39,8 +39,7 @@ public enum AssetWriter {
         if !imageExtensions.contains((n as NSString).pathExtension.lowercased()) {
             n = (n as NSString).deletingPathExtension + "." + ext
         }
-        try write(data, name: n, store: store)
-        return Written(src: n, width: img.width, height: img.height)
+        return Written(src: try store.createAsset(data, name: n), width: img.width, height: img.height)
     }
 
     public static func writeSVG(_ svg: String, name: String, width: Int, to store: ProjectStore) throws -> Written {
@@ -64,13 +63,7 @@ public enum AssetWriter {
             throw Failure.bad("PNG encoding failed")
         }
         let n = (try cleanName(name, defaultExt: "png") as NSString).deletingPathExtension + ".png"
-        try write(png, name: n, store: store)
-        return Written(src: n, width: w, height: h)
-    }
-
-    private static func write(_ data: Data, name: String, store: ProjectStore) throws {
-        try FileManager.default.createDirectory(at: store.assetsURL, withIntermediateDirectories: true)
-        try data.write(to: store.assetsURL.appendingPathComponent(name), options: .atomic)
+        return Written(src: try store.createAsset(png, name: n), width: w, height: h)
     }
 
     public enum SymbolScope: String, Sendable { case project, library }

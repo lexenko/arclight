@@ -108,27 +108,34 @@ struct StillExportSheet: View {
     }
 
     private func run(_ dir: URL) {
-        guard doc.saveNow().succeeded else { return }
+        guard !running, doc.saveNow().succeeded else { return }
         guard let page = doc.openThumbnail else { return }
         let boards = exported(page)
+        guard !boards.isEmpty else { error = "Select an artboard to export."; return }
+        let root = doc.url
         let project = doc.store.project, assets = doc.assets, kind = kind, alpha = transparent
         running = true; results = []; error = nil
         doc.busy = "Exporting…"
         let d = doc
         DispatchQueue.global(qos: .userInitiated).async {
             do {
-                let ex = StillExporter(renderer: try Renderer())
-                var out: [StillExporter.Result] = []
+                let disk = try ProjectStore(url: root)
+                guard disk.project == project, disk.thumbnails[page.id] == page else {
+                    throw ModelError.invalid("The project changed. Reload the project before exporting.")
+                }
+                try SafeName.component(page.id, what: "thumbnail id")
+                let ex = StillExporter(renderer: try Renderer(), collisionPolicy: .keepBoth)
                 for a in boards {
+                    try SafeName.component(a.id, what: "artboard id")
                     let o = Self.options(kind, for: a, transparent: alpha)
                     let name = "\(page.id)_\(a.id).\(o.format.ext)"
-                    out.append(
-                        try ex.export(
-                            artboard: a, thumbnail: page, project: project, assets: assets,
-                            to: dir.appendingPathComponent(name), options: o))
+                    let result = try ex.export(
+                        artboard: a, thumbnail: page, project: project, assets: assets,
+                        to: dir.appendingPathComponent(name), options: o)
+                    DispatchQueue.main.async { results.append(result) }
                 }
                 DispatchQueue.main.async {
-                    results = out; running = false; d.busy = nil; d.flash("Export finished")
+                    running = false; d.busy = nil; d.flash("Export finished")
                 }
             } catch {
                 DispatchQueue.main.async {

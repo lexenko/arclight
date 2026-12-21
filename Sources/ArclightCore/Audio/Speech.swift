@@ -61,20 +61,19 @@ public enum Speech {
                     ?? "no system voice for this language (add one in System Settings ▸ Accessibility ▸ Spoken Content)"
             )
         }
-        let url = try AudioFiles.freeName(AudioFiles.slug(name ?? "voice " + clean), store: store)
-        var args = ["-v", v.name, "-o", url.path, "--file-format=WAVE", "--data-format=LEI16@48000"]
-        if let rate { args += ["-r", String(Int(min(400, max(80, rate))))] }
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("arclight-say-\(UUID().uuidString).txt")
         try clean.write(to: tmp, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: tmp) }
-        _ = try run(args + ["-f", tmp.path])
-        guard SceneAudio.info(url) != nil else {
-            try? FileManager.default.removeItem(at: url)
-            throw ImageAIError.failed("the system voice made no sound")
+        let asset = try store.createAsset(name: AudioFiles.slug(name ?? "voice " + clean) + ".wav") { url in
+            var args = ["-v", v.name, "-o", url.path, "--file-format=WAVE", "--data-format=LEI16@48000"]
+            if let rate { args += ["-r", String(Int(min(400, max(80, rate))))] }
+            _ = try run(args + ["-f", tmp.path])
+            guard let info = SceneAudio.info(url), info.duration > 0 else {
+                throw ImageAIError.failed("the system voice made no sound")
+            }
         }
-        ImageAI.log(
-            store, op: "voice", model: "system:\(v.name)", prompt: clean, source: nil, asset: url.lastPathComponent)
-        return (url.lastPathComponent, v.name)
+        ImageAI.log(store, op: "voice", model: "system:\(v.name)", prompt: clean, source: nil, asset: asset)
+        return (asset, v.name)
     }
 
     static func run(_ args: [String]) throws -> String {

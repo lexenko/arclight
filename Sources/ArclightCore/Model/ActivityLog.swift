@@ -113,9 +113,10 @@ public enum SceneDiff {
         }
         for n in a?.nodes ?? [] where new[n.id] == nil { r.removed.append(n.id) }
         if let a {
-            r.sceneChanged =
-                a.duration != b.duration || a.background != b.background || a.camera != b.camera
-                || a.fog != b.fog || a.post != b.post || a.size != b.size || a.fps != b.fps || a.name != b.name
+            var settings = a
+            settings.rev = b.rev
+            settings.nodes = b.nodes
+            r.sceneChanged = settings != b
             if r.all.isEmpty, a.nodes.map(\.id) != b.nodes.map(\.id) { r.modified = b.nodes.map(\.id) }
         }
         return r

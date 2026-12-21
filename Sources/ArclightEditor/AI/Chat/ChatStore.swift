@@ -7,8 +7,8 @@ import Foundation
     private(set) var list: [ChatTranscript.Summary] = []
     private(set) var activeID: String = ""
     @ObservationIgnored var note: () -> String? = { nil }
-    @ObservationIgnored var checkpoint: () -> [String: Int] = { [:] }
-    @ObservationIgnored var revert: ([String: Int]) -> [String] = { _ in [] }
+    @ObservationIgnored var checkpoint: () -> [String: Int]? = { nil }
+    @ObservationIgnored var revert: ([String: Int], [String: Int]) -> ChatRestoreResult = { _, _ in .unavailable }
     @ObservationIgnored var frame: () -> URL? = { nil }
 
     @ObservationIgnored private var index: ChatIndex
@@ -44,8 +44,8 @@ import Foundation
     @discardableResult private func adopt(_ c: ChatController) -> ChatController {
         c.persistence = persistence
         c.note = { [weak self] in self?.note() }
-        c.checkpoint = { [weak self] in self?.checkpoint() ?? [:] }
-        c.revert = { [weak self] in self?.revert($0) ?? [] }
+        c.checkpoint = { [weak self] in self?.checkpoint() }
+        c.revert = { [weak self] in self?.revert($0, $1) ?? .unavailable }
         c.frame = { [weak self] in self?.frame() }
         c.onChange = { [weak self, weak c] in
             guard let self, let c else { return }

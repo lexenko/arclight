@@ -43,33 +43,6 @@ extension EditorDocument {
         return (layers ?? selectedLayerIds.sorted()).map { "[\(scope) · @\($0)]" }
     }
 
-    func chatCheckpoint() -> [String: Int] {
-        guard saveNow().succeeded else { return [:] }
-        _ = try? store.reload()
-        return store.scenes.mapValues(\.rev)
-    }
-
-    @discardableResult func revertChat(to checkpoint: [String: Int]) -> [String] {
-        guard saveNow().succeeded else { return [] }
-        _ = try? store.reload()
-        var done: [String] = []
-        for (id, rev) in checkpoint.sorted(by: { $0.key < $1.key }) {
-            guard let cur = store.scenes[id], cur.rev != rev else { continue }
-            if case .scene(let open) = target, open == id {
-                guard snapshotScene(rev) != nil else { continue }
-                restore(rev: rev)
-                done.append(id)
-            } else if let old = store.snapshot(id, rev: rev),
-                (try? store.save(scene: old, summary: "Revert chat turn", source: .editor)) != nil
-            {
-                done.append(id)
-            }
-        }
-        stamps = fileStamps()
-        flash(done.isEmpty ? "Nothing to put back" : "Put back \(done.count) scene\(done.count == 1 ? "" : "s")")
-        return done
-    }
-
     func chatFrame() -> URL? {
         guard let img = preview(scene, time: viewTime, width: 1280) else { return nil }
         let name = workspace == .motion ? String(format: "%@ at %.2fs.png", scene.id, viewTime) : "\(scene.id).png"

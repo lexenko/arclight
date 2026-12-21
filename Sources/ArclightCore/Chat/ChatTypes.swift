@@ -80,6 +80,7 @@ public struct ChatItem: Codable, Equatable, Identifiable, Sendable {
     public var duration: Double?
     public var created: Date?
     public var checkpoint: [String: Int]?
+    public var sceneRevisionsAfter: [String: Int]?
     public var historyCount: Int?
     public var preservesChoice: Bool?
 
@@ -95,6 +96,6 @@ public struct ChatItem: Codable, Equatable, Identifiable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case id, kind, text, tool, input, ok, choice, approval, attachments, started, duration, created, checkpoint
-        case historyCount, preservesChoice
+        case historyCount, preservesChoice, sceneRevisionsAfter
     }
 }

@@ -40,10 +40,7 @@ public enum ModelAI {
     }
 
     static func writeModel(_ data: Data, base: String, store: ProjectStore) throws -> String {
-        try FileManager.default.createDirectory(at: store.assetsURL, withIntermediateDirectories: true)
-        let name = Naming.freeFile(base, ext: "glb", in: store.assetsURL)
-        try data.write(to: store.assetsURL.appendingPathComponent(name), options: .atomic)
-        return name
+        try store.createAsset(data, name: base + ".glb")
     }
 
     public static func turntable(_ asset: String, project: Project) -> Scene {

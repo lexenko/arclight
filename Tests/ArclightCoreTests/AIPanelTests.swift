@@ -187,7 +187,7 @@ extension AIPanelTests {
             ChatItem(kind: .choice, text: "Pick a style"),
         ]
         let lines = ChatLine.lines(items, turns: [turn], running: false)
-        #expect(lines.dropFirst().allSatisfy { $0.turn?.tokensPerSecond != nil })
+        #expect(lines.dropFirst().allSatisfy { $0.turn != nil && $0.turn?.tokensPerSecond == nil })
         #expect(lines.last?.turn?.tokens.isEmpty == true)
     }
 

@@ -69,3 +69,37 @@ import Testing
         #expect(throws: (any Error).self) { try tool.run(["stage": "colour", "question": "?"]) }
     }
 }
+
+extension ActivityTests {
+    @Test func editorStateOnlyResolvesTheSpecifiedTarget() throws {
+        let motion = Node(id: "title", type: "text", props: ["text": .value("Motion title")])
+        let board = Node(id: "title", type: "text", props: ["text": .value("Thumbnail title")])
+        let p = try TempProject(scenes: [Scene(id: "a", duration: 1, nodes: [motion])])
+        defer { p.remove() }
+        try p.store.save(thumbnail: Thumbnail(id: "p", artboards: [Artboard(id: "board", nodes: [board])]))
+        let server = MCPServer(projectPath: p.url.path)
+        let tool = try #require(server.tools.first { $0.name == "editor_state" })
+        func state(_ value: JSONValue) throws -> String {
+            try JSONEncoder().encode(value).write(to: p.url.appendingPathComponent(".state.json"))
+            return try tool.run([:]).compactMap { $0.object?["text"]?.string }.joined()
+        }
+        let result = try state(["workspace": "thumbnail", "thumbnail": "p", "artboard": "board", "selection": "title"])
+        #expect(result.contains("Thumbnail title") && !result.contains("Motion title"))
+        let unresolved = try state(["workspace": "thumbnail", "thumbnail": "p", "selection": "title"])
+        #expect(!unresolved.contains("Motion title") && !unresolved.contains("Thumbnail title"))
+        #expect(try state(["scene": "a", "selection": "title"]).contains("Motion title"))
+        #expect(try !state(["selection": "title"]).contains("Motion title"))
+    }
+
+    @Test func settingsDiffIncludesMetadataAndIgnoresRevisionOnlyChanges() {
+        let a = Scene(id: "a", duration: 1)
+        var b = a
+        b.rev += 1
+        #expect(SceneDiff.diff(a, b).isEmpty)
+        b.markers = [Marker(name: "Beat", t: 0.5)]
+        #expect(SceneDiff.diff(a, b).sceneChanged)
+        b = a
+        b.audio = AudioRef(src: "voice.wav")
+        #expect(SceneDiff.diff(a, b).sceneChanged)
+    }
+}

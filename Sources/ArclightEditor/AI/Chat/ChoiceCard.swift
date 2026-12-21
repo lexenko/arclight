@@ -21,8 +21,10 @@ struct ChoiceCard: View {
             || choice.options.count == 1
     }
 
+    private var isBrief: Bool { choice.stage == .brief }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: isBrief ? 12 : 9) {
             HStack(spacing: 5) {
                 Image(systemName: Self.symbol(choice.stage)).font(.system(size: 9.5, weight: .semibold))
                 SmallCapsLabel(choice.stage.label, color: UI.ai)
@@ -40,11 +42,17 @@ struct ChoiceCard: View {
                 }
             }
             .foregroundStyle(UI.ai)
-            Text(choice.question).font(UI.font.weight(.medium)).foregroundStyle(UI.text)
+            Text(choice.question)
+                .font(isBrief ? .system(size: 14, weight: .semibold) : UI.font.weight(.medium))
+                .lineSpacing(isBrief ? 2 : 0).foregroundStyle(UI.text)
                 .fixedSize(horizontal: false, vertical: true)
             if let body = choice.body, !body.isEmpty {
-                Text(ChatRow.markdown(body)).font(UI.small).foregroundStyle(UI.label2).textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+                if isBrief {
+                    ChatMarkdown(text: body, brief: true)
+                } else {
+                    Text(ChatRow.markdown(body)).font(UI.small).foregroundStyle(UI.label2).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             if !choice.options.isEmpty {
                 LazyVGrid(
@@ -57,7 +65,7 @@ struct ChoiceCard: View {
             if let f = sounds.failed { Text(f).font(UI.small).foregroundStyle(UI.danger) }
             if let answered { summary(answered) } else if waiting { controls }
         }
-        .padding(10)
+        .padding(isBrief ? 12 : 10)
         .background(RoundedRectangle(cornerRadius: 10).fill(UI.raised))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(waiting ? UI.ai.opacity(0.45) : UI.border))
         .onAppear {

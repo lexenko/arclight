@@ -108,9 +108,10 @@ struct ReleaseGuide: View {
     }
 
     private var changelog: String {
+        let sectionName = ArclightVersion.preview == nil ? ArclightVersion.release : "Unreleased"
         if let url = Bundle.main.url(forResource: "CHANGELOG", withExtension: "md"),
             let source = try? String(contentsOf: url, encoding: .utf8),
-            let start = source.range(of: "## [\(ArclightVersion.release)]")
+            let start = source.range(of: "## [\(sectionName)]")
         {
             let section = source[start.lowerBound...]
             let end = section.range(of: "\n## [")?.lowerBound ?? section.endIndex

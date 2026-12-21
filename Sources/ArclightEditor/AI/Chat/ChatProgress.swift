@@ -183,9 +183,15 @@ struct ChatProgress: View {
             Text(activity + "…").font(UI.small).foregroundStyle(UI.label2).lineLimit(1)
             Spacer(minLength: 4)
             if let tps = chat.liveTokensPerSecond {
-                Text(ChatTurnFooter.speed(tps)).font(.system(size: 10.5).monospacedDigit()).foregroundStyle(UI.faint)
+                speedLabel(tps)
             }
         }
+    }
+
+    private func speedLabel(_ tps: Double) -> some View {
+        Text("≈" + ChatTurnFooter.speed(tps)).font(.system(size: 10.5).monospacedDigit())
+            .foregroundStyle(UI.dim).fixedSize()
+            .help("Estimated from recent streamed text. Pauses and tools are excluded.")
     }
 
     private func planView(_ plan: ChatPlan, activity: String?) -> some View {
@@ -210,10 +216,6 @@ struct ChatProgress: View {
                             Text(plan.goal.isEmpty ? "Plan" : plan.goal).font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(UI.text).lineLimit(1)
                             Spacer(minLength: 4)
-                            if chat.running, let tps = chat.liveTokensPerSecond {
-                                Text(ChatTurnFooter.speed(tps)).font(.system(size: 10.5).monospacedDigit())
-                                    .foregroundStyle(UI.faint)
-                            }
                             Text(counter(plan)).font(UI.small).foregroundStyle(UI.dim).monospacedDigit()
                             Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(
                                 UI.dim
@@ -226,6 +228,9 @@ struct ChatProgress: View {
                             Text(statusLine(plan, activity: activity)).font(UI.small).foregroundStyle(UI.label2)
                                 .lineLimit(1).truncationMode(.tail)
                             Spacer(minLength: 0)
+                            if chat.running, let tps = chat.liveTokensPerSecond {
+                                speedLabel(tps)
+                            }
                         }
                     }
                     .contentShape(Rectangle())
@@ -249,7 +254,7 @@ struct ChatProgress: View {
 
     private func statusLine(_ plan: ChatPlan, activity: String?) -> String {
         if plan.isComplete { return "All \(plan.steps.count) steps done" }
-        if plan.waiting && !chat.running { return "Waiting for your answer below" }
+        if chat.waitingForChoice || (plan.waiting && !chat.running) { return "Waiting for your answer below" }
         let step = plan.current?.title ?? ""
         if let activity, chat.running { return step.isEmpty ? activity : "\(step) — \(activity.lowercased())" }
         if !chat.running { return step.isEmpty ? "Paused" : "Next: \(step)" }
@@ -259,7 +264,7 @@ struct ChatProgress: View {
     @ViewBuilder private func statusIcon(_ plan: ChatPlan, activity: String?) -> some View {
         if plan.isComplete {
             Image(systemName: "checkmark.circle.fill").font(.system(size: 10)).foregroundStyle(UI.success)
-        } else if plan.waiting && !chat.running {
+        } else if chat.waitingForChoice || (plan.waiting && !chat.running) {
             Image(systemName: "hand.raised.fill").font(.system(size: 9)).foregroundStyle(UI.warning)
         } else if chat.running {
             ProgressView().controlSize(.mini).frame(width: 10, height: 10)
@@ -286,7 +291,7 @@ struct ChatProgress: View {
                 switch step.status {
                 case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(UI.success)
                 case .active:
-                    if chat.running {
+                    if chat.running && !chat.waitingForChoice {
                         ProgressView().controlSize(.mini)
                     } else {
                         Image(systemName: "circle.lefthalf.filled").foregroundStyle(UI.ai)

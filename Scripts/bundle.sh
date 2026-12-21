@@ -5,13 +5,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="${VERSION:-0.1.10-beta}"
+VERSION="${VERSION:-0.1.11-beta}"
 BUNDLE_VERSION="${VERSION%%-*}"
 OUTPUT="dist"
+APP_NAME="Arclight"
 if [[ -n "${ARCLIGHT_PREVIEW:-}" ]]; then
   # Keep development builds separate from installed or previously packaged previews.
   [[ "$ARCLIGHT_PREVIEW" =~ '^[a-zA-Z0-9][a-zA-Z0-9._-]*$' ]] || exit 2
   OUTPUT="dist/$ARCLIGHT_PREVIEW"
+  APP_NAME="Arclight Preview"
   [[ ! -L "$OUTPUT" ]] || exit 2
 fi
 build_options=(-c release -Xswiftc -warnings-as-errors)
@@ -46,14 +48,15 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Arclight</string>
-  <key>CFBundleDisplayName</key><string>Arclight</string>
+  <key>CFBundleName</key><string>${APP_NAME}</string>
+  <key>CFBundleDisplayName</key><string>${APP_NAME}</string>
   <key>CFBundleIdentifier</key><string>com.xndrpr.arclight</string>
   <key>CFBundleExecutable</key><string>arclight</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${BUNDLE_VERSION}</string>
   <key>ArclightRelease</key><string>${VERSION}</string>
+  <key>ArclightPreview</key><string>${ARCLIGHT_PREVIEW:-}</string>
   <key>ArclightRevision</key><string>${REVISION}</string>
   <key>CFBundleVersion</key><string>${BUNDLE_VERSION}</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>

@@ -20,7 +20,8 @@ struct WelcomeView: View {
                 Button("v\(ArclightVersion.number) · \(ArclightVersion.stage.uppercased())") {
                     (NSApp.delegate as? AppDelegate)?.showNews(nil)
                 }
-                .font(UI.small).foregroundStyle(UI.dim).buttonStyle(.plain).cursor(.pointingHand).help("What’s new")
+                .font(UI.small).foregroundStyle(UI.dim).buttonStyle(.plain).cursor(.pointingHand)
+                .help(ArclightVersion.preview ?? "What’s new")
                 Spacer()
                 Button(action: new) { Text("New Project").frame(maxWidth: .infinity) }
                     .buttonStyle(PillButtonStyle(primary: true))

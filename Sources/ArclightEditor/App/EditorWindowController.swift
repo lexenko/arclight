@@ -57,6 +57,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        doc.cancelAssetJob()
         doc.chatWindow?.close()
         doc.chatWindow = nil
         onClose(self)

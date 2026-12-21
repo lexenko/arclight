@@ -26,7 +26,9 @@ import os
     public static func registerFonts(in project: URL) {
         fontLock.withLock { registeredFonts in
             let dir = project.appendingPathComponent("fonts")
-            let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+            let files =
+                (try? FileManager.default.contentsOfDirectory(
+                    at: dir, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
             for f in files
             where ["ttf", "otf", "ttc"].contains(f.pathExtension.lowercased()) && !registeredFonts.contains(f.path) {
                 CTFontManagerRegisterFontsForURL(f as CFURL, .process, nil)
@@ -79,7 +81,13 @@ import os
                 }
             }
             let known = Set(scenes.keys)
-            project.scenes = project.scenes.filter(known.contains) + known.subtracting(project.scenes).sorted()
+            let missingScenes = original.scenes.filter { !known.contains($0) }
+            guard missingScenes.isEmpty else {
+                throw ModelError.invalid(
+                    "Missing indexed scenes. Restore the JSON files in scenes/ and retry – "
+                        + missingScenes.joined(separator: ", "))
+            }
+            project.scenes += known.subtracting(original.scenes).sorted()
             for f in try listing(thumbnailsURL, optional: original.thumbnails.isEmpty)
             where f.pathExtension == "json" {
                 do {
@@ -98,9 +106,13 @@ import os
                 }
             }
             let knownThumbnails = Set(thumbnails.keys)
-            project.thumbnails =
-                project.thumbnails.filter(knownThumbnails.contains)
-                + knownThumbnails.subtracting(project.thumbnails).sorted()
+            let missingPages = original.thumbnails.filter { !knownThumbnails.contains($0) }
+            guard missingPages.isEmpty else {
+                throw ModelError.invalid(
+                    "Missing indexed thumbnails. Restore the JSON files in thumbnails/ and retry – "
+                        + missingPages.joined(separator: ", "))
+            }
+            project.thumbnails += knownThumbnails.subtracting(original.thumbnails).sorted()
             self.diskIndex = original
             self.project = project
             self.scenes = scenes
@@ -121,6 +133,10 @@ import os
 
     public var orderedScenes: [Scene] { project.scenes.compactMap { scenes[$0] }.filter { !$0.isDraft } }
     public var draftScenes: [Scene] { project.scenes.compactMap { scenes[$0] }.filter(\.isDraft) }
+    // Conflict copies share the draft flag so they stay out of exports. Preview cleanup must preserve them.
+    package static let recoveryPrefix = "recovered-"
+    package var recoveryDrafts: [Scene] { draftScenes.filter { $0.id.hasPrefix(Self.recoveryPrefix) } }
+    package var previewDrafts: [Scene] { draftScenes.filter { !$0.id.hasPrefix(Self.recoveryPrefix) } }
     public var orderedThumbnails: [Thumbnail] { project.thumbnails.compactMap { thumbnails[$0] } }
 
     public func scene(_ id: String?) throws -> Scene {
@@ -137,12 +153,8 @@ import os
         return try coordinated {
             let file = scenesURL.appendingPathComponent("\(scene.id).json")
             let current = try diskRecord(file, cached: scenes[scene.id], expected: expectedRev, revision: \.rev)
-            if let cur = current, !FileManager.default.fileExists(atPath: historyFile(cur.id, cur.rev).path) {
-                try recordHistory(
-                    cur, key: cur.id, rev: cur.rev, summary: "before", source: source.rawValue, changed: nil)
-            }
             var s = scene
-            s.rev = try nextRevision(scene.id, current: current?.rev, initial: scene.rev)
+            s.rev = try nextRevision(scene.id, current: current, initial: scene.rev, revision: \.rev, source: source)
             let commit = { try self.installRecord(s, file: file, key: s.id, rev: s.rev) }
             if current == nil {
                 try changeIndex(\.scenes, id: s.id, adding: true, commit: commit)
@@ -182,7 +194,7 @@ import os
         _ value: T, key: String, rev: Int, summary: String, source: String?, changed: [String]?
     ) throws {
         try FileManager.default.createDirectory(at: historyDir(key), withIntermediateDirectories: true)
-        try ProjectStore.write(value, to: historyFile(key, rev))
+        try writeSnapshot(JSONFormat.pretty().encode(value), to: historyFile(key, rev))
         appendHistory(key: key, rev: rev, summary: summary, source: source, changed: changed)
     }
 
@@ -229,8 +241,6 @@ import os
     public static func installAsset(
         from src: URL, in assetsURL: URL, name: String? = nil, replace: Bool = false
     ) throws -> String {
-        let fm = FileManager.default
-        try fm.createDirectory(at: assetsURL, withIntermediateDirectories: true)
         let n = try SafeName.component(name ?? src.lastPathComponent, what: "asset name")
         let dest = assetsURL.appendingPathComponent(n)
         let source = src.resolvingSymlinksInPath()
@@ -238,9 +248,26 @@ import os
             throw ModelError.invalid("Choose a regular asset file")
         }
         if Self.sameFile(source, dest) { return n }
-        let stage = assetsURL.appendingPathComponent(".import-\(UUID().uuidString)")
+        return try installAsset(at: dest, replace: replace) { try FileManager.default.copyItem(at: source, to: $0) }
+    }
+
+    func createAsset(_ data: Data, name: String) throws -> String {
+        try createAsset(name: name) { try data.write(to: $0, options: .withoutOverwriting) }
+    }
+
+    func createAsset(name: String, prepare: (URL) throws -> Void) throws -> String {
+        let dest = assetsURL.appendingPathComponent(try SafeName.component(name, what: "asset name"))
+        return try Self.installAsset(at: dest, replace: false, prepare: prepare)
+    }
+
+    private static func installAsset(at dest: URL, replace: Bool, prepare: (URL) throws -> Void) throws -> String {
+        let fm = FileManager.default
+        let assetsURL = dest.deletingLastPathComponent()
+        try fm.createDirectory(at: assetsURL, withIntermediateDirectories: true)
+        var stage = assetsURL.appendingPathComponent(".import-\(UUID().uuidString)")
+        if !dest.pathExtension.isEmpty { stage.appendPathExtension(dest.pathExtension) }
         defer { try? fm.removeItem(at: stage) }
-        try fm.copyItem(at: source, to: stage)
+        try prepare(stage)
         return try coordinated(at: assetsURL.deletingLastPathComponent()) {
             var target = dest
             var suffix = 2

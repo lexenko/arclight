@@ -24,14 +24,13 @@ import Foundation
     var limits: ChatLimits?
     var limitedBackend: ChatBackendKind?
     var liveTokensPerSecond: Double?
-    @ObservationIgnored var streamChars = 0
-    @ObservationIgnored var streamActiveTime: Double = 0
-    @ObservationIgnored var streamLastTick: Date?
+    @ObservationIgnored var streamRate = ChatStreamRate()
+    @ObservationIgnored var rateExpiry: DispatchWorkItem?
 
     let project: URL
     @ObservationIgnored var note: () -> String? = { nil }
-    @ObservationIgnored var checkpoint: () -> [String: Int] = { [:] }
-    @ObservationIgnored var revert: ([String: Int]) -> [String] = { _ in [] }
+    @ObservationIgnored var checkpoint: () -> [String: Int]? = { nil }
+    @ObservationIgnored var revert: ([String: Int], [String: Int]) -> ChatRestoreResult = { _, _ in .unavailable }
     @ObservationIgnored var frame: () -> URL? = { nil }
 
     func attachFrame() {
@@ -239,14 +238,22 @@ import Foundation
 
     enum Status { case idle, running, waiting, failed }
 
+    // A backend can still be closing its turn after it has delivered a choice.
+    // A separate follow-up message may also run while an older choice stays available.
+    var waitingForChoice: Bool {
+        guard let choice = transcript.pendingChoice else { return false }
+        return !running || transcript.items.last(where: { $0.kind == .user || $0.kind == .choice })?.id == choice.id
+    }
+
     var status: Status {
+        if waitingForChoice { return .waiting }
         if running { return .running }
         if transcript.pendingChoice != nil || transcript.pendingApproval != nil { return .waiting }
         return transcript.items.last?.kind == .error ? .failed : .idle
     }
 
     var activity: String? {
-        guard running else { return nil }
+        guard running, !waitingForChoice else { return nil }
         if transcript.pendingApproval != nil { return "Waiting for your approval" }
         if let t = transcript.items.last(where: { $0.kind == .tool && $0.ok == nil }) {
             return ChatToolNames.action(t, live: true)

@@ -80,26 +80,46 @@ extension EditorDocument {
     private static let pasteType = NSPasteboard.PasteboardType("com.xndrpr.arclight.nodes")
 
     func copySelection() {
+        if timelineUI.focused && !timelineUI.selectedKeys.isEmpty {
+            copyKeys(timelineUI.selectedKeys)
+            return
+        }
+        guard selectedSound == nil else { flash("Sound clips can’t be copied yet."); return }
+        _ = copyLayers()
+    }
+
+    private func copyLayers() -> Bool {
         let roots = selectedLayerIds
-        guard let id = roots.last else { return }
-        var ids = roots, frontier = roots
+        guard let id = roots.last else { return false }
+        var ids = Set(roots), frontier = roots
         while let c = frontier.popLast() {
-            for n in scene.nodes where n.parent == c { ids.append(n.id); frontier.append(n.id) }
+            for n in scene.nodes where n.parent == c && ids.insert(n.id).inserted { frontier.append(n.id) }
         }
         let nodes = scene.nodes.filter { ids.contains($0.id) }
         guard let data = try? JSONFormat.compact().encode(nodes), let str = String(data: data, encoding: .utf8) else {
-            return
+            return false
         }
         let pb = NSPasteboard.general
         pb.clearContents()
-        pb.setString(str, forType: Self.pasteType)
+        guard pb.setString(str, forType: Self.pasteType) else { return false }
+        timelineUI.clipboard = nil
         pb.setString(str, forType: .string)
         flash(roots.count == 1 ? "Copied \(id)" : "Copied \(roots.count) layers")
+        return true
     }
 
-    func cutSelection() { copySelection(); deleteSelection() }
+    func cutSelection() {
+        guard selectedSound == nil else { flash("Sound clips can’t be cut yet."); return }
+        if timelineUI.focused && !timelineUI.selectedKeys.isEmpty {
+            flash("Use Copy Keyframe and Delete to move keyframes.")
+            return
+        }
+        guard copyLayers() else { flash("Nothing was cut. The layers couldn’t be copied."); return }
+        deleteSelection()
+    }
 
     func paste() {
+        if timelineUI.focused && timelineUI.clipboard != nil { pasteKeys(); return }
         let pb = NSPasteboard.general
         guard let str = pb.string(forType: Self.pasteType) ?? pb.string(forType: .string),
             let nodes = try? JSONDecoder().decode([Node].self, from: Data(str.utf8)), !nodes.isEmpty

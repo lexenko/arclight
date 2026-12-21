@@ -76,11 +76,15 @@ extension MCPServer {
                 "scene \(sc.id)  \(String(format: "%g", sc.duration))s  \(sc.nodes.count) nodes  rev \(sc.rev)  audio=\(sc.audio == nil ? 0 : 1)+\(sc.sounds?.count ?? 0) clips"
             )
         }
-        let drafts = s.draftScenes
+        let drafts = s.previewDrafts
         if !drafts.isEmpty {
             lines.append(
                 "drafts (direction stages; scene_delete drafts:true when done): "
                     + drafts.map(\.id).joined(separator: ", "))
+        }
+        let recovery = s.recoveryDrafts
+        if !recovery.isEmpty {
+            lines.append("recovery copies (keep during preview cleanup): " + recovery.map(\.id).joined(separator: ", "))
         }
         for pv in s.orderedThumbnails {
             lines.append(

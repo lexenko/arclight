@@ -59,11 +59,12 @@ extension EditorDocument {
     /// Save the in-memory draft separately, without replacing the other writer's work.
     @discardableResult func saveDraftCopy() -> Bool {
         do {
-            let id = "recovered-" + UUID().uuidString.lowercased()
+            let id = ProjectStore.recoveryPrefix + UUID().uuidString.lowercased()
             switch target {
             case .none: return false
             case .scene:
                 var copy = scene
+                copy.draft = true
                 copy.id = id; copy.rev = 0; copy.name = (scene.name ?? scene.id) + " copy"
                 let saved = try store.save(scene: copy, summary: "Save a copy", source: .editor)
                 switchTo(saved)
@@ -81,7 +82,9 @@ extension EditorDocument {
             project = effectiveProject()
             stamps.removeAll()
             poll()
-            flash("Saved a separate copy")
+            flash(
+                scene.isDraft
+                    ? "Saved a recovery draft. It’s excluded from all-scenes exports." : "Saved a separate copy")
             return true
         } catch { saveFailure = String(describing: error); return false }
     }
@@ -104,16 +107,16 @@ extension EditorDocument {
 
     func refreshActivity(force: Bool = false) { activityMonitor.refresh(project: url, force: force) }
 
-    func poll(scheduled: Bool = false) {
+    func poll(scheduled: Bool = false, force: Bool = false) {
         refreshActivity()
         guard savePending == nil, !inGesture, saveFailure == nil else { return }
         let time = Date()
-        if scheduled && time < retryReload { return }
+        if scheduled && !force && time < retryReload { return }
         let dirs = ["project.json", "scenes", "thumbnails"].map { Self.modified(url.appendingPathComponent($0)) }
-        if scheduled && dirs == directoryStamps && time < nextScan && reloadFailure == nil { return }
+        if scheduled && !force && dirs == directoryStamps && time < nextScan && reloadFailure == nil { return }
         nextScan = time.addingTimeInterval(5)
         let now = fileStamps()
-        guard now != stamps || reloadFailure != nil else { directoryStamps = dirs; return }
+        guard force || now != stamps || reloadFailure != nil else { directoryStamps = dirs; return }
         do { try store.reload() } catch {
             reloadFailure = String(describing: error)
             retryReload = time.addingTimeInterval(2)
@@ -125,6 +128,7 @@ extension EditorDocument {
         stamps = now
         libraryVersion += 1
         project = effectiveProject()
+        discardStaleThemeHistory()
         switch target {
         case .none:
             let (s, t, rev) = EditorDocument.initialTarget(workspace, store: store)
@@ -136,16 +140,7 @@ extension EditorDocument {
         case .scene: break
         }
         if let disk = store.scenes[scene.id] {
-            if disk.rev != baseRev || disk != syncedScene {
-                let diff = SceneDiff.diff(scene, disk)
-                undoStack.append(scene)
-                scene = disk; syncedScene = disk; baseRev = disk.rev
-                if let sel = selection, !sel.hasPrefix("@"), disk.node(sel) == nil { selection = nil }
-                multiSelection = multiSelection.filter { disk.node($0) != nil }
-                flashLayers(Set(diff.added + diff.modified))
-                let by = activity.last { $0.scene == disk.id && $0.revAfter == disk.rev }?.isAI == true ? "AI" : "disk"
-                flash("Updated by \(by) · \(diff.summary)")
-            }
+            adoptExternalScene(disk)
         } else if let first = store.orderedScenes.first {
             switchTo(first)
         } else {
@@ -160,17 +155,38 @@ extension EditorDocument {
             return
         }
         guard let a = p.artboard(aid) else { open(thumbnail: pid); return }
-        let disk = a.asScene(thumbnail: pid, rev: p.rev)
-        guard p.rev != baseRev || disk != syncedScene else { return }
-        let diff = SceneDiff.diff(scene, disk)
-        if diff.isEmpty { baseRev = p.rev; scene = disk; syncedScene = disk; return }
-        undoStack.append(scene)
-        scene = disk; syncedScene = disk; baseRev = p.rev
-        if let sel = selection, !sel.hasPrefix("@"), disk.node(sel) == nil { selection = nil }
-        multiSelection = multiSelection.filter { disk.node($0) != nil }
+        adoptExternalScene(a.asScene(thumbnail: pid, rev: p.rev))
+    }
+
+    private func adoptExternalScene(_ disk: Scene) {
+        guard disk != syncedScene || disk.rev != baseRev else { return }
+        var before = syncedScene
+        before.rev = disk.rev
+        // Another artboard or the page metadata can advance our revision without changing this board.
+        let changed = before != disk
+        if changed { recordSceneChange() }
+        scene = disk; syncedScene = disk; baseRev = disk.rev
+        guard changed else { return }
+        reconcileSceneState()
+        let diff = SceneDiff.diff(before, disk)
         flashLayers(Set(diff.added + diff.modified))
-        let by = activity.last?.isAI == true ? "AI" : "disk"
+        let by = activity.last { $0.scene == disk.id && $0.revAfter == disk.rev }?.isAI == true ? "AI" : "disk"
         flash("Updated by \(by) · \(diff.summary)")
+    }
+
+    func reconcileSceneState() {
+        let ids = Set(scene.nodes.map(\.id))
+        if let selection, !selection.hasPrefix("@"), !ids.contains(selection) { self.selection = nil }
+        multiSelection.formIntersection(ids)
+        soloIds.formIntersection(ids)
+        if let selectedSound {
+            let exists = selectedSound == Self.sceneAudioId ? scene.audio != nil : scene.sound(selectedSound) != nil
+            if !exists { self.selectedSound = nil }
+        }
+        if time > scene.duration { time = scene.duration }
+        if let area = workArea, area.upperBound > scene.duration {
+            workArea = area.lowerBound < scene.duration ? area.lowerBound...scene.duration : nil
+        }
     }
 
     func flashLayers(_ ids: Set<String>) {

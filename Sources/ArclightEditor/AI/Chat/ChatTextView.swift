@@ -8,6 +8,7 @@ struct ChatTextView: NSViewRepresentable {
     @Binding var focused: Bool
     var enabled: Bool
     var visible = true
+    var replying = false
     var submit: () -> Void
     var escape: () -> Bool
     var files: ([URL]) -> Void
@@ -60,8 +61,10 @@ struct ChatTextView: NSViewRepresentable {
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
+        let beginReply = replying && !context.coordinator.parent.replying
         context.coordinator.parent = self
         guard let tv = scroll.documentView as? ChatNSTextView else { return }
+        if beginReply && visible && enabled { tv.window?.makeFirstResponder(tv) }
         if tv.string != text {
             tv.string = text
             if visible, enabled, tv.window?.isKeyWindow == true { tv.window?.makeFirstResponder(tv) }

@@ -26,11 +26,8 @@ extension ProjectStore {
             let file = thumbnailsURL.appendingPathComponent("\(thumbnail.id).json")
             let current = try diskRecord(file, cached: thumbnails[thumbnail.id], expected: expectedRev, revision: \.rev)
             let key = ProjectStore.thumbnailHistoryKey(thumbnail.id)
-            if let cur = current, !FileManager.default.fileExists(atPath: historyFile(key, cur.rev).path) {
-                try recordHistory(cur, key: key, rev: cur.rev, summary: "before", source: source.rawValue, changed: nil)
-            }
             var p = thumbnail
-            p.rev = try nextRevision(key, current: current?.rev, initial: thumbnail.rev)
+            p.rev = try nextRevision(key, current: current, initial: thumbnail.rev, revision: \.rev, source: source)
             try FileManager.default.createDirectory(at: thumbnailsURL, withIntermediateDirectories: true)
             let commit = { try self.installRecord(p, file: file, key: key, rev: p.rev) }
             if current == nil {

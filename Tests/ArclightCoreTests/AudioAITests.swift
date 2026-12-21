@@ -133,6 +133,12 @@ func offPool<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async thro
         defer { tp.remove() }
         #expect(throws: (any Error).self) { try AudioFiles.write(Data("OggS....".utf8), base: "x", store: tp.store) }
         #expect(try AudioFiles.write(try Self.wavData(), base: "pop", store: tp.store) == "pop.wav")
+        let original = try Data(contentsOf: tp.store.assetsURL.appendingPathComponent("pop.wav"))
+        #expect(throws: ImageAIError.self) {
+            try AudioFiles.write(Data("RIFF\0\0\0\0WAVEfmt ".utf8), base: "pop", store: tp.store)
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: tp.store.assetsURL.path) == ["pop.wav"])
+        #expect(try Data(contentsOf: tp.store.assetsURL.appendingPathComponent("pop.wav")) == original)
         AudioFiles.credit(tp.store, asset: "pop.wav", line: "“Pop” by Someone, CC BY 4.0")
         AudioFiles.credit(tp.store, asset: "pop.wav", line: "“Pop” by Someone, CC BY 4.0")
         let credits = try String(contentsOf: tp.store.assetsURL.appendingPathComponent("CREDITS.md"), encoding: .utf8)
@@ -277,9 +283,10 @@ func offPool<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async thro
         let tracks = try blocking { try await asset.loadTracks(withMediaType: .audio).count }
         #expect(tracks == 1)
         s.sounds![0].offset = 5
+        let silent = tp.url.appendingPathComponent("silent.mp4")
         _ = try Exporter(renderer: try Renderer()).export(
-            scene: s, project: Project(name: "p", size: [160, 90]), assets: dir, to: out, options: ExportOptions())
-        let none = try blocking { try await AVURLAsset(url: out).loadTracks(withMediaType: .audio).count }
+            scene: s, project: Project(name: "p", size: [160, 90]), assets: dir, to: silent, options: ExportOptions())
+        let none = try blocking { try await AVURLAsset(url: silent).loadTracks(withMediaType: .audio).count }
         #expect(none == 0)
     }
 }

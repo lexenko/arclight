@@ -4,6 +4,12 @@ import SwiftUI
 
 struct ThumbnailsSidebar: View {
     let doc: EditorDocument
+    private struct Deletion {
+        let page: ArclightCore.Thumbnail
+        let board: Artboard?
+        var name: String { board.map { $0.name ?? $0.id } ?? page.name ?? page.id }
+    }
+    @State private var pendingDeletion: Deletion?
     @State private var hover: String?
     @State private var renaming: String?
     @Namespace private var ns
@@ -32,6 +38,28 @@ struct ThumbnailsSidebar: View {
             }
         }
         .background(UI.panel)
+        .confirmationDialog(
+            "Delete “\(pendingDeletion?.name ?? "")”?",
+            isPresented: Binding(get: { pendingDeletion != nil }, set: { if !$0 { pendingDeletion = nil } }),
+            titleVisibility: .visible, presenting: pendingDeletion
+        ) { item in
+            Button(item.board == nil ? "Delete Page" : "Delete Artboard", role: .destructive) {
+                guard doc.store.thumbnails[item.page.id] == item.page else {
+                    doc.flash("Page changed. Review it before deleting."); return
+                }
+                if let board = item.board {
+                    doc.deleteArtboard(board.id, in: item.page.id)
+                } else {
+                    doc.deleteThumbnail(item.page.id)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { item in
+            Text(
+                item.board == nil
+                    ? "This removes all artboards on page \(item.page.id)."
+                    : "This removes the artboard from page \(item.page.id).")
+        }
     }
 
     private func page(_ p: ArclightCore.Thumbnail) -> some View {
@@ -57,7 +85,7 @@ struct ThumbnailsSidebar: View {
                 Button("Rename") { renaming = "page:" + p.id }
                 Button("Duplicate Page") { doc.duplicateThumbnail(p.id) }
                 Divider()
-                Button("Delete Page") { doc.deleteThumbnail(p.id) }
+                Button("Delete Page…") { pendingDeletion = Deletion(page: p, board: nil) }
             }
             ForEach(p.artboards, id: \.id) { a in row(p, a) }
         }
@@ -124,7 +152,7 @@ struct ThumbnailsSidebar: View {
                 }
             }
             Divider()
-            Button("Delete Artboard") { doc.deleteArtboard(a.id, in: p.id) }.disabled(p.artboards.count < 2)
+            Button("Delete Artboard…") { pendingDeletion = Deletion(page: p, board: a) }.disabled(p.artboards.count < 2)
         }
     }
 }

@@ -188,10 +188,15 @@ public struct Project: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case name, size, fps, theme, scenes, thumbnails, workspace, languages, language, soundtrack, soundTail,
-            audioDirection
+            audioDirection, formatVersion
     }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        // This beta writes unversioned indexes only. Re-encoding a newer index would discard its fields.
+        guard !c.contains(.formatVersion) else {
+            throw ModelError.invalid(
+                "Unsupported project format version. Open this project with the version that created it.")
+        }
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Untitled"
         size = try c.decodeIfPresent([Int].self, forKey: .size) ?? [1920, 1080]
         fps = try c.decodeIfPresent(Double.self, forKey: .fps) ?? 30

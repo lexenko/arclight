@@ -16,12 +16,29 @@ extension EditorDocument {
 
     func switchTo(_ s: Scene) {
         savePending?.cancel(); savePending = nil
-        if !s.id.contains("~") { target = .scene(s.id) }
+        if !s.id.contains("~") { target = .scene(s.id); project = store.project }
         scene = s; syncedScene = s; baseRev = s.rev
         undoStack.removeAll(); redoStack.removeAll()
-        selection = nil; multiSelection = []; soloIds = []; workArea = nil; flashIds = []
+        timelineUI.selectedKeys = []
+        timelineUI.focused = false
+        selection = nil; selectedSound = nil; multiSelection = []; soloIds = []; workArea = nil; flashIds = []
+        marquee = nil; aiPrompt = nil
         playing = false; time = 0
         zoomToFit(animated: false)
+    }
+
+    var recoveryDrafts: [Scene] { store.recoveryDrafts }
+
+    func includeRecoveryDraft(_ id: String) {
+        guard saveNow().succeeded, var draft = recoveryDrafts.first(where: { $0.id == id }) else { return }
+        draft.draft = nil
+        do {
+            let saved = try store.save(
+                scene: draft, expectedRev: draft.rev, summary: "Include recovered scene", source: .editor)
+            refreshProject()
+            switchTo(saved)
+            flash("Recovered scene added to all-scenes exports.")
+        } catch { flash(String(describing: error)) }
     }
 
     func newScene() {
@@ -51,7 +68,7 @@ extension EditorDocument {
     }
 
     func deleteScene(_ id: String) {
-        guard store.scenes.count > 1 else { flash("A project needs at least one scene"); return }
+        guard store.orderedScenes.count > 1 else { flash("A project needs at least one active scene"); return }
         guard saveNow().succeeded else { return }
         do { try store.deleteScene(id) } catch { flash(String(describing: error)); return }
         refreshProject()

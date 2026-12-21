@@ -107,12 +107,13 @@ public struct ChatTurn: Codable, Equatable, Identifiable, Sendable {
     public var duration: Double? { finished.map { max(0, $0.timeIntervalSince(started)) } }
     public var running: Bool { finished == nil }
 
-    public var tokensPerSecond: Double? {
-        guard tokens.output > 0 else { return estimatedSpeed }
-        let secs = (modelTime.flatMap { $0 >= 0.05 ? $0 : nil }) ?? duration
-        guard let secs, secs >= 0.05 else { return nil }
-        return Double(tokens.output) / secs
+    /// A turn can include tool calls and waiting for a person. Only use model time for throughput.
+    public var measuredSpeed: Double? {
+        guard tokens.output > 0, let modelTime, modelTime.isFinite, modelTime >= 0.05 else { return nil }
+        return Double(tokens.output) / modelTime
     }
+
+    public var tokensPerSecond: Double? { measuredSpeed ?? estimatedSpeed }
 
     mutating func add(_ u: ChatUsage) {
         if let m = u.model { model = m }

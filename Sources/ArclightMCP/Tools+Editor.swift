@@ -31,11 +31,29 @@ extension MCPServer {
                 lines.append("no editor state yet: the editor has never opened this project")
                 return text(lines.joined(separator: "\n"))
             }
+            // ProjectStore.scene(nil) defaults to the first motion scene, which can have
+            // the same layer IDs as the selected artboard.
+            let workspace = st["workspace"]?.string
+            let target: String
+            let selectedScene: Scene?
+            if workspace == "thumbnail", let pageID = st["thumbnail"]?.string, let boardID = st["artboard"]?.string,
+                let page = s.thumbnails[pageID], let board = page.artboard(boardID)
+            {
+                target = "thumbnail: \(pageID)  artboard: \(boardID)"
+                selectedScene = board.asScene(thumbnail: pageID, rev: page.rev)
+            } else if workspace == "motion" || workspace == nil, let id = st["scene"]?.string, let scene = s.scenes[id]
+            {
+                target = "scene: \(id)"
+                selectedScene = scene
+            } else {
+                target = "no available editor target"
+                selectedScene = nil
+            }
             lines.append(
-                "scene: \(st["scene"]?.string ?? "?")  time: \(st["time"]?.double.map { String(format: "%g", $0) } ?? "0")s"
+                "\(target)  time: \(st["time"]?.double.map { String(format: "%g", $0) } ?? "0")s"
                     + "  playing: \(st["playing"]?.bool ?? false)  updated: \(st["updated"]?.string ?? "?")"
                     + (watching ? "" : " (last session)"))
-            if let sel = st["selection"]?.string, let sc = try? s.scene(st["scene"]?.string), let n = sc.node(sel) {
+            if let sel = st["selection"]?.string, let sc = selectedScene, let n = sc.node(sel) {
                 let local = (st["time"]?.double ?? 0) - (n.start ?? 0)
                 lines.append("selected (local t=\(String(format: "%g", local))s, rev \(sc.rev)): " + compactJSON(n))
             } else {
