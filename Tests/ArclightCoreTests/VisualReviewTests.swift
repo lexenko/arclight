@@ -37,6 +37,45 @@ import Testing
                 """)
     }
 
+    private func checked(_ verdict: String, count: Int = 3) -> String {
+        let ok = #"{"reject":false,"evidence":"pass"}"#
+        let inspections = (1...count).map {
+            #"{"frame":\#($0),"anatomy":\#(ok),"drawing":\#(ok),"colour":\#(ok)}"#
+        }.joined(separator: ",")
+        return #"{"inspections":[\#(inspections)],"# + verdict.dropFirst()
+    }
+
+    @Test func craftIsCheckedPerImageEvenWhenStoryNotesAreFull() throws {
+        let card = ChatChoice(
+            id: "q", stage: .look, question: "Which?",
+            options: [
+                .init(id: "a", title: "A", visual: .init(scene: "one")),
+                .init(id: "b", title: "B", visual: .init(scene: "two")),
+            ])
+        let review = try #require(VisualReview(card, brief: "A workshop."))
+        #expect(review.schema["properties"]?["inspections"] != nil)
+        let complete = checked(#"{"findings":[]}"#, count: 2)
+        for invalid in [
+            #"{"findings":[]}"#, checked(#"{"findings":[]}"#, count: 1),
+            complete.replacingOccurrences(of: #""frame":2"#, with: #""frame":1"#),
+            complete.replacingOccurrences(of: "pass", with: " "),
+        ] {
+            #expect(throws: (any Error).self) { try review.revision(invalid) }
+        }
+        let ok = #"{"reject":false,"evidence":"Intentional silhouette"}"#
+        let report = #"""
+            {"inspections":[
+            {"frame":1,"anatomy":\#(ok),"drawing":\#(ok),"colour":{"reject":true,"evidence":"Background obscures subject"}},
+            {"frame":2,"anatomy":{"reject":true,"evidence":"Fused fingers"},"drawing":{"reject":true,"evidence":"Stray edges"},"colour":\#(ok)}],
+            "findings":[{"frame":1,"problem":"One"},{"frame":1,"problem":"Two"},{"frame":1,"problem":"Three"}]}
+            """#
+        let revision = try #require(try review.revision(report))
+        #expect(revision.feedback.contains("one at 0.0s (colour): Background obscures subject"))
+        #expect(revision.feedback.contains("two at 0.0s (anatomy): Fused fingers"))
+        #expect(revision.feedback.contains("two at 0.0s (drawing): Stray edges"))
+        #expect(revision.feedback.contains("Three"))
+    }
+
     @Test func readOnlyReviewDoesNotPrimeTheReaderWithTheProposedAnswer() throws {
         var t = ChatTranscript()
         t.items = [
@@ -52,12 +91,13 @@ import Testing
         let review = try #require(VisualReview(choice, brief: t.visualBrief))
         #expect(review.prompt.contains("Show a change of heart."))
         for word in ["perfect", "secret", "twist"] { #expect(!review.prompt.contains(word)) }
-        #expect(try review.revision(#"{"findings":[]}"#) == nil)
+        #expect(try review.revision(checked(#"{"findings":[]}"#)) == nil)
         #expect(
-            try review.revision(#"{"findings":[{"frame":3,"problem":"Lost the action."}]}"#)?.prompt.contains(
+            try review.revision(checked(#"{"findings":[{"frame":3,"problem":"Lost the action."}]}"#))?.prompt.contains(
                 "y at 2.2s") == true)
         for invalid in [
-            #"{"findings":[{"frame":0,"problem":"x"}]}"#, #"{"findings":[{"frame":4,"problem":"x"}]}"#, "nonsense",
+            checked(#"{"findings":[{"frame":0,"problem":"x"}]}"#),
+            checked(#"{"findings":[{"frame":4,"problem":"x"}]}"#), "nonsense",
         ] {
             #expect(throws: (any Error).self) { try review.revision(invalid) }
         }
@@ -65,7 +105,7 @@ import Testing
         #expect(!blind.prompt.contains("change of heart"))
         #expect(blind.schema["properties"]?["reading"] != nil)
         #expect(review.schema["properties"]?["reading"] == nil)
-        let misread = #"{"reading":"They are leaving together.","weakest":"Last shot","findings":[]}"#
+        let misread = checked(#"{"reading":"They are leaving together.","weakest":"Last shot","findings":[]}"#)
         let revision = try #require(try blind.revision(misread))
         #expect(revision.prompt.contains("They are leaving together."))
         #expect(revision.prompt.contains("Last shot"))
@@ -88,13 +128,14 @@ import Testing
         #expect(first.prompt.contains("1–2, 3–3"))
         #expect(first.schema["properties"]?["readings"] != nil)
         for result in [
-            #"{"findings":[]}"#, #"{"findings":[],"readings":["One"]}"#, #"{"findings":[],"readings":["One"," "]}"#,
+            checked(#"{"findings":[]}"#), checked(#"{"findings":[],"readings":["One"]}"#),
+            checked(#"{"findings":[],"readings":["One"," "]}"#),
         ] {
             #expect(throws: VisualReview.Failure.invalid) { try first.revision(result) }
         }
         let revision = try #require(
             try first.revision(
-                #"{"readings":["Tug of war","Trampoline"],"findings":[{"frame":3,"problem":"Detached"}]}"#))
+                checked(#"{"readings":["Tug of war","Trampoline"],"findings":[{"frame":3,"problem":"Detached"}]}"#)))
         #expect(revision.feedback.contains("Look 1 (a), viewer saw: Tug of war"))
         #expect(revision.feedback.contains("Look 2 (b), viewer saw: Trampoline"))
         #expect(revision.feedback.contains("b at 0.5s: Detached"))
@@ -102,10 +143,10 @@ import Testing
         let second = try #require(VisualReview(choice, brief: "Show a storm"))
         #expect(second.prompt.contains("Show a storm"))
         #expect(second.schema["properties"]?["readings"] == nil)
-        #expect(try second.revision(#"{"findings":[]}"#) == nil)
+        #expect(try second.revision(checked(#"{"findings":[]}"#)) == nil)
     }
 
-    @Test(arguments: ["accept", "revise", "misread", "look", "fail", "reject", "off"])
+    @Test(arguments: ["accept", "revise", "misread", "look", "fail", "reject", "craft", "off"])
     func isolatedCodexReview(_ mode: String) async throws {
         let temp = try TempProject("critic")
         defer { temp.remove() }
@@ -114,6 +155,19 @@ import Testing
         try temp.store.save(scene: board, summary: "draft", source: .editor)
         let mock = temp.url.appendingPathComponent("mock")
         let trace = temp.url.appendingPathComponent("trace")
+        func message(_ raw: String, rejectDrawing: Bool = false) -> String {
+            var report = checked(raw, count: 2)
+            if rejectDrawing {
+                report = report.replacingOccurrences(
+                    of: #""drawing":{"reject":false,"evidence":"pass"}"#,
+                    with: #""drawing":{"reject":true,"evidence":"Broken outline"}"#)
+            }
+            let event: JSONValue = [
+                "type": "item.completed",
+                "item": ["type": "agent_message", "id": "text", "text": .string(report)],
+            ]
+            return ChatPrompt.compact(event)
+        }
         let script = #"""
             #!/bin/sh
             set -eu
@@ -131,16 +185,18 @@ import Testing
                     if [ "$mode" = look ] && ! grep -q '^revised$' "$trace"; then
                         case "$input" in *Brief*) exit 15 ;; esac
                         grep -q '"readings"' response.json || exit 16
-                        echo '{"type":"item.completed","item":{"type":"agent_message","id":"text","text":"{\"readings\":[\"A sail\",\"A wing\"],\"findings\":[]}"}}'
+                        printf '%s\n' '\#(message(#"{"readings":["A sail","A wing"],"findings":[]}"#))'
                     elif [ "$mode" = look ]; then
                         echo "$input" | grep -q 'Brief' || exit 17
-                        echo '{"type":"item.completed","item":{"type":"agent_message","id":"text","text":"{\"findings\":[]}"}}'
+                        printf '%s\n' '\#(message(#"{"findings":[]}"#))'
                     elif [ "$mode" = misread ] && ! grep -q '^revised$' "$trace"; then
-                        echo '{"type":"item.completed","item":{"type":"agent_message","id":"text","text":"{\"reading\":\"They leave together.\",\"weakest\":\"Last shot\",\"findings\":[]}"}}'
+                        printf '%s\n' '\#(message(#"{"reading":"They leave together.","weakest":"Last shot","findings":[]}"#))'
+                    elif [ "$mode" = craft ] && grep -q '^revised$' "$trace"; then
+                        printf '%s\n' '\#(message(#"{"findings":[]}"#, rejectDrawing: true))'
                     elif [ "$mode" = accept ] || [ "$mode" = misread ] || { [ "$mode" = revise ] && grep -q '^revised$' "$trace"; }; then
-                        echo '{"type":"item.completed","item":{"type":"agent_message","id":"text","text":"{\"findings\":[]}"}}'
+                        printf '%s\n' '\#(message(#"{"findings":[]}"#))'
                     else
-                        echo '{"type":"item.completed","item":{"type":"agent_message","id":"text","text":"{\"findings\":[{\"frame\":2,\"problem\":\"Missing consequence.\"}]}"}}'
+                        printf '%s\n' '\#(message(#"{"findings":[{"frame":2,"problem":"Missing consequence."}]}"#))'
                     fi
                     echo '{"type":"turn.completed","usage":{"input_tokens":20,"output_tokens":2}}'
                     ;;
@@ -181,8 +237,9 @@ import Testing
         let cards = sink.events.compactMap { event -> String? in
             if case .choice(let c) = event { return c.question }; return nil
         }
-        let revised = ["revise", "reject", "misread", "look"].contains(mode)
-        #expect(cards == [revised ? "revised" : "initial"])
+        let revised = ["revise", "reject", "misread", "look", "craft"].contains(mode)
+        let withheld = ["reject", "fail", "craft"].contains(mode)
+        #expect(cards == (withheld ? [] : [revised ? "revised" : "initial"]))
         #expect(backend.cliSession == "author")
         #expect(
             !sink.events.contains {
@@ -191,7 +248,15 @@ import Testing
         let notices = sink.events.filter {
             if case .notice = $0 { return true }; return false
         }
-        #expect(notices.isEmpty == (mode != "fail" && mode != "reject"))
+        #expect(notices.isEmpty == !withheld)
+        if mode == "reject" || mode == "craft" {
+            let reason = mode == "reject" ? "Missing consequence." : "Broken outline"
+            #expect(
+                notices.contains {
+                    if case .notice(let text) = $0 { return text.contains(reason) }
+                    return false
+                })
+        }
         let paths = try String(contentsOf: trace, encoding: .utf8).split(separator: "\n").filter { $0.first == "/" }
         #expect(paths.count == (mode == "off" ? 0 : revised ? 2 : 1))
         for path in paths { #expect(!FileManager.default.fileExists(atPath: String(path))) }

@@ -9,6 +9,8 @@ import Testing
     @Test func artDirectionIsAvailableInChatAndGuide() throws {
         let system = ChatPrompt.system(instructions: Guide.instructions, projectPath: "test")
         #expect(system.contains(ArtDirection.standard))
+        #expect(system.contains(ArtDirection.artwork))
+        #expect(ArtDirection.guide.contains(ArtDirection.artwork))
         #expect(!system.contains("guide(\"patterns\")"))
         #expect(Guide.topic("patterns") != nil)
         #expect(Guide.topic("art_direction") == ArtDirection.guide)
@@ -39,6 +41,9 @@ import Testing
             #expect(prompt.contains(study.technique))
             #expect(prompt.contains(study.alternative))
             #expect(prompt.contains(study.light))
+            #expect(study.colour != study.otherColour)
+            #expect(prompt.contains(study.colour))
+            #expect(prompt.contains(study.otherColour))
             partners[study.technique, default: []].insert(study.alternative)
         }
         #expect(partners.count > 1)
@@ -55,6 +60,8 @@ import Testing
             #expect(prompt.contains(study.technique))
             #expect(!prompt.contains(study.alternative))
             #expect(!prompt.contains(study.light))
+            #expect(prompt.contains(study.colour))
+            #expect(!prompt.contains(study.otherColour))
             #expect(!ArtDirection.opening(for: id).contains(study.story))
             stories[study.technique, default: []].insert(study.story)
         }

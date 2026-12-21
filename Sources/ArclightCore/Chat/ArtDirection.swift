@@ -1,45 +1,52 @@
 /// Shared by the in-app assistants and the editor's MCP guide.
 public enum ArtDirection {
+    /// Keep the initial instructions and standalone MCP guide in agreement.
+    public static let artwork = """
+        Choose the source of each visible part before drawing. Reuse good supplied or approved art first. \
+        For new figurative illustration, anatomy, organic detail or photographic material, check image_status \
+        and use an allowed image generator for the subject even in the first draft. Prefer native image_gen \
+        when available. Import its saved path via asset_import. Never re-encode or retry after access is denied. \
+        Keep interacting parts together for a convincing pose. Request transparent cutouts for \
+        independently moving subjects. Build type, precise diagrams and continuous geometry with editor layers. \
+        Reserve SVG for graphic shapes, patterns or requested vector work. Never approximate complex subjects \
+        with piles of primitives or hand-coded paths. If generation is unavailable or disallowed, simplify the \
+        staging to something you can execute beautifully or ask for a source. Respect explicit media, privacy \
+        and cost limits. Never switch to a paid service without approval.
+        """
+
     public static let standard = """
-        For new work with open art direction call guide({topic:"direction", treatment:"…"}) before drawing. \
-        Use topic "art_direction" for direct builds. In treatment name the likely misreading, the visible clue \
-        that rules it out and how light or contrast will reveal it. Skip treatment for edits, references and settled looks.
+        For new open art direction call guide({topic:"direction", treatment:"…"}) before making assets. \
+        Use topic "art_direction" for direct builds. State the intended visual idea and how the main subject \
+        will be made. Skip the pitch for edits, references and settled looks.
+        \(artwork)
         """
 
     public static let guide = """
         # Motion art direction
-        Keep every user constraint and approved decision. Find a detail you could only have noticed here. \
-        Build the shot around it. For an action, catch the instant when we can see what acts on what and \
-        the first trace of the change. For a transformation, could we mistake the result for something \
-        already there? Show where the change is still happening. Leave enough context to recognise the parts.
+        Honour the brief, references and approved work. Find a specific visual idea for this moment. \
+        Decide which silhouette the viewer should recognise first. Remove anything that competes with it.
+        \(artwork)
 
-        For open Looks, imagine two different pieces of evidence for the same event before drawing either. \
-        Choose a frame around each. Give the literal one as much invention as the wildest. If the wild \
-        one needs explaining, keep its idea and restage it.
+        For open looks, discard the most predictable genre palette before committing. Try different distributions \
+        of light and dark, surface and empty space. Choose colour from the actual environment, material or graphic \
+        process. Keep highlights subordinate to form. Preserve intentional colour choices. Give each option its \
+        own staging and visual language unless comparing one controlled variation.
 
-        Design the light before picking hues. What catches the light first? What stays in shadow? Carry \
-        the light across neighbouring surfaces. For graphic work, use the ground and the weight of the \
-        marks. If another subject could inherit the whole palette unchanged, look again at this setting, \
-        its materials and the mood. Preserve prescribed colours and deliberate graphic conventions.
-
-        Check anatomy and points of contact. For illustration see guide("marks") for compact inline SVG \
-        strokes in asset_write. Separate moving parts and respect cost approvals.
-
-        For a sequence revisit the chosen artwork. Keep its hand and colour logic. Give each cut a job. \
-        Read the renders without captions. Redraw weak shots and check the result before presenting.
+        Inspect every result at viewing size and close up. Trace edges, overlaps, joints, contacts and repeated \
+        structures. Replace a failing asset or change technique before presenting. Carry the approved artwork \
+        through the cuts. Check that the audience can see each change without captions.
         """
 
     public static let stillReview = """
-        Inspect the subject. Does its construction show the chosen medium? Could you recognise the action in \
-        silhouette? If decoration is doing the work, rebuild the subject or the staging and inspect it again.
+        Inspect the drawing and colour first. Trace the contours and contacts. Replace broken forms at the source. \
+        Check the action in silhouette and remove effects that compete with the subject.
         """
 
     public static let comparisonReview = """
-        Read each small image alone. What do you actually see doing what? Locate the clue that rules out \
-        the wrong reading. If it vanishes, change the crop, separation or moment of contact. Check the \
-        colour originals for finish. For open Looks, describe the staging without style words or left/right. \
-        If both descriptions match, restage the weaker one. Would you send each alone? Recheck the set \
-        after edits. Respect intentional ambiguity, colour as evidence and requested single-property comparisons.
+        Inspect each colour original independently. Trace contours through overlaps and inspect anatomy and contact \
+        at full resolution. Replace malformed art, using image generation for complex subjects when allowed. \
+        Check for competing accents and habitual colour schemes. Use the smaller studies for hierarchy. \
+        Would you present each alone? Replace weak options and compare again. Respect controlled variations.
         """
 
     public static let sequenceReview = """
@@ -61,7 +68,8 @@ extension ArtDirection {
                 For a new film only where art direction is open. First decide what the audience must see. \
                 For a sequence, build the idea around this constraint: \(start.story)
                 Carry one visual language through the cuts: \(start.technique).
-                Camera study: \(start.viewpoint) Find the palette in the setting and its light.
+                Camera study: \(start.viewpoint)
+                Colour study: \(start.colour)
                 Override any part that conflicts with the brief, references, clarity or approved decisions. \
                 Never save this as a preference. Ignore for edits and nonvisual requests.
                 </creative_direction>
@@ -71,6 +79,10 @@ extension ArtDirection {
             <creative_direction>
             Optional starting points for a new, open commission. First decide what the audience must see. \
             Keep only ideas that serve it. User requests, references and approved choices always win.
+            For open colour, develop the first look with this relationship: \(start.colour)
+            Give a second look a different relationship: \(start.otherColour)
+            Carry the selected relationship into generation prompts and the rendered scene. If the brief \
+            fixes the palette or calls for controlled variants, follow it instead.
             Light study: \(start.light)
             A possible hand: \(start.technique). Camera study: \(start.viewpoint)
             If exploring another open Look, consider \(start.alternative).
@@ -83,6 +95,8 @@ extension ArtDirection {
         let technique: String
         let viewpoint: String
         let light: String
+        let colour: String
+        let otherColour: String
         let alternative: String
         let story: String
     }
@@ -118,6 +132,15 @@ extension ArtDirection {
             "Give the shadows a single connected shape. Let reflected colour inside that shape reveal a crucial detail.",
             "Start from the local colour of a large surface. Mix it into everything, then break that family once, where the eye needs to go.",
         ]
+        // Vary colour relationships independently of medium, without prescribing any particular hue.
+        let colours = [
+            "Take one pigment from the subject. Build depth through its tints and shades against a neutral ground.",
+            "Work within neighbouring hues. Let a change in brightness draw the eye.",
+            "Use the natural colours of the materials in unfiltered light. Control the busiest colour by reducing its area.",
+            "Build the scene in near neutrals. Let one meaningful detail carry the most saturated colour.",
+            "Give the background the strongest colour. Keep the subject quiet and use its silhouette for contrast.",
+            "Use a family of pale, closely related colours and reserve the deepest value for the focal shape.",
+        ]
         // With no Look exploration, vary what carries the story as well as how it is drawn.
         let stories = [
             "Follow an incidental witness. What do they notice before anyone else, and what are they doing differently by the end?",
@@ -137,7 +160,10 @@ extension ArtDirection {
         let viewpoint = pick(viewpoints)
         let light = pick(lighting)
         let alternative = pick(materials.filter { $0 != technique })
+        let story = pick(stories)
+        let colour = pick(colours)
         return Study(
-            technique: technique, viewpoint: viewpoint, light: light, alternative: alternative, story: pick(stories))
+            technique: technique, viewpoint: viewpoint, light: light, colour: colour,
+            otherColour: pick(colours.filter { $0 != colour }), alternative: alternative, story: story)
     }
 }

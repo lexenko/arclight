@@ -39,7 +39,7 @@ extension MCPServer {
                 ),
                 "treatment": prop(
                     "string",
-                    "For open art direction, give a likely misreading, the visible clue that prevents it and how light or contrast reveals it. Omit for an established look."
+                    "For open art direction, describe the visual idea and the source or technique for the main subject. Omit for an established look."
                 ),
             ]), readOnly: true
         ) { [unowned self] a in

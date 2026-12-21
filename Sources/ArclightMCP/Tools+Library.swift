@@ -145,7 +145,7 @@ extension MCPServer {
         Tool(
             name: "asset_write",
             description:
-                "Create an image in assets/ from a file path (SVG rasterized to PNG, or an image file), inline svg or base64. Existing files are preserved. Use the returned src, which may have a numeric suffix. Prefer path for large files. External reads need user approval.",
+                "For precise graphics and file import. For original figurative art, check image_status and use an allowed image generator. Create an image in assets/ from a file path (SVG rasterized to PNG, or an image file), inline svg or base64. Existing files are preserved. Use the returned src, which may have a numeric suffix. Prefer path for large files. External reads need user approval.",
             schema: schema(
                 [
                     "name": prop("string"),

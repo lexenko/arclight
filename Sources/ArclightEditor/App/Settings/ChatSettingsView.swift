@@ -142,7 +142,7 @@ struct ChatSettingsView: View {
             Text("Independent art review").font(UI.small).foregroundStyle(UI.text)
         }
         Text(
-            "Codex first reviews the images without the brief. The artist gets one revision, then Codex checks the result against the brief. Reviews use separate sessions with your OpenAI login, without custom CLI configuration. This uses extra time and account quota."
+            "Codex checks drawing, anatomy and colour on each still, then reviews one revision against the brief. Drafts that fail review stay off the choice card. Reviews use separate sessions with your OpenAI login, without custom CLI configuration. This uses extra time and account quota."
         )
         .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
         CLIDetectRow(

@@ -140,7 +140,7 @@ extension MCPServer {
             var lines: [String] = []
             if hasNativeImageGen {
                 lines.append(
-                    "built-in (Codex subscription): Codex's native image_gen tool is available and included in the subscription — ALWAYS prefer it over paid fal.ai (supports reference images & transparent backgrounds), then save into assets/ with asset_import {path} when available, avoiding inline base64."
+                    "built-in (Codex subscription): Codex's native image_gen tool is available and included in the subscription — use it for new complex illustration before composing the draft, unless the user requires another medium or disallows generation. Prefer it over paid fal.ai. Import the returned cutout with asset_import {path}."
                 )
             }
             if m.generate == ModelCatalog.codexBuiltin {

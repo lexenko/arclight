@@ -147,7 +147,7 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         let codexCapability = """
             Codex image generation:
             - You have Codex's built-in `image_gen` tool included in the user's Codex subscription (supports reference images and transparent backgrounds).
-            - When the chosen medium needs generated artwork, prefer native `image_gen` over paid `fal.ai`. Save with `asset_import` by path when available, avoiding inline base64. Keep elements that need precise control or separate motion editable.
+            - For complex new illustration use `image_gen` at the first draft. Import its saved path with `asset_import`. Preserve the user’s chosen source, media and generation restrictions.
             - Never invoke paid `fal.ai` tools without explicitly asking the user first and receiving native approval.
             """
         let instructions =
@@ -164,8 +164,12 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         for pass in 0...1 {
             try Task.checkCancellation()
             guard let card = delivery.card else { return }
-            guard let review = VisualReview(card, brief: brief, firstPass: pass == 0), cliSession != nil else {
+            guard let review = VisualReview(card, brief: brief, firstPass: pass == 0) else {
                 onEvent(.choice(card))
+                return
+            }
+            guard cliSession != nil else {
+                onEvent(.notice("Independent review needs an active session. Ask to retry the review."))
                 return
             }
             let id = UUID().uuidString
@@ -181,28 +185,34 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
                         .notice("The draft changed during review. Ask for a new preview to review the latest version."))
                     return
                 }
-                onEvent(.notice("Independent review could not finish. Showing the draft for your review."))
-                onEvent(.choice(card))
+                onEvent(.notice("Independent review could not finish. The draft is saved. Ask to retry the review."))
                 return
             }
             try Task.checkCancellation()
-            let message =
-                revision == nil
-                ? "No redraw requested."
-                : (pass == 0 ? "Returned to the artist for revision." : "Review still has reservations.")
-            onEvent(
-                .toolEnd(id: id, ok: true, summary: message + (revision.map { "\n" + $0.feedback } ?? ""), image: nil))
-            guard pass == 0, let revision else {
-                if revision != nil {
-                    onEvent(.notice("The independent review still found issues after revision. This is a draft."))
-                }
+            guard let revision else {
+                onEvent(.toolEnd(id: id, ok: true, summary: "No redraw requested.", image: nil))
                 onEvent(.choice(card))
                 return
             }
+            guard pass == 0 else {
+                onEvent(.toolEnd(id: id, ok: false, summary: revision.feedback, image: nil))
+                onEvent(
+                    .notice(
+                        "The revised draft did not pass art review. It is saved for another pass. "
+                            + "Ask to revise it to continue.\n" + revision.feedback
+                    ))
+                return
+            }
+            onEvent(
+                .toolEnd(
+                    id: id, ok: true, summary: "Returned to the artist for revision.\n" + revision.feedback, image: nil)
+            )
             delivery.card = nil
             try await author(revision.prompt, images: [], delivery: &delivery, onEvent: onEvent)
-            guard delivery.card != nil else {
-                onEvent(.notice("The revision ended without a replacement preview."))
+            guard let replacement = delivery.card, replacement.stage == card.stage,
+                VisualReview(replacement, brief: brief) != nil
+            else {
+                onEvent(.notice("The revision ended without a reviewable replacement for this stage."))
                 return
             }
         }

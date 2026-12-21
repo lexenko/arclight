@@ -2,9 +2,9 @@ import ArclightCore
 
 enum Guide {
     static let developTreatment = """
-        Imagine a competing studio's first sketch. Which staging and colour scheme could you predict from \
-        the genre alone? Replace that reflex with a choice specific to this subject. Keep the necessary clue \
-        large enough to survive reduction. Honour the user's decisions. Continue directly without another pitch.
+        Before spending time on details, test the hardest part. If its pose, surface or anatomy carries the \
+        image, obtain that artwork first. Check silhouette and palette in the actual composition. Continue \
+        directly without another pitch.
         """
 
     static let instructions = """
@@ -335,7 +335,7 @@ enum Guide {
             "symbol_save {\"pack\":\"brand\",\"id\":\"logo\",\"path\":\"<svg path d>\"} — vector shapes (logos, icons, pictograms): crisp at any size, filled with theme colours, usable as a symbol layer or in repeaters. Prefer this for flat graphics."
         )
         lines.append(
-            "asset_write {\"name\":\"badge.png\",\"svg\":\"<svg …>…</svg>\",\"width\":1200} or {\"name\":\"photo.jpg\",\"base64\":\"…\"} — raster images for image layers (multi-colour illustrations, gradients, photos). SVG is rendered to PNG."
+            "asset_write {\"name\":\"badge.png\",\"svg\":\"<svg …>…</svg>\",\"width\":1200} or {\"name\":\"photo.jpg\",\"base64\":\"…\"} — SVG is rasterised to PNG. Use for controlled graphics and patterns. For complex illustration follow guide(art_direction)."
         )
         lines.append(
             "For hand-built textures and parametric detail, see guide(\"marks\") for repeat formulas in inline SVG.")
@@ -393,9 +393,8 @@ enum Guide {
         the viewer should discover next. Use framing, relative scale, spacing, contrast or timing to direct attention.
            - Match the intended finish in that moment. A sparse, abstract or deliberately rough design can be complete. \
         Preserve intentional ambiguity. Where recognition matters, retain the distinctive features at the intended viewing size.
-           - Choose construction by what will change. Consider editable type for words, shapes or curves for controllable geometry, \
-        custom paths for silhouettes, artwork for surface detail, or models for changing viewpoints. Combine techniques as needed. \
-        Reuse suitable assets. Draw static details together. Separate parts that need independent motion or editing.
+           - Obtain the main artwork before decorating the frame. Keep a finished subject on its own layer. \
+        Check newly introduced subjects just as carefully after a revision.
            - Unless the user specifies otherwise, offer 2–3 readings of the same moment. Identify what the request and \
         approved brief require every version to convey. Vary what is open. For an open style, the alternatives should read as different films \
         even as small monochrome thumbnails. Respect an established look. If only one property is in question, \
