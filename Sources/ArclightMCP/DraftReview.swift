@@ -9,6 +9,8 @@ struct DraftReview {
     private var sheets: [(times: [Double], comparison: UUID?)] = []
     private(set) var inspected = false
 
+    init(revision: Int) { self.revision = revision }
+
     mutating func record(_ times: [Double], comparison: UUID? = nil) {
         inspected = true
         guard !times.isEmpty else { return }

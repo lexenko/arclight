@@ -211,8 +211,7 @@ extension MCPServer {
             throw ToolError("region/focus needs a scene (or shots) to inspect")
         }
         let scene = try s.scene(id)
-        let times = a["times"]?.doubles ?? []
-        let time = a["time"]?.double ?? times.first ?? defaultTimes(scene).first ?? 0
+        let time: Double = a["time"]?.double ?? a["times"]?.doubles?.first ?? defaultTimes(scene).first ?? 0
         let (cw, ch) = s.project.size(for: scene)
         let canvas = CGRect(x: 0, y: 0, width: cw, height: ch)
 
