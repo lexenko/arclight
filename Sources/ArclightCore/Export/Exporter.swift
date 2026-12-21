@@ -46,7 +46,11 @@ public struct ExportResult: Sendable {
 
 public final class Exporter {
     let renderer: Renderer
-    public init(renderer: Renderer) { self.renderer = renderer }
+    private let collisionPolicy: ExportCollisionPolicy
+    public init(renderer: Renderer, collisionPolicy: ExportCollisionPolicy = .fail) {
+        self.renderer = renderer
+        self.collisionPolicy = collisionPolicy
+    }
 
     public var isCancelled: () -> Bool = { false }
 
@@ -67,10 +71,32 @@ public final class Exporter {
         progress: ((Int, Int) -> Void)? = nil
     ) throws -> ExportResult {
         guard let first = scenes.first else { throw RenderError.setup("no scenes to export") }
+        if isCancelled() { throw CancellationError() }
+        let isSequence = o.format == .png
+        let base = url.deletingPathExtension().lastPathComponent
+        let target =
+            isSequence ? url.deletingLastPathComponent().appendingPathComponent(base + "_png", isDirectory: true) : url
+        let destination = try ExportDestination(target, policy: collisionPolicy, directory: isSequence)
+        defer { destination.cleanup() }
+        var result = try encode(
+            scenes: scenes, first: first, project: project, assets: assets, to: destination.staged,
+            sequenceName: scenes.count == 1 ? first.id : base, options: o, progress: progress)
+        if isCancelled() { throw CancellationError() }
+        result.url = try destination.publish()
+        return result
+    }
+
+    private func encode(
+        scenes: [Scene], first: Scene, project: Project, assets: URL?, to url: URL, sequenceName: String,
+        options o: ExportOptions, progress: ((Int, Int) -> Void)?
+    ) throws -> ExportResult {
         let saved = (renderer.draft, renderer.only)
         renderer.draft = false; renderer.only = nil
         defer { renderer.draft = saved.0; renderer.only = saved.1 }
-        for sc in scenes { try Exporter.checkNumbers(scene: sc, project: project, options: o) }
+        for sc in scenes {
+            try Exporter.checkNumbers(scene: sc, project: project, options: o)
+            try MediaInventory.checkVisualInputs(sc, project: project, assets: assets, expr: renderer.evaluator.expr)
+        }
         let (cw, ch) = project.size(for: first)
         for sc in scenes.dropFirst() {
             let (w, h) = project.size(for: sc)
@@ -93,7 +119,7 @@ public final class Exporter {
         }
         if o.format == .png {
             return try exportPNGSequence(
-                name: scenes.count == 1 ? first.id : url.deletingPathExtension().lastPathComponent,
+                name: sequenceName,
                 frames: frames, segment: segment, fps: fps, project: project, assets: assets, to: url, options: o,
                 progress: progress)
         }
@@ -102,8 +128,6 @@ public final class Exporter {
         let w = even(Double(cw) * o.scale), h = even(Double(ch) * o.scale)
         let transparent = o.format == .prores ? (o.transparent ?? true) : false
 
-        try? FileManager.default.removeItem(at: url)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let writer = try AVAssetWriter(outputURL: url, fileType: o.format.fileType)
 
         var settings: [String: Any] = [
@@ -156,7 +180,8 @@ public final class Exporter {
                     .shouldPropagate)
             }
             while !input.isReadyForMoreMediaData {
-                if writer.status == .failed { throw writer.error ?? RenderError.setup("writer failed") }
+                if isCancelled() { throw CancellationError() }
+                if writer.status != .writing { throw writer.error ?? RenderError.setup("writer failed") }
                 usleep(500)
             }
             guard adaptor.append(f.pb, withPresentationTime: CMTime(value: Int64(f.index) * 1000, timescale: timescale))
@@ -202,6 +227,7 @@ public final class Exporter {
         writer.finishWriting { done.signal() }
         done.wait()
         guard writer.status == .completed else { throw writer.error ?? RenderError.setup("export failed") }
+        if isCancelled() { throw CancellationError() }
         let plan = ProjectSound.plan(project)
         if plan.enabled {
             if let mix = try ProjectSound.checkedMix(
@@ -216,7 +242,7 @@ public final class Exporter {
                 let len = Int((Double(counts[n]) / fps * Stereo.rate).rounded())
                 var part = Stereo(count: len)
                 if !sc.audibleClips.isEmpty {
-                    let rendered = SceneMix.render(sc, assets: assets)
+                    let rendered = try SceneMix.checkedRender(sc, assets: assets)
                     if !rendered.stems.isEmpty {
                         any = true
                         let m = SceneMix.master(rendered.mix, loudness: sc.loudness)
@@ -246,13 +272,13 @@ public final class Exporter {
         let wav = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).mix.wav")
         defer { try? FileManager.default.removeItem(at: wav) }
         try SceneMix.write(mix, to: wav)
-        if try SceneAudio.mux(
-            video: url, clips: [AudioRef(src: wav.path)], assets: assets, sceneDuration: seconds,
-            output: tmp, fileType: o.format.fileType)
-        {
-            try FileManager.default.removeItem(at: url)
-            try FileManager.default.moveItem(at: tmp, to: url)
-        }
+        guard
+            try SceneAudio.mux(
+                video: url, clips: [AudioRef(src: wav.path)], assets: assets, sceneDuration: seconds,
+                output: tmp, fileType: o.format.fileType)
+        else { throw RenderError.setup("Could not add the audio track to the movie.") }
+        try FileManager.default.removeItem(at: url)
+        try FileManager.default.moveItem(at: tmp, to: url)
     }
 
     static func checkNumbers(scene: Scene, project: Project, options o: ExportOptions) throws {
@@ -271,10 +297,9 @@ public final class Exporter {
         assets: URL?, to url: URL, options o: ExportOptions, progress: ((Int, Int) -> Void)?
     ) throws -> ExportResult {
         let start = Date()
-        let folder = url.deletingPathExtension().deletingPathExtension()
-        let dir = folder.deletingLastPathComponent().appendingPathComponent(folder.lastPathComponent + "_png")
-        try? FileManager.default.removeItem(at: dir)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try SafeName.component(name, what: "sequence name")
+        let dir = url
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
         let width = Double(project.size(for: segment(0).scene).0) * o.scale
         var size = (0, 0)
         for i in 0..<frames {
@@ -298,10 +323,14 @@ public final class Exporter {
         let saved = (renderer.draft, renderer.only)
         renderer.draft = false; renderer.only = nil
         defer { renderer.draft = saved.0; renderer.only = saved.1 }
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if isCancelled() { throw CancellationError() }
+        try MediaInventory.checkVisualInputs(scene, project: project, assets: assets, expr: renderer.evaluator.expr)
+        let destination = try ExportDestination(url, policy: collisionPolicy)
+        defer { destination.cleanup() }
         let img = try renderer.image(
             scene: scene, project: project, assets: assets, time: time, scale: scale, transparent: transparent)
-        try ImageFile.writePNG(img, to: url)
-        return url
+        try ImageFile.writePNG(img, to: destination.staged)
+        if isCancelled() { throw CancellationError() }
+        return try destination.publish()
     }
 }

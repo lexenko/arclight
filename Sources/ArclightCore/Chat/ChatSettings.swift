@@ -13,6 +13,7 @@ public enum ChatSettings {
         var chatBases: [String: String]?
         var chatModels: [String: String]?
         var gatewayModel: String?
+        var independentReview: Bool?
         var codexPath: String?
         var codexModel: String?
         var direction: [ChatChoice.Stage]?
@@ -66,6 +67,11 @@ public enum ChatSettings {
     public static var directionStages: [ChatChoice.Stage] {
         get { (read().direction ?? ChatChoice.Stage.direction).filter(ChatChoice.Stage.direction.contains) }
         set { update { $0.direction = ChatChoice.Stage.direction.filter(newValue.contains) } }
+    }
+
+    public static var independentReview: Bool {
+        get { read().independentReview ?? false }
+        set { update { $0.independentReview = newValue } }
     }
 
     public static var webSearch: Bool {

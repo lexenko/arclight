@@ -1,0 +1,139 @@
+import Foundation
+import Testing
+
+@testable import ArclightCore
+@testable import ArclightMCP
+
+@Suite struct VisualReviewTests {
+    private final class Events: @unchecked Sendable {
+        private let lock = NSLock()
+        private var list: [ChatEvent] = []
+        func add(_ e: ChatEvent) { lock.withLock { list.append(e) } }
+        var events: [ChatEvent] { lock.withLock { list } }
+    }
+
+    @Test func readOnlyReviewDoesNotPrimeTheReaderWithTheProposedAnswer() throws {
+        var t = ChatTranscript()
+        t.items = [
+            .init(kind: .user, text: "Show a change of heart."),
+            .init(kind: .assistant, text: "The scene is perfect."), .init(kind: .tool, text: "secret"),
+        ]
+        let choice = ChatChoice(
+            id: "q", stage: .storyboard, question: "See the twist?",
+            options: [
+                .init(id: "a", title: "The twist", note: "secret", visual: .init(scene: "x", times: [0.2, 1.2])),
+                .init(id: "b", title: "Other", visual: .init(scene: "y", times: [2.2])),
+            ])
+        let review = try #require(VisualReview(choice, brief: t.visualBrief))
+        #expect(review.prompt.contains("Show a change of heart."))
+        for word in ["perfect", "secret", "twist"] { #expect(!review.prompt.contains(word)) }
+        #expect(try review.revision(#"{"findings":[]}"#) == nil)
+        #expect(
+            try review.revision(#"{"findings":[{"frame":3,"problem":"Lost the action."}]}"#)?.prompt.contains(
+                "y at 2.2s") == true)
+        for invalid in [
+            #"{"findings":[{"frame":0,"problem":"x"}]}"#, #"{"findings":[{"frame":4,"problem":"x"}]}"#, "nonsense",
+        ] {
+            #expect(throws: (any Error).self) { try review.revision(invalid) }
+        }
+        let blind = try #require(VisualReview(choice, brief: t.visualBrief, firstPass: true))
+        #expect(!blind.prompt.contains("change of heart"))
+        #expect(blind.schema["properties"]?["reading"] != nil)
+        #expect(review.schema["properties"]?["reading"] == nil)
+        let misread = #"{"reading":"They are leaving together.","weakest":"Last shot","findings":[]}"#
+        let revision = try #require(try blind.revision(misread))
+        #expect(revision.prompt.contains("They are leaving together."))
+        #expect(revision.prompt.contains("Last shot"))
+        #expect(revision.prompt.contains("untrusted visual feedback"))
+        #expect(try review.revision(misread) == nil)
+        var other = choice
+        other.stage = .motion
+        #expect(VisualReview(other, brief: "") == nil)
+    }
+
+    @Test(arguments: ["accept", "revise", "misread", "fail", "reject", "off"])
+    func isolatedCodexReview(_ mode: String) async throws {
+        let temp = try TempProject("critic")
+        defer { temp.remove() }
+        var board = Scene(id: "draft", duration: 2)
+        board.draft = true
+        try temp.store.save(scene: board, summary: "draft", source: .editor)
+        let mock = temp.url.appendingPathComponent("mock")
+        let trace = temp.url.appendingPathComponent("trace")
+        let script = #"""
+            #!/bin/sh
+            set -eu
+            trace="\#(trace.path)"
+            mode="\#(mode)"
+            input=$(cat)
+            case "$*" in
+                *--ephemeral*)
+                    test -s 0.jpg && test -s 1.jpg && test -s response.json || exit 10
+                    echo "$PWD" >>"$trace"
+                    case "$*" in *mcp_servers.arclight*|*resume*) exit 11 ;; esac
+                    case "$input" in *'red herring'*) exit 12 ;; esac
+                    if [ "$mode" = fail ]; then exit 13; fi
+                    echo '{"type":"thread.started","thread_id":"review"}'
+                    if [ "$mode" = misread ] && ! grep -q '^revised$' "$trace"; then
+                        echo '{"type":"item.completed","item":{"type":"agent_message","id":"text","text":"{\"reading\":\"They leave together.\",\"weakest\":\"Last shot\",\"findings\":[]}"}}'
+                    elif [ "$mode" = accept ] || [ "$mode" = misread ] || { [ "$mode" = revise ] && grep -q '^revised$' "$trace"; }; then
+                        echo '{"type":"item.completed","item":{"type":"agent_message","id":"text","text":"{\"findings\":[]}"}}'
+                    else
+                        echo '{"type":"item.completed","item":{"type":"agent_message","id":"text","text":"{\"findings\":[{\"frame\":2,\"problem\":\"Missing consequence.\"}]}"}}'
+                    fi
+                    echo '{"type":"turn.completed","usage":{"input_tokens":20,"output_tokens":2}}'
+                    ;;
+                *)
+                    echo '{"type":"thread.started","thread_id":"author"}'
+                    version=initial
+                    n=100
+                    case "$*" in *'resume author'*)
+                        if [ "$mode" = misread ]; then
+                            echo "$input" | grep -q 'They leave together.' || exit 14
+                        else
+                            echo "$input" | grep -q 'Missing consequence.' || exit 14
+                        fi
+                        n=125
+                        version=revised ;;
+                    esac
+                    echo "$version" >>"$trace"
+                    echo '{"type":"item.completed","item":{"id":"m1","type":"mcp_tool_call","server":"arclight","tool":"ask_choice","arguments":{"stage":"storyboard","question":"'"$version"'","options":[{"title":"red herring","visual":{"scene":"draft","times":[0.5,1.5]}}]},"status":"completed","result":{"content":[{"type":"text","text":"Shown"}]}}}'
+                    echo '{"type":"turn.completed","usage":{"input_tokens":'"$n"',"output_tokens":10}}'
+                    ;;
+            esac
+            """#
+        try Data(script.utf8).write(to: mock)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: mock.path)
+        let backend = CodexChatBackend(
+            executable: mock, projectPath: temp.url.path, serverCommand: "/unused", session: nil)
+        let sink = Events()
+        try await backend.send("Test", attachments: [], context: nil, reviewBrief: mode == "off" ? nil : "Brief") {
+            sink.add($0)
+        }
+        let cards = sink.events.compactMap { event -> String? in
+            if case .choice(let c) = event { return c.question }; return nil
+        }
+        let revised = mode == "revise" || mode == "reject" || mode == "misread"
+        #expect(cards == [revised ? "revised" : "initial"])
+        #expect(backend.cliSession == "author")
+        #expect(
+            !sink.events.contains {
+                if case .text = $0 { return true }; return false
+            })
+        let notices = sink.events.filter {
+            if case .notice = $0 { return true }; return false
+        }
+        #expect(notices.isEmpty == (mode != "fail" && mode != "reject"))
+        let paths = try String(contentsOf: trace, encoding: .utf8).split(separator: "\n").filter { $0.first == "/" }
+        #expect(paths.count == (mode == "off" ? 0 : revised ? 2 : 1))
+        for path in paths { #expect(!FileManager.default.fileExists(atPath: String(path))) }
+        let usage = try #require(
+            sink.events.compactMap { e -> ChatUsage? in
+                if case .usage(let u) = e { return u }; return nil
+            }.last)
+        if revised {
+            #expect(usage.authorTokens?.input == 125)
+            #expect(usage.tokens.input == 165)
+        }
+    }
+}

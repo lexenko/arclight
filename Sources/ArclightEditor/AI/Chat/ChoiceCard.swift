@@ -10,10 +10,18 @@ struct ChoiceCard: View {
     @StateObject private var sounds = ChoiceSoundPlayer()
     @State private var picked: [String] = []
     @State private var comment = ""
-    @State private var viewing: Int?
+    private struct Preview: Identifiable {
+        let option: Int
+        let beat: Int
+        var id: String { "\(option):\(beat)" }
+    }
+    @State private var viewing: Preview?
     @State private var hoveredOption: String?
+    @State private var roomForPair = false
     @FocusState private var commentFocused: Bool
 
+    private var frameNotes: [ChatChoice.FrameNote] { chat.frameNotes.notes(for: choice) }
+    private var isBrief: Bool { choice.stage == .brief }
     private var answered: ChatChoice.Answer? { choice.answer }
     private var waiting: Bool { answered == nil && chat.transcript.pendingChoice?.id == choice.id }
     private var wide: Bool {
@@ -21,8 +29,19 @@ struct ChoiceCard: View {
             || choice.options.count == 1
     }
 
+    // Two landscape options in a narrow sidebar leave about 150 pt for each
+    // image. Portrait options can use the height instead and stay side by side.
+    static func fitsPair(width: CGFloat, portrait: Bool) -> Bool {
+        let image: CGFloat = portrait ? 136 : 224
+        return width >= 2 * (image + 16) + 8
+    }
+
+    private var reviewingLooks: Bool {
+        choice.stage == .look && answered == nil && choice.options.contains { $0.visual != nil }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: isBrief ? 12 : 9) {
             HStack(spacing: 5) {
                 Image(systemName: Self.symbol(choice.stage)).font(.system(size: 9.5, weight: .semibold))
                 SmallCapsLabel(choice.stage.label, color: UI.ai)
@@ -30,7 +49,8 @@ struct ChoiceCard: View {
                 if let answered, answered.typed { Text("answered below").font(UI.small).foregroundStyle(UI.faint) }
                 if hasLiveVisuals {
                     Button {
-                        viewing = max(0, choice.options.firstIndex { picked.contains($0.id) } ?? 0)
+                        let index = choice.options.firstIndex { picked.contains($0.id) } ?? 0
+                        viewing = Preview(option: index, beat: 0)
                     } label: {
                         Label("View large", systemImage: "arrow.up.left.and.arrow.down.right")
                             .font(UI.small.weight(.medium))
@@ -40,24 +60,60 @@ struct ChoiceCard: View {
                 }
             }
             .foregroundStyle(UI.ai)
-            Text(choice.question).font(UI.font.weight(.medium)).foregroundStyle(UI.text)
+            Text(choice.question)
+                .font(isBrief ? .system(size: 14, weight: .semibold) : UI.font.weight(.medium))
+                .lineSpacing(isBrief ? 2 : 0).foregroundStyle(UI.text)
                 .fixedSize(horizontal: false, vertical: true)
             if let body = choice.body, !body.isEmpty {
-                Text(ChatRow.markdown(body)).font(UI.small).foregroundStyle(UI.label2).textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if !choice.options.isEmpty {
-                LazyVGrid(
-                    columns: Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: wide ? 1 : 2),
-                    spacing: 8
-                ) {
-                    ForEach(choice.options) { tile($0) }
+                if isBrief {
+                    ChatMarkdown(text: body, brief: true)
+                } else {
+                    Text(ChatRow.markdown(body)).font(UI.small).foregroundStyle(UI.label2).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            if !choice.options.isEmpty {
+                let portrait =
+                    reviewingLooks
+                    && choice.options.allSatisfy { option in
+                        guard let v = option.visual else { return false }
+                        return ChoiceVisual.aspect(doc, scene: frames.scene(doc, v.scene)) < 1
+                    }
+                let singleColumn = wide || (reviewingLooks && !roomForPair)
+                LazyVGrid(
+                    columns: Array(
+                        repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: singleColumn ? 1 : 2),
+                    spacing: 8
+                ) {
+                    ForEach(choice.options) { option in
+                        if let visual = storyboard(option), frames.scene(doc, visual.scene) != nil {
+                            VStack(alignment: .leading, spacing: 6) {
+                                if choice.options.count == 1 {
+                                    Text(option.title).font(UI.font.weight(.medium)).foregroundStyle(UI.text)
+                                    if let note = option.note, !note.isEmpty {
+                                        Text(note).font(UI.small).foregroundStyle(UI.label2)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                }
+                                storyboardFrames(option, visual)
+                                if choice.options.count > 1 { tile(option, showVisual: false) }
+                            }
+                        } else {
+                            tile(option)
+                        }
+                    }
+                }
+                .onGeometryChange(for: Bool.self) {
+                    Self.fitsPair(width: $0.size.width, portrait: portrait)
+                } action: {
+                    roomForPair = $0
+                }
+            }
+            if !frameNotes.isEmpty { noteSummary }
             if let f = sounds.failed { Text(f).font(UI.small).foregroundStyle(UI.danger) }
             if let answered { summary(answered) } else if waiting { controls }
         }
-        .padding(10)
+        .padding(isBrief ? 13 : 10)
         .background(RoundedRectangle(cornerRadius: 10).fill(UI.raised))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(waiting ? UI.ai.opacity(0.45) : UI.border))
         .onAppear {
@@ -70,18 +126,20 @@ struct ChoiceCard: View {
             }
         }
         .onChange(of: choice.answer) { _, next in
-            if let next { picked = next.picked }
+            if let next {
+                picked = next.picked
+            } else if choice.options.count == 1, let sole = choice.options.first {
+                picked = [sole.id]
+            }
         }
         .onDisappear {
             sounds.stop()
             if viewing == nil { frames.cancelAll() }
         }
-        .sheet(
-            isPresented: Binding(get: { viewing != nil }, set: { if !$0 { viewing = nil } })
-        ) {
+        .sheet(item: $viewing) { preview in
             ChoiceViewer(
                 doc: doc, chat: chat, frames: frames, choice: choice, picked: $picked, comment: $comment,
-                waiting: waiting, index: viewing ?? 0, toggle: toggle, confirm: confirm)
+                waiting: waiting, index: preview.option, toggle: toggle, confirm: confirm, beat: preview.beat)
         }
     }
 
@@ -104,7 +162,78 @@ struct ChoiceCard: View {
         }
     }
 
-    private func tile(_ o: ChatChoice.Option) -> some View {
+    private func storyboard(_ option: ChatChoice.Option) -> ChatChoice.Visual? {
+        guard choice.stage == .storyboard, let v = option.visual, !v.loop, !v.times.isEmpty else { return nil }
+        return v
+    }
+
+    private func review(_ option: ChatChoice.Option, beat: Int) {
+        guard let index = choice.options.firstIndex(of: option) else { return }
+        viewing = Preview(option: index, beat: beat)
+    }
+
+    private func storyboardFrames(_ option: ChatChoice.Option, _ visual: ChatChoice.Visual) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if waiting && choice.options.count == 1 {
+                Label("Click a frame to comment", systemImage: "text.bubble")
+                    .font(UI.small).foregroundStyle(UI.label2)
+            }
+            let column = GridItem(visual.times.count == 1 ? .flexible() : .adaptive(minimum: 80), spacing: 6)
+            LazyVGrid(columns: [column], spacing: 6) {
+                ForEach(visual.times.indices, id: \.self) { i in
+                    let noted = frameNotes.contains { $0.optionID == option.id && $0.beat == i }
+                    Button {
+                        review(option, beat: i)
+                    } label: {
+                        VStack(spacing: 4) {
+                            ChoiceVisual(
+                                doc: doc, frames: frames, visual: visual, playing: false, times: [visual.times[i]])
+                            HStack(spacing: 4) {
+                                Text("Frame \(i + 1)").font(UI.small)
+                                if noted { Image(systemName: "text.bubble.fill").font(.system(size: 10)) }
+                            }
+                            .foregroundStyle(noted ? UI.ai : UI.label2)
+                        }
+                        .padding(4)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(UI.panel))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(noted ? UI.ai : UI.border))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).cursor(.pointingHand)
+                    .help(waiting ? "Comment on frame \(i + 1)" : "View frame \(i + 1)")
+                    .accessibilityLabel("Frame \(i + 1)" + (noted ? ", has comment" : ""))
+                }
+            }
+        }
+    }
+
+    private var noteSummary: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(frameNotes.enumerated()), id: \.offset) { _, note in
+                if let option = choice.options.first(where: { $0.id == note.optionID }) {
+                    let prefix = choice.options.count > 1 ? "\(option.id) · " : ""
+                    Button {
+                        review(option, beat: note.beat)
+                    } label: {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text("\(prefix)Frame \(note.beat + 1)").font(UI.small.weight(.medium)).foregroundStyle(
+                                UI.ai)
+                            Text(note.text).font(UI.small).foregroundStyle(UI.text)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                            if waiting { Image(systemName: "pencil").font(UI.small).foregroundStyle(UI.dim) }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).cursor(.pointingHand)
+                    .help(waiting ? "Edit frame comment" : "View frame")
+                }
+            }
+        }
+    }
+
+    private func tile(_ o: ChatChoice.Option, showVisual: Bool = true) -> some View {
         let on = picked.contains(o.id)
         let dimmed = answered != nil && !on
         let hasLiveScene = o.visual.map { frames.scene(doc, $0.scene) != nil } ?? false
@@ -112,37 +241,40 @@ struct ChoiceCard: View {
             toggle(o.id)
         } label: {
             VStack(alignment: .leading, spacing: 6) {
-                if let v = o.visual {
+                if showVisual, let v = o.visual {
                     if hasLiveScene {
                         let playing = answered == nil || hoveredOption == o.id
-                        ChoiceVisual(doc: doc, frames: frames, visual: v, playing: playing)
-                            .overlay(alignment: .bottomLeading) {
-                                if v.loop && !playing {
-                                    HStack(spacing: 3) {
-                                        Image(systemName: "play.fill").font(.system(size: 7.5, weight: .bold))
-                                        Text("Hover to play").font(.system(size: 9.5, weight: .medium))
-                                    }
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 6).padding(.vertical, 3)
-                                    .background(Capsule().fill(.black.opacity(0.58)))
-                                    .padding(5)
-                                    .allowsHitTesting(false)
+                        ChoiceVisual(
+                            doc: doc, frames: frames, visual: v, playing: playing,
+                            width: reviewingLooks && !v.loop ? 640 : 320, inspectText: reviewingLooks
+                        )
+                        .overlay(alignment: .bottomLeading) {
+                            if v.loop && !playing {
+                                HStack(spacing: 3) {
+                                    Image(systemName: "play.fill").font(.system(size: 7.5, weight: .bold))
+                                    Text("Hover to play").font(.system(size: 9.5, weight: .medium))
                                 }
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 6).padding(.vertical, 3)
+                                .background(Capsule().fill(.black.opacity(0.58)))
+                                .padding(5)
+                                .allowsHitTesting(false)
                             }
-                            .overlay(alignment: .topTrailing) {
-                                Button {
-                                    viewing = choice.options.firstIndex(of: o)
-                                } label: {
-                                    Image(systemName: "arrow.up.left.and.arrow.down.right")
-                                        .font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
-                                        .frame(width: 20, height: 20)
-                                        .background(Circle().fill(.black.opacity(0.55)))
-                                }
-                                .buttonStyle(.plain).padding(5).cursor(.pointingHand).help("View large")
+                        }
+                        .overlay(alignment: .topTrailing) {
+                            Button {
+                                review(o, beat: 0)
+                            } label: {
+                                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                                    .font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                                    .frame(width: 20, height: 20)
+                                    .background(Circle().fill(.black.opacity(0.55)))
                             }
-                            .onHover { inside in
-                                hoveredOption = inside ? o.id : (hoveredOption == o.id ? nil : hoveredOption)
-                            }
+                            .buttonStyle(.plain).padding(5).cursor(.pointingHand).help("View large")
+                        }
+                        .onHover { inside in
+                            hoveredOption = inside ? o.id : (hoveredOption == o.id ? nil : hoveredOption)
+                        }
                     } else if answered == nil {
                         HStack(spacing: 5) {
                             Image(systemName: "film").font(.system(size: 10))
@@ -164,12 +296,13 @@ struct ChoiceCard: View {
                     Text(o.title)
                         .font(UI.small.weight(.semibold))
                         .foregroundStyle(UI.text)
-                        .lineLimit(2)
+                        .lineLimit(reviewingLooks ? nil : 2)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let n = o.note, !n.isEmpty {
-                    Text(n).font(UI.small).foregroundStyle(UI.dim).lineLimit(3)
+                    Text(n).font(UI.small).foregroundStyle(UI.dim).lineLimit(reviewingLooks ? nil : 3)
+                        .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let so = o.sound {
@@ -190,19 +323,26 @@ struct ChoiceCard: View {
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: 7) {
-            TextField(
-                choice.options.isEmpty ? "What should change? (optional)" : "Add a comment (optional)", text: $comment,
-                axis: .vertical
-            )
-            .textFieldStyle(.plain).font(UI.small).lineLimit(1...4)
-            .focused($commentFocused)
-            .onSubmit(confirm)
-            .padding(.horizontal, 8).padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 6).fill(UI.field))
-            .overlay(
-                RoundedRectangle(cornerRadius: 6)
-                    .stroke(commentFocused ? UI.accent.opacity(0.55) : UI.fieldBorder)
-            )
+            let hint =
+                choice.stage == .storyboard
+                ? "Overall feedback (optional)"
+                : (choice.options.isEmpty ? "What should change? (optional)" : "Add a comment (optional)")
+            TextField("", text: $comment, axis: .vertical)
+                .accessibilityLabel(hint)
+                .overlay(alignment: .leading) {
+                    if comment.isEmpty {
+                        Text(hint).foregroundStyle(UI.dim).allowsHitTesting(false).accessibilityHidden(true)
+                    }
+                }
+                .textFieldStyle(.plain).font(isBrief ? UI.font : UI.small).lineLimit(1...4)
+                .focused($commentFocused)
+                .onSubmit(confirm)
+                .padding(.horizontal, 8).padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 6).fill(UI.field))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(commentFocused ? UI.accent.opacity(0.55) : UI.fieldBorder)
+                )
             HStack {
                 Spacer()
                 Button(buttonTitle, action: confirm).buttonStyle(PillButtonStyle(primary: true))
@@ -213,9 +353,12 @@ struct ChoiceCard: View {
 
     private var trimmed: String { comment.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    private var canConfirm: Bool { choice.options.isEmpty || !picked.isEmpty || !trimmed.isEmpty }
+    private var canConfirm: Bool {
+        choice.options.isEmpty || !picked.isEmpty || !trimmed.isEmpty || !frameNotes.isEmpty
+    }
 
     private var buttonTitle: String {
+        if !frameNotes.isEmpty { return "Send feedback" }
         if choice.options.isEmpty { return trimmed.isEmpty ? "Looks right" : "Send changes" }
         if choice.options.count == 1 { return trimmed.isEmpty ? "Looks right" : "Send changes" }
         if picked.isEmpty { return trimmed.isEmpty ? (choice.multiple ? "Pick options" : "Pick one") : "Send comment" }
@@ -234,6 +377,8 @@ struct ChoiceCard: View {
         let line: String
         if a.typed {
             line = "You answered in the chat."
+        } else if !frameNotes.isEmpty {
+            line = a.comment.isEmpty ? "Frame feedback sent." : "Overall feedback — \(a.comment)"
         } else if choice.options.isEmpty {
             line = a.comment.isEmpty ? "You confirmed it." : "You asked for changes: \(a.comment)"
         } else {

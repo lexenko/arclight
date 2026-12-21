@@ -30,15 +30,13 @@ enum ChatBlock: Identifiable {
 struct ChatWorkGroup: View, Equatable {
     let steps: [ChatItem]
     let live: Bool
-    var liveSpeed: Double? = nil
     @State private var userOpen: Bool?
     @State private var hover = false
 
     private var isOpen: Bool { userOpen ?? live }
-    private var liveSpeedInt: Int? { live ? liveSpeed.map { Int($0.rounded()) } : nil }
 
     static func == (a: Self, b: Self) -> Bool {
-        a.live == b.live && a.liveSpeedInt == b.liveSpeedInt && a.steps == b.steps
+        a.live == b.live && a.steps == b.steps
     }
 
     var body: some View {
@@ -64,10 +62,6 @@ struct ChatWorkGroup: View, Equatable {
                     )
                     .lineLimit(1).truncationMode(.tail).shimmering(live)
                     Spacer(minLength: 4)
-                    if live, let s = liveSpeed {
-                        Text(ChatTurnFooter.speed(s))
-                            .font(.system(size: 10.5).monospacedDigit()).foregroundStyle(UI.faint)
-                    }
                     Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).foregroundStyle(UI.faint)
                         .rotationEffect(.degrees(isOpen ? 90 : 0))
                 }

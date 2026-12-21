@@ -127,11 +127,16 @@ extension MCPServer {
     private func projectCheckTool() -> Tool {
         Tool(
             name: "project_check",
-            description: "Validate the whole project (props, expressions, fonts, assets, symbols, tokens).",
-            schema: schema([:]), readOnly: true
-        ) { [unowned self] _ in
+            description:
+                "Validate project scenes, fonts, assets, symbols and tokens. Use drafts:true to include previews.",
+            schema: schema(["drafts": prop("boolean")]), readOnly: true
+        ) { [unowned self] args in
             let s = try requireStore()
-            let probs = Doctor.check(s, expr: try renderer().evaluator.expr)
+            let expr = try renderer().evaluator.expr
+            var probs = Doctor.check(s, expr: expr)
+            if args["drafts"]?.bool == true {
+                probs += Doctor.checkScenes(s.draftScenes, in: s, expr: expr)
+            }
             return text(Doctor.report(probs))
         }
     }
@@ -140,12 +145,15 @@ extension MCPServer {
         Tool(
             name: "asset_write",
             description:
-                "Create an image asset in assets/ from a file path (SVG rasterized to PNG, or an image file), inline svg or base64. Prefer path for anything large; external reads need user approval.",
+                "Create an image in assets/ from a file path (SVG rasterized to PNG, or an image file), inline svg or base64. Existing files are preserved. Use the returned src, which may have a numeric suffix. Prefer path for large files. External reads need user approval.",
             schema: schema(
                 [
                     "name": prop("string"),
                     "path": prop("string", "Image or .svg file: an assets/ name or a full path"),
-                    "svg": prop("string"),
+                    "svg": prop(
+                        "string",
+                        "Inline SVG. For procedural drawing use <repeat count=\"50\"> with {numeric formulas} inside the SVG. See guide(\"marks\")."
+                    ),
                     "base64": prop("string"),
                     "width": prop("number", "SVG px (1024)"),
                 ],
@@ -173,7 +181,8 @@ extension MCPServer {
                 try AssetSource.checkInline(
                     svg, what: "svg", recovery: "save it to a .svg file and pass path: asset_write {name, path}")
                 w = try AssetWriter.writeSVG(
-                    svg, name: name, width: try SafeNumber.int(a["width"]?.double ?? 1024, "width", in: 1...8192),
+                    SVGMarks.expand(svg), name: name,
+                    width: try SafeNumber.int(a["width"]?.double ?? 1024, "width", in: 1...8192),
                     to: s)
             } else if let b64 = a["base64"]?.string {
                 try AssetSource.checkInline(

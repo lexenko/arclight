@@ -109,9 +109,14 @@ import Testing
             #expect(try run(serverA, "scene_get", ["scene": "intro"]).contains("render_frames"))
 
             let serverB = MCPServer(projectPath: storeB.url.path, chat: true)
+            let newProject = try run(serverB, "style_get")
+            #expect(!newProject.contains("noir-etching") && !newProject.contains("Drypoint hatching"))
+            #expect(ChatPrompt.styleNote(nil, project: storeB.url) == nil)
             #expect(try run(serverB, "style_presets").contains("noir-etching"))
             let applyOut = try run(serverB, "style_apply", ["style": "noir-etching"])
             #expect(applyOut.contains("imported refs: ink-plate.png"))
+            #expect(
+                try run(serverB, "guide", ["topic": "art_direction", "treatment": "A pitch"]) == ArtDirection.guide)
 
             let note = try #require(
                 ChatPrompt.styleNote(
@@ -121,6 +126,7 @@ import Testing
             let emptyProjectNote = try #require(
                 ChatPrompt.styleNote(nil, project: root, library: StyleLibrary.all()))
             #expect(emptyProjectNote.contains("noir-etching") && emptyProjectNote.contains("style_apply"))
+            #expect(!emptyProjectNote.contains("<visual_style>"))
 
             let scenesNote = try #require(ChatPrompt.projectScenesNote(["intro", "crime"]))
             #expect(scenesNote.contains("render_frames") && scenesNote.contains("intro"))

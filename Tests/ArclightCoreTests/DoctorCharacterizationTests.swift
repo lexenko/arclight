@@ -33,6 +33,35 @@ import Testing
         #expect(Doctor.check(st).isEmpty)
     }
 
+    @Test func checksUseSceneThemeOverrides() throws {
+        let (st, dir) = try store(
+            { s in
+                s.theme = ["paper": "#ffffff", "display": "Helvetica"]
+                s.background = .value("$paper")
+                s.nodes = [Node(id: "t", type: "text", props: ["text": .value("Hi"), "font": .value("$display")])]
+            }, theme: ["display": "NoSuchFont-Bold"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(Doctor.check(st).isEmpty)
+    }
+
+    @Test func currencyAndAnimatedValuesAreCopyButNamedTokensStillWarn() throws {
+        let (st, dir) = try store { s in
+            s.nodes = [
+                Node(id: "price", type: "text", props: ["text": .value("$29.99 / month")]),
+                Node(
+                    id: "counter", type: "text",
+                    props: ["text": .keys([Keyframe(t: 0, v: "$ -20"), Keyframe(t: 1, v: "${v} USD")])]),
+                Node(id: "title", type: "text", props: ["text": .value("$headline"), "color": .value("$123")]),
+            ]
+        }
+        defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(
+            Doctor.check(st).filter { $0.kind == "token" }.map(\.message) == [
+                "uses $123, which is not in the theme",
+                "uses $headline, which is not in the theme",
+            ])
+    }
+
     @Test func reportsEachKindWithItsMessage() throws {
         let (st, dir) = try store { s in
             s.background = .value("$paper")

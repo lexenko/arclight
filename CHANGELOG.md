@@ -8,6 +8,22 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
+### Chat
+
+- Briefs use larger, higher-contrast text and spaced paragraphs. The choice banner keeps Reply in chat and Show visible in narrow panels.
+- Live speed is marked as an estimate and appears only while enough text is streaming. The counter clears during tool calls, pauses and pending choices. Finished turns use output tokens and model time when available.
+
+### Project and export safety
+
+- The editor keeps existing exports and numbers new copies. CLI and MCP exports and saved renders now refuse to overwrite an existing destination. A failed or cancelled export leaves earlier files intact.
+- Movie exports stop on missing narration or sound effects. Use a joined master for the project soundtrack and tails. PNG sequences preserve dots in scene names.
+- Clean copies include project music and check referenced files before sharing. Dropping several sounds adds clips without replacing narration.
+- Opening an empty or draft-only project no longer creates a starter record. A missing indexed scene or thumbnail blocks loading until repaired. Indexes with an unsupported format version are left untouched.
+- Keep a conflicting scene as a recovery draft, then add it to the scene order when ready. The editor asks before deleting a scene, thumbnail page or artboard.
+- Undo respects detached thumbnail themes. External edits invalidate stale Redo. Delayed image jobs leave results in Assets if the original edit is no longer current.
+- Chat checks saved scene revisions before restoring and reports partial writes. Conflicts keep the conversation intact.
+- Panel shortcuts no longer trim a layer. Unsupported Cut commands leave sounds and keyframes in place. Agents see the selected artboard layer when editing thumbnails.
+
 ## [0.1.10-beta] - 2026-12-17
 
 ### Highlights

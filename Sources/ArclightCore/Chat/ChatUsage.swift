@@ -57,6 +57,7 @@ public struct ChatUsage: Equatable, Sendable {
     public var scope: Scope
     public var model: String?
     public var tokens: ChatTokens
+    var authorTokens: ChatTokens?
     public var webSearches: Int
     public var cost: Double?
     public var requests: Int?
@@ -86,6 +87,7 @@ public struct ChatTurn: Codable, Equatable, Identifiable, Sendable {
     public var finished: Date?
     public var outcome: Outcome?
     public var tokens = ChatTokens()
+    public var authorTokens: ChatTokens?
     public var webSearches = 0
     public var cost: Double?
     public var requests = 0
@@ -107,12 +109,13 @@ public struct ChatTurn: Codable, Equatable, Identifiable, Sendable {
     public var duration: Double? { finished.map { max(0, $0.timeIntervalSince(started)) } }
     public var running: Bool { finished == nil }
 
-    public var tokensPerSecond: Double? {
-        guard tokens.output > 0 else { return estimatedSpeed }
-        let secs = (modelTime.flatMap { $0 >= 0.05 ? $0 : nil }) ?? duration
-        guard let secs, secs >= 0.05 else { return nil }
-        return Double(tokens.output) / secs
+    /// A turn can include tool calls and waiting for a person. Only use model time for throughput.
+    public var measuredSpeed: Double? {
+        guard tokens.output > 0, let modelTime, modelTime.isFinite, modelTime >= 0.05 else { return nil }
+        return Double(tokens.output) / modelTime
     }
+
+    public var tokensPerSecond: Double? { measuredSpeed ?? estimatedSpeed }
 
     mutating func add(_ u: ChatUsage) {
         if let m = u.model { model = m }
@@ -127,6 +130,7 @@ public struct ChatTurn: Codable, Equatable, Identifiable, Sendable {
             if let t = u.modelTime { modelTime = (modelTime ?? 0) + t }
             if u.tokens.prompt > 0 { context = u.tokens.prompt }
         case .turn:
+            authorTokens = u.authorTokens
             if !u.tokens.isEmpty {
                 tokens = u.tokens
                 webSearches = u.webSearches
@@ -139,7 +143,8 @@ public struct ChatTurn: Codable, Equatable, Identifiable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, item, backend, model, started, finished, outcome, tokens, webSearches, cost, requests, tools
+        case id, item, backend, model, started, finished, outcome, tokens, authorTokens, webSearches, cost, requests,
+            tools
         case estimatedSpeed, modelTime, context, contextWindow, sessionCost, codexCustomCalls, reasoningTokens
     }
 
@@ -152,6 +157,7 @@ public struct ChatTurn: Codable, Equatable, Identifiable, Sendable {
         started = try c.decodeIfPresent(Date.self, forKey: .started) ?? Date(timeIntervalSince1970: 0)
         finished = try c.decodeIfPresent(Date.self, forKey: .finished)
         outcome = try? c.decodeIfPresent(Outcome.self, forKey: .outcome)
+        authorTokens = try c.decodeIfPresent(ChatTokens.self, forKey: .authorTokens)
         tokens = try c.decodeIfPresent(ChatTokens.self, forKey: .tokens) ?? ChatTokens()
         webSearches = try c.decodeIfPresent(Int.self, forKey: .webSearches) ?? 0
         cost = try c.decodeIfPresent(Double.self, forKey: .cost)

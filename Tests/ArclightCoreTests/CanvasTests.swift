@@ -327,6 +327,40 @@ import simd
         }
     }
 
+    @Test(.requiresMetal) func droppingMultipleSoundsPreservesNarrationAndUndoesAsOneEdit() throws {
+        let (doc, url) = try makeDoc()
+        defer { try? FileManager.default.removeItem(at: url) }
+        var voice = AudioRef(src: "voice.wav")
+        voice.trim = 0.4
+        voice.gain = 0.7
+        doc.edit { $0.audio = voice }
+        doc.time = 1.25
+        let src = url.appendingPathComponent("voice.wav")
+        try tone(src, seconds: 0.2)
+        try tone(doc.assets.appendingPathComponent("voice.wav"), seconds: 0.5)
+        doc.dropFiles([src, src, src], at: .zero)
+        #expect(doc.scene.audio == voice)
+        #expect(doc.scene.sounds?.map(\.src) == ["voice-2.wav", "voice-3.wav", "voice-4.wav"])
+        #expect(doc.scene.sounds?.map(\.offset) == [1.25, 1.25, 1.25])
+        doc.undo()
+        #expect(doc.scene.audio == voice)
+        #expect(doc.scene.sounds == nil)
+    }
+
+    @Test(.requiresMetal) func droppedFontCollisionsAndFailedImportsPreserveTheOriginal() throws {
+        let (doc, url) = try makeDoc()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let src = url.appendingPathComponent("Brand.ttf")
+        try Data([1]).write(to: src)
+        doc.dropFiles([src], at: .zero)
+        try Data([2]).write(to: src)
+        doc.dropFiles([src], at: .zero)
+        try FileManager.default.removeItem(at: src)
+        doc.dropFiles([src], at: .zero)
+        #expect(try Data(contentsOf: url.appendingPathComponent("fonts/Brand.ttf")) == Data([1]))
+        #expect(try Data(contentsOf: url.appendingPathComponent("fonts/Brand-2.ttf")) == Data([2]))
+    }
+
     @Test(.requiresMetal) func dropFilesImportsImageAudioAndFont() throws {
         let (doc, url) = try makeDoc()
         defer { try? FileManager.default.removeItem(at: url) }

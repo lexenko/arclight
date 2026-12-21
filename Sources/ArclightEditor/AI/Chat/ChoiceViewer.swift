@@ -12,13 +12,16 @@ struct ChoiceViewer: View {
     @State var index: Int
     let toggle: (String) -> Void
     let confirm: () -> Void
-    @State private var beat = 0
+    @State var beat: Int = 0
     @FocusState private var stageFocused: Bool
+    @FocusState private var frameFocused: Bool
     @Environment(\.dismiss) private var dismiss
 
     private var options: [ChatChoice.Option] { choice.options }
     private var current: ChatChoice.Option? { options.indices.contains(index) ? options[index] : nil }
     private var beats: [Double] { current?.visual.map { $0.loop ? [] : $0.times } ?? [] }
+    private var reviewing: Bool { choice.stage == .storyboard && !beats.isEmpty }
+    private var notes: [ChatChoice.FrameNote] { chat.frameNotes.notes(for: choice) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -36,12 +39,19 @@ struct ChoiceViewer: View {
                     return .handled
                 }
                 .onKeyPress(.return) {
-                    if canConfirm { confirm() }
+                    if reviewing && waiting { frameFocused = true } else if canConfirm { confirm() }
                     return .handled
                 }
+            if reviewing, beats.count > 1 { beatStrip }
             info
-            Divider().overlay(UI.border)
-            footer
+            if reviewing, let current, beats.indices.contains(beat) {
+                frameEditor(current, frame: beat, time: beats[beat])
+                    .id("\(index):\(beat)")
+            }
+            if waiting || !reviewing || options.count > 1 {
+                Divider().overlay(UI.border)
+                footer
+            }
         }
         .frame(minWidth: 880, idealWidth: 1180, minHeight: 640, idealHeight: 820)
         .background(UI.panel)
@@ -85,13 +95,14 @@ struct ChoiceViewer: View {
             arrow("chevron.right", 1)
         }
         .background(Color(white: 0.07))
-        .overlay(alignment: .bottom) { if beats.count > 1 { beatStrip } }
+        .overlay(alignment: .bottom) { if !reviewing, beats.count > 1 { beatStrip } }
     }
 
     private func arrow(_ symbol: String, _ d: Int) -> some View {
-        let enabled = beats.count > 1 || options.count > 1
+        let enabled = options.count > 1 || beats.indices.contains(beat + d)
         return Button {
             step(d)
+            stageFocused = true
         } label: {
             Image(systemName: symbol).font(.system(size: 18, weight: .semibold)).foregroundStyle(.white.opacity(0.7))
                 .frame(width: 44, height: 80).contentShape(Rectangle())
@@ -102,22 +113,70 @@ struct ChoiceViewer: View {
     private var beatStrip: some View {
         HStack(spacing: 6) {
             ForEach(Array(beats.enumerated()), id: \.offset) { i, t in
-                if let v = current?.visual {
+                if let current, let v = current.visual {
+                    let noted = notes.contains { $0.optionID == current.id && $0.beat == i }
                     Button {
                         withMotion(UI.fade) { beat = i }
+                        stageFocused = true
                     } label: {
-                        ChoiceVisual(doc: doc, frames: frames, visual: v, playing: false, width: 320, times: [t])
-                            .frame(width: 96)
-                            .overlay(RoundedRectangle(cornerRadius: 4).stroke(i == beat ? UI.ai : .clear, lineWidth: 2))
-                            .opacity(i == beat ? 1 : 0.6)
+                        VStack(spacing: 4) {
+                            ChoiceVisual(doc: doc, frames: frames, visual: v, playing: false, width: 320, times: [t])
+                                .frame(width: 96, height: 54)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 4).stroke(i == beat ? UI.ai : .clear, lineWidth: 2)
+                                )
+                                .opacity(i == beat || noted ? 1 : 0.6)
+                            if reviewing {
+                                HStack(spacing: 4) {
+                                    Text("Frame \(i + 1)").font(UI.small)
+                                    if noted { Image(systemName: "text.bubble.fill").font(.system(size: 10)) }
+                                }
+                                .foregroundStyle(i == beat || noted ? UI.ai : UI.label2)
+                            }
+                        }
                     }
-                    .buttonStyle(.plain).cursor(.pointingHand).help("Beat \(i + 1)")
+                    .buttonStyle(.plain).cursor(.pointingHand).help("Frame \(i + 1)")
+                    .accessibilityLabel("Frame \(i + 1)" + (noted ? ", has comment" : ""))
                 }
             }
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 8).fill(.black.opacity(0.5)))
-        .padding(.bottom, 12)
+        .background(RoundedRectangle(cornerRadius: 8).fill(.black.opacity(reviewing ? 0 : 0.5)))
+        .padding(.bottom, reviewing ? 0 : 12)
+    }
+
+    @ViewBuilder
+    private func frameEditor(_ option: ChatChoice.Option, frame: Int, time: Double) -> some View {
+        // Capture the frame here so ending a text edit after navigation still writes to its original frame.
+        let text = Binding<String>(
+            get: { chat.frameNotes.text(for: choice, option: option.id, beat: frame) },
+            set: { chat.frameNotes.set($0, for: choice, option: option.id, beat: frame) })
+        if waiting || !text.wrappedValue.isEmpty {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Label("Frame \(frame + 1)", systemImage: "text.bubble")
+                    .font(UI.font.weight(.medium)).foregroundStyle(UI.ai)
+                Text(String(format: "%.2fs", time)).font(UI.monoSmall).foregroundStyle(UI.label2)
+                if waiting {
+                    TextField("Comment on this frame", text: text, axis: .vertical)
+                        .textFieldStyle(.plain).font(UI.font).foregroundStyle(UI.text).lineLimit(1...4)
+                        .focused($frameFocused)
+                        .onSubmit { stageFocused = true }
+                        .padding(9).background(UI.field, in: RoundedRectangle(cornerRadius: 6))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(frameFocused ? UI.ai : UI.fieldBorder))
+                        .accessibilityLabel("Comment on frame \(frame + 1)")
+                    if !text.wrappedValue.isEmpty {
+                        IconButton(symbol: "xmark", help: "Clear frame comment") { text.wrappedValue = "" }
+                            .accessibilityLabel("Clear frame comment")
+                    }
+                } else {
+                    ScrollView {
+                        Text(text.wrappedValue).font(UI.font).foregroundStyle(UI.text).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }.frame(maxHeight: 72)
+                }
+            }
+            .padding(.horizontal, 16).padding(.bottom, 12)
+        }
     }
 
     private var info: some View {
@@ -131,12 +190,12 @@ struct ChoiceViewer: View {
                     if let n = c.note, !n.isEmpty {
                         Text(n).font(UI.font).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
                     }
-                    if beats.count > 1 {
+                    if !reviewing, beats.count > 1 {
                         Text("Beat \(beat + 1) of \(beats.count)").font(UI.small).foregroundStyle(UI.faint)
                     }
                 }
                 Spacer(minLength: 8)
-                if waiting {
+                if waiting, !reviewing || options.count > 1 {
                     let on = picked.contains(c.id)
                     Button {
                         toggle(c.id)
@@ -153,19 +212,27 @@ struct ChoiceViewer: View {
 
     private var footer: some View {
         HStack(spacing: 10) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(Array(options.enumerated()), id: \.element.id) { i, o in thumb(i, o) }
+            if !reviewing || options.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(Array(options.enumerated()), id: \.element.id) { i, o in thumb(i, o) }
+                    }
+                    .padding(.vertical, 2)
                 }
-                .padding(.vertical, 2)
             }
             if waiting {
-                TextField("Comment (optional)", text: $comment, axis: .vertical)
-                    .textFieldStyle(.plain).font(UI.small).lineLimit(1...3)
-                    .padding(.horizontal, 8).padding(.vertical, 6)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(UI.field))
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(UI.fieldBorder))
-                    .frame(width: 240)
+                TextField(
+                    reviewing ? "Overall feedback (optional)" : "Comment (optional)", text: $comment, axis: .vertical
+                )
+                .textFieldStyle(.plain).font(UI.small).lineLimit(1...3)
+                .padding(.horizontal, 8).padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 6).fill(UI.field))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(UI.fieldBorder))
+                .frame(width: reviewing && options.count == 1 ? nil : 240)
+                if !notes.isEmpty {
+                    Text(notes.count == 1 ? "1 frame comment" : "\(notes.count) frame comments")
+                        .font(UI.small).foregroundStyle(UI.label2)
+                }
                 Button(goTitle, action: confirm).buttonStyle(PillButtonStyle(primary: true))
                     .disabled(!canConfirm)
             }
@@ -186,6 +253,9 @@ struct ChoiceViewer: View {
                 HStack(spacing: 4) {
                     Text(o.id).font(UI.monoSmall).foregroundStyle(on ? UI.ai : UI.faint)
                     Text(o.title).font(UI.small).foregroundStyle(UI.text).lineLimit(1)
+                    if notes.contains(where: { $0.optionID == o.id }) {
+                        Image(systemName: "text.bubble.fill").font(.system(size: 10)).foregroundStyle(UI.ai)
+                    }
                     if on {
                         Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(UI.ai)
                     }
@@ -212,10 +282,15 @@ struct ChoiceViewer: View {
     }
 
     private var canConfirm: Bool {
-        waiting && (!picked.isEmpty || !comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        waiting
+            && (!notes.isEmpty || !picked.isEmpty || !comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
     private var goTitle: String {
+        if !notes.isEmpty { return "Send feedback" }
+        if reviewing && options.count == 1 {
+            return comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Looks right" : "Send changes"
+        }
         if picked.count == 1 { return "Go with \(picked[0])" }
         return picked.isEmpty ? "Send comment" : "Go with these"
     }

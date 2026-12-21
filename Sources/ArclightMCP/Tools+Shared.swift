@@ -11,7 +11,9 @@ extension MCPServer {
 
     func saveValidated(_ scene: Scene, store s: ProjectStore, expectedRev: Int?, summary: String) throws -> Scene {
         try validate(scene)
-        return try s.save(scene: scene, expectedRev: expectedRev, summary: summary, source: .ai)
+        let saved = try s.save(scene: scene, expectedRev: expectedRev, summary: summary, source: .ai)
+        if chat && saved.isDraft { draftReviews[saved.id] = DraftReview(revision: saved.rev) }
+        return saved
     }
 
     func applyReport(_ scene: Scene, changed: [String], store s: ProjectStore) -> String {
@@ -76,11 +78,15 @@ extension MCPServer {
                 "scene \(sc.id)  \(String(format: "%g", sc.duration))s  \(sc.nodes.count) nodes  rev \(sc.rev)  audio=\(sc.audio == nil ? 0 : 1)+\(sc.sounds?.count ?? 0) clips"
             )
         }
-        let drafts = s.draftScenes
+        let drafts = s.previewDrafts
         if !drafts.isEmpty {
             lines.append(
                 "drafts (direction stages; scene_delete drafts:true when done): "
                     + drafts.map(\.id).joined(separator: ", "))
+        }
+        let recovery = s.recoveryDrafts
+        if !recovery.isEmpty {
+            lines.append("recovery copies (keep during preview cleanup): " + recovery.map(\.id).joined(separator: ", "))
         }
         for pv in s.orderedThumbnails {
             lines.append(

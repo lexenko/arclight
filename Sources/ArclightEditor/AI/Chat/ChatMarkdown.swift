@@ -5,6 +5,7 @@ import SwiftUI
 struct ChatMarkdown: View {
     let text: String
     var live = false
+    var brief = false
 
     private static let parsed: NSCache<NSString, Boxed<[Block]>> = {
         let c = NSCache<NSString, Boxed<[Block]>>()
@@ -131,7 +132,7 @@ struct ChatMarkdown: View {
             ForEach(Array(segs.enumerated()), id: \.offset) { i, seg in
                 switch seg {
                 case .prose(let run):
-                    let attr = Self.proseAttributedString(run, live: live && i == segs.count - 1)
+                    let attr = Self.proseAttributedString(run, live: live && i == segs.count - 1, brief: brief)
                     CommentText(value: attr)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -143,23 +144,25 @@ struct ChatMarkdown: View {
         }
     }
 
-    private static func proseAttributedString(_ blocks: [Block], live: Bool) -> NSAttributedString {
+    static func proseAttributedString(_ blocks: [Block], live: Bool, brief: Bool = false) -> NSAttributedString {
         if !live {
-            let key = ([AppTheme.current.rawValue] + blocks.map(\.cacheKey)).joined(separator: "\u{1E}") as NSString
+            let key =
+                ([AppTheme.current.rawValue, brief ? "brief" : "chat"] + blocks.map(\.cacheKey)).joined(
+                    separator: "\u{1E}") as NSString
             if let hit = proseCache.object(forKey: key) { return hit.value }
-            let built = buildProse(blocks, liveLast: false)
+            let built = buildProse(blocks, liveLast: false, brief: brief)
             proseCache.setObject(Boxed(built), forKey: key)
             return built
         }
-        return buildProse(blocks, liveLast: true)
+        return buildProse(blocks, liveLast: true, brief: brief)
     }
 
-    private static func buildProse(_ blocks: [Block], liveLast: Bool) -> NSAttributedString {
+    private static func buildProse(_ blocks: [Block], liveLast: Bool, brief: Bool) -> NSAttributedString {
         let out = NSMutableAttributedString()
         for (i, b) in blocks.enumerated() {
             let isLast = liveLast && i == blocks.count - 1
             if i > 0 {
-                let sep = (isListItem(blocks[i - 1]) && isListItem(b)) ? "\n" : "\n\n"
+                let sep = brief || (isListItem(blocks[i - 1]) && isListItem(b)) ? "\n" : "\n\n"
                 out.append(CommentText.plain(sep))
             }
             switch b {
@@ -187,7 +190,11 @@ struct ChatMarkdown: View {
                 break
             }
         }
-        out.addAttribute(.paragraphStyle, value: CommentText.paragraph, range: NSRange(location: 0, length: out.length))
+        let style = NSMutableParagraphStyle()
+        style.setParagraphStyle(CommentText.paragraph)
+        // Brief writers often use a single newline between the concept, beats and delivery details.
+        if brief { style.paragraphSpacing = 9 }
+        out.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: out.length))
         return out
     }
 

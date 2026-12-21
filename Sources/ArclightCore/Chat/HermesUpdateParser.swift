@@ -91,7 +91,8 @@ struct HermesUpdateParser {
         guard let id = update["toolCallId"]?.string else { return [] }
         let status = update["status"]?.string
         guard status == "completed" || status == "failed" else { return [] }
-        let ok = status == "completed"
+        let output = update["rawOutput"]
+        let ok = status == "completed" && output?["isError"]?.bool != true && output?["is_error"]?.bool != true
         if plans.remove(id) != nil { return [] }
         let content = Self.extractContent(update)
         if let input = choices.removeValue(forKey: id) {
@@ -166,7 +167,9 @@ struct HermesUpdateParser {
 
     private static func extractContent(_ update: JSONValue) -> [JSONValue] {
         var out: [JSONValue] = []
-        for item in update["content"]?.array ?? [] {
+        let content = update["content"]?.array ?? []
+        let items = content.isEmpty ? update["rawOutput"]?["content"]?.array ?? [] : content
+        for item in items {
             let block = item["content"] ?? item
             switch block["type"]?.string {
             case "text":

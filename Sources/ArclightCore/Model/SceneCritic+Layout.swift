@@ -92,7 +92,7 @@ extension SceneCritic {
         return transformRect(box, matrix: n.world)
     }
 
-    private static func transformRect(_ r: CGRect, matrix m: simd_float4x4) -> CGRect {
+    static func transformRect(_ r: CGRect, matrix m: simd_float4x4) -> CGRect {
         let pts = [(r.minX, r.minY), (r.maxX, r.minY), (r.minX, r.maxY), (r.maxX, r.maxY)].map { px, py in
             m * SIMD4<Float>(Float(px), Float(py), 0, 1)
         }

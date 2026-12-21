@@ -82,7 +82,7 @@ struct EditorView: View {
                         if doc.saveFailure != nil { doc.saveNow() } else { doc.poll() }
                     }.buttonStyle(PillButtonStyle(compact: true))
                     if doc.saveFailure != nil {
-                        Button("Save a copy") { doc.saveDraftCopy() }.buttonStyle(
+                        Button(doc.isThumbnail ? "Save a copy" : "Keep as Draft") { doc.saveDraftCopy() }.buttonStyle(
                             PillButtonStyle(primary: true, compact: true))
                     }
                 }.padding(12).frame(maxWidth: 640).background(UI.panel, in: RoundedRectangle(cornerRadius: 9))
@@ -237,22 +237,29 @@ struct PanelWidths: Equatable {
 struct EmptyWorkspaceView: View {
     let doc: EditorDocument
 
+    private var detail: String {
+        if doc.isThumbnail { return "Create a thumbnail using the project’s style and assets." }
+        if !doc.store.draftScenes.isEmpty { return "Creating a new scene will leave your drafts unchanged." }
+        return "Create a scene to start working on motion graphics."
+    }
+
     var body: some View {
         VStack(spacing: 12) {
             Image(systemName: doc.isThumbnail ? "photo.on.rectangle.angled" : "film")
                 .font(.system(size: 30, weight: .light)).foregroundStyle(UI.dim)
-            Text(doc.isThumbnail ? "No thumbnails yet" : "No scenes yet")
+            Text(doc.isThumbnail ? "No thumbnails yet" : "No active scenes")
                 .font(.system(size: 15, weight: .semibold)).foregroundStyle(UI.text)
-            Text(
-                doc.isThumbnail
-                    ? "Make a thumbnail using the style and assets from your motion scenes."
-                    : "This project only has thumbnails so far. Add a scene to start on motion graphics."
-            )
-            .font(UI.font).foregroundStyle(UI.dim).multilineTextAlignment(.center).frame(maxWidth: 340)
+            Text(detail).font(UI.font).foregroundStyle(UI.dim).multilineTextAlignment(.center).frame(maxWidth: 340)
             Button(doc.isThumbnail ? "Create Thumbnail" : "Create Scene") {
                 if doc.isThumbnail { doc.newThumbnail() } else { doc.newScene() }
             }
             .buttonStyle(PillButtonStyle(primary: true))
+            if !doc.isThumbnail {
+                ForEach(doc.recoveryDrafts, id: \.id) { draft in
+                    Button("Open recovery draft “\(draft.name ?? draft.id)”") { doc.open(scene: draft.id) }
+                        .buttonStyle(PillButtonStyle())
+                }
+            }
         }
         .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

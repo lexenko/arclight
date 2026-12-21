@@ -9,6 +9,80 @@ import os
 struct PrivacyAndRecoveryTests {
     let fm = FileManager.default
 
+    @Test func cleanProjectKeepsMutedAndActiveSoundtrackAndMixesOffline() throws {
+        let box = try TempProject(scenes: [Scene(id: "intro", duration: 3)])
+        let dest = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".arclight")
+        defer { box.remove(); try? fm.removeItem(at: dest) }
+        var project = box.store.project
+        var music = AudioRef(src: "music.wav")
+        music.role = "music"
+        var muted = AudioRef(src: "alternate.wav")
+        muted.role = "music"
+        muted.mute = true
+        project.soundtrack = [music, muted]
+        try box.store.update(project: project)
+        for track in [music, muted] {
+            try tone(box.store.assetsURL.appendingPathComponent(track.src), seconds: 0.2)
+        }
+        var inventory = MediaInventory()
+        inventory.add(project)
+        #expect(inventory.used.isSuperset(of: ["music.wav", "alternate.wav"]))
+        let plan = try CleanProject(project: box.url)
+        #expect(plan.files == ["assets/alternate.wav", "assets/music.wav", "project.json", "scenes/intro.json"])
+        try plan.write(to: dest)
+        box.remove()
+        let copy = try ProjectStore(url: dest)
+        #expect(Doctor.check(copy).isEmpty)
+        let mix = try ProjectSound.checkedMix(
+            scenes: copy.orderedScenes, counts: [90], fps: 30, project: copy.project, assets: copy.assetsURL)
+        #expect(mix?.l.contains { abs($0) > 0.01 } == true)
+    }
+
+    @Test func missingOrUnreadableSoundtracksStopSharing() throws {
+        let box = try TempProject(scenes: [Scene(id: "intro", duration: 3)])
+        let dest = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".arclight")
+        defer { box.remove(); try? fm.removeItem(at: dest) }
+        var project = box.store.project
+        var music = AudioRef(src: "music.wav")
+        music.role = "music"
+        project.soundtrack = [music]
+        try box.store.update(project: project)
+        #expect(Doctor.check(box.store).contains { $0.severity == .error && $0.message.contains(music.src) })
+        #expect(throws: ModelError.self) { try CleanProject(project: box.url) }
+        try Data([0, 1]).write(to: box.store.assetsURL.appendingPathComponent(music.src))
+        #expect(Doctor.check(box.store).contains { $0.severity == .error && $0.message.contains(music.src) })
+        let plan = try CleanProject(project: box.url)
+        #expect(throws: ModelError.self) { try plan.write(to: dest) }
+        #expect(!fm.fileExists(atPath: dest.path))
+    }
+
+    @Test func cleanCopyFollowsMediaFieldsAndSkipsUnrelatedThemeStrings() throws {
+        var scene = Scene(id: "intro", duration: 3)
+        scene.theme = ["hero": "photo.png", "unrelated": "private.png"]
+        scene.nodes = [
+            Node(id: "pic", type: "image", props: ["src": .value("$hero"), "depth": .value("depth.png")]),
+            Node(id: "box", type: "box", props: ["front": .value(["src": "face.png"])]),
+            Node(id: "rep", type: "repeater", props: ["items": .value([["src": "item.png"]])]),
+        ]
+        let box = try TempProject(scenes: [scene])
+        defer { box.remove() }
+        var project = box.store.project
+        var es = LanguageVariant()
+        es.images["photo.png"] = "foto.png"
+        project.languages["es"] = es
+        try box.store.update(project: project)
+        for name in ["photo.png", "depth.png", "face.png", "item.png", "foto.png", "private.png"] {
+            try Data([1]).write(to: box.store.assetsURL.appendingPathComponent(name))
+        }
+        let plan = try CleanProject(project: box.url)
+        #expect(
+            plan.files.filter { $0.hasPrefix("assets/") } == [
+                "assets/depth.png", "assets/face.png", "assets/foto.png", "assets/item.png", "assets/photo.png",
+            ])
+        try fm.removeItem(at: box.store.assetsURL.appendingPathComponent("depth.png"))
+        #expect(throws: ModelError.self) { try CleanProject(project: box.url) }
+    }
+
     @Test func shareOnlyReviewedFiles() throws {
         var scene = Scene(id: "intro", duration: 3)
         scene.nodes = [

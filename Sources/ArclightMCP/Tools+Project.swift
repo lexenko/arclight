@@ -36,15 +36,26 @@ extension MCPServer {
                 "topic": prop(
                     "string",
                     "Topic or comma-separated topics (e.g. \"quickstart\", \"quickstart,space\", \"quickstart,sound\"); omit for index, all for full"
-                )
+                ),
+                "treatment": prop(
+                    "string",
+                    "For new work with open art direction, one likely misreading and the visible detail that prevents it. Omit for an established look."
+                ),
             ]), readOnly: true
-        ) { a in
+        ) { [unowned self] a in
             if a["topic"]?.string == "all" { return text(Guide.all) }
             if let t = a["topic"]?.string {
                 guard let g = Guide.topic(t) else {
                     throw ToolError("unknown topic '\(t)' — topics: \(Guide.topicNames.joined(separator: ", "))")
                 }
-                return text(g)
+                guard let pitch = a["treatment"]?.string,
+                    !pitch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                    g.contains(ArtDirection.guide),
+                    let store, store.draftScenes.isEmpty,
+                    store.orderedScenes.allSatisfy({ scene in scene.nodes.allSatisfy { $0.type == "group" } }),
+                    StyleLibrary.readProject(store.url)?.isEmpty != false
+                else { return text(g) }
+                return text(g + "\n\n" + Guide.developTreatment)
             }
             return text("Choose topic (comma-separated, or all): " + Guide.topicNames.joined(separator: ", "))
         }

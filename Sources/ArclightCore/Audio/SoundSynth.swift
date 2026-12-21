@@ -97,12 +97,12 @@ public enum SoundSynth {
         _ p: Preset, duration: Double?, pitch: Double, seed: UInt64, soft: Double = 0, name: String?,
         store: ProjectStore
     ) throws -> String {
-        let url = try AudioFiles.freeName(AudioFiles.slug(name ?? p.rawValue), store: store)
-        try AudioFiles.writeWAV(
-            render(p, duration: duration, pitch: pitch, seed: seed, soft: soft), sampleRate: sampleRate, to: url)
-        ImageAI.log(
-            store, op: "synth", model: "arclight", prompt: p.rawValue, source: nil, asset: url.lastPathComponent)
-        return url.lastPathComponent
+        let asset = try store.createAsset(name: AudioFiles.slug(name ?? p.rawValue) + ".wav") { url in
+            try AudioFiles.writeWAV(
+                render(p, duration: duration, pitch: pitch, seed: seed, soft: soft), sampleRate: sampleRate, to: url)
+        }
+        ImageAI.log(store, op: "synth", model: "arclight", prompt: p.rawValue, source: nil, asset: asset)
+        return asset
     }
 
     // Bandlimited sawtooth (polyBLEP): tames the aliasing of the naive saw at high pitches.

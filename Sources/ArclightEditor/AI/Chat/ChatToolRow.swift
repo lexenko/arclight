@@ -46,32 +46,15 @@ struct ChatToolRow: View {
             }
             .buttonStyle(.plain).cursor(.pointingHand).help(open ? "Hide tool details" : "Show tool details")
             if let img, !open {
-                Button {
-                    withMotion(Motion.snappy) { open = true }
-                } label: {
-                    Image(nsImage: img).resizable().aspectRatio(contentMode: .fit).frame(maxHeight: 110)
-                        .clipShape(RoundedRectangle(cornerRadius: 5))
-                        .overlay(RoundedRectangle(cornerRadius: 5).stroke(UI.border, lineWidth: 1))
-                }
-                .buttonStyle(.plain).cursor(.pointingHand).help("Preview from tool — click to expand details")
-                .padding(.leading, 4)
+                ChatToolImage(image: img, title: imageTitle, maxHeight: 110)
+                    .padding(.leading, 4)
             }
             if open {
                 VStack(alignment: .leading, spacing: 6) {
                     if let project, img == nil {
                         ForEach(Self.previews(item, project: project), id: \.self) { url in
                             if let preview = NSImage(contentsOf: url) {
-                                Button {
-                                    NSWorkspace.shared.open(url)
-                                } label: {
-                                    Image(nsImage: preview).resizable().scaledToFit().frame(maxHeight: 180)
-                                }.buttonStyle(.plain).help(url.lastPathComponent)
-                                    .contextMenu {
-                                        Button("Copy filename") {
-                                            NSPasteboard.general.clearContents()
-                                            NSPasteboard.general.setString(url.lastPathComponent, forType: .string)
-                                        }
-                                    }
+                                ChatToolImage(image: preview, title: url.lastPathComponent, maxHeight: 180, file: url)
                             }
                         }
                     }
@@ -88,14 +71,21 @@ struct ChatToolRow: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if let img {
-                        Image(nsImage: img).resizable().aspectRatio(contentMode: .fit).frame(maxHeight: 200)
-                            .clipShape(RoundedRectangle(cornerRadius: 5))
-                            .overlay(RoundedRectangle(cornerRadius: 5).stroke(UI.border, lineWidth: 1))
+                        ChatToolImage(image: img, title: imageTitle, maxHeight: 200)
                     }
                 }
                 .padding(.leading, 18).transition(.opacity)
             }
         }
+    }
+
+    private var imageTitle: String {
+        if ChatToolNames.plain(item.tool ?? "") == "render_frames",
+            let line = item.text.split(whereSeparator: \.isNewline).first
+        {
+            return String(line.prefix(100))
+        }
+        return ChatToolNames.action(item, live: false)
     }
 
     static func previews(_ item: ChatItem, project: URL) -> [URL] {

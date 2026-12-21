@@ -16,8 +16,9 @@ extension MCPServer {
     private func styleGetTool() -> Tool {
         Tool(
             name: "style_get",
-            description:
-                "Read the project's persistent visual style guide (.arclight/style.json) and saved global styles.",
+            description: chat
+                ? "Read the project's visual style. For requested reuse across projects, use style_presets."
+                : "Read the project's persistent visual style guide (.arclight/style.json) and saved global styles.",
             schema: schema([:]), readOnly: true
         ) { [unowned self] _ in
             let s = try requireStore()
@@ -26,9 +27,10 @@ extension MCPServer {
                 lines.append("project style (\(cur.id)):")
                 lines.append(cur.promptBlock(projectAssetsURL: s.assetsURL))
             } else {
-                lines.append("no project visual style set yet — use style_set or style_apply.")
+                lines.append("No project visual style set. Explore looks in drafts and save the approved direction.")
             }
-            let saved = StyleLibrary.all()
+            // Keep unrelated commissions out of the artist's context until the user asks to reuse a preset.
+            let saved = chat ? [] : StyleLibrary.all()
             if !saved.isEmpty {
                 lines.append("saved global styles (use style_apply to load into this project):")
                 for p in saved {
@@ -60,7 +62,8 @@ extension MCPServer {
                     extra: ["enum": .array(StyleProfile.AssetStrategy.allCases.map { .string($0.rawValue) })]),
                 "avoid": prop(
                     "array", "Replace list of rejected elements/styles", extra: ["items": ["type": "string"]]),
-                "add_avoid": prop("array", "Append rejected elements/styles", extra: ["items": ["type": "string"]]),
+                "add_avoid": prop(
+                    "array", "Append explicit project-wide exclusions", extra: ["items": ["type": "string"]]),
                 "remove_avoid": prop("array", "Remove entries from avoid", extra: ["items": ["type": "string"]]),
                 "references": prop(
                     "array", "Replace reference image assets in assets/", extra: ["items": ["type": "string"]]),

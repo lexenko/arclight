@@ -51,6 +51,7 @@ import QuartzCore
     var cinema = false
     var viewerOnly = false
     var busy: String?
+    @ObservationIgnored var assetTask: Task<Void, Never>?
     var selectedSound: String?
     static let sceneAudioId = "@audio"
     let exportJob = ExportJob()
@@ -67,8 +68,8 @@ import QuartzCore
         if let existingChats { return existingChats }
         let s = ChatStore(project: url)
         s.note = { [weak self] in self?.chatNote() }
-        s.checkpoint = { [weak self] in self?.chatCheckpoint() ?? [:] }
-        s.revert = { [weak self] in self?.revertChat(to: $0) ?? [] }
+        s.checkpoint = { [weak self] in self?.chatCheckpoint() }
+        s.revert = { [weak self] in self?.revertChat(to: $0, through: $1) ?? .unavailable }
         s.frame = { [weak self] in self?.chatFrame() }
         existingChats = s
         return s
@@ -83,9 +84,14 @@ import QuartzCore
 
     @ObservationIgnored var lastTick: CFTimeInterval = 0
     @ObservationIgnored var lastPublish: CFTimeInterval = 0
-    var undoStack: [Scene] = []
-    var redoStack: [Scene] = []
-    let themeHistory = ThemeHistory()
+    struct HistoryEntry<Value> {
+        let value: Value
+        let sequence: Int
+    }
+    @ObservationIgnored var historySequence = 0
+    var undoStack: [HistoryEntry<Scene>] = []
+    var redoStack: [HistoryEntry<Scene>] = []
+    var themeHistories: [ThemeScope: ThemeHistory] = [:]
     var libraryVersion = 0
     var assetImportCount = 0
     @ObservationIgnored var inGesture = false
@@ -119,14 +125,6 @@ import QuartzCore
             Workspace(rawValue: st.project.workspace ?? "")
             ?? (st.orderedScenes.isEmpty && !st.orderedThumbnails.isEmpty ? .thumbnail : .motion)
         if !Pref.thumbnailsEnabled && !st.orderedScenes.isEmpty { ws = .motion }
-        if ws == .motion && st.orderedScenes.isEmpty {
-            var s = Scene(id: "scene-1", duration: 5)
-            s.name = "Scene 1"
-            try st.save(scene: s, summary: "create")
-        }
-        if ws == .thumbnail && st.orderedThumbnails.isEmpty {
-            try st.save(thumbnail: EditorDocument.starterThumbnail(id: "thumbnail-1"), summary: "create")
-        }
         store = st
         renderer = try Renderer()
         renderer.draft = true
@@ -147,9 +145,18 @@ import QuartzCore
         if EditorDocument.recordRecents { Recents.add(url) }
     }
 
-    deinit { pollTimer?.invalidate() }
+    deinit { pollTimer?.invalidate(); assetTask?.cancel() }
+
+    func recordSceneChange() {
+        historySequence += 1
+        undoStack.append(HistoryEntry(value: scene, sequence: historySequence))
+        if undoStack.count > 200 { undoStack.removeFirst() }
+        redoStack.removeAll()
+        themeHistories[themeScope]?.redo.removeAll()
+    }
 
     func edit(grow: Bool = true, _ change: (inout Scene) -> Void) {
+        guard target != .none else { return }
         var s = scene
         change(&s)
         if grow, let d = SceneExtent.grownDuration(before: scene, after: s, fps: fps) {
@@ -158,20 +165,20 @@ import QuartzCore
         }
         guard s != scene else { return }
         if !inGesture || !gestureRecorded {
-            undoStack.append(scene)
-            if undoStack.count > 200 { undoStack.removeFirst() }
-            redoStack.removeAll()
+            recordSceneChange()
             if inGesture { gestureRecorded = true }
         }
         scene = s
         scheduleSave()
     }
 
-    func apply(_ ops: [JSONValue]) {
+    @discardableResult func apply(_ ops: [JSONValue]) -> Bool {
+        guard target != .none else { return false }
         do {
             let r = try SceneOps.apply(ops, to: scene)
             edit { $0 = r.scene }
-        } catch { flash("\(error)") }
+            return true
+        } catch { flash("\(error)"); return false }
     }
 
     func beginGesture() { inGesture = true; gestureRecorded = false }
@@ -179,12 +186,14 @@ import QuartzCore
 
     func undo() {
         guard let prev = undoStack.popLast() else { return }
-        redoStack.append(scene); scene = prev; scheduleSave()
+        redoStack.append(HistoryEntry(value: scene, sequence: prev.sequence))
+        scene = prev.value; scene.rev = baseRev; reconcileSceneState(); scheduleSave()
     }
 
     func redo() {
         guard let next = redoStack.popLast() else { return }
-        undoStack.append(scene); scene = next; scheduleSave()
+        undoStack.append(HistoryEntry(value: scene, sequence: next.sequence))
+        scene = next.value; scene.rev = baseRev; reconcileSceneState(); scheduleSave()
     }
 
     var canUndo: Bool { !undoStack.isEmpty }

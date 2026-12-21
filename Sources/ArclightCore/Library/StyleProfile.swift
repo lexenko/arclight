@@ -121,7 +121,7 @@ public struct StyleProfile: Codable, Equatable, Identifiable, Sendable {
         add("Palette", palette)
         add("Composition & lighting", composition)
         add("Motion feel", motion)
-        if let pipeline { add("Approved layer pipeline", pipeline.rawValue) }
+        if let pipeline { add("Project layer pipeline", pipeline.rawValue) }
         add("Image prompt prefix", promptPrefix)
         if assetStrategy != .auto {
             lines.append("- Asset strategy: \(assetStrategy.rawValue) — \(assetStrategy.summary)")

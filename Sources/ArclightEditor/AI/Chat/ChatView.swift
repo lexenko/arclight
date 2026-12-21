@@ -18,7 +18,7 @@ struct ChatView: View {
             } else {
                 ChatMessageList(
                     doc: doc, chat: chat, items: chat.transcript.items, running: chat.running,
-                    activity: chat.activity, liveSpeed: chat.liveTokensPerSecond, revision: chat.revision,
+                    activity: chat.activity, revision: chat.revision,
                     turns: chat.transcript.turns, pendingScrollToken: pendingJump
                 )
                 .equatable()
@@ -87,18 +87,18 @@ struct ChatView: View {
     @ViewBuilder
     private var waitingBanner: some View {
         if let choice = chat.transcript.pendingChoice {
-            HStack(spacing: 7) {
-                Image(systemName: "hand.raised.fill").font(.system(size: 10)).foregroundStyle(UI.warning)
-                Text("Waiting for your choice").font(UI.small.weight(.medium)).foregroundStyle(UI.label2)
-                Text(choice.question).font(UI.small).foregroundStyle(UI.dim).lineLimit(1).truncationMode(.tail)
-                Spacer(minLength: 4)
-                Button(chat.replyingToChoice ? "Replying to choice" : "Reply to choice") {
-                    chat.replyingToChoice.toggle()
+            VStack(alignment: .leading, spacing: 4) {
+                ChoiceBanner(
+                    choice: choice, replying: chat.replyingToChoice,
+                    toggle: { chat.replyingToChoice.toggle() }, show: { pendingJump += 1 }
+                )
+                if chat.replyingToChoice {
+                    let count = chat.frameNotes.notes(for: choice).count
+                    if count > 0 {
+                        Text(count == 1 ? "Includes 1 frame comment" : "Includes \(count) frame comments")
+                            .font(UI.small).foregroundStyle(UI.label2)
+                    }
                 }
-                .buttonStyle(PillButtonStyle(primary: chat.replyingToChoice, compact: true))
-                .help("On: your next message answers this choice. Off: it is sent as a separate message.")
-                Button("Show") { pendingJump += 1 }.buttonStyle(PillButtonStyle(compact: true))
-                    .help("Scroll to the choice")
             }
             .padding(.horizontal, 12).padding(.vertical, 6)
             .background(UI.raised.opacity(0.6))
@@ -156,13 +156,54 @@ struct ChatView: View {
     }
 }
 
+struct ChoiceBanner: View {
+    let choice: ChatChoice
+    let replying: Bool
+    let toggle: () -> Void
+    let show: () -> Void
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                status.fixedSize()
+                Spacer(minLength: 0)
+                actions.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                status
+                actions
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var status: some View {
+        HStack(spacing: 6) {
+            Image(systemName: replying ? "arrowshape.turn.up.left.fill" : "hand.raised.fill")
+                .font(.system(size: 10)).foregroundStyle(replying ? UI.ai : UI.warning)
+            Text(choice.stage.label + (replying ? " reply" : " ready"))
+                .font(UI.small.weight(.medium)).foregroundStyle(UI.text)
+        }
+        .help(choice.question)
+    }
+
+    private var actions: some View {
+        HStack(spacing: 6) {
+            Button(replying ? "Cancel reply" : "Reply in chat", action: toggle)
+                .buttonStyle(PillButtonStyle(primary: replying, compact: true))
+                .help(replying ? "Send your next message separately" : "Use your next message to answer this choice")
+            Button("Show", action: show).buttonStyle(PillButtonStyle(compact: true))
+                .accessibilityLabel("Show " + choice.stage.label.lowercased())
+                .help("Scroll to the choice")
+        }
+    }
+}
+
 private struct ChatMessageList: View, Equatable {
     let doc: EditorDocument
     let chat: ChatController
     let items: [ChatItem]
     let running: Bool
     let activity: String?
-    let liveSpeed: Double?
     let revision: Int
     let turns: [ChatTurn]
     var pendingScrollToken: Int = 0
@@ -172,11 +213,8 @@ private struct ChatMessageList: View, Equatable {
     @State private var editingItemID: String?
     @State private var editDraft = ""
 
-    private var liveSpeedInt: Int? { running ? liveSpeed.map { Int($0.rounded()) } : nil }
-
     static func == (a: Self, b: Self) -> Bool {
         a.revision == b.revision && a.running == b.running && a.activity == b.activity
-            && a.liveSpeedInt == b.liveSpeedInt
             && a.items.count == b.items.count && a.chat === b.chat && a.turns.count == b.turns.count
             && a.pendingScrollToken == b.pendingScrollToken
     }
@@ -191,8 +229,10 @@ private struct ChatMessageList: View, Equatable {
                     // move the bottom even when the last preview hasn't changed.
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(lines) { line in row(for: line, lastId: lastId).id(line.id) }
-                        if running, case .item(let last)? = lines.last?.block, last.kind != .assistant {
-                            ChatWorking(label: activity, liveSpeed: liveSpeed)
+                        if running, let activity, case .item(let last)? = lines.last?.block, last.kind != .assistant,
+                            last.kind != .approval
+                        {
+                            ChatWorking(label: activity)
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
@@ -204,12 +244,25 @@ private struct ChatMessageList: View, Equatable {
                             if pinned != atBottom { pinned = atBottom }
                         })
                 }
+                .onAppear {
+                    DispatchQueue.main.async {
+                        if let id = chat.pendingItemID, id == lastId {
+                            scrollCtrl.setPinned(false)
+                            proxy.scrollTo(id, anchor: .top)
+                        } else {
+                            scrollCtrl.pinAndScroll(animated: false)
+                        }
+                    }
+                }
                 .onChange(of: chat.pendingItemID) { _, id in
-                    if let id { withMotion(Motion.snappy) { proxy.scrollTo(id, anchor: .center) } }
+                    if let id {
+                        scrollCtrl.setPinned(false)
+                        withMotion(Motion.snappy) { proxy.scrollTo(id, anchor: .top) }
+                    }
                 }
                 .onChange(of: pendingScrollToken) { _, _ in
                     if let id = chat.pendingItemID {
-                        withMotion(Motion.snappy) { proxy.scrollTo(id, anchor: .center) }
+                        withMotion(Motion.snappy) { proxy.scrollTo(id, anchor: .top) }
                     }
                 }
             }
@@ -222,9 +275,6 @@ private struct ChatMessageList: View, Equatable {
         }
         .onChange(of: running) { _, now in
             if now { editingItemID = nil }
-        }
-        .onAppear {
-            DispatchQueue.main.async { scrollCtrl.pinAndScroll(animated: false) }
         }
         .overlay(alignment: .bottom) { jumpButton }
     }
@@ -252,9 +302,7 @@ private struct ChatMessageList: View, Equatable {
                             editingItemID = item.id
                         },
                         commitEdit: {
-                            let nextText = editDraft
-                            editingItemID = nil
-                            chat.commitInlineEdit(item, newText: nextText)
+                            if chat.commitInlineEdit(item, newText: editDraft) { editingItemID = nil }
                         },
                         cancelEdit: { editingItemID = nil },
                         revert: { chat.revertTurn(item) }
@@ -262,7 +310,7 @@ private struct ChatMessageList: View, Equatable {
                     .equatable()
                 }
             case .work(let steps):
-                ChatWorkGroup(steps: steps, live: running && steps.last?.id == lastId, liveSpeed: liveSpeed)
+                ChatWorkGroup(steps: steps, live: running && activity != nil && steps.last?.id == lastId)
                     .equatable()
             }
             if let t = line.turn, line.endsTurn, !line.isReply {
@@ -273,15 +321,15 @@ private struct ChatMessageList: View, Equatable {
 
     @ViewBuilder
     private var jumpButton: some View {
-        if !pinned {
+        if !pinned && !chat.waitingForChoice {
             Button {
                 pinned = true
                 scrollCtrl.pinAndScroll(animated: true)
             } label: {
                 HStack(spacing: 5) {
-                    if running {
+                    if running, let activity {
                         ProgressView().controlSize(.mini)
-                        Text("AI is writing").font(UI.small)
+                        Text(activity).font(UI.small)
                     }
                     Image(systemName: "arrow.down").font(.system(size: 10, weight: .bold))
                 }
@@ -303,16 +351,11 @@ private struct ChatMessageList: View, Equatable {
 }
 
 private struct ChatWorking: View {
-    var label: String?
-    var liveSpeed: Double? = nil
+    let label: String
     var body: some View {
         HStack(spacing: 6) {
             ProgressView().controlSize(.mini)
-            Text((label ?? "Working") + "…").font(UI.small).foregroundStyle(UI.dim).shimmering()
-            if let liveSpeed {
-                Text("· \(ChatTurnFooter.speed(liveSpeed))")
-                    .font(.system(size: 10.5).monospacedDigit()).foregroundStyle(UI.faint)
-            }
+            Text(label + "…").font(UI.small).foregroundStyle(UI.dim).shimmering()
         }
     }
 }

@@ -15,6 +15,7 @@ struct ChatSettingsView: View {
     @State private var gatewayModel = ChatSettings.gatewayModel
     @State private var gatewayCatalog = VercelGatewayCatalog.cached()
     @State private var loadingGateway = false
+    @State private var independentReview = ChatSettings.independentReview
     @State private var codexPath = ChatSettings.codexPath
     @State private var codexModel = ChatSettings.codexModel
     @State private var codexCatalog = CodexModelCatalog.load()
@@ -128,6 +129,20 @@ struct ChatSettingsView: View {
     private var codexSection: some View {
         Text(
             "Runs through your local OpenAI Codex CLI (codex exec) using its ChatGPT or OpenAI login and inline Arclight MCP tools."
+        )
+        .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 8) {
+            ThemedSwitch(
+                isOn: Binding(
+                    get: { independentReview },
+                    set: { active in
+                        independentReview = active
+                        ChatSettings.independentReview = active
+                    }))
+            Text("Independent art review").font(UI.small).foregroundStyle(UI.text)
+        }
+        Text(
+            "Before showing looks or storyboards, send the brief and frames to a separate Codex session. Uses your OpenAI login without custom CLI configuration. Adds up to two reviews and one revision, using additional time and account quota."
         )
         .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
         CLIDetectRow(

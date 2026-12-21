@@ -41,7 +41,7 @@ struct ChatInput: View {
         VStack(spacing: 0) {
             ChatTextView(
                 text: $chat.draft, height: $height, focused: $focused, enabled: chat.hasCredentials,
-                visible: visible, submit: { chat.send() },
+                visible: visible, replying: chat.replyingToChoice, submit: { chat.send() },
                 escape: {
                     guard chat.running else { return false }
                     chat.stop()
@@ -132,7 +132,7 @@ struct ChatInput: View {
 
     private var placeholder: String {
         guard chat.hasCredentials else { return "Set up your connection in Chat & AI settings" }
-        if chat.running { return "Write the next message — it is sent when the AI finishes…" }
+        if chat.running && !chat.waitingForChoice { return "Write the next message — it is sent when the AI finishes…" }
         if chat.transcript.pendingChoice != nil {
             return chat.replyingToChoice ? "Answer in your own words…" : "Send a separate message…"
         }

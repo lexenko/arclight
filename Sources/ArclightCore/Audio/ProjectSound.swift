@@ -70,7 +70,7 @@ public enum ProjectSound {
             guard !sc.audibleClips.isEmpty else { continue }
             var ext = sc
             if p.tail > 0 { ext.duration = sc.duration + p.tail }
-            let rendered = SceneMix.render(ext, assets: assets)
+            let rendered = try SceneMix.checkedRender(ext, assets: assets)
             guard !rendered.stems.isEmpty else { continue }
             any = true
             var part = SceneMix.master(rendered.mix, loudness: sc.loudness)

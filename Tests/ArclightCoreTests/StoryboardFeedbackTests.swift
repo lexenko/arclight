@@ -1,0 +1,88 @@
+import Foundation
+import Testing
+
+@testable import ArclightCore
+@testable import ArclightEditor
+
+@Suite(.serialized) struct StoryboardFeedbackTests {
+    private let board = ChatChoice(
+        id: "first", stage: .storyboard, question: "How does this flow?",
+        options: [
+            .init(id: "A", title: "Cold open", visual: .init(scene: "board-a", times: [0.5, 1.5, 3.25])),
+            .init(id: "B", title: "Close up", visual: .init(scene: "board-b", times: [0.5, 1.5])),
+        ])
+
+    @Test func commentsStayWithTheirOptionAndFrameInStoryboardOrder() {
+        let notes = ChoiceFrameNotes()
+        notes.set("Less light", for: board, option: "B", beat: 1)
+        notes.set("Hold this", for: board, option: "A", beat: 2)
+        notes.set("Move label", for: board, option: "A", beat: 1)
+        notes.set(" Move label left \n", for: board, option: "A", beat: 1)
+        #expect(notes.text(for: board, option: "B", beat: 1) == "Less light")
+        #expect(notes.text(for: board, option: "A", beat: 0).isEmpty)
+        let sent = notes.notes(for: board)
+        #expect(sent.map(\.text) == ["Move label left", "Hold this", "Less light"])
+        let message = board.resultText(.init(comment: "Cooler colors", frameNotes: sent))
+        #expect(message.contains("Overall feedback: Cooler colors"))
+        #expect(message.contains("scene board-a · frame 2 · t=1.5s — Move label left"))
+        #expect(message.contains("scene board-a · frame 3 · t=3.25s — Hold this"))
+        #expect(message.contains("scene board-b · frame 2 · t=1.5s — Less light"))
+        #expect(!message.contains("picked none"))
+    }
+
+    @Test func clearingNotesAndStartingANewBoard() {
+        let notes = ChoiceFrameNotes()
+        notes.set("Remove me", for: board, option: "A", beat: 0)
+        notes.set("", for: board, option: "A", beat: 0)
+        notes.set(" \n ", for: board, option: "A", beat: 1)
+        notes.set("Invalid", for: board, option: "A", beat: 8)
+        #expect(notes.notes(for: board).isEmpty)
+        notes.set("First version", for: board, option: "A", beat: 0)
+        var next = board
+        next.id = "second"
+        #expect(notes.text(for: next, option: "A", beat: 0).isEmpty)
+        #expect(notes.notes(for: next).isEmpty)
+        notes.set("Second version", for: next, option: "A", beat: 0)
+        #expect(notes.notes(for: next).map(\.text) == ["Second version"])
+    }
+
+    @Test func queuedFeedbackSurvivesReopeningAndDoesNotApproveAPreselectedBoard() throws {
+        let project = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: project) }
+        try ChatSettings.withOverrideURL(project.appendingPathComponent("settings.json")) {
+            ChatSettings.backend = .codex
+            var single = board
+            single.options.removeLast()
+            var transcript = ChatTranscript()
+            transcript.apply(.choice(single))
+            let chat = ChatController(project: project, transcript: transcript)
+            chat.running = true
+            chat.frameNotes.set("Slow down", for: single, option: "A", beat: 2)
+            chat.answer(single, picked: ["A"], comment: "")
+            let reply = try #require(chat.pendingChoiceReply?.text)
+            #expect(reply.contains("frame 3 · t=3.25s — Slow down"))
+            #expect(!reply.contains("picked"))
+            #expect(chat.persistence.retryAndFlush())
+            let saved = try #require(ChatTranscript.load(transcript.id, project: project))
+            let answered = try #require(saved.items.last?.choice)
+            #expect(answered.answer?.picked.isEmpty == true)
+            #expect(ChoiceFrameNotes().text(for: answered, option: "A", beat: 2) == "Slow down")
+            #expect(saved.handoff(excluding: nil)?.contains("Slow down") == true)
+            chat.transcript.clearAnswer(single.id)
+            #expect(chat.frameNotes.notes(for: single).map(\.text) == ["Slow down"])
+        }
+    }
+
+    @Test func olderAnswersAndTypedReplies() throws {
+        let data = Data(#"{"picked":["A"],"comment":"","typed":false}"#.utf8)
+        let answer = try JSONDecoder().decode(ChatChoice.Answer.self, from: data)
+        #expect(answer.frameNotes == nil)
+        #expect(board.resultText(answer) == "Storyboard: the user picked A (“Cold open”).")
+        let typed = ChatChoice.Answer(
+            comment: "More contrast", typed: true,
+            frameNotes: [.init(optionID: "B", beat: 0, text: "Keep the outline")])
+        #expect(board.resultText(typed).contains("More contrast"))
+        #expect(board.resultText(typed).contains("scene board-b · frame 1 · t=0.5s — Keep the outline"))
+    }
+}

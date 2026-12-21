@@ -187,6 +187,60 @@ extension EditorDocumentTests {
         #expect(doc.evaluate().map { $0.str("src", "") }.contains("art.png"))
     }
 
+    @Test func lookCardsKeepLandscapeArtworkLegibleInANarrowPanel() {
+        #expect(!ChoiceCard.fitsPair(width: 344, portrait: false))
+        #expect(ChoiceCard.fitsPair(width: 344, portrait: true))
+        #expect(!ChoiceCard.fitsPair(width: 280, portrait: true))
+        #expect(ChoiceCard.fitsPair(width: 500, portrait: false))
+    }
+
+    @Test func openDirectionOnlyAppliesToBlankFilmsWithoutReferences() throws {
+        let (blank, folder) = try makeDoc(scene: ArclightCore.Scene(id: "scene-1", duration: 4))
+        defer { folder.remove() }
+        var chat = ChatTranscript()
+        let note = blank.chatNote()
+        let cue = try #require(note.creativeDirection(nil, transcript: chat))
+        let single = try #require(note.creativeDirection(nil, transcript: chat, exploreLooks: false))
+        let study = ArtDirection.study(for: chat.id)
+        #expect(cue.contains(study.alternative))
+        #expect(single.contains(study.technique))
+        #expect(!single.contains(study.alternative))
+        #expect(note.creativeDirection(nil, transcript: chat) == cue)
+        #expect(note.creativeDirection(StyleProfile(medium: "Ink"), transcript: chat) == nil)
+        let edited = ChatEditorNote(text: "", hasArtwork: true, blankMotionProject: false)
+        #expect(edited.creativeDirection(nil, transcript: chat) == nil)
+        chat.items = [.init(kind: .choice, text: "", choice: ChatChoice(id: "c", stage: .look, question: "Which?"))]
+        #expect(note.creativeDirection(nil, transcript: chat) == nil)
+        chat.items = [
+            .init(
+                kind: .user, text: "Match this",
+                attachments: [
+                    ChatAttachment(name: "ref.png", kind: .image, path: "ref.png", size: 100)
+                ])
+        ]
+        #expect(note.creativeDirection(nil, transcript: chat) == nil)
+        var draft = ArclightCore.Scene(id: "look", duration: 1)
+        draft.draft = true
+        try blank.store.save(scene: draft)
+        #expect(blank.chatNote().creativeDirection(nil, transcript: ChatTranscript()) == nil)
+    }
+
+    @Test func automaticDirectionRequiresArtworkAndAVisualStyle() throws {
+        let (blank, emptyFolder) = try makeDoc(scene: ArclightCore.Scene(id: "scene-1", duration: 4))
+        defer { emptyFolder.remove() }
+        let style = StyleProfile(medium: "ink")
+        #expect(!blank.chatNote().hasEstablishedLook(style))
+        let (doc, folder) = try makeDoc(scene: Self.scene)
+        defer { folder.remove() }
+        var settings = StyleProfile(name: "Project", avoid: ["titles"], assetStrategy: .freeFirst)
+        settings.pipeline = .vector
+        #expect(!doc.chatNote().hasEstablishedLook(settings))
+        #expect(doc.chatNote().hasEstablishedLook(style))
+        var portrait = Self.scene
+        portrait.size = [1080, 1920]
+        #expect(ChoiceVisual.aspect(doc, scene: portrait) == 9.0 / 16)
+    }
+
     @Test func notesArePerLayerAndPersistInOneDraft() throws {
         let (doc, folder) = try makeDoc(scene: Self.scene)
         defer { folder.remove() }

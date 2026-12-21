@@ -31,10 +31,15 @@ private final class FakeTools: ChatToolRunner, @unchecked Sendable {
     ]
     var instructions = "SERVER NOTES"
     var calls: [(String, [String: JSONValue])] = []
+    var rejectNextPreview = false
     var onCall: (() -> Void)?
     func call(_ name: String, _ arguments: [String: JSONValue]) async throws -> (content: [JSONValue], isError: Bool) {
         calls.append((name, arguments))
         onCall?()
+        if name == ChatChoice.toolName, rejectNextPreview {
+            rejectNextPreview = false
+            return ([["type": "text", "text": "Missing artwork"]], true)
+        }
         if name == "render_frames" {
             return (
                 [["type": "text", "text": "rendered"], ["type": "image", "data": "AAEC", "mimeType": "image/jpeg"]],
@@ -304,6 +309,49 @@ private final class Events: @unchecked Sendable {
         #expect(ChatTranscript.load(t.id, project: dir)?.items.count == 1)
     }
 
+    @Test func failedPreviewCheckGoesBackToTheModelBeforeShowingTheCard() async throws {
+        let stream = FakeStream([
+            .success(message([toolUse("broken", "ask_choice", ask)], stop: "tool_use")),
+            .success(message([toolUse("fixed", "ask_choice", ask)], stop: "tool_use")),
+        ])
+        let tools = FakeTools()
+        tools.tools.append(MCPToolInfo(name: ChatChoice.toolName, description: "check", inputSchema: [:]))
+        tools.rejectNextPreview = true
+        let b = backend(stream, tools)
+        let events = Events()
+        try await b.send("show looks", context: nil) { events.add($0) }
+        #expect(tools.calls.map(\.0) == ["ask_choice", "ask_choice"])
+        let result = try #require(stream.bodies.last?["messages"]?.array?.last?["content"]?.array?.first)
+        #expect(result["is_error"]?.bool == true)
+        #expect(result["content"]?.string?.contains("Missing artwork") == true)
+        #expect(APIChatBackend.unanswered(b.history) == ["fixed"])
+        guard case .choice(let c)? = events.all.last else { Issue.record("no choice"); return }
+        #expect(c.id == "fixed")
+    }
+
+    @Test(arguments: [true, false])
+    func visualChoiceWaitsForTheModelToSeeItsRender(questionFirst: Bool) async throws {
+        let render = toolUse("r", "render_frames")
+        let premature = toolUse("early", "ask_choice", ask)
+        let stream = FakeStream([
+            .success(message(questionFirst ? [premature, render] : [render, premature], stop: "tool_use")),
+            .success(message([toolUse("reviewed", "ask_choice", ask)], stop: "tool_use")),
+        ])
+        let tools = FakeTools()
+        let b = backend(stream, tools)
+        let events = Events()
+        try await b.send("show looks", context: nil) { events.add($0) }
+        #expect(tools.calls.map(\.0) == ["render_frames"])
+        #expect(APIChatBackend.unanswered(b.history) == ["reviewed"])
+        #expect(stream.bodies.count == 2)
+        let results = try #require(stream.bodies.last?["messages"]?.array?.last?["content"]?.array)
+        #expect(results.first { $0["tool_use_id"]?.string == "early" }?["is_error"]?.bool == true)
+        let blocks = try #require(results.first { $0["tool_use_id"]?.string == "r" }?["content"]?.array)
+        #expect(blocks.contains { $0["type"]?.string == "image" })
+        guard case .choice(let c)? = events.all.last else { Issue.record("no choice"); return }
+        #expect(c.id == "reviewed")
+    }
+
     @Test func askChoiceStopsTheTurnAndTheAnswerBecomesItsResult() async throws {
         let s = FakeStream([
             .success(message([toolUse("t1", "scene_get"), toolUse("c1", "ask_choice", ask)], stop: "tool_use")),
@@ -328,7 +376,9 @@ private final class Events: @unchecked Sendable {
         #expect(last.map { $0["type"]?.string ?? "" } == ["tool_result", "tool_result", "text"])
         #expect(last[0]["tool_use_id"]?.string == "t1")
         #expect(last[1]["tool_use_id"]?.string == "c1")
-        #expect(last[1]["content"]?.string == "Look: the user picked look-b (“Paper”). Their comment: warmer")
+        let selection = try #require(last[1]["content"]?.string)
+        #expect(selection.contains("look-b (“Paper”) [scene look-b, t=0.0s]"))
+        #expect(selection.hasSuffix("Their comment: warmer"))
         #expect(last[2]["text"]?.string == "<editor>y</editor>")
         #expect(APIChatBackend.unanswered(b.history).isEmpty)
         let names = s.bodies[0]["tools"]?.array?.compactMap { $0["name"]?.string } ?? []

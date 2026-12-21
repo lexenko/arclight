@@ -25,6 +25,14 @@ public struct ChatChoice: Codable, Equatable, Sendable {
         public init(scene: String, times: [Double] = [0], loop: Bool = false) {
             self.scene = scene; self.times = times; self.loop = loop
         }
+
+        public static let loopFPS: Double = 15
+
+        public static func loopTimes(duration: Double) -> [Double] {
+            let d = max(0.1, duration)
+            let n = Int(max(2, min(40, (d * loopFPS).rounded())))
+            return (0..<n).map { Double($0) * d / Double(n) }
+        }
     }
 
     public struct Sound: Codable, Equatable, Sendable {
@@ -48,13 +56,28 @@ public struct ChatChoice: Codable, Equatable, Sendable {
         }
     }
 
+    /// A visual's position in the choice, independent of whether the user picked that option.
+    public struct FrameNote: Codable, Equatable, Sendable {
+        public let optionID: String
+        public let beat: Int
+        public let text: String
+
+        public init(optionID: String, beat: Int, text: String) {
+            self.optionID = optionID
+            self.beat = beat
+            self.text = text
+        }
+    }
+
     public struct Answer: Codable, Equatable, Sendable {
         public var picked: [String]
         public var comment: String
         public var typed: Bool
+        public var frameNotes: [FrameNote]?
 
-        public init(picked: [String] = [], comment: String = "", typed: Bool = false) {
+        public init(picked: [String] = [], comment: String = "", typed: Bool = false, frameNotes: [FrameNote] = []) {
             self.picked = picked; self.comment = comment; self.typed = typed
+            self.frameNotes = frameNotes.isEmpty ? nil : frameNotes
         }
     }
 
@@ -83,8 +106,8 @@ public struct ChatChoice: Codable, Equatable, Sendable {
                 "scene": ["type": "string"],
                 "time": ["type": "number", "description": "Still timestamp in seconds (for look)"],
                 "times": [
-                    "type": "array", "items": ["type": "number"],
-                    "description": "Beat timestamps in seconds (for storyboard strips)",
+                    "type": "array", "items": ["type": "number"], "minItems": 1,
+                    "description": "Up to 8 beat timestamps in seconds. Render them together in order before asking.",
                 ],
                 "loop": [
                     "type": "boolean",
@@ -96,9 +119,11 @@ public struct ChatChoice: Codable, Equatable, Sendable {
         let option: JSONValue = [
             "type": "object",
             "properties": [
-                "id": ["type": "string"],
+                "id": ["type": "string", "description": "Short badge shown next to the title, e.g. A or B"],
                 "title": ["type": "string", "description": "2–4 words"],
-                "note": ["type": "string"],
+                "note": [
+                    "type": "string", "description": "One short sentence on the difference the viewer can judge.",
+                ],
                 "visual": visual,
                 "sound": [
                     "type": "object",
@@ -120,14 +145,18 @@ public struct ChatChoice: Codable, Equatable, Sendable {
         return [
             "name": .string(toolName),
             "description": .string(
-                "Ask a direction/sound stage card (brief, look, storyboard, motion, sound) and wait for the user's pick."
+                "Ask a direction/sound stage card and wait for the user's pick. For looks and storyboards, inspect full render_frames previews at every proposed time after the last edit. Fix weak frames. Only claim what the renders show. Call this separately."
             ),
             "input_schema": [
                 "type": "object",
                 "properties": [
                     "stage": ["type": "string", "enum": .array(Stage.allCases.map { .string($0.rawValue) })],
                     "question": ["type": "string"],
-                    "body": ["type": "string"],
+                    "body": [
+                        "type": "string",
+                        "description":
+                            "For a brief, use three short paragraphs with bold labels for concept, story beats and delivery specs in the user's language.",
+                    ],
                     "options": ["type": "array", "items": option],
                     "multiple": ["type": "boolean"],
                 ],
@@ -152,14 +181,20 @@ public struct ChatChoice: Codable, Equatable, Sendable {
             let oid = o["id"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? String(UnicodeScalar(UInt8(65 + i % 26)))
             if options.contains(where: { $0.id == oid }) { throw ChatChoiceError("option ids must differ ('\(oid)')") }
             var visual: Visual?
-            if let v = o["visual"]?.object {
+            if let value = o["visual"] {
+                guard let v = value.object else { throw ChatChoiceError("option \(oid): invalid visual") }
                 guard let scene = v["scene"]?.string, !scene.isEmpty else {
                     throw ChatChoiceError("option \(oid): visual needs a scene")
                 }
-                let hasExplicitTimes = v["times"]?.array != nil || v["time"]?.double != nil
-                let times = v["times"]?.array?.compactMap(\.double) ?? v["time"]?.double.map { [$0] } ?? [0]
+                let hasExplicitTimes = v["times"] != nil || v["time"] != nil
+                let frames = v["times"].map { $0.array ?? [] } ?? [v["time"] ?? 0]
+                let times = frames.compactMap(\.double)
+                guard !times.isEmpty, times.count == frames.count, times.allSatisfy({ $0.isFinite && $0 >= 0 }) else {
+                    throw ChatChoiceError("option \(oid): provide one or more nonnegative times in seconds")
+                }
                 let loop = v["loop"]?.bool ?? (stage == .motion && !hasExplicitTimes)
-                visual = Visual(scene: scene, times: Array(times.prefix(8)), loop: loop)
+                guard times.count <= 8 else { throw ChatChoiceError("option \(oid): supply at most 8 times per strip") }
+                visual = Visual(scene: scene, times: times, loop: loop)
             }
             var sound: Sound?
             if var so = o["sound"]?.object {
@@ -177,6 +212,9 @@ public struct ChatChoice: Codable, Equatable, Sendable {
             }
             options.append(Option(id: oid, title: title, note: o["note"]?.string, visual: visual, sound: sound))
         }
+        if stage == .storyboard, options.isEmpty || options.contains(where: { $0.visual?.loop != false }) {
+            throw ChatChoiceError("each storyboard needs a visual with still times")
+        }
         if stage == .sound, !options.isEmpty, options.contains(where: { $0.sound == nil }) {
             throw ChatChoiceError("at the sound stage every option needs a sound to play")
         }
@@ -188,6 +226,25 @@ public struct ChatChoice: Codable, Equatable, Sendable {
 
     public func resultText(_ a: Answer) -> String {
         let comment = a.comment.trimmingCharacters(in: .whitespacesAndNewlines)
+        let notes = (a.frameNotes ?? []).compactMap { note -> String? in
+            guard stage == .storyboard, let option = options.first(where: { $0.id == note.optionID }),
+                let visual = option.visual, !visual.loop, visual.times.indices.contains(note.beat)
+            else { return nil }
+            let text = note.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return nil }
+            let target = "\(option.id) (“\(option.title)”) · scene \(visual.scene)"
+            return "- \(target) · frame \(note.beat + 1) · t=\(visual.times[note.beat])s — \(text)"
+        }
+        if !notes.isEmpty {
+            var lines = [
+                "\(stage.label): the user left frame feedback. Address it before proceeding. The board is awaiting review."
+            ]
+            if options.count > 1, !a.picked.isEmpty {
+                lines.append("Preferred options: \(a.picked.joined(separator: ", ")).")
+            }
+            if !comment.isEmpty { lines.append("Overall feedback: \(comment)") }
+            return (lines + notes).joined(separator: "\n")
+        }
         if a.typed { return "\(stage.label): the user answered in their own words: \(comment)" }
         if options.isEmpty {
             return comment.isEmpty
@@ -201,8 +258,18 @@ public struct ChatChoice: Codable, Equatable, Sendable {
         } else {
             s =
                 "\(stage.label): the user picked "
-                + picked.map { "\($0.id) (“\($0.title)”)" }.joined(separator: " and ")
+                + picked.map { option in
+                    let title = "\(option.id) (“\(option.title)”)"
+                    guard stage == .look, let visual = option.visual, let time = visual.times.first else {
+                        return title
+                    }
+                    return "\(title) [scene \(visual.scene), t=\(time)s]"
+                }.joined(separator: " and ")
                 + "."
+        }
+        if stage == .look, picked.contains(where: { $0.visual != nil }) {
+            s +=
+                " Revisit the selected artwork. Preserve its visual language and finish. Stage each beat for its own action."
         }
         if !comment.isEmpty { s += " Their comment: \(comment)" }
         return s

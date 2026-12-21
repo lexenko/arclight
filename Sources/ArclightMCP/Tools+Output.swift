@@ -39,7 +39,10 @@ extension MCPServer {
                 "scale": prop("number", "0.25 (sheet scale; ignored for region/focus)"),
                 "save": prop("string", "PNG path (full resolution)"),
                 "region": prop("array", "Native 1:1 crop [x,y,w,h] in canvas px", extra: ["items": ["type": "number"]]),
-                "focus": prop("string", "Native 1:1 crop around this node id"),
+                "focus": prop(
+                    "string",
+                    "Native 1:1 crop around a 2D node or group. Large objects show the center, up to \(ContactSheet.maxInspectionEdge) px per side."
+                ),
                 "time": prop("number", "Second for region/focus (default: first time)"),
             ]), readOnly: true
         ) { [unowned self] a in
@@ -83,6 +86,9 @@ extension MCPServer {
         if !errs.isEmpty {
             out += "\ncritic errors (\(errs.count)): " + errs.prefix(4).map(\.line).joined(separator: " | ")
         }
+        if chat && scene.isDraft, let hint = DraftReview.compositionHint(frames.map({ $0.1 })) {
+            out += "\n\(scene.id): " + hint
+        }
         return out
     }
 
@@ -91,7 +97,7 @@ extension MCPServer {
     ) throws
         -> [JSONValue]
     {
-        if let path = save { try ImageFile.writePNG(img, to: outputURL(path, in: s)) }
+        if let path = save { try ImageFile.exportPNG(img, to: outputURL(path, in: s)) }
         let returned = ContactSheet.downscaled(img, maxEdge: ContactSheet.maxReturnEdge)
         guard let jpg = ContactSheet.jpeg(returned) else { throw ToolError("encode failed") }
         return [
@@ -116,7 +122,12 @@ extension MCPServer {
         var caption =
             "\(scene.id) rev \(scene.rev) at t=\(times.map { String(format: "%g", $0) }.joined(separator: ", "))"
         caption += criticCaption(scene, store: s, renderer: r, frames: samples)
-        return try sheetReturn(img, caption: caption, save: a["save"]?.string, store: s)
+        if chat && scene.isDraft {
+            caption += "\n" + (samples.count > 1 ? ArtDirection.sequenceReview : ArtDirection.stillReview)
+        }
+        let result = try sheetReturn(img, caption: caption, save: a["save"]?.string, store: s)
+        recordPreview(scene, times: times)
+        return result
     }
 
     private func renderCrossSceneSheet(
@@ -131,12 +142,14 @@ extension MCPServer {
         let scale = sheetScale(a)
         var frames: [CGImage] = [], labels: [String] = [], header: [String] = []
         var samples: [String: [(Double, CGImage)]] = [:]
+        var rendered: [String: Scene] = [:]
         var omitted = 0, seen = Set<String>()
         for shot in shots {
             guard let o = shot.object, let id = o["scene"]?.string, !id.isEmpty else {
                 throw ToolError("each shot needs a scene id")
             }
-            let scene = try s.scene(id)
+            let scene = try rendered[id] ?? s.scene(id)
+            rendered[id] = scene
             var times = o["times"]?.doubles ?? []
             if times.isEmpty { times = defaultTimes(scene) }
             if seen.insert(id).inserted {
@@ -155,12 +168,24 @@ extension MCPServer {
         let img = try ContactSheet.tile(frames, labels: labels)
         var caption = header.joined(separator: "\n")
         if omitted > 0 { caption += "\n… \(omitted) more frames omitted (budget \(ContactSheet.maxFrames))" }
+        var largestDraft = 0
         for id in seen.sorted() {
-            if let scene = try? s.scene(id) {
-                caption += criticCaption(scene, store: s, renderer: r, frames: samples[id] ?? [])
+            if let scene = rendered[id], let frames = samples[id] {
+                caption += criticCaption(scene, store: s, renderer: r, frames: frames)
+                if chat && scene.isDraft { largestDraft = max(largestDraft, frames.count) }
             }
         }
-        return try sheetReturn(img, caption: caption, save: a["save"]?.string, store: s)
+        if largestDraft > 1 {
+            caption += "\n" + ArtDirection.sequenceReview
+        } else if largestDraft == 1 {
+            let alternatives = samples.keys.count > 1 && samples.keys.allSatisfy { rendered[$0]?.isDraft == true }
+            caption += "\n" + (alternatives ? ArtDirection.comparisonReview : ArtDirection.stillReview)
+        }
+        let result = try sheetReturn(img, caption: caption, save: a["save"]?.string, store: s)
+        for (id, frames) in samples {
+            if let scene = rendered[id] { recordPreview(scene, times: frames.map { $0.0 }) }
+        }
+        return result
     }
 
     private func renderPixelInspection(
@@ -184,6 +209,7 @@ extension MCPServer {
 
         var rect: CGRect
         var what: String
+        var detail = ""
         if let region = a["region"]?.doubles {
             guard region.count == 4 else { throw ToolError("region must be [x, y, w, h]") }
             let (x, y, w, h) = (region[0], region[1], region[2], region[3])
@@ -195,14 +221,21 @@ extension MCPServer {
             guard scene.node(nodeId) != nil else { throw ToolError("no node '\(nodeId)' in scene \(id)") }
             guard
                 let bounds = ContactSheet.nodeBounds(
-                    scene, project: s.project, node: nodeId, time: time, expr: r.evaluator.expr)
+                    scene, project: s.project, assets: s.assetsURL, node: nodeId, time: time, expr: r.evaluator.expr)
             else {
                 throw ToolError(
-                    "node '\(nodeId)' has no visible 2D bounds at t=\(String(format: "%g", time)) — pick a time it is on screen"
+                    "node '\(nodeId)' has no measurable visible 2D bounds at t=\(String(format: "%g", time)) — check visibility or inspect region:[x,y,w,h]"
                 )
             }
             let pad = max(8, (max(bounds.width, bounds.height) * 0.1).rounded())
-            rect = bounds.insetBy(dx: -pad, dy: -pad)
+            let padded = bounds.insetBy(dx: -pad, dy: -pad).integral
+            let limit = CGFloat(ContactSheet.maxInspectionEdge)
+            let width = min(padded.width, limit), height = min(padded.height, limit)
+            rect = CGRect(
+                x: floor(padded.midX - width / 2), y: floor(padded.midY - height / 2), width: width, height: height)
+            if bounds.integral.width > limit || bounds.integral.height > limit {
+                detail = " (center only, use region:[x,y,w,h] to inspect edges)"
+            }
             what = "focus:\(nodeId)"
         }
 
@@ -220,12 +253,13 @@ extension MCPServer {
 
         let full = try r.image(scene: scene, project: s.project, assets: s.assetsURL, time: time, scale: 1)
         guard let crop = ImageData.crop(full, rect) else { throw ToolError("crop failed") }
-        if let path = a["save"]?.string { try ImageFile.writePNG(crop, to: outputURL(path, in: s)) }
+        if let path = a["save"]?.string { try ImageFile.exportPNG(crop, to: outputURL(path, in: s)) }
         guard let png = ImageData.png(crop) else { throw ToolError("encode failed") }
         let note =
             "\(id) rev \(scene.rev) t=\(String(format: "%g", time)) \(what) "
             + "[\(Int(rect.minX)),\(Int(rect.minY)),\(Int(rect.width)),\(Int(rect.height))] "
-            + "\(crop.width)x\(crop.height) native 1:1 PNG"
+            + "\(crop.width)x\(crop.height) native 1:1 PNG" + detail
+        recordPreview(scene, times: [])
         return [
             ["type": "image", "data": .string(png.base64EncodedString()), "mimeType": "image/png"],
             ["type": "text", "text": .string(note)],

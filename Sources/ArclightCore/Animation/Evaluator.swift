@@ -142,15 +142,16 @@ public final class Evaluator {
         func eval(_ n: Node, depth: Int) -> EvalNode? {
             if let m = memo[n.id] { return m }
             guard depth < 64 else { return nil }
+            // A parent cycle can exhaust a worker's stack before the depth limit.
+            // Mark the node absent while resolving it, then replace it on success.
+            memo[n.id] = .some(nil)
             let start = n.start ?? 0, end = n.end ?? scene.duration
-            guard T >= start, T < end || (end >= scene.duration && T >= end) else {
-                memo[n.id] = .some(nil); return nil
-            }
+            guard T >= start, T < end || (end >= scene.duration && T >= end) else { return nil }
             var parentPlain = matrix_identity_float4x4, parentOpacity = 1.0, parent3D = false
             var inheritedT = T
             var camCtx: CamCtx?
             if let pid = n.parent, let p = byId[pid] {
-                guard let pe = eval(p, depth: depth + 1) else { memo[n.id] = .some(nil); return nil }
+                guard let pe = eval(p, depth: depth + 1) else { return nil }
                 parentPlain = plainWorlds[p.id] ?? pe.world
                 parentOpacity = pe.opacity; parent3D = pe.is3D
                 inheritedT = pe.t + Double(p.start ?? 0)
@@ -180,7 +181,7 @@ public final class Evaluator {
                     props["src"] = .string(localized)
                 }
             }
-            if props["visible"]?.bool == false { memo[n.id] = .some(nil); return nil }
+            if props["visible"]?.bool == false { return nil }
             let plain = parentPlain * Evaluator.localMatrix(props)
             plainWorlds[n.id] = plain
             camCtxs[n.id] = camCtx

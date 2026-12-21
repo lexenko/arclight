@@ -95,6 +95,8 @@ struct BackendSetup {
         priorSessionTokens =
             session == nil
             ? ChatTokens()
-            : transcript.turns.reversed().prefix { $0.backend == kind }.reduce(ChatTokens()) { $0 + $1.tokens }
+            : transcript.turns.reversed().prefix { $0.backend == kind }.reduce(ChatTokens()) {
+                $0 + ($1.authorTokens ?? $1.tokens)
+            }
     }
 }

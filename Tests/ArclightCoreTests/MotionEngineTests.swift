@@ -240,6 +240,38 @@ private func pixel(_ img: CGImage, _ x: Int, _ y: Int) -> Px {
         #expect(hi - lo > 5, "grain should break up the flat fill (range \(hi - lo))")
     }
 
+    @Test func boilKeepsThinStrokesContinuousAcrossPreviewScales() throws {
+        let scene = try scene(
+            """
+            {"id":"s","duration":1,"background":"#000000","nodes":[
+              {"id":"r","type":"shape","shape":"rect","width":820,"height":12,"x":480,"y":200,"fill":"#FFFFFF",
+               "boil":{"amount":8,"rate":8}}]}
+            """)
+        let project = Project(name: "line", size: [960, 400])
+        let renderer = try Renderer()
+        for scale in [0.25, 0.6, 1.0] {
+            func edge(_ time: Double) throws -> [Int] {
+                let img = try renderer.image(scene: scene, project: project, assets: nil, time: time, scale: scale)
+                return try (Int(110 * scale)..<Int(850 * scale)).map { x in
+                    try #require((0..<img.height).first { pixel(img, x, $0).g >= 130 })
+                }
+            }
+            let start = try edge(0)
+            let held = try edge(0.04)
+            let next = try edge(0.125)
+            #expect(start == held)
+            #expect(start != next)
+            if scale == 1 {
+                // The original edge is at 194. The default 4 px scissor would clip the peaks.
+                #expect((start + next).min()! < 190)
+            }
+            for row in [start, next] {
+                let jump = zip(row, row.dropFirst()).map { abs($0 - $1) }.max() ?? 0
+                #expect(jump <= 2)
+            }
+        }
+    }
+
     @Test func boilReRollsTheEdgesOverTime() throws {
         let json =
             """

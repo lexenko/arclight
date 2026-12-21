@@ -63,17 +63,46 @@ extension ProjectStore {
         project = next
     }
 
-    func nextRevision(_ key: String, current: Int?, initial: Int) throws -> Int {
-        let last = current ?? max(initial, history(key: key).map(\.rev).max() ?? 0)
-        guard last < Int.max else { throw ModelError.invalid("No more revisions for \(key)") }
-        return last + 1
+    /// Preserve an external editor's changes even when it left the old revision number in place.
+    /// Called under the writer lock, after checking the cached record against disk.
+    func nextRevision<T: Codable & Equatable>(
+        _ key: String, current: T?, initial: Int, revision: WritableKeyPath<T, Int>, source: ChangeSource
+    ) throws -> Int {
+        func successor(_ last: Int) throws -> Int {
+            guard last < Int.max else { throw ModelError.invalid("No more revisions for \(key)") }
+            return last + 1
+        }
+        guard var current else {
+            return try successor(max(initial, history(key: key).map(\.rev).max() ?? 0))
+        }
+        let rev = current[keyPath: revision]
+        let snapshot = historyFile(key, rev)
+        var last = rev
+        if !FileManager.default.fileExists(atPath: snapshot.path) {
+            try recordHistory(current, key: key, rev: rev, summary: "before", source: source.rawValue, changed: nil)
+        } else if try JSONDecoder().decode(T.self, from: Data(contentsOf: snapshot)) != current {
+            last = try successor(max(rev, history(key: key).map(\.rev).max() ?? rev))
+            current[keyPath: revision] = last
+            try recordHistory(current, key: key, rev: last, summary: "External edit", source: "external", changed: nil)
+        }
+        return try successor(last)
+    }
+
+    // Called under the project writer lock. Do not replace a historical revision if a
+    // stale or manually reset revision counter collides with an existing snapshot.
+    func writeSnapshot(_ data: Data, to file: URL) throws {
+        guard !FileManager.default.fileExists(atPath: file.path) else {
+            throw ModelError.invalid(
+                "History already contains \(file.lastPathComponent). Save a copy before continuing.")
+        }
+        try data.write(to: file, options: .atomic)
     }
 
     func installRecord<T: Encodable>(_ value: T, file: URL, key: String, rev: Int) throws {
         let snapshot = historyFile(key, rev)
         try FileManager.default.createDirectory(at: historyDir(key), withIntermediateDirectories: true)
         let bytes = try JSONFormat.pretty().encode(value)
-        try bytes.write(to: snapshot, options: .atomic)
+        try writeSnapshot(bytes, to: snapshot)
         do { try bytes.write(to: file, options: .atomic) } catch {
             try? FileManager.default.removeItem(at: snapshot)
             throw error

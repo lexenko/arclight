@@ -12,41 +12,9 @@ extension SceneCritic {
         for n in nodes where n.node.type == "image" {
             let id = n.node.id
             if state.upscaleWarned.contains(id), state.distortionWarned.contains(id) { continue }
-            let src = n.str("src", "")
-            guard !src.isEmpty, !src.hasPrefix("/") else { continue }
-            let url = AssetPath.url(src, assets: assets)
-            let cached: CGSize?
-            if let hit = state.imageSizes[url.path] {
-                cached = hit
-            } else {
-                let ext = url.pathExtension.lowercased()
-                guard PathGuard.isInside(url, root: assets),
-                    PathGuard.isInside(assets, root: assets.deletingLastPathComponent()),
-                    ["png", "jpg", "jpeg", "webp", "heic", "tiff", "tif", "gif"].contains(ext)
-                else { continue }
-                cached = imagePixelSize(url)
-                state.imageSizes[url.path] = cached
-            }
-            guard let px = cached else { continue }
-            let tw = Double(px.width), th = Double(px.height)
-            let aspect = tw / max(th, 1)
-            var w = n.props["width"]?.double, h = n.props["height"]?.double
-            if w == nil && h == nil {
-                w = tw; h = th
-            } else if w == nil {
-                w = h! * aspect
-            } else if h == nil {
-                h = w! / aspect
-            }
-            guard let bw = w, let bh = h, bw > 0, bh > 0 else { continue }
-            let q = Renderer.imageQuad(n, box: CGSize(width: bw, height: bh), texture: (Int(tw), Int(th)))
-            // rect is the full-texture quad, clip the visible box: sampled source = texture * visible / full.
-            let cropped = q.clip != TexU.noClip
-            let vw = Double(cropped ? q.clip.z - q.clip.x : q.rect.z)
-            let vh = Double(cropped ? q.clip.w - q.clip.y : q.rect.w)
-            let fw = Double(q.rect.z), fh = Double(q.rect.w)
-            guard vw > 0, vh > 0, fw > 0, fh > 0 else { continue }
-            let sampledW = tw * vw / fw, sampledH = th * vh / fh
+            guard let geometry = imageGeometry(n, assets: assets, cache: &state.imageSizes) else { continue }
+            let vw = Double(geometry.visible.width), vh = Double(geometry.visible.height)
+            let sampledW = Double(geometry.sampled.width), sampledH = Double(geometry.sampled.height)
             let ex = n.world * SIMD4<Float>(Float(vw), 0, 0, 0)
             let ey = n.world * SIMD4<Float>(0, Float(vh), 0, 0)
             let sw = Double(simd_length(SIMD2(ex.x, ex.y)))
@@ -81,6 +49,39 @@ extension SceneCritic {
             }
         }
         return out
+    }
+
+    /// Local drawn size and sampled source pixels after crop and fit, without loading a GPU texture.
+    static func imageGeometry(
+        _ n: EvalNode, assets: URL, cache: inout [String: CGSize?]
+    ) -> (visible: CGSize, sampled: CGSize)? {
+        let src = n.str("src", "")
+        guard !src.isEmpty, !src.hasPrefix("/") else { return nil }
+        let url = AssetPath.url(src, assets: assets)
+        let cached: CGSize?
+        if let hit = cache[url.path] {
+            cached = hit
+        } else {
+            let ext = url.pathExtension.lowercased()
+            guard PathGuard.isInside(url, root: assets),
+                PathGuard.isInside(assets, root: assets.deletingLastPathComponent()),
+                ["png", "jpg", "jpeg", "webp", "heic", "tiff", "tif", "gif", "bmp"].contains(ext)
+            else { return nil }
+            cached = imagePixelSize(url)
+            cache[url.path] = cached
+        }
+        guard let px = cached else { return nil }
+        let tw = Double(px.width), th = Double(px.height)
+        let box = Renderer.imageSize(n, pixels: px)
+        guard box.width > 0, box.height > 0 else { return nil }
+        let q = Renderer.imageQuad(n, box: box, texture: (Int(tw), Int(th)))
+        // rect is the full-texture quad, clip the visible box: sampled source = texture * visible / full.
+        let cropped = q.clip != TexU.noClip
+        let vw = Double(cropped ? q.clip.z - q.clip.x : q.rect.z)
+        let vh = Double(cropped ? q.clip.w - q.clip.y : q.rect.w)
+        let fw = Double(q.rect.z), fh = Double(q.rect.w)
+        guard vw > 0, vh > 0, fw > 0, fh > 0 else { return nil }
+        return (CGSize(width: vw, height: vh), CGSize(width: tw * vw / fw, height: th * vh / fh))
     }
 
     private static func imagePixelSize(_ url: URL) -> CGSize? {

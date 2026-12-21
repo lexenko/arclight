@@ -147,13 +147,19 @@ extension EditorDocument {
         guard let p = store.thumbnails[id] else { return false }
         do {
             let r = try ThumbnailOps.apply(ops, to: p)
-            let saved = try store.save(thumbnail: r.thumbnail, summary: summary ?? r.summary, source: .editor)
+            let saved = try store.save(
+                thumbnail: r.thumbnail, expectedRev: p.rev, summary: summary ?? r.summary, source: .editor)
             ActivityLog.append(
                 ActivityEntry(
                     source: .editor, tool: "edit", scene: nil, summary: "\(saved.id): \(summary ?? r.summary)",
                     changed: r.changed, revBefore: p.rev, revAfter: saved.rev, write: true), project: url)
             refreshProject()
-            if target.thumbnailId == id || reopen != nil {
+            if target.thumbnailId == id, reopen == nil,
+                saved.artboard(target.artboardId)?.asScene(thumbnail: id, rev: baseRev) == syncedScene
+            {
+                // A page-only edit should preserve the active board's selection and undo history.
+                baseRev = saved.rev; scene.rev = saved.rev; syncedScene = scene
+            } else if target.thumbnailId == id || reopen != nil {
                 let want = reopen ?? target.artboardId
                 open(thumbnail: id, artboard: saved.artboard(want) != nil ? want : nil)
             }
@@ -224,6 +230,7 @@ extension EditorDocument {
     func deleteThumbnail(_ pid: String) {
         guard saveNow().succeeded else { return }
         do { try store.deleteThumbnail(pid) } catch { flash(String(describing: error)); return }
+        themeHistories[.detached(pid)] = nil
         refreshProject()
         if target.thumbnailId == pid {
             let (s, t, rev) = EditorDocument.initialTarget(.thumbnail, store: store)
@@ -233,23 +240,22 @@ extension EditorDocument {
 
     func detachTheme() {
         guard let p = openThumbnail, !p.theme.isDetached else { return }
-        applyPage(
-            p.id, [["op": "thumbnail", "theme": ["detached": true, "tokens": .object(store.project.theme)]]],
-            summary: "detach theme")
+        guard
+            applyPage(
+                p.id, [["op": "thumbnail", "theme": ["detached": true, "tokens": .object(store.project.theme)]]],
+                summary: "detach theme")
+        else { return }
+        themeHistories[.detached(p.id)] = nil
         flash("This thumbnail now has its own theme")
     }
 
     func relinkTheme() {
         guard let p = openThumbnail, p.theme.isDetached else { return }
-        applyPage(p.id, [["op": "thumbnail", "theme": "project"]], summary: "link theme to project")
+        guard applyPage(p.id, [["op": "thumbnail", "theme": "project"]], summary: "link theme to project") else {
+            return
+        }
+        themeHistories[.detached(p.id)] = nil
         flash("Theme linked to the project again")
-    }
-
-    func writeDetachedTheme(_ theme: [String: JSONValue]) -> Bool {
-        guard let p = openThumbnail, p.theme.isDetached else { return false }
-        applyPage(
-            p.id, [["op": "thumbnail", "theme": ["detached": true, "tokens": .object(theme)]]], summary: "theme")
-        return true
     }
 
     func newArtboard(from t: Template, params: [String: JSONValue]) {
@@ -291,39 +297,35 @@ extension EditorDocument {
         } catch { flash("\(error)") }
     }
 
-    func placeBackground(asset: String) {
+    @discardableResult func placeBackground(asset: String) -> Bool {
         let w = canvasSize.width, h = canvasSize.height
         let id = SceneOps.uniqueId("frame", in: scene)
-        apply([
-            [
-                "op": "add", "index": 0,
-                "node": [
-                    "id": .string(id), "type": "image", "src": .string(asset), "x": .number(w / 2), "y": .number(h / 2),
-                    "width": .number(w), "height": .number(h), "fit": "cover",
-                ],
-            ]
-        ])
+        guard
+            apply([
+                [
+                    "op": "add", "index": 0,
+                    "node": [
+                        "id": .string(id), "type": "image", "src": .string(asset), "x": .number(w / 2),
+                        "y": .number(h / 2),
+                        "width": .number(w), "height": .number(h), "fit": "cover",
+                    ],
+                ]
+            ])
+        else { return false }
         selection = id
+        return true
     }
 
     func frameFromVideo() {
         guard let url = FilePicker.files([.movie]).first else { return }
-        let st = store
-        busy = "Finding the best frame…"
-        Task.detached {
-            do {
-                let f = try await FrameExtractor.best(video: url, count: 1, store: st)
-                await MainActor.run {
-                    self.busy = nil
-                    if let first = f.first {
-                        self.placeBackground(asset: first.asset); self.flash("Frame at \(fmt(first.time)) s")
-                    }
-                }
-            } catch {
-                await MainActor.run {
-                    self.busy = nil; self.flash("\(error)")
-                }
+        runAssetJob("Finding the best frame…") { _, _, st in
+            guard let first = try await FrameExtractor.best(video: url, count: 1, store: st).first else {
+                throw ImageAIError.failed("No frame found in the video")
             }
+            return (first.asset, first)
+        } apply: { doc, frame in
+            guard doc.placeBackground(asset: frame.asset), doc.saveNow().succeeded else { return }
+            doc.flash("Frame at \(fmt(frame.time)) s")
         }
     }
 
@@ -337,30 +339,22 @@ extension EditorDocument {
     }
 
     func addReference(_ source: String) {
-        guard let p = openThumbnail else { return }
-        let st = store
-        busy = "Adding reference…"
-        Task.detached {
-            do {
-                let name: String
-                if let yt = ReferenceAnalyzer.youtubeID(source) {
-                    let data = try await ReferenceAnalyzer.fetchYouTubeThumbnail(yt)
-                    name = try AssetWriter.writeImage(data, name: "ref-\(yt).jpg", to: st).src
-                } else {
-                    name = try st.importAsset(from: URL(fileURLWithPath: source))
-                }
-                await MainActor.run {
-                    self.busy = nil
-                    let refs = (p.references ?? []).filter { $0 != name } + [name]
-                    self.applyPage(
-                        p.id, [["op": "thumbnail", "references": .array(refs.map { .string($0) })]],
-                        summary: "reference \(name)")
-                }
-            } catch {
-                await MainActor.run {
-                    self.busy = nil; self.flash("\(error)")
-                }
+        guard openThumbnail != nil else { return }
+        runAssetJob("Adding reference…") { _, _, st in
+            let name: String
+            if let yt = ReferenceAnalyzer.youtubeID(source) {
+                let data = try await ReferenceAnalyzer.fetchYouTubeThumbnail(yt)
+                name = try AssetWriter.writeImage(data, name: "ref-\(yt).jpg", to: st).src
+            } else {
+                name = try st.importAsset(from: URL(fileURLWithPath: source))
             }
+            return (name, name)
+        } apply: { doc, name in
+            guard let page = doc.openThumbnail else { return }
+            let refs = (page.references ?? []).filter { $0 != name } + [name]
+            doc.applyPage(
+                page.id, [["op": "thumbnail", "references": .array(refs.map { .string($0) })]],
+                summary: "reference \(name)")
         }
     }
 
@@ -380,9 +374,9 @@ extension EditorDocument {
         }
         let accent = r.palette.filter { $0 != dark.0 && $0 != light.0 }.max { sat($0) < sat($1) } ?? light.0
         if !themeIsDetached { detachTheme() }
+        guard themeIsDetached else { return }
         var t = project.theme
         t["bg"] = .string(dark.0); t["fg"] = .string(light.0); t["accent"] = .string(accent)
-        _ = writeDetachedTheme(t)
-        flash("This page now uses the reference's colours (its own theme)")
+        if replaceTheme(t) { flash("This page now uses the reference's colours (its own theme)") }
     }
 }

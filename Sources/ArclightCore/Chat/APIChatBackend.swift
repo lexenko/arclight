@@ -103,6 +103,11 @@ public final class APIChatBackend: ChatBackend, @unchecked Sendable {
                 return
             }
             let runTools = msg.stopReason == "tool_use"
+            // A question sent alongside the render was composed before the model
+            // could see the result, even when the render comes first in the batch.
+            let changingPreview = calls.contains {
+                ["scene_create", "scene_apply", "scene_delete", "render_frames"].contains($0["name"]?.string ?? "")
+            }
             var results: [JSONValue] = []
             var cancelled = false
             var asked: ChatChoice?
@@ -117,6 +122,18 @@ public final class APIChatBackend: ChatBackend, @unchecked Sendable {
                     }
                     do {
                         let choice = try ChatChoice.parse(id: id, input: input)
+                        if choice.options.contains(where: { $0.visual != nil }) {
+                            if changingPreview {
+                                throw ChatChoiceError(
+                                    "Inspect the rendered frames after edits, fix issues, then send ask_choice separately."
+                                )
+                            }
+                            // The local chat server checks the referenced project just as for CLI clients.
+                            if runner.tools.contains(where: { $0.name == name }) {
+                                let validation = try await runner.call(name, input)
+                                if validation.isError { throw ChatChoiceError(ChatPrompt.summary(validation.content)) }
+                            }
+                        }
                         asked = choice
                     } catch {
                         results.append(Self.errorResult(id, "\(error)"))
@@ -209,14 +226,17 @@ public final class APIChatBackend: ChatBackend, @unchecked Sendable {
     }
 
     static func trimOldToolImages(_ history: [JSONValue], keepingRecentRounds: Int = 2) -> [JSONValue] {
-        var rounds: [Int] = []
-        for (i, m) in history.enumerated()
-        where m["role"]?.string == "user"
-            && (m["content"]?.array ?? []).contains(where: { $0["type"]?.string == "tool_result" })
-        {
-            rounds.append(i)
-        }
-        let keep = Set(rounds.suffix(keepingRecentRounds))
+        // Draft creation, guide lookups and progress updates between two previews
+        // must not evict the first image before the model can compare them.
+        let keep = Set(
+            history.indices.reversed().lazy.filter { i in
+                let m = history[i]
+                return m["role"]?.string == "user"
+                    && (m["content"]?.array ?? []).contains { block in
+                        block["type"]?.string == "tool_result"
+                            && block["content"]?.array?.contains { $0["type"]?.string == "image" } == true
+                    }
+            }.prefix(max(0, keepingRecentRounds)))
         return history.enumerated().map { i, m in
             guard m["role"]?.string == "user", !keep.contains(i), let content = m["content"]?.array else { return m }
             var changed = false

@@ -1,8 +1,32 @@
 import ArclightCore
 import Foundation
 
+struct ChatEditorNote {
+    let text: String
+    let hasArtwork: Bool
+    let blankMotionProject: Bool
+
+    func creativeDirection(_ style: StyleProfile?, transcript: ChatTranscript, exploreLooks: Bool = true) -> String? {
+        guard blankMotionProject, style?.isEmpty != false else { return nil }
+        for item in transcript.items.reversed() {
+            if item.choice?.stage == .look || item.choice?.stage == .storyboard { return nil }
+            if item.attachments?.contains(where: { $0.kind == .image || $0.kind == .pdf }) == true { return nil }
+        }
+        return ArtDirection.opening(for: transcript.id, exploreLooks: exploreLooks)
+    }
+
+    func hasEstablishedLook(_ style: StyleProfile?) -> Bool {
+        guard hasArtwork, let style else { return false }
+        // A project name, exclusions and generation settings can exist before
+        // the first design. None of them describes what to continue.
+        return [style.summary, style.medium, style.palette, style.composition, style.promptPrefix]
+            .contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            || !style.references.isEmpty || style.themeTokens?.isEmpty == false
+    }
+}
+
 extension EditorDocument {
-    func chatNote() -> String {
+    func chatNote() -> ChatEditorNote {
         let open: String?
         switch target {
         case .scene(let id): open = "scene \(id)"
@@ -22,10 +46,14 @@ extension EditorDocument {
             time: workspace == .motion ? time : nil)
         let language =
             project.language.map { ["Preview and export language: " + $0 + ". Keep original layers shared."] } ?? []
-        return
+        let text =
             ([editor] + language + details
             + [ProjectScript.orientation(store, scene: scene.id, includeScript: Pref.scriptEnabled)]).joined(
                 separator: "\n")
+        let hasArtwork = store.orderedScenes.contains { scene in scene.nodes.contains { $0.type != "group" } }
+        return ChatEditorNote(
+            text: text, hasArtwork: hasArtwork,
+            blankMotionProject: workspace == .motion && !hasArtwork && store.draftScenes.isEmpty)
     }
 
     func pinSelectionToChat(_ layers: [String]? = nil) {
@@ -41,33 +69,6 @@ extension EditorDocument {
             scope = "\(scene.id) · \(String(format: "%.2f", viewTime))s"
         }
         return (layers ?? selectedLayerIds.sorted()).map { "[\(scope) · @\($0)]" }
-    }
-
-    func chatCheckpoint() -> [String: Int] {
-        guard saveNow().succeeded else { return [:] }
-        _ = try? store.reload()
-        return store.scenes.mapValues(\.rev)
-    }
-
-    @discardableResult func revertChat(to checkpoint: [String: Int]) -> [String] {
-        guard saveNow().succeeded else { return [] }
-        _ = try? store.reload()
-        var done: [String] = []
-        for (id, rev) in checkpoint.sorted(by: { $0.key < $1.key }) {
-            guard let cur = store.scenes[id], cur.rev != rev else { continue }
-            if case .scene(let open) = target, open == id {
-                guard snapshotScene(rev) != nil else { continue }
-                restore(rev: rev)
-                done.append(id)
-            } else if let old = store.snapshot(id, rev: rev),
-                (try? store.save(scene: old, summary: "Revert chat turn", source: .editor)) != nil
-            {
-                done.append(id)
-            }
-        }
-        stamps = fileStamps()
-        flash(done.isEmpty ? "Nothing to put back" : "Put back \(done.count) scene\(done.count == 1 ? "" : "s")")
-        return done
     }
 
     func chatFrame() -> URL? {

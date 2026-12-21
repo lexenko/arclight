@@ -74,6 +74,7 @@ The MCP server that `arclight mcp` runs: JSON-RPC 2.0 over stdio, one process pe
 | `Tools+Scene.swift` | `scene_create`, `scene_get`, `scene_apply`, `scene_delete` |
 | `Tools+Output.swift` | `render_frames`, `export`, `asset_import` |
 | `Tools+Library.swift` | `template_list`, `template_instantiate`, `template_save`, `project_check`, `asset_write`, `symbol_save`, `symbol_list` |
+| `SVGMarks.swift` | Expands bounded numeric repeats in inline `asset_write` SVG before rasterisation. The scene stores a normal image layer. See `guide("marks")`. |
 | `Tools+Themes.swift` | `theme_presets`, `theme_apply`, `theme_preset_save` |
 | `Tools+Editor.swift` | `editor_state`, `note_list`, `note_resolve`, `history` |
 | `Tools+Audio.swift`, `Tools+AudioAnalysis.swift` | Sound placement, measurements and mix checks |

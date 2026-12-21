@@ -88,10 +88,14 @@ extension Renderer {
     }
 
     func imageSize(_ n: EvalNode, texture tex: MTLTexture) -> CGSize {
-        let aspect = Double(tex.width) / Double(max(tex.height, 1))
+        Self.imageSize(n, pixels: CGSize(width: tex.width, height: tex.height))
+    }
+
+    static func imageSize(_ n: EvalNode, pixels: CGSize) -> CGSize {
+        let aspect = Double(pixels.width) / Double(max(pixels.height, 1))
         var w = n.props["width"]?.double, h = n.props["height"]?.double
         if w == nil && h == nil {
-            w = Double(tex.width); h = Double(tex.height)
+            w = Double(pixels.width); h = Double(pixels.height)
         } else if w == nil {
             w = h! * aspect
         } else if h == nil {

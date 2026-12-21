@@ -167,6 +167,7 @@ extension EditorDocument {
 
     func dropFiles(_ urls: [URL], at c: CGPoint) {
         var notes: [String] = []
+        var audio: [String] = []
         var k = 0
         for u in urls {
             do {
@@ -192,21 +193,11 @@ extension EditorDocument {
                     k += 1
                     notes.append(name)
                 case .audio:
-                    let name = try importIfNeeded(u)
-                    edit { $0.audio = AudioRef(src: name) }
-                    notes.append("audio \(name)")
+                    audio.append(try importIfNeeded(u))
                 case .font:
-                    let dir = url.appendingPathComponent("fonts")
-                    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                    let dest = dir.appendingPathComponent(u.lastPathComponent)
-                    if dest.standardizedFileURL != u.standardizedFileURL {
-                        if FileManager.default.fileExists(atPath: dest.path) {
-                            try FileManager.default.removeItem(at: dest)
-                        }
-                        try FileManager.default.copyItem(at: u, to: dest)
-                    }
-                    ProjectStore.registerFonts(in: url)
-                    notes.append("font \(Self.fontFamily(dest) ?? u.deletingPathExtension().lastPathComponent)")
+                    let (_, dest) = try LibraryModel.importFile(u, into: url)
+                    let family = Self.fontFamily(dest).map { " (\($0))" } ?? ""
+                    notes.append("font \(dest.lastPathComponent)\(family)")
                 case .svg:
                     notes.append("SVG not supported yet (\(u.lastPathComponent))")
                 case .unsupported:
@@ -216,7 +207,26 @@ extension EditorDocument {
                 notes.append("\(u.lastPathComponent): \(error.localizedDescription)")
             }
         }
-        if !notes.isEmpty { flash("Dropped · " + notes.joined(separator: ", ")) }
+        if !audio.isEmpty {
+            if isThumbnail {
+                notes.append("imported audio to library · " + audio.joined(separator: ", "))
+            } else if scene.audio == nil, audio.count == 1 {
+                edit { $0.audio = AudioRef(src: audio[0]) }
+                notes.append("audio \(audio[0])")
+            } else {
+                let offset = (time * 1000).rounded() / 1000
+                let ops: [JSONValue] = audio.map { ["op": "sound", "src": .string($0), "offset": .number(offset)] }
+                do {
+                    let result = try SceneOps.apply(ops, to: scene)
+                    edit { $0 = result.scene }
+                    notes.append("added at \(fmt(offset))s · " + audio.joined(separator: ", "))
+                } catch { notes.append("audio imported, couldn't place clips: \(error)") }
+            }
+        }
+        if !notes.isEmpty {
+            libraryVersion += 1
+            flash("Dropped · " + notes.joined(separator: ", "))
+        }
     }
 
     private func importIfNeeded(_ u: URL) throws -> String {

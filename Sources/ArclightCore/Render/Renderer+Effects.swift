@@ -114,7 +114,11 @@ enum FxBlend {
     ]
 }
 
-struct FxBoil { var p: SIMD4<Float> }
+struct FxBoil {
+    var amplitude: Float
+    var seed: Float
+    var cell: Float
+}
 struct FxKey { var color: SIMD4<Float>; var p: SIMD4<Float> }
 struct FxDuotone { var shadow: SIMD4<Float>; var highlight: SIMD4<Float> }
 struct FxGrain { var p: SIMD4<Float> }
@@ -243,7 +247,8 @@ extension Renderer {
         if let b = n.props["boil"]?.object, (b["amount"]?.double ?? 0) > 0 {
             let rate = b["rate"]?.double ?? 8
             let seed = rate > 0 ? Float((motionTime * rate).rounded(.down)) : 0
-            var u = FxBoil(p: SIMD4(Float(b["amount"]?.double ?? 1.5) * s, seed, texel.x, texel.y))
+            let amount = Float(b["amount"]?.double ?? 1.5)
+            var u = FxBoil(amplitude: amount * s, seed: seed, cell: max(amount * 4, 8) * s)
             let out = other()
             fullscreen(cb, target: out, pso: fx.boil, textures: [cur], params: &u, loadAction: .clear, scissor: region)
             cur = out
@@ -445,7 +450,8 @@ extension Renderer {
             minY = min(minY, Double(p.y)); maxY = max(maxY, Double(p.y))
         }
         let e = n.props["effects"]?.object ?? [:]
-        var m = 0.0
+        // Boil can displace the silhouette past the ordinary antialiasing margin.
+        var m = max(0, n.props["boil"]?["amount"]?.double ?? 0)
         if let o = e["outline"]?.object { m += o["width"]?.double ?? 12 }
         if let d = e["dropShadow"]?.object {
             m += max(abs(d["x"]?.double ?? 0), abs(d["y"]?.double ?? 12)) + 2 * (d["blur"]?.double ?? 24)

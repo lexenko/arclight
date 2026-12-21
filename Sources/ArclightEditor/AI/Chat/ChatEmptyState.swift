@@ -24,7 +24,7 @@ struct ChatEmptyState: View {
                 Text("Start a conversation").font(.system(size: 15, weight: .semibold)).foregroundStyle(UI.text)
                 Text(
                     chat.hasCredentials
-                        ? "Ask for a new scene or a change. Every edit shows live and can be undone in Activity."
+                        ? "Ask for a new scene or a change. You can review earlier scene revisions in History."
                         : "Choose a connection below and configure its model and credentials in Chat & AI settings."
                 )
                 .font(UI.small).foregroundStyle(UI.dim).multilineTextAlignment(.center)

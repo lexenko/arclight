@@ -118,7 +118,7 @@ case "render":
             let path =
                 times.count == 1
                 ? out : (out as NSString).deletingPathExtension + "_\(i)." + (ext.isEmpty ? "png" : ext)
-            try ImageFile.writePNG(img, to: URL(fileURLWithPath: path))
+            try ImageFile.exportPNG(img, to: URL(fileURLWithPath: path))
             print(path)
         }
         let ms = Date().timeIntervalSince(t0) * 1000
@@ -153,19 +153,29 @@ case "export":
     o.fps = args.one("fps").map { number($0, "fps") { try SafeNumber.positive($0, "fps", max: SafeNumber.maxFPS) } }
     let dir =
         args.one("out").map { URL(fileURLWithPath: $0) } ?? store.url.appendingPathComponent(ProjectLayout.exports)
+    guard !ids.isEmpty else { fail("no scenes to export") }
+    let joined = args.flags.contains("join")
     func export(_ scenes: [Scene], as name: String, with exporter: Exporter) throws {
-        let r = try exporter.export(
-            scenes: scenes, project: store.project, assets: store.assetsURL,
-            to: dir.appendingPathComponent("\(name).\(o.format.ext)"), options: o
-        ) { i, n in
+        try SafeName.component(name, what: "export name")
+        let url = dir.appendingPathComponent("\(name).\(o.format.ext)")
+        func progress(_ i: Int, _ n: Int) {
             if i % 15 == 0 || i == n { writeStderr("\r\(name): \(i)/\(n)") }
+        }
+        let r: ExportResult
+        if !joined, let scene = scenes.first {
+            r = try exporter.export(
+                scene: scene, project: store.project, assets: store.assetsURL, to: url, options: o, progress: progress)
+        } else {
+            r = try exporter.export(
+                scenes: scenes, project: store.project, assets: store.assetsURL, to: url, options: o, progress: progress
+            )
         }
         writeStderr("\n")
         print(String(format: "%@  %dx%d  %d frames  %.2fs", r.url.path, r.width, r.height, r.frames, r.seconds))
     }
     do {
         let exporter = Exporter(renderer: try Renderer())
-        if args.flags.contains("join") {
+        if joined {
             try export(ids.map { try store.scene($0) }, as: Exporter.joinedName(store.project.name), with: exporter)
             exit(0)
         }

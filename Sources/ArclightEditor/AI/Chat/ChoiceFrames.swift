@@ -6,7 +6,7 @@ final class ChoiceFrames: FrameQueue {
 
     init() { super.init(delay: 0.008, cap: 600, offMain: true) }
 
-    static let loopFPS: Double = 15
+    static let loopFPS = ChatChoice.Visual.loopFPS
 
     // A private renderer used only on FrameQueue.renderQueue. The document's renderer is
     // shared with the live Metal canvas, so preview jobs must never touch it off-main.
@@ -17,9 +17,7 @@ final class ChoiceFrames: FrameQueue {
     }()
 
     static func loopTimes(_ s: Scene) -> [Double] {
-        let d = max(0.1, s.duration)
-        let n = max(2, min(40, Int((d * loopFPS).rounded())))
-        return (0..<n).map { Double($0) * d / Double(n) }
+        ChatChoice.Visual.loopTimes(duration: s.duration)
     }
 
     func scene(_ doc: EditorDocument, _ id: String) -> Scene? {

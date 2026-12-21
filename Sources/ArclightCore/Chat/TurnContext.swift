@@ -6,11 +6,15 @@ public struct TurnContext: Equatable, Sendable {
     private var sections: [String: String]
     private var editor: String
 
-    public init(editorNote: String?, projectNotes: String?, style: String?, sound: String?, direction: String) {
+    public init(
+        editorNote: String?, projectNotes: String?, style: String?, sound: String?, direction: String,
+        creativeDirection: String? = nil
+    ) {
         editor = editorNote ?? ""
         sections = ["direction": direction]
         sections["project_notes"] = projectNotes
         sections["visual_style"] = style
+        sections["creative_direction"] = creativeDirection
         sections["sound"] = sound
         // Only split at tags produced by the editor, never parse the script as markup.
         if let start = editor.range(of: "\n<scene_continuity>") {
@@ -27,7 +31,10 @@ public struct TurnContext: Equatable, Sendable {
 
     public func prompt(after previous: Self?) -> String {
         var result = editor.isEmpty ? [] : [editor]
-        for key in ["scene_continuity", "project_script", "project_notes", "visual_style", "direction", "sound"] {
+        for key in [
+            "scene_continuity", "project_script", "project_notes", "visual_style", "direction", "creative_direction",
+            "sound",
+        ] {
             if let section = sections[key] {
                 if previous?.sections[key] != section { result.append(section) }
             } else if previous?.sections[key] != nil {

@@ -137,10 +137,17 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         _ text: String, attachments: [ChatAttachment], context: String?,
         onEvent: @escaping @Sendable (ChatEvent) -> Void
     ) async throws {
+        try await send(text, attachments: attachments, context: context, reviewBrief: nil, onEvent: onEvent)
+    }
+
+    public func send(
+        _ text: String, attachments: [ChatAttachment], context: String?, reviewBrief: String?,
+        onEvent: @escaping @Sendable (ChatEvent) -> Void
+    ) async throws {
         let codexCapability = """
             Codex image generation:
             - You have Codex's built-in `image_gen` tool included in the user's Codex subscription (supports reference images and transparent backgrounds).
-            - For illustrations, plates, textures, sprites, and look exploration on Codex, ALWAYS prefer your native `image_gen` tool (then save into the project with `asset_import` path when available, avoiding inline base64) instead of Arclight's paid `fal.ai` `image_generate`.
+            - When the chosen medium needs generated artwork, prefer native `image_gen` over paid `fal.ai`. Save with `asset_import` by path when available, avoiding inline base64. Keep elements that need precise control or separate motion editable.
             - Never invoke paid `fal.ai` tools without explicitly asking the user first and receiving native approval.
             """
         let instructions =
@@ -150,25 +157,146 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
             ? ChatPrompt.system(instructions: instructions, projectPath: projectPath)
             : nil
         let (prompt, images) = Self.promptText(text, attachments: attachments, context: context, systemPrompt: sys)
+        var delivery = Delivery(brief: reviewBrief)
+        try await author(prompt, images: images, delivery: &delivery, onEvent: onEvent)
+        guard let brief = reviewBrief else { return }
+        // A single revision, then a second reading. Never let a critic approve a user decision.
+        for pass in 0...1 {
+            try Task.checkCancellation()
+            guard let card = delivery.card else { return }
+            guard let review = VisualReview(card, brief: brief, firstPass: pass == 0), cliSession != nil else {
+                onEvent(.choice(card))
+                return
+            }
+            let id = UUID().uuidString
+            onEvent(.toolStart(id: id, name: "visual_review", input: card.stage.label))
+            let revision: VisualReview.Revision?
+            do {
+                revision = try await inspect(review, delivery: &delivery, onEvent: onEvent)
+            } catch {
+                try Task.checkCancellation()
+                onEvent(.toolEnd(id: id, ok: false, summary: "Independent visual review unavailable.", image: nil))
+                if case VisualReview.Failure.stale = error {
+                    onEvent(
+                        .notice("The draft changed during review. Ask for a new preview to review the latest version."))
+                    return
+                }
+                onEvent(.notice("Independent review could not finish. Showing the draft for your review."))
+                onEvent(.choice(card))
+                return
+            }
+            try Task.checkCancellation()
+            let message =
+                revision == nil
+                ? "No redraw requested."
+                : (pass == 0 ? "Returned to the artist for revision." : "Review still has reservations.")
+            onEvent(
+                .toolEnd(id: id, ok: true, summary: message + (revision.map { "\n" + $0.feedback } ?? ""), image: nil))
+            guard pass == 0, let revision else {
+                if revision != nil {
+                    onEvent(.notice("The independent review still found issues after revision. This is a draft."))
+                }
+                onEvent(.choice(card))
+                return
+            }
+            delivery.card = nil
+            try await author(revision.prompt, images: [], delivery: &delivery, onEvent: onEvent)
+            guard delivery.card != nil else {
+                onEvent(.notice("The revision ended without a replacement preview."))
+                return
+            }
+        }
+    }
+
+    private struct Delivery {
+        let brief: String?
+        var card: ChatChoice?
+        var usage = ChatUsage(scope: .turn)
+        var reviewerText = ""
+        mutating func receive(_ event: ChatEvent, reviewing: Bool, emit: (ChatEvent) -> Void) {
+            guard brief != nil else { emit(event); return }
+            switch event {
+            case .choice(let c) where !reviewing: card = c
+            case .text(let s) where reviewing: reviewerText += s
+            case .usage(let u):
+                usage.tokens += u.tokens
+                if !reviewing {
+                    usage.authorTokens = (usage.authorTokens ?? ChatTokens()) + u.tokens
+                    usage.model = u.model
+                    usage.contextWindow = u.contextWindow
+                }
+                if let t = u.modelTime { usage.modelTime = (usage.modelTime ?? 0) + t }
+                emit(.usage(usage))
+            default: if !reviewing { emit(event) }
+            }
+        }
+    }
+
+    private func author(
+        _ prompt: String, images: [String], delivery: inout Delivery,
+        onEvent: @escaping @Sendable (ChatEvent) -> Void
+    ) async throws {
         let input = Data(prompt.utf8)
         do {
-            try await turn(input, images: images, approveMCP: !Self.noApprovalModeConfig, onEvent: onEvent)
+            try await turn(
+                input, images: images, approveMCP: !Self.noApprovalModeConfig, delivery: &delivery, onEvent: onEvent)
         } catch is UnsupportedApprovalConfig {
             Self.noApprovalModeConfig = true
-            try await turn(input, images: images, approveMCP: false, onEvent: onEvent)
+            try await turn(input, images: images, approveMCP: false, delivery: &delivery, onEvent: onEvent)
         }
+    }
+
+    private func inspect(
+        _ review: VisualReview, delivery: inout Delivery,
+        onEvent: @escaping @Sendable (ChatEvent) -> Void
+    ) async throws -> VisualReview.Revision? {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("art-review-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(
+            at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let project = URL(fileURLWithPath: projectPath)
+        let revisions = try review.render(project: project, directory: dir)
+        try JSONEncoder().encode(review.schema).write(to: dir.appendingPathComponent("response.json"))
+        let images = review.frames.indices.map { dir.appendingPathComponent("\($0).jpg").path }
+        delivery.reviewerText = ""
+        try await turn(
+            Data(review.prompt.utf8), images: images, approveMCP: false, directory: dir,
+            delivery: &delivery, onEvent: onEvent)
+        let store = try ProjectStore(url: project)
+        for (id, rev) in revisions where try store.scene(id).rev != rev { throw VisualReview.Failure.stale }
+        let lastMessage = try? String(contentsOf: dir.appendingPathComponent("result.json"), encoding: .utf8)
+        return try review.revision(lastMessage ?? delivery.reviewerText)
+    }
+
+    func reviewArguments(images: [String]) -> [String] {
+        var args = [
+            "exec", "--json", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check",
+            "--sandbox", "read-only", "--output-schema", "response.json", "--output-last-message", "result.json",
+        ]
+        for feature in EditorToolIsolation.codexDisabledFeatures + ["image_generation"] {
+            args += ["--disable", feature]
+        }
+        for override in EditorToolIsolation.codexConfigOverrides { args += ["-c", override] }
+        args += ["-c", "model_reasoning_effort=\"medium\""]
+        if !model.isEmpty { args += ["--model", model] }
+        return args + images.flatMap { ["--image", $0] } + ["-"]
     }
 
     private struct UnsupportedApprovalConfig: Error {}
 
     private func turn(
-        _ message: Data, images: [String], approveMCP: Bool, onEvent: @escaping @Sendable (ChatEvent) -> Void
+        _ message: Data, images: [String], approveMCP: Bool, directory: URL? = nil,
+        delivery: inout Delivery, onEvent: @escaping @Sendable (ChatEvent) -> Void
     ) async throws {
+        try Task.checkCancellation()
+        let reviewing = directory != nil
         let existingSession = cliSession
         let p = Process()
         p.executableURL = executable
-        p.arguments = arguments(resume: cliSession, images: images, approveMCP: approveMCP)
-        p.currentDirectoryURL = URL(fileURLWithPath: projectPath)
+        p.arguments =
+            reviewing
+            ? reviewArguments(images: images) : arguments(resume: cliSession, images: images, approveMCP: approveMCP)
+        p.currentDirectoryURL = directory ?? URL(fileURLWithPath: projectPath)
         var env = ProcessInfo.processInfo.environment
         let binDir = executable.deletingLastPathComponent().path
         env["PATH"] =
@@ -181,7 +309,15 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         let exitWaiter = ProcessExitWaiter(p)
         lock.withLock { process = p }
         signal(SIGPIPE, SIG_IGN)
+        defer { lock.withLock { process = nil } }
         try p.run()
+        let timeout: Task<Void, Never>? =
+            reviewing
+            ? Task {
+                do { try await Task.sleep(nanoseconds: 90_000_000_000) } catch { return }
+                if p.isRunning { p.terminate() }
+            } : nil
+        defer { timeout?.cancel() }
         try? input.fileHandleForWriting.write(contentsOf: message)
         try? input.fileHandleForWriting.close()
 
@@ -193,21 +329,22 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         let effectiveModel = model.isEmpty ? catalog.current : model
         let ctx = effectiveModel.flatMap { CodexModelCatalog.contextWindow(for: $0, in: catalog) }
         var parser = CodexStreamParser(
-            model: effectiveModel, contextWindow: ctx, priorSessionTokens: sessionTokens)
+            model: effectiveModel, contextWindow: ctx, priorSessionTokens: reviewing ? ChatTokens() : sessionTokens)
         try await withTaskCancellationHandler {
             for try await line in output.fileHandleForReading.bytes.lines {
-                for e in parser.feed(Data(line.utf8)) { onEvent(e) }
+                for e in parser.feed(Data(line.utf8)) { delivery.receive(e, reviewing: reviewing, emit: onEvent) }
             }
         } onCancel: { [weak p] in
             p?.terminate()
         }
         await exitWaiter.wait()
-        lock.withLock { process = nil }
         errors.fileHandleForReading.readabilityHandler = nil
         let rest = errors.fileHandleForReading.readDataToEndOfFile()
         if !rest.isEmpty { stderr.append(rest) }
-        if !parser.lastSessionTokens.isEmpty { sessionTokens = parser.lastSessionTokens }
-        if let s = parser.sessionId { cliSession = s }
+        if !reviewing {
+            if !parser.lastSessionTokens.isEmpty { sessionTokens = parser.lastSessionTokens }
+            if let s = parser.sessionId { cliSession = s }
+        }
         if Task.isCancelled {
             if existingSession == nil { cliSession = nil }
             throw CancellationError()

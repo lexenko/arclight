@@ -17,7 +17,10 @@ extension ChatController {
 
     func answer(_ choice: ChatChoice, picked: [String], comment: String) {
         guard transcript.pendingChoice?.id == choice.id else { return }
-        let a = ChatChoice.Answer(picked: picked, comment: comment)
+        let notes = frameNotes.notes(for: choice)
+        // The card preselects a sole option. Sending frame comments isn't approval of that board.
+        let selection = choice.options.count == 1 && !notes.isEmpty ? [] : picked
+        let a = ChatChoice.Answer(picked: selection, comment: comment, frameNotes: notes)
         if running {
             transcript.answer(choice.id, a)
             transcript.plan?.waiting = false
@@ -59,9 +62,8 @@ extension ChatController {
         guard Pref.chatEnabled else { return }
         running = true
         liveTokensPerSecond = nil
-        streamChars = 0
-        streamActiveTime = 0
-        streamLastTick = Date()
+        streamRate = ChatStreamRate()
+        rateExpiry?.cancel(); rateExpiry = nil
         onChange()
         revision += 1
         let told = aside
@@ -78,17 +80,18 @@ extension ChatController {
             !disconnected && setup.identity == backendConfig && (backend as? ACPChatBackend)?.disconnected != true
             ? backend : nil
         let editor = note()
-        let established =
-            style?.isEmpty == false && editor?.contains("<scene_continuity>0 scenes") == false
-            && editor?.contains("<scene_continuity>") == true
+        let established = editor?.hasEstablishedLook(style) == true
+        let stages = ChatSettings.directionStages
         let direction =
             established && !ChatSettings.hasExplicitDirection
             ? "<direction>Continue the established style. Ask once at storyboard for a new batch, unless the user requests direct work or a new look.</direction>"
-            : ChatPrompt.directionNote(ChatSettings.directionStages)
+            : ChatPrompt.directionNote(stages)
         let current = TurnContext(
-            editorNote: editor, projectNotes: ChatPrompt.projectNote(ProjectNotes.read(project)),
-            style: ChatPrompt.styleNote(style, project: project, library: style == nil ? StyleLibrary.all() : []),
-            sound: ChatPrompt.soundNote(SoundNotes.read(project)), direction: direction)
+            editorNote: editor?.text, projectNotes: ChatPrompt.projectNote(ProjectNotes.read(project)),
+            style: ChatPrompt.styleNote(style, project: project),
+            sound: ChatPrompt.soundNote(SoundNotes.read(project)), direction: direction,
+            creativeDirection: editor?.creativeDirection(
+                style, transcript: transcript, exploreLooks: stages.contains(.look)))
         let context = [
             needsHandoff ? handoff : nil,
             transcript.plan.flatMap { $0.current == nil ? nil : $0 }.map {
@@ -116,8 +119,15 @@ extension ChatController {
                 try Task.checkCancellation()
                 if reuse == nil, !needsHandoff { (b as? ACPChatBackend)?.fallbackHandoff = handoff }
                 let inbox = self.inbox
-                try await b.send(text, attachments: attachments, context: context) { [weak self] e in
+                let emit: @Sendable (ChatEvent) -> Void = { [weak self] e in
                     if inbox.post(e) { DispatchQueue.main.asyncAfter(deadline: .now() + 1 / 30) { self?.drain() } }
+                }
+                if let codex = b as? CodexChatBackend, ChatSettings.independentReview {
+                    try await codex.send(
+                        text, attachments: attachments, context: context,
+                        reviewBrief: transcript.visualBrief, onEvent: emit)
+                } else {
+                    try await b.send(text, attachments: attachments, context: context, onEvent: emit)
                 }
                 self.sentContext = current
                 self.finish(nil)
@@ -130,6 +140,7 @@ extension ChatController {
     func stop() {
         guard running else { return }
         stopping = true
+        liveTokensPerSecond = nil
         approvalReply?.1(false)
         approvalReply = nil
         editorApproval = nil
@@ -143,35 +154,36 @@ extension ChatController {
         let now = Date()
         var t = transcript
         var l = limits
-        let hadOpenToolBefore = t.items.contains { $0.kind == .tool && $0.ok == nil }
-        var addedChars = 0
-        for e in events {
-            if case .limits(let report) = e {
+        for (event, timestamp) in events {
+            streamRate.record(event, at: timestamp)
+            if case .limits(let report) = event {
                 l = report.merged(onto: l)
             } else {
-                switch e {
-                case .text(let s), .thinking(let s): addedChars += s.count
-                default: break
-                }
-                t.apply(e, now: now)
+                t.apply(event, now: now)
             }
         }
-        let hasOpenToolAfter = t.items.contains { $0.kind == .tool && $0.ok == nil }
-        if let last = streamLastTick, !hadOpenToolBefore {
-            streamActiveTime += max(0, now.timeIntervalSince(last))
-        }
-        streamLastTick = hasOpenToolAfter ? nil : now
-        streamChars += addedChars
-        if streamActiveTime >= 0.8 && streamChars >= 32 {
-            liveTokensPerSecond = (Double(streamChars) / 4.0) / streamActiveTime
-        }
         transcript = t
+        refreshStreamRate()
         if l != limits { limits = l }
         revision += 1
         if Date().timeIntervalSince(lastSave) > 4 {
             lastSave = Date()
             persist()
         }
+    }
+
+    private func refreshStreamRate() {
+        let now = ProcessInfo.processInfo.systemUptime
+        let waiting = waitingForChoice || transcript.pendingApproval != nil
+        liveTokensPerSecond = waiting || stopping ? nil : streamRate.live(at: now)
+        guard liveTokensPerSecond != nil, let expires = streamRate.expires, rateExpiry == nil else { return }
+        // Recheck at expiry even if the provider never sends another event.
+        let task = DispatchWorkItem { [weak self] in
+            self?.rateExpiry = nil
+            self?.refreshStreamRate()
+        }
+        rateExpiry = task
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, expires - now), execute: task)
     }
 
     func replay(_ events: [ChatEvent]) {
@@ -187,10 +199,11 @@ extension ChatController {
             approvalReply = nil
             editorApproval = nil
             transcript.endThinking()
-            if let i = transcript.turns.indices.last, transcript.turns[i].tokens.output == 0 {
-                transcript.turns[i].estimatedSpeed = liveTokensPerSecond
+            if let i = transcript.turns.indices.last, transcript.turns[i].measuredSpeed == nil {
+                transcript.turns[i].estimatedSpeed = streamRate.average
             }
             transcript.endTurn(Self.outcome(error))
+            recordSceneRevisions()
             if error != nil { sentContext = nil }
             if let b = backend, error == nil || transcript.cliSession != nil || !transcript.history.isEmpty {
                 transcript.history = b.history
@@ -234,7 +247,7 @@ extension ChatController {
             running = false
             stopping = false
             liveTokensPerSecond = nil
-            streamLastTick = nil
+            rateExpiry?.cancel(); rateExpiry = nil
             task = nil
             revision += 1
             persist()
@@ -268,17 +281,17 @@ extension ChatController {
 }
 
 final class EventInbox: @unchecked Sendable {
-    private var events: [ChatEvent] = []
+    private var events: [(ChatEvent, TimeInterval)] = []
     private let lock = NSLock()
 
     func post(_ e: ChatEvent) -> Bool {
         lock.withLock {
-            events.append(e)
+            events.append((e, ProcessInfo.processInfo.systemUptime))
             return events.count == 1
         }
     }
 
-    func take() -> [ChatEvent] {
+    func take() -> [(ChatEvent, TimeInterval)] {
         lock.withLock {
             defer { events = [] }
             return events

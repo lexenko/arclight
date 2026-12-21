@@ -103,15 +103,20 @@ extension ShaderSource {
         }
 
         // ---- Motion / keying effects -------------------------------------------
-        // Boil: hand-drawn line wobble. The layer is sampled through a per-cell offset that re-rolls on a
-        // stepped clock, so edges "boil" like re-traced animation. p.x amplitude px, p.y stepped seed, p.zw texel.
-        struct FxBoil { float4 p; };
+        // Keep the displacement continuous across a stroke. Only the clock is stepped.
+        struct FxBoil { float amplitude, seed, cell; };
+        static float2 boilOffset(float2 id, float seed) {
+            return float2(hash(id, seed), hash(id + 71.3, seed + 13.7)) * 2.0 - 1.0;
+        }
         fragment float4 fx_boil_fs(FS in [[stage_in]], texture2d<float> src [[texture(0)]], sampler s [[sampler(0)]],
                                    constant FxBoil& u [[buffer(0)]]) {
-            float cell = max(u.p.x * 4.0, 8.0);
-            float2 id = floor(in.pos.xy / cell);
-            float2 off = float2(hash(id, u.p.y) - 0.5, hash(id + 71.3, u.p.y + 13.7) - 0.5);
-            return src.sample(s, in.uv + off * (u.p.x * 2.0) * u.p.zw);
+            float2 grid = in.pos.xy / u.cell;
+            float2 id = floor(grid);
+            float2 f = smoothstep(0.0, 1.0, fract(grid));
+            float2 top = mix(boilOffset(id, u.seed), boilOffset(id + float2(1, 0), u.seed), f.x);
+            float2 bottom = mix(boilOffset(id + float2(0, 1), u.seed), boilOffset(id + 1.0, u.seed), f.x);
+            float2 offset = mix(top, bottom, f.y) * u.amplitude;
+            return src.sample(s, in.uv + offset / float2(src.get_width(), src.get_height()));
         }
 
         // Key: "ink" removes a paper colour leaving the dark ink; "luma" keeps the bright parts.

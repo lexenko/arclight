@@ -12,6 +12,7 @@ public struct CleanProject: Equatable, Sendable {
     private let source: URL
     private var records: [String: Data] = [:]
     private var media: [Media] = []
+    private var audio = Set<String>()
     public var files: [String] { (Array(records.keys) + media.map(\.path)).sorted() }
 
     public init(project: URL) throws {
@@ -39,6 +40,7 @@ public struct CleanProject: Equatable, Sendable {
         project.workspace = nil
         var inventory = MediaInventory()
         inventory.add(project)
+        let evaluator = Evaluator(theme: project.theme)
         var scenes: [String] = [], thumbnails: [String] = []
         for folder in ["scenes", "thumbnails"] {
             let dir = source.appendingPathComponent(folder)
@@ -53,7 +55,8 @@ public struct CleanProject: Equatable, Sendable {
                     var scene: Scene = try read(path)
                     guard scene.id == id else { throw ModelError.invalid("Scene ID mismatch in \(file)") }
                     if scene.isDraft { project.scenes.removeAll { $0 == id }; continue }
-                    inventory.add(scene)
+                    evaluator.theme = scene.theme(over: project.theme)
+                    inventory.add(scene, evaluator: evaluator)
                     scene.rev = 0
                     records[path] = try encoder.encode(scene)
                     scenes.append(id)
@@ -61,10 +64,8 @@ public struct CleanProject: Equatable, Sendable {
                     var page: Thumbnail = try read(path)
                     guard page.id == id else { throw ModelError.invalid("Thumbnail ID mismatch in \(file)") }
                     page.references = nil
-                    if case .detached(let tokens) = page.theme {
-                        for value in tokens.values { inventory.collect(value) }
-                    }
-                    for board in page.artboards { inventory.add(board.nodes) }
+                    evaluator.theme = project.theme(for: page)
+                    for board in page.artboards { inventory.add(board.nodes, evaluator: evaluator) }
                     page.rev = 0
                     records[path] = try encoder.encode(page)
                     thumbnails.append(id)
@@ -98,7 +99,7 @@ public struct CleanProject: Equatable, Sendable {
                 switch folder {
                 case "fonts": guard ["ttf", "otf", "ttc"].contains(url.pathExtension.lowercased()) else { continue }
                 case "symbols": guard url.pathExtension == "json" else { continue }
-                default: guard inventory.used.contains(name) else { continue }
+                default: guard inventory.assets.contains(name) else { continue }
                 }
                 try SafeName.component(name)
                 let info = try attributes(url, .typeRegular)
@@ -109,6 +110,11 @@ public struct CleanProject: Equatable, Sendable {
                         inode: (info[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0))
             }
         }
+        let missing = Set(inventory.assets.map { "assets/" + $0 }).subtracting(media.map(\.path))
+        guard missing.isEmpty else {
+            throw ModelError.invalid("Missing project media: " + missing.sorted().joined(separator: ", "))
+        }
+        audio = inventory.audio
     }
 
     public func write(to destination: URL) throws {
@@ -137,8 +143,15 @@ public struct CleanProject: Equatable, Sendable {
                     copyfile(
                         src.path, dst.path, nil, copyfile_flags_t(COPYFILE_DATA | COPYFILE_EXCL | COPYFILE_NOFOLLOW))
                         == 0,
-                    try fm.attributesOfItem(atPath: dst.path)[.type] as? FileAttributeType == .typeRegular
+                    try fm.attributesOfItem(atPath: dst.path)[.type] as? FileAttributeType == .typeRegular,
+                    try dst.resourceValues(forKeys: [.fileSizeKey]).fileSize == item.size
                 else { throw ModelError.invalid("Could not export \(item.path)") }
+            }
+            for name in audio.sorted() {
+                let file = stage.appendingPathComponent("assets").appendingPathComponent(name)
+                guard let info = SceneAudio.info(file), info.duration > 0 else {
+                    throw ModelError.invalid("Unreadable audio in the project copy: \(name)")
+                }
             }
             guard renamex_np(stage.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
                 throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)

@@ -84,6 +84,26 @@ private final class TrimTools: ChatToolRunner, @unchecked Sendable {
         #expect(images(in: history[2]) == ["img1"])
     }
 
+    @Test func nonVisualToolsDoNotDisplacePreviewsInTheRequest() async throws {
+        let edit: [JSONValue] = [
+            [
+                "role": "assistant",
+                "content": [["type": "tool_use", "id": "edit", "name": "scene_create", "input": [:]]],
+            ],
+            ["role": "user", "content": .array([toolResult("edit", [["type": "text", "text": "saved"]])])],
+        ]
+        let history = round(1) + round(2) + edit + round(3)
+        let stream = TrimStream()
+        let backend = APIChatBackend(
+            client: stream, runner: TrimTools(), model: .opus, effort: .medium, projectPath: "/p.arclight",
+            history: history)
+        try await backend.send("compare", context: nil, onEvent: { _ in })
+        let sent = try #require(stream.bodies.first?["messages"]?.array)
+        #expect(sent.flatMap { images(in: $0) } == ["img2", "img3"])
+        #expect(sent[5] == edit[1])
+        #expect(ChatTranscript.compactHistory(sent) == sent)
+    }
+
     @Test func keepCountIsConfigurableAndTextOnlyHistoryIsUntouched() {
         var history = [attachmentMessage()]
         for n in 1...3 { history += round(n) }

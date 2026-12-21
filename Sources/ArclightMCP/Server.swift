@@ -18,6 +18,7 @@ public final class MCPServer {
     var audioProviderOverride: AudioProvider?
     var transcriptProviderOverride: TranscriptProvider?
     var soundBriefed = false
+    var draftReviews: [String: DraftReview] = [:]
     var tools: [Tool] = []
     let out = FileHandle.standardOutput
     var presence = AgentPresence(pid: getpid())

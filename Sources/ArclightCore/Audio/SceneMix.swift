@@ -19,6 +19,15 @@ public enum SceneMix {
         public var speech: [ClosedRange<Double>] = []
     }
 
+    static func checkedRender(_ scene: Scene, assets: URL?) throws -> Rendered {
+        let result = render(scene, assets: assets)
+        guard result.missing.isEmpty else {
+            throw ModelError.invalid(
+                "Missing or unreadable audio in scene ‘\(scene.id)’ – " + result.missing.joined(separator: ", "))
+        }
+        return result
+    }
+
     public static func render(_ scene: Scene, assets: URL?) -> Rendered {
         var files: [URL: Stereo] = [:]
         var stems: [Stem] = []

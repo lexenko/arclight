@@ -19,21 +19,7 @@ struct ChatLine: Identifiable {
         var start = 0
         var open: ChatTurn?
         func close() {
-            if var t = open, !t.running, start < out.count {
-                // Older interrupted sessions recorded text but no completion token count.
-                if t.backend?.acp != nil, t.tokens.output == 0, t.estimatedSpeed == nil,
-                    let seconds = t.duration, seconds >= 1
-                {
-                    var chars = 0
-                    for row in out[start...] {
-                        switch row.block {
-                        case .item(let i) where i.kind == .assistant: chars += i.text.utf8.count
-                        case .work(let steps): for i in steps where i.kind == .thinking { chars += i.text.utf8.count }
-                        default: break
-                        }
-                    }
-                    if chars > 0 { t.estimatedSpeed = Double(chars) / 4 / seconds }
-                }
+            if let t = open, !t.running, start < out.count {
                 for index in start..<out.count {
                     switch out[index].block {
                     case .work: out[index].turn = t
@@ -124,7 +110,7 @@ struct ChatTurnFooter: View {
         var p: [String] = []
         if let d = turn.duration { p.append(ChatWorkGroup.duration(max(1, d))) }
         if !turn.tokens.isEmpty { p.append(Self.tokens(turn.tokens.total) + " processed") }
-        if let s = turn.tokensPerSecond { p.append((turn.tokens.output == 0 ? "≈" : "") + Self.speed(s)) }
+        if let s = turn.tokensPerSecond { p.append((turn.measuredSpeed == nil ? "≈" : "") + Self.speed(s)) }
         if let c = turn.cost { p.append(Self.money(c)) }
         return p
     }
@@ -140,8 +126,9 @@ struct ChatTurnFooter: View {
         }
         if let s = turn.tokensPerSecond {
             lines.append(
-                turn.tokens.output == 0
-                    ? "Estimated speed: \(Self.speed(s))" : "Speed: \(Self.speed(s)) (\(Self.tokens(t.output)) out)")
+                turn.measuredSpeed == nil
+                    ? "Estimated streaming average ≈\(Self.speed(s))"
+                    : "Model-time average \(Self.speed(s)) (\(Self.tokens(t.output)) out)")
         }
         if turn.requests > 0 { lines.append("Model requests: \(turn.requests)") }
         if turn.tools > 0 { lines.append("Tool calls: \(turn.tools)") }

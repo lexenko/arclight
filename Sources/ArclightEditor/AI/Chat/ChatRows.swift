@@ -116,12 +116,13 @@ struct ChatRow: View, Equatable {
                 files: { _ in }, image: { _ in }
             )
             .frame(height: editHeight)
+            Text(
+                "Replaces later messages and restores existing scenes. Project settings, project audio, thumbnails and assets stay as they are."
+            )
+            .font(UI.small).foregroundStyle(UI.dim)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 8)
             HStack(spacing: 6) {
-                HStack(spacing: 4) {
-                    Image(systemName: "arrow.uturn.backward").font(.system(size: 9))
-                    Text("Reverts later messages & scenes")
-                }
-                .font(.system(size: 10)).foregroundStyle(UI.faint).lineLimit(1)
                 Spacer(minLength: 4)
                 Button("Cancel", action: cancelEdit)
                     .buttonStyle(HoverButtonStyle(name: "cancel inline edit", height: 28))
@@ -150,7 +151,7 @@ struct ChatRow: View, Equatable {
                 Button("Copy Message") { Self.copy(item.text) }
                 if canGoBack {
                     Button("Edit Message", action: editFrom)
-                    Button("Revert This Turn…") { revertPopover.toggle() }
+                    Button("Restore Earlier Scenes…") { revertPopover.toggle() }
                 }
             }
     }
@@ -166,12 +167,12 @@ struct ChatRow: View, Equatable {
                 Self.copy(item.text)
             }
             if canGoBack {
-                IconButton(symbol: "pencil", help: "Edit message inline (reverts later scenes & messages)") {
+                IconButton(symbol: "pencil", help: "Edit message, replace later chat and restore existing scenes") {
                     editFrom()
                 }
                 IconButton(
                     symbol: "arrow.uturn.backward",
-                    help: "Revert this turn: put scenes back to how they were before it",
+                    help: "Restore existing scenes to before this message",
                     active: revertPopover
                 ) { revertPopover.toggle() }
                 .fastPopover(isPresented: $revertPopover, edge: .top, align: .trailing) { revertPopoverContent }
@@ -185,16 +186,18 @@ struct ChatRow: View, Equatable {
 
     private var revertPopoverContent: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Revert scenes to before this message?")
+            Text("Restore scenes to before this message?")
                 .font(UI.font.weight(.semibold)).foregroundStyle(UI.text)
-            Text("The conversation stays, and changes remain in each scene's History.")
-                .font(UI.small).foregroundStyle(UI.dim)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(
+                "Restores existing scenes across all later messages. Manual edits block the restore. Chat, project settings, project audio, thumbnails and assets stay as they are."
+            )
+            .font(UI.small).foregroundStyle(UI.dim)
+            .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
                 Spacer()
                 Button("Cancel") { revertPopover = false }
                     .buttonStyle(HoverButtonStyle(name: "cancel revert", height: 28))
-                Button("Revert") {
+                Button("Restore") {
                     revertPopover = false
                     revert()
                 }

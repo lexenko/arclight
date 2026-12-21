@@ -34,12 +34,15 @@ import Testing
         #expect(doc.target == .scene("scene-1") && doc.workspace == .motion)
     }
 
-    @Test func projectStartingInThumbnailGetsAStarterPage() throws {
+    @Test func emptyThumbnailWorkspaceWaitsForExplicitCreation() throws {
         let tp = try TempProject("pv-start")
         defer { tp.remove() }
         var p = tp.store.project; p.workspace = "thumbnail"
         try tp.store.update(project: p)
         let doc = try EditorDocument(url: tp.url)
+        #expect(doc.isEmptyWorkspace)
+        #expect(try ProjectStore(url: tp.url).thumbnails.isEmpty)
+        doc.newThumbnail()
         #expect(doc.thumbnails.map(\.id) == ["thumbnail-1"])
         #expect(doc.canvasSize == CGSize(width: 1280, height: 720))
     }

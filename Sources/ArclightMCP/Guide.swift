@@ -1,16 +1,23 @@
 import ArclightCore
 
 enum Guide {
+    static let developTreatment = """
+        Keep the necessary clue. Imagine a competing studio's first sketch. Which casting, pose and props \
+        could you predict? Replace the weakest invented choice with something observed in this particular \
+        world. Honour the user's decisions. At thumbnail size, check the image itself rules out the misreading \
+        you named. Continue directly without another pitch or user checkpoint.
+        """
+
     static let instructions = """
-        You work inside the open Arclight motion editor. Answer questions directly. For edits use project MCP, never session_search or shell discovery. Read project_decision for lasting user preferences, and guide("patterns") for reusable visual ideas.
+        You work inside the open Arclight motion editor. Answer questions directly. For edits use project MCP, never session_search or shell discovery. Read project_decision for lasting user preferences.
         For a new scene: editor_state → guide("quickstart") (or "quickstart,motion" / "quickstart,space" / "quickstart,sound") ONCE per session → \
         if extending an existing scene or style, visually inspect it first with render_frames / style_get → \
         scene_create with ALL layers in one call → fix any critic errors reported in checks via scene_apply → \
-        one render_frames contact sheet (scale 0.25) across beat boundaries → export only if requested. For edits: scene_get ids → scene_apply → inspect checks and cut hints → preview.
+        preview beat boundaries with render_frames (scale 0.25 for overview, focus or region for close inspection) → export only if requested. For edits: scene_get ids → scene_apply → inspect checks and cut hints → preview.
         Use asset_list for existing artwork, dimensions and usage; pass name for cutout bounds. For batches use scene_get with scenes:["*"], detail:"tree", scene_apply edits with revisions, mix_check scenes:["*"] and render_frames shots. For tools listed under workspace_tool, request the name for its schema then supply arguments. Read scenes with scene_get (outline); use $fg/$accent/$display theme tokens. User notes live in editor_state (reply with note_resolve).
         Style memory: style_get / style_set keep illustration & look rules across chats (style_save / style_apply across projects).
         Thumbnails: thumbnail_create → thumbnail_render (feed:true) → thumbnail_apply → export {thumbnail, format:"youtube"} — see guide("thumbnails").
-        Direction: settle brief → look → storyboard → motion feel via ask_choice unless <direction> turns stages off — see guide("direction").
+        For new work see guide("direction"). Follow enabled <direction> stages (brief → look → storyboard → motion feel) via ask_choice. Skip stages for direct builds. For artwork and sequence review see guide("art_direction").
         Paid AI: prefer on-device, free library, Alibaba Token Plan, or host native generation (Codex image_gen); always ask before paid fal.ai tools.
         3D spaces: box room (inside:true), furniture/props/models, light, fog, continuous camera — see guide("space").
         Sound: sound_synth (free, on-device), sound_search/sound_import (free CC), voice_generate (local free; fal paid), sound_generate and audio_transcribe (paid fal.ai). \
@@ -19,7 +26,9 @@ enum Guide {
 
     static var topicNames: [String] {
         ["quickstart", "overview", "motion", "animation", "common"] + Schema.nodes.map(\.type) + [
-            "scene", "symbols", "ops", "export", "sound", "direction", "space", "thumbnails", "recipes", "patterns",
+            "project", "scene", "symbols", "effects", "ops", "export", "sound", "direction", "art_direction", "space",
+            "thumbnails",
+            "recipes", "patterns", "marks",
         ]
     }
 
@@ -33,10 +42,12 @@ enum Guide {
         "models": ["space", "model"],
         "post": ["scene"],
         "instancer": ["repeater"],
+        "repeat": ["repeater"],
+        "path": ["symbols"],
         "assets": ["symbols", "image"],
         "artwork": ["symbols", "image"],
         "previews": ["thumbnails"],
-        "effects": ["thumbnails"],
+        "edit": ["ops"],
         "ai": ["thumbnails"],
         "images": ["thumbnails", "image"],
         "thumbnail": ["thumbnails"],
@@ -68,6 +79,7 @@ enum Guide {
                 return nil
             }
         }
+        if seen.contains("direction") { keys.removeAll { $0 == "art_direction" } }
         return keys.compactMap(singleTopic).joined(separator: "\n\n")
     }
 
@@ -83,14 +95,23 @@ enum Guide {
         case "sound": return sound
         case "recipes": return recipes
         case "patterns": return patterns
+        case "marks": return SVGMarks.guide
         case "direction": return direction
+        case "art_direction": return ArtDirection.guide
         case "space": return space
         case "thumbnails": return thumbnails
         case "common": return Schema.transformReference
+        case "project":
+            return """
+                # Project settings
+                Read project_get before changing the canvas. project_update accepts name, size:[width,height], fps, \
+                soundtrack, soundTail and audioDirection. Omit fields to preserve them. A scene can override the canvas \
+                with its own size (see guide("scene")). For project colours and fonts use theme_set.
+                """
         case "scene": return Schema.sceneReference
         case "symbols": return symbols
         default:
-            guard Schema.node(name) != nil else { return nil }
+            guard Schema.node(name) != nil else { return Schema.effectReference(name) }
             return Schema.reference(type: name) + (notes[name].map { "\n\n" + $0 } ?? "")
         }
     }
@@ -111,9 +132,10 @@ enum Guide {
         text: {"id","type":"text","text":"72%","size":120,"font":"Helvetica-Bold","color":"$fg","x":960,"y":540,"align":"center","in":0,"out":2.2}
           Count-up: "text":"{v}%","value":{"k":[[0,0],[1.2,72,"outExpo"]]},"tabular":true.
           Reveal: "reveal":{"by":"word","stagger":0.08,"duration":0.4,"ease":"outExpo","from":{"opacity":0,"y":28}} (keep stagger 0.04–0.12 so words stay spaced).
-        shape: "shape" is "rect" | "ellipse" | "line" ONLY (use "shape":"rect","radius":8 for rounded boxes).
+        shape: "shape" is "rect" | "ellipse" | "line" | "bezier" (use "shape":"rect","radius":8 for rounded boxes).
           Rect/ellipse: {"id","type":"shape","shape":"rect","width":300,"height":16,"radius":8,"fill":"$accent","x":960,"y":540}.
           Line: {"id","type":"shape","shape":"line","x":760,"y":600,"to":[400,0],"stroke":"$accent","strokeWidth":6,"trim":[0,1]}.
+          Cubic curve: use "shape":"bezier" with c1, c2 and to as [dx,dy] offsets from the start. See guide("shape").
         group: {"id","type":"group","in":0,"out":2.5} with child layers using "parent":"<groupId>".
         image / model: {"type":"image","src":"file.jpg","x":960,"y":540,"width":400,"height":300,"fit":"cover"} | \
         {"type":"model","src":"prop.glb","x":960,"y":900,"z":1200,"size":360,"pivot":"bottom"}.
@@ -128,14 +150,17 @@ enum Guide {
 
         ## Inspect, style & motion craft
         Before changing or extending an existing scene, inspect its outline (`scene_get`) AND see how it actually looks (`render_frames`).
-        Follow `<visual_style>` across turns and update it with `style_set` when looks are approved or critiqued; see `guide("motion")` for multi-layer choreography (avoid static Ken Burns zoom slides and unrequested infographic cards).
+        Follow `<visual_style>` and the brief. Choose techniques per element and keep what needs independent motion editable. \
+        See guide("direction") for look exploration, guide("symbols") for custom artwork and guide("motion") for choreography. \
+        Use style_set for approved decisions and explicit project preferences.
 
         ## Free library, sound & verification loop
         Free 3D/textures (Poly Haven): library_search {query, kind:"model"|"texture"} → library_import {id, kind:"model"|"texture", scene?, size?} (kind MUST match!).
         Free SFX/music: sound_synth {preset, scene, at, level:-10} or sound_search → sound_import; always run mix_check {scene}.
         Updating camera/post/fog via scene_apply uses {"op":"scene","camera":...,"post":...,"fog":...} (NOT "set" on node id "post").
         Build ALL layers in one scene_create call. Fix any critic errors returned in checks immediately via scene_apply \
-        (ops: add, set, key, remove, move, duplicate, shift, scene, sound), then run ONE render_frames contact sheet (scale 0.25) across beat timestamps, then export.
+        (ops: add, set, key, remove, move, duplicate, shift, scene, sound). Start with render_frames across beat timestamps (scale 0.25). \
+        For uncertain details inspect a 1:1 crop with time and focus (node id) or region ([x,y,w,h]). Export only if requested.
         """
 
     static let overview = """
@@ -303,7 +328,7 @@ enum Guide {
             "Projects can add packs in symbols/*.json: {\"pack\":\"brand\",\"symbols\":[{\"id\":\"logo\",\"name\":\"Logo\",\"path\":\"<svg path d>\",\"rim\":\"<optional highlight path>\"}]}"
         )
         lines.append(
-            "Or use a custom silhouette inline: {\"path\":\"M…\",\"rim\":\"M…\"}. The bottom of a symbol stands on the floor."
+            "Inline paths belong in repeater items, e.g. \"items\":[{\"path\":\"M0 0 L50 100 L100 0 Z\",\"height\":100}]. These stand on the floor. For a centred 2D layer, use symbol_save then reference the result with \"type\":\"symbol\", \"symbol\":\"brand/logo\". Shape and symbol layers do not accept a path field."
         )
         lines.append("")
         lines.append("# Making your own artwork")
@@ -313,6 +338,8 @@ enum Guide {
         lines.append(
             "asset_write {\"name\":\"badge.png\",\"svg\":\"<svg …>…</svg>\",\"width\":1200} or {\"name\":\"photo.jpg\",\"base64\":\"…\"} — raster images for image layers (multi-colour illustrations, gradients, photos). SVG is rendered to PNG."
         )
+        lines.append(
+            "For hand-built textures and parametric detail, see guide(\"marks\") for repeat formulas in inline SVG.")
         lines.append("asset_import {\"path\":\"/abs/file.png\"} copies an existing file on this Mac.")
         return lines.joined(separator: "\n")
     }
@@ -348,34 +375,50 @@ enum Guide {
     ]
 
     static let direction = """
-        Start with project_get and style_get. Reuse the project look and script (script_get). Capture an existing look
-        with style_set after inspecting its frames. At a cut compare the outgoing and incoming frames, matching camera
-        direction, light, scale, type and texture unless the brief calls for contrast.
-        # Direction: decide early, build once
-        A description leaves the style open, and a full build takes long to judge. So for a new scene (or a big restyle) agree on the \
-        direction in cheap steps first, and build the real thing only after that. Skip the stages the user turned off \
-        (the chat says which, in <direction>), skip everything when they say "just build it" or ask for a small change, \
-        and never repeat a stage they already settled.
+        # Direction
+        Start with project_get and style_get. Use the script (script_get), references and approved decisions. \
+        For a new scene or a major restyle, follow only the enabled <direction> stages. Skip the stages for direct builds \
+        or small edits. Reopen a settled decision only when the user asks. Make the design judgments within each stage.
         Each stage ends with ONE question. In the in-app chat, ask it with ask_choice and stop: the user answers by clicking. \
         Elsewhere, show the renders and ask in a short message, then wait for the answer. \
         Drafts are hidden from the editor's scene list on purpose: in the chat the user sees them only on the ask_choice card \
         (they can open each option large there), so never export files or make normal scenes just to show options.
 
-        1. Brief (stage "brief"): 3 short lines on how you read the idea: mood and references, structure (beats), exact length/fps/layers/exclusions. \
+        \(ArtDirection.guide)
+
+        1. Brief (stage "brief"): Write three short paragraphs in the user’s language. Start each with a bold label for the concept, story beats and delivery specs respectively. Include mood and references, sequence, length, frame rate, layers and exclusions. \
            If `<visual_style>` is set or an existing scene is referenced, inspect it with `render_frames` / `reference_analyze` BEFORE calling `ask_choice`. \
            ask_choice with no options: the user confirms it or writes what to change.
-        2. Look (stage "look"): 2–3 style frames (when `<visual_style>` is already established, stay strictly inside its medium/palette/avoid rules and \
-           focus options on shot composition/framing rather than reinventing the look). Each is a draft scene (`look-a`, …) with at most ~10 layers; \
-           style with tokens, call `render_frames` (times:[0.5], scale 0.25) to visually verify before asking, then `ask_choice` with visual {scene:"look-a", time:0.5}. \
-           As soon as the user approves a look or critiques style, call `style_set` (`add_reference` / `add_avoid`) immediately so future chats keep it!
+        2. Look (stage "look")
+           - Pick one moment that tests the hardest visual decision in the brief. Decide what should register first and what \
+        the viewer should discover next. Use framing, relative scale, spacing, contrast or timing to direct attention.
+           - Match the intended finish in that moment. A sparse, abstract or deliberately rough design can be complete. \
+        Preserve intentional ambiguity. Where recognition matters, retain the distinctive features at the intended viewing size.
+           - Choose construction by what will change. Consider editable type for words, shapes or curves for controllable geometry, \
+        custom paths for silhouettes, artwork for surface detail, or models for changing viewpoints. Combine techniques as needed. \
+        Reuse suitable assets. Draw static details together. Separate parts that need independent motion or editing.
+           - Unless the user specifies otherwise, offer 2–3 readings of the same moment. Identify what the request and \
+        approved brief require every version to convey. Vary what is open. For an open style, the alternatives should read as different films \
+        even as small monochrome thumbnails. Respect an established look. If only one property is in question, \
+        isolate it. Describe the visible difference and its effect in one short sentence per option.
+           - Use scene_create with draft:true per option. Test token changes in its scene-local theme. Inspect alternatives side by side \
+        at the exact card times with render_frames {shots:[{scene:"look-a",times:[0.5]},{scene:"look-b",times:[0.5]}]}. \
+        At card size, what comes across without the description? If the idea depends \
+        on an action or relationship, can you see how it works and where it happens? Read any required copy. Inspect uncertain \
+        details up close. Judge each alternative as if it were the only one the user would see. Which visible cues carry \
+        the essential qualities in this treatment? Repair or replace weak options and recheck changes before presenting. \
+        Use ask_choice with visual {scene:"look-a",time:0.5} for a still at 0.5s.
+           - On feedback, preserve what worked and revise the disputed part. Keep tentative interpretations in the draft. \
+        Use style_set for approved decisions. Use add_avoid only for explicit exclusions that apply across the project.
         3. Storyboard (stage "storyboard"): in the chosen look, 3–6 beats of the scene in order as ONE still draft ("board", 1s per beat for layout inspection only) \
-           with no invented HUD/infographic labels; ask_choice with one option visual {scene:"board", times:[0.5, 1.5, …]}.
+           with no invented HUD/infographic labels. Render all proposed times together with render_frames. Review the \
+           entire board and fix weak beats. After any edit inspect all card times again. Use ask_choice with one option visual {scene:"board", times:[0.5, 1.5, …]}.
         4. Motion feel (stage "motion"): the hero element animating in 2–3 ways differing in timing and physics (`snappy`, `smooth`, `playful` or brief-specific). \
            Draft scenes "motion-a"… of 1.5–2 s. ask_choice with visual {scene:"motion-a", loop:true} per option.
-        Then build: `theme_set` the chosen tokens + update `style_set`, call `guide("motion")`, and build the real animated scene (`scene_create`): \
-        decompose each shot into independent moving foreground/midground/background/light/shadow/mask layers with bridged transitions \
-        (never leave a static Ken Burns slideshow); verify with `render_frames`, then `scene_delete {drafts:true}`.
-        Keep the stages fast: drafts are small and still, one render call per draft, no export.
+        Then build the animated scene with scene_create. Apply agreed project tokens with theme_set where appropriate. \
+        Reuse approved artwork and consult guide("motion") for choreography. Compare both sides of a cut for continuity \
+        of action, framing, light and type, preserving deliberate contrasts. Verify with render_frames, then scene_delete {drafts:true}.
+        Keep exploration focused on the decision at hand. Limit the number of shots and duration of previews. No draft exports.
         In the in-app chat, show the whole job with update_plan before stage 1 (the stages you will ask, then the build steps: \
         assets, models, animation, check) and update it as each stage is answered, so the user always sees where they are and what is left.
         """
@@ -425,7 +468,7 @@ enum Guide {
         """
 
     static let patterns = """
-        # Patterns — adapt timing to the script and project look. Pick one, then preview at the cut.
+        # Shot techniques — consult after choosing the visual idea. Adapt timing to the action and preview at the cut.
         • Match cut: carry a hero at the same normalized x/y, scale and screen velocity into the next scene. Overlap its motion by 4 frames, change only the surroundings.
         • Depth wipe: pass a near object across the lens in 8–12 frames. Cut at maximum coverage. Continue its direction on the other side, settling the distant plane last.
         • Illustrated parallax: split paper, subject, contact shadow and foreground. During a 3 s push, drift planes 1%, 3% and 7%. Keep the shadow attached and leave overscan.
@@ -497,15 +540,15 @@ enum Guide {
 
     static let motion = """
         # Motion craft (not static slideshows or generic infographics)
-        Treat Arclight as an animation studio — never turn illustrated, filmic, or narrative prompts into static slide decks, \
-        Ken Burns single-image zooms, or unrequested infographic labels/charts.
+        Choose motion that supports the brief. Preserve intentional stillness, hard cuts and graphic simplicity. \
+        The techniques below are options for shots that need depth, sustained movement or a fluid transition.
         1. Separate planes so things actually move: keep background, midground props, foreground hero/subjects, shadow plates, \
            light shafts/vignettes, and animated matte masks on separate layers (use `transparent:true` cutouts or `image_remove_bg`) \
            and animate each plane at its own depth speed (parallax) and timing.
-        2. Living atmosphere & secondary motion: keep subtle motion alive through holds (slow `wiggle`/`noise`, drifting dust/light, \
-           `effects.blur` focus pulls, `trim` reveals on strokes, `adjust.brightness`/contrast pulses, breathing scale/rotation) so a frame never freezes dead.
-        3. Motivated transitions between beats: avoid hard-cut `group` slides (`in`/`out` snapping cleanly with nothing in between). \
-           Bridge beats with sweeping light beams, animated `mask` shapes, overlapping crossfades, directional pushes, or continuous 3D camera moves.
+        2. Secondary motion: when a hold needs life, try slow `wiggle`/`noise`, drifting dust/light, `effects.blur` focus pulls, \
+           `trim` reveals on strokes or breathing scale/rotation. Keep the primary action clear.
+        3. Motivated transitions: carry an action, shape or direction across a cut. For continuous movement, bridge beats \
+           with animated `mask` shapes, overlapping crossfades, directional pushes or continuous 3D camera moves.
         4. Restrained visuals: only show screen text, cards, counters, or diagrams when the prompt explicitly asks for them.
         """
 }

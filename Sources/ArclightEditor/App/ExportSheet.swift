@@ -12,9 +12,30 @@ import SwiftUI
     var results: [URL] = []
     var error: String?
     private let stopFlag = StopFlag()
-    var running: Bool { progress.map { $0 < 1 } ?? false }
+    private(set) var running = false
 
-    func start() { progress = 0; results = []; error = nil; stopFlag.set(false) }
+    // Frame progress can reach 100% before the encoder closes, audio mixes or the output is published.
+    func start() -> Bool {
+        guard !running else { return false }
+        running = true
+        progress = 0; results = []; error = nil; stopFlag.set(false)
+        return true
+    }
+
+    func finish(error: String? = nil) {
+        self.error = error
+        progress = error == nil ? 1 : nil
+        running = false
+    }
+
+    static func verifySnapshot(at url: URL, project: Project, scenes: [Scene], all: Bool) throws {
+        let disk = try ProjectStore(url: url)
+        guard !scenes.isEmpty, project == disk.project, !all || disk.orderedScenes == scenes,
+            scenes.allSatisfy({ disk.scenes[$0.id] == $0 })
+        else { throw ModelError.invalid("The project changed. Reload the project before exporting.") }
+        for scene in scenes { try SafeName.component(scene.id, what: "scene id") }
+    }
+
     func cancel() { stopFlag.set(true) }
     var isCancelled: () -> Bool { { [stopFlag] in stopFlag.get() } }
 }
@@ -36,7 +57,15 @@ struct ExportSheet: View {
     }
     private var scale: Double { job.scale }
     enum Which: Hashable { case current, joined, separate }
-    private var which: Which { job.which }
+    private var which: Which {
+        if doc.scenes.isEmpty
+            || (!doc.scene.isDraft && doc.scenes.count < 2
+                && (job.which == .separate || !ProjectSound.plan(doc.project).enabled))
+        {
+            return .current
+        }
+        return job.which
+    }
     private var allScenes: Bool { which != .current }
     private var progress: Double? { job.progress }
     private var results: [URL] { job.results }
@@ -46,28 +75,35 @@ struct ExportSheet: View {
 
     init(doc: EditorDocument, isPresented: Binding<Bool>, which: Which? = nil) {
         self.doc = doc; job = doc.exportJob; _isPresented = isPresented
-        if let which { doc.exportJob.which = which }
+        if let which, !job.running { job.which = which }
     }
 
     var body: some View {
         let outDir = dest ?? doc.url.appendingPathComponent("exports")
-        let running = progress != nil && progress! < 1
+        let running = job.running
         VStack(alignment: .leading, spacing: 16) {
             ExportParts.header(summary)
-            VStack(spacing: 6) {
-                ForEach(Self.formats, id: \.format) { f in
-                    FormatCard(title: f.title, detail: f.detail, on: format == f.format) { format = f.format }
+            Group {
+                VStack(spacing: 6) {
+                    ForEach(Self.formats, id: \.format) { f in
+                        FormatCard(title: f.title, detail: f.detail, on: format == f.format) { format = f.format }
+                    }
                 }
-            }
-            if format == .prores || format == .png {
-                ExportParts.row("Alpha") {
-                    ThemedCheckbox(
-                        "Transparent background (for overlaying in your video editor)", isOn: $job.transparent)
+                if format == .prores || format == .png {
+                    ExportParts.row("Alpha") {
+                        ThemedCheckbox(
+                            "Transparent background (for overlaying in your video editor)", isOn: $job.transparent)
+                    }
                 }
-            }
-            sizeRow
-            if doc.scenes.count > 1 { scenesSection }
-            ExportParts.folder(outDir, dest: $job.dest)
+                sizeRow
+                if !doc.scenes.isEmpty
+                    && (doc.scenes.count > 1 || ProjectSound.plan(doc.project).enabled || doc.scene.isDraft)
+                {
+                    scenesSection
+                }
+                ExportParts.folder(outDir, dest: $job.dest)
+            }.disabled(running)
+            Text("Existing exports are kept. New copies get a numbered name.").font(UI.small).foregroundStyle(UI.dim)
             statusSection(running: running)
             footerBar(outDir: outDir, running: running)
         }
@@ -90,17 +126,31 @@ struct ExportSheet: View {
     @ViewBuilder
     private var scenesSection: some View {
         ExportParts.row("Scenes") {
-            let options: [(Which, String)] = [
-                (.current, "This scene"),
-                (.joined, "All \(doc.scenes.count), joined"),
-                (.separate, "All, separate files"),
-            ]
-            let active = options.first { $0.0 == job.which }?.1
+            let options: [(Which, String)] =
+                doc.scenes.count == 1 && !doc.scene.isDraft
+                ? [
+                    (.current, "Scene only"), (.joined, "Project master"),
+                ]
+                : [
+                    (.current, "This scene"),
+                    (.joined, "All \(doc.scenes.count), joined"),
+                    (.separate, "All, separate files"),
+                ]
+            let active = options.first { $0.0 == which }?.1
             SegmentedChoice(value: active, options: options.map(\.1)) { picked in
                 if let match = options.first(where: { $0.1 == picked }) { job.which = match.0 }
             }
         }
-        if which == .joined {
+        if doc.scene.isDraft {
+            Text("This recovery draft is excluded from all-scenes exports.").font(UI.small).foregroundStyle(UI.dim)
+                .padding(.leading, 68)
+        }
+        if ProjectSound.plan(doc.project).enabled && format != .png {
+            let scope = ProjectSound.plan(doc.project).soundtrack.isEmpty ? "Audio tails" : "Project soundtrack"
+            Text(which == .joined ? "\(scope) enabled." : "\(scope) excluded. Choose the project master to include it.")
+                .font(UI.small).foregroundStyle(UI.dim).padding(.leading, 68)
+        }
+        if which == .joined && doc.scenes.count > 1 {
             Text(
                 "One file: " + doc.scenes.map { $0.name ?? $0.id }.joined(separator: " → ")
                     + ". Drag scenes in the Scenes list to change the order."
@@ -119,6 +169,7 @@ struct ExportSheet: View {
                 Text("\(Int(progress * 100))%").font(UI.monoSmall).foregroundStyle(UI.dim).frame(width: 36)
             }
         }
+        if running && progress == 1 { Text("Finishing export…").font(UI.small).foregroundStyle(UI.dim) }
         if let error { Text(error).font(UI.small).foregroundStyle(UI.danger).textSelection(.enabled) }
         if !results.isEmpty {
             ExportParts.results(count: results.count) {
@@ -147,10 +198,11 @@ struct ExportSheet: View {
                 .help(
                     "Writes the frame at the playhead (\(String(format: "%.2f", doc.viewTime))s) as one PNG — e.g. for a thumbnail"
                 )
+                .disabled(running || doc.isEmptyWorkspace)
             Button("Export") { run(outDir) }.buttonStyle(PillButtonStyle(primary: true)).keyboardShortcut(
                 .defaultAction
             )
-            .disabled(running)
+            .disabled(running || doc.isEmptyWorkspace)
         }
     }
 
@@ -168,55 +220,68 @@ struct ExportSheet: View {
     ]
 
     private var summary: String {
-        let fps = doc.fps, d = allScenes ? doc.scenes.reduce(0) { $0 + $1.duration } : doc.scene.duration
-        let frames = Int((d * fps).rounded(.up))
+        let scenes = allScenes ? doc.scenes : [doc.scene]
+        guard let first = scenes.first, !doc.isEmptyWorkspace else { return "No scene to export" }
+        let fps = first.fps ?? doc.project.fps
+        let rates = scenes.map { which == .joined ? fps : ($0.fps ?? doc.project.fps) }
+        guard rates.allSatisfy({ $0 > 0 && $0 <= SafeNumber.maxFPS }),
+            scenes.allSatisfy({ $0.duration >= 0 && $0.duration <= SafeNumber.maxDuration })
+        else { return "Check the project’s frame rate and scene durations." }
+        let counts = zip(scenes, rates).map { max(1, Int(($0.duration * $1).rounded(.up))) }
+        let seconds = zip(counts, rates).reduce(0.0) { $0 + Double($1.0) / $1.1 }
+        let rate = Set(rates).count > 1 ? "mixed fps" : "\(fmt(fps)) fps"
         let what =
-            which == .joined
-            ? "\(doc.scenes.count) scenes in one file"
-            : allScenes ? "\(doc.scenes.count) scenes" : "“\(doc.scene.name ?? doc.scene.id)”"
-        return "\(what) · \(fmt((d * 100).rounded() / 100)) s · \(frames) frames at \(fmt(fps)) fps"
-            + ((allScenes ? doc.scenes : [doc.scene]).contains { !$0.audibleClips.isEmpty } && format != .png
-                ? " · with audio" : "")
+            which == .joined ? "Project master" : allScenes ? "\(scenes.count) scenes" : "“\(first.name ?? first.id)”"
+        let sound =
+            scenes.contains { !$0.audibleClips.isEmpty }
+            || (which == .joined && !ProjectSound.plan(doc.project).soundtrack.isEmpty)
+        return "\(what) · \(fmt((seconds * 100).rounded() / 100)) s · \(counts.reduce(0,+)) frames at \(rate)"
+            + (sound && format != .png ? " · with audio" : "")
     }
 
     private func still(_ dir: URL) {
-        guard doc.saveNow().succeeded else { return }
+        guard !doc.isEmptyWorkspace, doc.saveNow().succeeded, job.start() else { return }
         let scene = doc.scene, project = doc.project, assets = doc.assets, t = doc.viewTime, sc = scale,
             alpha = transparent && format != .mp4
-        job.error = nil
-        let job = job
+        let job = job, stop = job.isCancelled, root = doc.url
         DispatchQueue.global(qos: .userInitiated).async {
             do {
-                let u = try Exporter(renderer: try Renderer()).exportStill(
+                try ExportJob.verifySnapshot(at: root, project: project, scenes: [scene], all: false)
+                let ex = Exporter(renderer: try Renderer(), collisionPolicy: .keepBoth)
+                ex.isCancelled = stop
+                let u = try ex.exportStill(
                     scene: scene, project: project, assets: assets, time: t,
                     to: dir.appendingPathComponent("\(scene.id)@\(String(format: "%.2f", t))s.png"), scale: sc,
                     transparent: alpha)
                 DispatchQueue.main.async {
-                    job.results = [u]; job.progress = 1
+                    job.results = [u]; job.finish()
                 }
-            } catch { DispatchQueue.main.async { job.error = "\(error)" } }
+            } catch is CancellationError {
+                DispatchQueue.main.async { job.finish(error: "Export cancelled.") }
+            } catch { DispatchQueue.main.async { job.finish(error: "\(error)") } }
         }
     }
 
     private func run(_ dir: URL) {
-        guard doc.saveNow().succeeded else { return }
+        guard !doc.isEmptyWorkspace, doc.saveNow().succeeded, job.start() else { return }
         let scenes = allScenes ? doc.scenes : [doc.scene]
-        let project = doc.project, assets = doc.assets, joined = which == .joined && scenes.count > 1
+        let project = doc.project, assets = doc.assets, joined = which == .joined
+        let format = self.format, root = doc.url, all = allScenes
         let joinedName = Exporter.joinedName(project.name)
         var o = ExportOptions(); o.format = format; o.scale = scale
         if format == .prores || format == .png { o.transparent = transparent }
-        job.start()
+        let options = o
         doc.busy = "Exporting…"
         let d = doc, job = job, stop = job.isCancelled
         DispatchQueue.global(qos: .userInitiated).async {
             do {
-                let ex = Exporter(renderer: try Renderer())
+                try ExportJob.verifySnapshot(at: root, project: project, scenes: scenes, all: all)
+                let ex = Exporter(renderer: try Renderer(), collisionPolicy: .keepBoth)
                 ex.isCancelled = stop
-                var out: [URL] = []
                 if joined {
                     let r = try ex.export(
                         scenes: scenes, project: project, assets: assets,
-                        to: dir.appendingPathComponent("\(joinedName).\(format.ext)"), options: o
+                        to: dir.appendingPathComponent("\(joinedName).\(format.ext)"), options: options
                     ) { f, n in
                         if f % 5 == 0 || f == n {
                             let p = Double(f) / Double(n)
@@ -225,14 +290,14 @@ struct ExportSheet: View {
                             }
                         }
                     }
-                    out.append(r.url)
+                    DispatchQueue.main.async { job.results.append(r.url) }
                 }
                 for (i, s) in (joined ? [] : scenes).enumerated() {
                     if stop() { throw CancellationError() }
                     let r = try ex.export(
                         scene: s, project: project, assets: assets,
                         to: dir.appendingPathComponent("\(Self.fileName(s, at: i, of: scenes.count)).\(format.ext)"),
-                        options: o
+                        options: options
                     ) { f, n in
                         if f % 5 == 0 || f == n {
                             let p = (Double(i) + Double(f) / Double(n)) / Double(scenes.count)
@@ -241,18 +306,18 @@ struct ExportSheet: View {
                             }
                         }
                     }
-                    out.append(r.url)
+                    DispatchQueue.main.async { job.results.append(r.url) }
                 }
                 DispatchQueue.main.async {
-                    job.results = out; job.progress = 1; d.busy = nil; d.flash("Export finished")
+                    job.finish(); d.busy = nil; d.flash("Export finished")
                 }
             } catch is CancellationError {
                 DispatchQueue.main.async {
-                    job.error = "Export cancelled."; job.progress = nil; d.busy = nil; d.flash("Export cancelled")
+                    job.finish(error: "Export cancelled."); d.busy = nil; d.flash("Export cancelled")
                 }
             } catch {
                 DispatchQueue.main.async {
-                    job.error = "\(error)"; job.progress = nil; d.busy = nil
+                    job.finish(error: "\(error)"); d.busy = nil
                 }
             }
         }
