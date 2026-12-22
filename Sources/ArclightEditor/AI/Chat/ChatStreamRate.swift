@@ -30,7 +30,7 @@ struct ChatStreamRate {
         case .toolEnd(let id, _, _, _):
             tools.remove(id)
             resetWindow()
-        case .approval, .choice, .notice, .plan, .usage:
+        case .approval, .choice, .notice, .reviewHeld, .plan, .usage:
             resetWindow()
         }
     }

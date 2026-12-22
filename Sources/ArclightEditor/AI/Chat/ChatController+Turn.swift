@@ -98,6 +98,7 @@ extension ChatController {
                 "Plan: \($0.goal.prefix(240)) · Next: \($0.current?.title.prefix(200) ?? "done")"
             },
             told, current.prompt(after: reuse != nil && !needsHandoff ? sentContext : nil),
+            transcript.pendingReview?.context,
             connection.needsModelGuidance ? ChatPrompt.modelGuidance(turnModel, acp: false) : nil,
         ].compactMap { $0 }.joined(separator: "\n")
         editorApproval = EditorApproval(project: project) { [weak self] card, reply in

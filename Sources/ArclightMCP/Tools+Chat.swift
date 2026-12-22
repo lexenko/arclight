@@ -12,7 +12,7 @@ extension MCPServer {
             do { choice = try ChatChoice.parse(id: "check", input: args) } catch { throw ToolError("\(error)") }
             try validatePreviews(choice)
             return text(
-                "Shown to the user as a card in the chat. Stop now: end your turn without more tools or text. Their answer arrives as the next message."
+                "Submitted to Arclight. Art review may withhold the card. Stop now without more tools or text. Only an explicit choice response counts as an answer."
             )
         }
     }

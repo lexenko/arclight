@@ -57,7 +57,19 @@ struct ChatRow: View, Equatable {
         case .thinking: ChatThinkingRow(item: item, live: live && item.duration == nil)
         case .tool: ChatToolRow(item: item)
         case .notice:
-            Text(item.text).font(UI.small).foregroundStyle(UI.dim).frame(maxWidth: .infinity, alignment: .leading)
+            if let hold = item.reviewHold {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(hold.message).foregroundStyle(UI.label2)
+                    if !hold.feedback.isEmpty {
+                        DisclosureGroup("Review notes") {
+                            Text(hold.feedback).textSelection(.enabled).lineSpacing(3)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }.font(UI.small).foregroundStyle(UI.label2).frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Text(item.text).font(UI.small).foregroundStyle(UI.dim).frame(maxWidth: .infinity, alignment: .leading)
+            }
         case .choice, .approval: EmptyView()
         case .error:
             HStack(alignment: .top, spacing: 6) {

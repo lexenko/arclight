@@ -254,6 +254,7 @@ struct ChatProgress: View {
     }
 
     private func statusLine(_ plan: ChatPlan, activity: String?) -> String {
+        if !chat.running, let hold = chat.transcript.pendingReview { return hold.title }
         if plan.isComplete { return "All \(plan.steps.count) steps done" }
         if chat.waitingForChoice || (plan.waiting && !chat.running) { return "Waiting for your answer below" }
         let step = plan.current?.title ?? ""
@@ -263,7 +264,9 @@ struct ChatProgress: View {
     }
 
     @ViewBuilder private func statusIcon(_ plan: ChatPlan, activity: String?) -> some View {
-        if plan.isComplete {
+        if !chat.running, chat.transcript.pendingReview != nil {
+            Image(systemName: "exclamationmark.circle").font(.system(size: 10)).foregroundStyle(UI.warning)
+        } else if plan.isComplete {
             Image(systemName: "checkmark.circle.fill").font(.system(size: 10)).foregroundStyle(UI.success)
         } else if chat.waitingForChoice || (plan.waiting && !chat.running) {
             Image(systemName: "hand.raised.fill").font(.system(size: 9)).foregroundStyle(UI.warning)

@@ -168,8 +168,11 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
                 onEvent(.choice(card))
                 return
             }
+            func hold(_ reason: ReviewHold.Reason, feedback: String = "") {
+                onEvent(.reviewHeld(ReviewHold(stage: card.stage, reason: reason, draft: card, feedback: feedback)))
+            }
             guard cliSession != nil else {
-                onEvent(.notice("Independent review needs an active session. Ask to retry the review."))
+                hold(.unavailable)
                 return
             }
             let id = UUID().uuidString
@@ -181,11 +184,10 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
                 try Task.checkCancellation()
                 onEvent(.toolEnd(id: id, ok: false, summary: "Independent visual review unavailable.", image: nil))
                 if case VisualReview.Failure.stale = error {
-                    onEvent(
-                        .notice("The draft changed during review. Ask for a new preview to review the latest version."))
-                    return
+                    hold(.stale)
+                } else {
+                    hold(.unavailable)
                 }
-                onEvent(.notice("Independent review could not finish. The draft is saved. Ask to retry the review."))
                 return
             }
             try Task.checkCancellation()
@@ -196,11 +198,7 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
             }
             guard pass == 0 else {
                 onEvent(.toolEnd(id: id, ok: false, summary: revision.feedback, image: nil))
-                onEvent(
-                    .notice(
-                        "The revised draft did not pass art review. It is saved for another pass. "
-                            + "Ask to revise it to continue.\n" + revision.feedback
-                    ))
+                hold(.rejected, feedback: revision.feedback)
                 return
             }
             onEvent(
@@ -212,7 +210,7 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
             guard let replacement = delivery.card, replacement.stage == card.stage,
                 VisualReview(replacement, brief: brief) != nil
             else {
-                onEvent(.notice("The revision ended without a reviewable replacement for this stage."))
+                hold(.missingReplacement, feedback: revision.feedback)
                 return
             }
         }

@@ -55,6 +55,7 @@ public enum ChatEvent: Sendable, Equatable {
     case toolStart(id: String, name: String, input: String)
     case toolEnd(id: String, ok: Bool, summary: String, image: Data?)
     case notice(String)
+    case reviewHeld(ReviewHold)
     case choice(ChatChoice)
     case approval(ChatApproval)
     case plan(ChatPlan)
@@ -83,6 +84,7 @@ public struct ChatItem: Codable, Equatable, Identifiable, Sendable {
     public var sceneRevisionsAfter: [String: Int]?
     public var historyCount: Int?
     public var preservesChoice: Bool?
+    public var reviewHold: ReviewHold?
 
     public init(
         id: String = UUID().uuidString, kind: Kind, text: String, tool: String? = nil, input: String? = nil,
@@ -96,6 +98,6 @@ public struct ChatItem: Codable, Equatable, Identifiable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case id, kind, text, tool, input, ok, choice, approval, attachments, started, duration, created, checkpoint
-        case historyCount, preservesChoice, sceneRevisionsAfter
+        case historyCount, preservesChoice, sceneRevisionsAfter, reviewHold
     }
 }

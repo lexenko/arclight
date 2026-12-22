@@ -68,16 +68,16 @@ import Testing
         _ = try run(server, "render_frames", ["shots": [["scene": "good", "times": [0.5]]]])
         #expect(throws: ToolError.self) { try ask("good", [0, 0.5, 1]) }
         _ = try run(server, "render_frames", ["scene": "good", "times": [0, 1]])
-        #expect(try ask("good", [0, 0.5, 1]).contains("Shown"))
+        #expect(try ask("good", [0, 0.5, 1]).contains("Submitted"))
         _ = try run(
             server, "scene_apply", ["scene": "good", "ops": [["op": "set", "id": "title", "text": "Updated"]]])
         #expect(throws: ToolError.self) { try ask("good", [0.5]) }
         _ = try run(server, "render_frames", ["scene": "good", "times": [0.5]])
-        #expect(try ask("good", [0.5]).contains("Shown"))
+        #expect(try ask("good", [0.5]).contains("Submitted"))
         _ = try run(server, "history", ["scene": "good", "revert_to": 1])
         #expect(throws: ToolError.self) { try ask("good", [0.5]) }
         _ = try run(server, "render_frames", ["scene": "good", "times": [0.5]])
-        #expect(try ask("good", [0.5]).contains("Shown"))
+        #expect(try ask("good", [0.5]).contains("Submitted"))
 
         var timed = Scene(id: "timed", duration: 2)
         timed.draft = true
@@ -92,7 +92,7 @@ import Testing
         let store = try ProjectStore(url: tp.url)
         try store.save(scene: timed)
         _ = try run(server, "render_frames", ["scene": "timed", "times": [0.5]])
-        #expect(try ask("timed", [0.5]).contains("Shown"))
+        #expect(try ask("timed", [0.5]).contains("Submitted"))
         #expect(throws: (any Error).self) { try ask("timed", [0.5, 1.5]) }
         #expect(try run(server, "project_check", ["drafts": true]).contains("timed/mark"))
     }

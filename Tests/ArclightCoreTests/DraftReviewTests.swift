@@ -228,13 +228,13 @@ import Testing
         try call("render_frames", ["scene": "strip", "times": [2.5, 1.5, 0.5]])
         #expect(throws: ToolError.self) { try call("ask_choice", ask) }
         try call("render_frames", ["shots": [["scene": "strip", "times": [0, 0.5, 1.5, 2.5]]]])
-        #expect(try call("ask_choice", ask).contains("Shown"))
+        #expect(try call("ask_choice", ask).contains("Submitted"))
         try call("scene_apply", ["scene": "strip", "ops": [["op": "set", "id": "title", "text": "Change"]]])
         try call("render_frames", ["scene": "strip", "times": [2.5]])
         #expect(throws: ToolError.self) { try call("ask_choice", ask) }
         let full = try call("render_frames", ["scene": "strip", "times": [0.5, 1.5, 2.5]])
         #expect(full.contains("100%"))
-        #expect(try call("ask_choice", ask).contains("Shown"))
+        #expect(try call("ask_choice", ask).contains("Submitted"))
     }
 
     @Test func compositionHintIsAdvisoryAndRequiresRepeatedPixels() throws {
@@ -295,7 +295,7 @@ import Testing
         try call("render_frames", ["scene": "tilt", "times": [1.7, 0.6, 0]])
         #expect(throws: ToolError.self) { try call("ask_choice", input) }
         try call("render_frames", ["scene": "tilt", "times": [0, 0.6, 1.7]])
-        #expect(try call("ask_choice", input).contains("Shown"))
+        #expect(try call("ask_choice", input).contains("Submitted"))
         let choice = try ChatChoice.parse(id: "x", input: input)
         #expect(choice.resultText(.init(picked: ["a"])).contains("1.7"))
         let blind = try #require(VisualReview(choice, brief: "secret", firstPass: true))

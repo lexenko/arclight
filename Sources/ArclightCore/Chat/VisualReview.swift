@@ -13,7 +13,9 @@ extension ChatTranscript {
 
     /// Keep the author's presentation, tool calls and private reasoning out of the second opinion.
     public var visualBrief: String {
-        let start = items.lastIndex { $0.kind == .user } ?? items.startIndex
+        // A short retry or status question must not replace the brief that led to the hold.
+        let end = reviewRange?.lowerBound ?? items.endIndex
+        let start = items[..<end].lastIndex { $0.kind == .user } ?? items.startIndex
         var notes: [String] = []
         for item in items[start...] {
             if item.kind == .user {

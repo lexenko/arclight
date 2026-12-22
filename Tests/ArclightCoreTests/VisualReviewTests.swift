@@ -251,6 +251,15 @@ import Testing
                     ;;
                 *)
                     echo '{"type":"thread.started","thread_id":"author"}'
+                    case "$input" in *'Why are you stuck?'*)
+                        case "$*" in *'resume author'*) ;; *) exit 20 ;; esac
+                        echo "$input" | grep -q 'Look card withheld' || exit 21
+                        echo "$input" | grep -q 'stock palette' || exit 22
+                        echo "$input" | grep -q 'No choice was presented' || exit 23
+                        echo '{"type":"item.completed","item":{"id":"status","type":"agent_message","text":"Art review requested a revision."}}'
+                        echo '{"type":"turn.completed","usage":{"input_tokens":15,"output_tokens":6}}'
+                        exit 0 ;;
+                    esac
                     version=initial
                     n=100
                     case "$*" in *'resume author'*)
@@ -294,17 +303,30 @@ import Testing
             !sink.events.contains {
                 if case .text = $0 { return true }; return false
             })
-        let notices = sink.events.filter {
-            if case .notice = $0 { return true }; return false
+        var transcript = ChatTranscript()
+        for event in sink.events { transcript.apply(event) }
+        #expect((transcript.pendingReview != nil) == withheld)
+        if withheld {
+            #expect(transcript.pendingChoice == nil)
+            let hold = try #require(transcript.pendingReview)
+            #expect(hold.draft?.question == (revised ? "revised" : "initial"))
+            #expect(hold.reason == (mode == "fail" ? .unavailable : .rejected))
+            #expect(hold.context.contains("No choice was presented"))
         }
-        #expect(notices.isEmpty == !withheld)
         let reasons = ["palette": "stock palette", "reject": "Missing consequence.", "craft": "Broken outline"]
         if let reason = reasons[mode] {
-            #expect(
-                notices.contains {
-                    if case .notice(let text) = $0 { return text.contains(reason) }
-                    return false
-                })
+            #expect(transcript.pendingReview?.context.contains(reason) == true)
+        }
+        if mode == "palette" {
+            let followup = Events()
+            try await backend.send(
+                "Why are you stuck?", attachments: [], context: transcript.pendingReview?.context,
+                reviewBrief: transcript.visualBrief
+            ) { followup.add($0) }
+            #expect(followup.events.contains(.text("Art review requested a revision.")))
+            for event in followup.events { transcript.apply(event) }
+            #expect(transcript.pendingReview?.stage == .look)
+            #expect(transcript.pendingChoice == nil)
         }
         let paths = try String(contentsOf: trace, encoding: .utf8).split(separator: "\n").filter { $0.first == "/" }
         #expect(paths.count == (mode == "off" ? 0 : revised ? 2 : 1))

@@ -31,6 +31,7 @@ public struct ChatTranscript: Codable, Equatable, Sendable {
         name = try c.decodeIfPresent(String.self, forKey: .name)
         turns = (try? c.decodeIfPresent([ChatTurn].self, forKey: .turns)) ?? []
         deduplicateIDs()
+        restoreLegacyReviewHolds()
     }
 
     private mutating func deduplicateIDs() {
@@ -227,6 +228,11 @@ public struct ChatTranscript: Codable, Equatable, Sendable {
                 if let t = items[i].created { items[i].duration = max(0, now.timeIntervalSince(t)) }
             }
         case .notice(let s): items.append(ChatItem(kind: .notice, text: s, created: now))
+        case .reviewHeld(let hold):
+            var item = ChatItem(kind: .notice, text: hold.message, created: now)
+            item.reviewHold = hold
+            items.append(item)
+            plan?.waiting = false
         case .choice(var c):
             if items.contains(where: { $0.id == c.id }) {
                 let base = c.id
