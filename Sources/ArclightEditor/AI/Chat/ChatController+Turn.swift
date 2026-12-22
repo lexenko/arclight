@@ -211,7 +211,8 @@ extension ChatController {
                 transcript.cliSession = b.cliSession
             }
             if let error {
-                if let id = transcript.turns.last?.item,
+                // Review already consumed this answer. Resume the draft instead of reopening the brief.
+                if transcript.pendingReview == nil, let id = transcript.turns.last?.item,
                     transcript.items.contains(where: { $0.id == id && $0.kind == .choice })
                 {
                     transcript.clearAnswer(id)

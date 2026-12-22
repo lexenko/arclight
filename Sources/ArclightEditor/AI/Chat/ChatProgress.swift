@@ -123,6 +123,9 @@ enum ChatToolNames {
     }
 
     static func action(_ item: ChatItem, live: Bool) -> String {
+        if live, item.tool == "visual_review", let step = item.input {
+            return "Reviewing " + step
+        }
         if origin(item) == .skill { return live ? "Reading Arclight skill" : "Read Arclight skill" }
         return live ? doing(item.tool ?? "") : done(item.tool ?? "")
     }

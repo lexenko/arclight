@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 extension ChatTranscript {
@@ -36,6 +37,9 @@ extension ChatTranscript {
 }
 
 struct VisualReview {
+    // The blind reading is reconciled once. Only subsequent rejections consume this budget.
+    static let maxCorrections = 3
+
     struct Finding: Codable {
         let frame: Int
         let problem: String
@@ -218,7 +222,8 @@ struct VisualReview {
         }
     }
 
-    func render(project: URL, directory: URL) throws -> [String: Int] {
+    func render(project: URL, directory: URL) throws -> (revisions: [String: Int], fingerprint: Data) {
+        var digest = SHA256()
         let store = try ProjectStore(url: project)
         let renderer = try Renderer()
         var revisions: [String: Int] = [:]
@@ -232,10 +237,11 @@ struct VisualReview {
                     scene: scene, project: store.project, assets: store.assetsURL,
                     time: sample.time, scale: min(1, 1024 / Double(max(w, h))))
                 guard let data = ContactSheet.jpeg(image, quality: 0.91) else { throw Failure.invalid }
+                digest.update(data: data)
                 try data.write(to: directory.appendingPathComponent("\(i).jpg"))
             }
         }
-        return revisions
+        return (revisions, Data(digest.finalize()))
     }
 
     struct Revision {
@@ -272,7 +278,7 @@ struct VisualReview {
             }
         }
         // A coherent but wrong reading may produce no drawing complaints. Only the author
-        // can compare the blind reading with the brief before the one permitted resubmission.
+        // can compare the blind reading with the brief before verification.
         if pass == .readLooks {
             guard let readings = verdict.readings, readings.count == choice.options.count else { throw Failure.invalid }
             for (i, text) in readings.enumerated() {
@@ -300,7 +306,13 @@ struct VisualReview {
         let data = try JSONEncoder().encode(observations)
         let compare: String
         switch pass {
-        case .verify: compare = ""
+        case .verify:
+            compare = """
+                Fix the cited defects in the actual artwork or motion. Keep successful shots and the intended \
+                action intact. If a previous fix failed, change the construction or staging. Check the result \
+                at the failing times and between them. Do not hide a problem by moving sample times, removing \
+                an option, changing the description or resubmitting unchanged frames.
+                """
         case .readLooks:
             compare = """
                 The viewer did not see the brief. Check each reading separately against what this moment must \

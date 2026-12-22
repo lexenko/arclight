@@ -16,7 +16,7 @@ This first 0.2 beta focuses on the picture. The new sound design workflow is pla
 
 - Chat compares draft stills together before asking you to choose a look. A small grayscale view helps the agent judge whether the compositions read differently. Edits invalidate earlier previews.
 - Storyboard review checks the proposed frames in order. The agent can inspect details at a larger scale and check for missing artwork before presenting a sequence.
-- Codex CLI users can enable **Independent art review** in **Settings → Chat & AI**. A separate session reads the images without the brief. The artist gets one revision before a check against the brief. This option is off by default and uses extra time and account quota.
+- Codex CLI users can enable **Independent art review** in **Settings → Chat & AI**. A separate session reads the images without the brief. After checking against the brief, Arclight automatically corrects and reviews drafts up to three times. Repeated rejected frames pause the loop. You can inspect the saved draft and continue from chat. This option is off by default and uses extra time and account quota.
 
 ### Reviewing the work
 

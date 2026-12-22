@@ -160,8 +160,8 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         var delivery = Delivery(reviewingEnabled: reviewBrief != nil)
         try await author(prompt, images: images, delivery: &delivery, onEvent: onEvent)
         guard let brief = reviewBrief else { return }
-        // A single revision, then a second reading. Never let a critic approve a user decision.
-        for pass in 0...1 {
+        // One blind reading, then independent checks against the same brief after each resubmission.
+        for pass in 0...(1 + VisualReview.maxCorrections) {
             try Task.checkCancellation()
             guard let card = delivery.card else { return }
             guard let review = VisualReview(card, brief: brief, firstPass: pass == 0) else {
@@ -176,37 +176,55 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
                 return
             }
             let id = UUID().uuidString
-            onEvent(.toolStart(id: id, name: "visual_review", input: card.stage.label))
-            let revision: VisualReview.Revision?
+            let step =
+                pass < 2
+                ? card.stage.label : "\(card.stage.label) · correction \(pass - 1) of \(VisualReview.maxCorrections)"
+            onEvent(.toolStart(id: id, name: "visual_review", input: step))
+            let result: Inspection
             do {
-                revision = try await inspect(review, delivery: &delivery, onEvent: onEvent)
-            } catch {
+                result = try await inspect(review, blind: pass == 0, delivery: &delivery, onEvent: onEvent)
                 try Task.checkCancellation()
+            } catch {
                 onEvent(.toolEnd(id: id, ok: false, summary: "Independent visual review unavailable.", image: nil))
                 if case VisualReview.Failure.stale = error {
                     hold(.stale)
                 } else {
                     hold(.unavailable)
                 }
+                try Task.checkCancellation()
                 return
             }
-            try Task.checkCancellation()
-            guard let revision else {
+            let revision: VisualReview.Revision
+            switch result {
+            case .passed:
                 onEvent(.toolEnd(id: id, ok: true, summary: "No redraw requested.", image: nil))
                 onEvent(.choice(card))
                 return
+            case .repeated(let feedback):
+                onEvent(.toolEnd(id: id, ok: false, summary: "Previously rejected frames.", image: nil))
+                hold(.repeated, feedback: feedback)
+                return
+            case .revise(let notes):
+                revision = notes
             }
-            guard pass == 0 else {
+            guard pass <= VisualReview.maxCorrections else {
                 onEvent(.toolEnd(id: id, ok: false, summary: revision.feedback, image: nil))
-                hold(.rejected, feedback: revision.feedback)
+                hold(.limit, feedback: revision.feedback)
                 return
             }
-            onEvent(
-                .toolEnd(
-                    id: id, ok: true, summary: "Returned to the artist for revision.\n" + revision.feedback, image: nil)
-            )
+            let action =
+                pass == 0
+                ? "Checking the viewer’s reading against the brief."
+                : "Revising automatically · \(pass) of \(VisualReview.maxCorrections)"
+            onEvent(.toolEnd(id: id, ok: true, summary: action + "\n" + revision.feedback, image: nil))
             delivery.card = nil
-            try await author(revision.prompt, images: [], delivery: &delivery, onEvent: onEvent)
+            do {
+                try await author(revision.prompt, images: [], delivery: &delivery, onEvent: onEvent)
+            } catch {
+                // Retain the last reviewed draft even when the author hits a quota limit or is stopped.
+                hold(.missingReplacement, feedback: revision.feedback)
+                throw error
+            }
             guard let replacement = delivery.card, replacement.stage == card.stage,
                 VisualReview(replacement, brief: brief) != nil
             else {
@@ -221,6 +239,8 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         var card: ChatChoice?
         var usage = ChatUsage(scope: .turn)
         var reviewerText = ""
+        // Scoped to this request. A manual retry may have new instructions or a changed brief.
+        var rejectedFrames: [Data: String] = [:]
         mutating func receive(_ event: ChatEvent, reviewing: Bool, emit: (ChatEvent) -> Void) {
             guard reviewingEnabled else { emit(event); return }
             switch event {
@@ -254,16 +274,21 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         }
     }
 
+    private enum Inspection {
+        case passed, revise(VisualReview.Revision), repeated(String)
+    }
+
     private func inspect(
-        _ review: VisualReview, delivery: inout Delivery,
+        _ review: VisualReview, blind: Bool, delivery: inout Delivery,
         onEvent: @escaping @Sendable (ChatEvent) -> Void
-    ) async throws -> VisualReview.Revision? {
+    ) async throws -> Inspection {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("art-review-\(UUID().uuidString)")
         try FileManager.default.createDirectory(
             at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: dir) }
         let project = URL(fileURLWithPath: projectPath)
-        let revisions = try review.render(project: project, directory: dir)
+        let (revisions, fingerprint) = try review.render(project: project, directory: dir)
+        if let feedback = delivery.rejectedFrames[fingerprint] { return .repeated(feedback) }
         try JSONEncoder().encode(review.schema).write(to: dir.appendingPathComponent("response.json"))
         let images = review.frames.indices.map { dir.appendingPathComponent("\($0).jpg").path }
         delivery.reviewerText = ""
@@ -273,7 +298,9 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         let store = try ProjectStore(url: project)
         for (id, rev) in revisions where try store.scene(id).rev != rev { throw VisualReview.Failure.stale }
         let lastMessage = try? String(contentsOf: dir.appendingPathComponent("result.json"), encoding: .utf8)
-        return try review.revision(lastMessage ?? delivery.reviewerText)
+        guard let revision = try review.revision(lastMessage ?? delivery.reviewerText) else { return .passed }
+        if !blind { delivery.rejectedFrames[fingerprint] = revision.feedback }
+        return .revise(revision)
     }
 
     func reviewArguments(images: [String]) -> [String] {

@@ -3,7 +3,7 @@ import Foundation
 /// A submitted draft is not an answerable choice until the editor receives a choice event.
 public struct ReviewHold: Codable, Equatable, Sendable {
     public enum Reason: String, Codable, Sendable {
-        case rejected, unavailable, stale, missingReplacement
+        case rejected, unavailable, stale, missingReplacement, repeated, limit
     }
 
     public let stage: ChatChoice.Stage
@@ -14,7 +14,7 @@ public struct ReviewHold: Codable, Equatable, Sendable {
 
     public var title: String {
         switch reason {
-        case .rejected, .missingReplacement: "\(stage.label) needs revision"
+        case .rejected, .missingReplacement, .repeated, .limit: "\(stage.label) needs revision"
         case .stale: "\(stage.label) preview changed"
         case .unavailable: "\(stage.label) review interrupted"
         }
@@ -22,14 +22,17 @@ public struct ReviewHold: Codable, Equatable, Sendable {
 
     public var message: String {
         switch reason {
-        case .rejected: "Art review found problems after one revision. No choice is pending."
+        case .rejected: "Art review found problems with the revised draft. No choice is pending."
+        case .repeated: "The same frames already failed review. Paused before spending more quota on them."
+        case .limit:
+            "Art review still found problems after \(VisualReview.maxCorrections) automatic corrections. Paused to limit account usage."
         case .missingReplacement: "The revision ended without a replacement to review. No choice is pending."
         case .stale: "The draft changed during review. Render the latest version to continue."
         case .unavailable: "Art review could not finish. The draft is saved for another attempt."
         }
     }
 
-    public var needsRevision: Bool { reason == .rejected || reason == .missingReplacement }
+    public var needsRevision: Bool { reason != .unavailable && reason != .stale }
 
     public var retryRequest: String {
         needsRevision
