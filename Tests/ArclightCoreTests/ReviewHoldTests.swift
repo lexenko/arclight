@@ -31,6 +31,7 @@ import Testing
         #expect(chat.visualBrief.contains("Show the signal moving."))
         #expect(chat.visualBrief.contains("One continuous shot."))
         #expect(!chat.visualBrief.contains("Unrelated"))
+        #expect(!chat.visualBrief.contains(hold.retryRequest))
         #expect(!chat.visualBrief.contains("A or B"))
         #expect(!chat.visualBrief.contains("vanishes"))
         chat.apply(.choice(.init(id: "pick", stage: .look, question: "Choose")))

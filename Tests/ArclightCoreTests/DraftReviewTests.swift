@@ -298,10 +298,10 @@ import Testing
         #expect(try call("ask_choice", input).contains("Submitted"))
         let choice = try ChatChoice.parse(id: "x", input: input)
         #expect(choice.resultText(.init(picked: ["a"])).contains("1.7"))
-        let blind = try #require(VisualReview(choice, brief: "secret", firstPass: true))
+        let blind = try #require(VisualReview(choice, brief: "secret"))
         #expect(blind.frames.map(\.time) == [0, 0.6, 1.7])
-        #expect(!blind.prompt.contains("secret"))
-        #expect(blind.prompt.contains("What changed"))
+        #expect(!blind.readingPrompt.contains("secret"))
+        #expect(blind.readingPrompt.contains("What changed"))
         #expect(VisualReview(choice, brief: "Action")?.frames.count == 3)
         try call("scene_apply", ["scene": "tilt", "ops": [["op": "set", "id": "word", "text": "New"]]])
         #expect(throws: ToolError.self) { try call("ask_choice", input) }

@@ -408,7 +408,9 @@ enum Guide {
         short playable study of ONE change (about 2 s). Animate the action in editable layers. Generate only the \
         artwork you need for them. A camera drift over finished art cannot demonstrate a change in the subject. \
         Show the lead-in, decisive instant and consequence. Hold the result. Render these three distinct times \
-        together in order with render_frames per draft, then ask_choice with visual \
+        together in order. Use one render_frames call with shots across drafts where possible. Include \
+        neighbours of tricky contacts on the same sheet. Extra samples are allowed. If the scene is unchanged, \
+        reuse the sheet and select the three tested times for ask_choice with visual \
         {scene:"look-a",loop:true,times:[0.2,0.9,1.8]} using your actual times. In the note explain what carries \
         into the next shot. Timing choices can wait for Motion. For open alternatives that share the same \
         blocking after stripping away surface, font and palette, restage the weaker one before asking.

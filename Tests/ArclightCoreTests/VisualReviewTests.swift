@@ -88,8 +88,7 @@ import Testing
         #expect(brief.contains("Glare"))
         #expect(!brief.contains("private"))
         let review = try #require(VisualReview(card, brief: brief))
-        let blind = try #require(VisualReview(card, brief: brief, firstPass: true))
-        #expect(!blind.prompt.contains("Bright enamel"))
+        #expect(!review.readingPrompt.contains("Bright enamel"))
         let good = checked(#"{"findings":[],"readings":["A workshop"]}"#, count: 1)
         let stock = good.replacingOccurrences(of: #""stock":false"#, with: #""stock":true"#)
             .replacingOccurrences(of: "Loses the unpainted brass", with: "No loss on glazed tiles")
@@ -97,11 +96,10 @@ import Testing
         #expect(try review.revision(good) == nil)
         #expect(try review.revision(stock)?.feedback.contains("shop at 0.0s (stock palette)") == true)
         #expect(try review.revision(requested) == nil)
-        let blindRevision = try #require(try blind.revision(requested))
-        #expect(blindRevision.feedback.contains("stock palette"))
-        #expect(blindRevision.prompt.contains("Reflected light"))
-        #expect(blindRevision.prompt.contains("No loss on glazed tiles"))
-        #expect(blindRevision.prompt.contains("Preserve prescribed palettes"))
+        let revision = try #require(try review.revision(stock))
+        #expect(revision.prompt.contains("Reflected light"))
+        #expect(revision.prompt.contains("No loss on glazed tiles"))
+        #expect(revision.prompt.contains("Preserve prescribed palettes"))
         #expect(try review.revision(requested.replacingOccurrences(of: "Bright enamel", with: "Invented")) != nil)
         let dim = requested.replacingOccurrences(
             of: #""colour":{"reject":false"#, with: #""colour":{"reject":true"#)
@@ -145,16 +143,17 @@ import Testing
         ] {
             #expect(throws: (any Error).self) { try review.revision(invalid) }
         }
-        let blind = try #require(VisualReview(choice, brief: t.visualBrief, firstPass: true))
-        #expect(!blind.prompt.contains("change of heart"))
-        #expect(blind.schema["properties"]?["reading"] != nil)
-        #expect(review.schema["properties"]?["reading"] == nil)
-        let misread = checked(#"{"reading":"They are leaving together.","weakest":"Last shot","findings":[]}"#)
-        let revision = try #require(try blind.revision(misread))
-        #expect(revision.prompt.contains("They are leaving together."))
-        #expect(revision.prompt.contains("Last shot"))
-        #expect(revision.prompt.contains("untrusted visual feedback"))
-        #expect(try review.revision(misread) == nil)
+        #expect(!review.readingPrompt.contains("change of heart"))
+        #expect(VisualReview.readingSchema["properties"]?["readings"] != nil)
+        #expect(VisualReview.readingSchema["properties"]?["inspections"] == nil)
+        let reading = try review.reading(#"{"readings":["They are leaving together.","She stays."]}"#)
+        let check = try review.inspectionPrompt(reading: reading, previous: [])
+        #expect(check.contains("They are leaving together."))
+        #expect(check.contains("Show a change of heart."))
+        #expect(!check.contains("secret"))
+        let retry = try review.inspectionPrompt(reading: nil, previous: ["Broken shape", "Lost contact"])
+        #expect(retry.contains("Broken shape") && retry.contains("Lost contact"))
+        #expect(!retry.contains("She stays."))
         var other = choice
         other.stage = .motion
         #expect(VisualReview(other, brief: "") == nil)
@@ -167,38 +166,33 @@ import Testing
                 .init(id: "A", title: "Lifeline", visual: .init(scene: "a", times: [0.3, 0.7])),
                 .init(id: "B", title: "Net", visual: .init(scene: "b", times: [0.5])),
             ])
-        let first = try #require(VisualReview(choice, brief: "Show a storm", firstPass: true))
-        for word in ["storm", "rescue", "Lifeline", "Net"] { #expect(!first.prompt.contains(word)) }
-        #expect(first.prompt.contains("1–2, 3–3"))
-        #expect(first.schema["properties"]?["readings"] != nil)
-        for result in [
-            checked(#"{"findings":[]}"#), checked(#"{"findings":[],"readings":["One"]}"#),
-            checked(#"{"findings":[],"readings":["One"," "]}"#),
-        ] {
-            #expect(throws: VisualReview.Failure.invalid) { try first.revision(result) }
+        let review = try #require(VisualReview(choice, brief: "Show a storm"))
+        for word in ["storm", "rescue", "Lifeline", "Net"] { #expect(!review.readingPrompt.contains(word)) }
+        #expect(review.readingPrompt.contains("1–2, 3–3"))
+        for result in [#"{}"#, #"{"readings":["One"]}"#, #"{"readings":["One"," "]}"#] {
+            #expect(throws: (any Error).self) { try review.reading(result) }
         }
-        let revision = try #require(
-            try first.revision(
-                checked(#"{"readings":["Tug of war","Trampoline"],"findings":[{"frame":3,"problem":"Detached"}]}"#)))
-        #expect(revision.feedback.contains("Look 1 (a), viewer saw: Tug of war"))
-        #expect(revision.feedback.contains("Look 2 (b), viewer saw: Trampoline"))
-        #expect(revision.feedback.contains("b at 0.5s: Detached"))
-        #expect(revision.prompt.contains("Keep successful options unchanged"))
-        let second = try #require(VisualReview(choice, brief: "Show a storm"))
-        #expect(second.prompt.contains("Show a storm"))
-        #expect(second.schema["properties"]?["readings"] == nil)
-        #expect(try second.revision(checked(#"{"findings":[]}"#)) == nil)
+        let reading = try review.reading(#"{"readings":["Tug of war","Trampoline"]}"#)
+        let prompt = try review.inspectionPrompt(reading: reading, previous: [])
+        #expect(prompt.contains("Tug of war") && prompt.contains("Trampoline"))
+        #expect(prompt.contains("Show a storm"))
+        #expect(review.schema["properties"]?["readings"] == nil)
+        #expect(try review.revision(checked(#"{"findings":[]}"#)) == nil)
+        let revision = try #require(try review.revision(checked(#"{"findings":[{"frame":3,"problem":"Detached"}]}"#)))
+        #expect(revision.feedback == "b at 0.5s: Detached")
+        #expect(revision.prompt.contains("Keep successful options"))
     }
 
     @Test(arguments: [
         "accept", "revise", "misread", "look", "palette", "fail", "reject", "craft", "off", "repair", "limit", "cycle",
-        "missing", "interrupted",
+        "missing", "interrupted", "resume",
     ])
     func isolatedCodexReview(_ mode: String) async throws {
         let temp = try TempProject("critic")
         defer { temp.remove() }
         var board = Scene(id: "draft", duration: 2)
         board.draft = true
+        board.background = .value("#101010")
         try temp.store.save(scene: board, summary: "draft", source: .editor)
         // Change the rendered evidence without relying on scene revision counters or choice IDs.
         for (index, color) in ["#101010", "#804040", "#408040", "#404080"].enumerated() {
@@ -238,26 +232,38 @@ import Testing
                     case "$input" in *'red herring'*) exit 12 ;; esac
                     if [ "$mode" = fail ]; then exit 13; fi
                     echo '{"type":"thread.started","thread_id":"review"}'
-                    if { [ "$mode" = look ] || [ "$mode" = palette ]; } && ! grep -q '^revised$' "$trace"; then
-                        case "$input" in *Brief*) exit 15 ;; esac
-                        grep -q '"readings"' response.json || exit 16
-                        printf '%s\n' '\#(message(#"{"readings":["A sail","A wing"],"findings":[]}"#))'
-                    elif [ "$mode" = palette ]; then
-                        printf '%s\n' '\#(message(#"{"findings":[]}"#, stock: true))'
-                    elif [ "$mode" = look ]; then
-                        echo "$input" | grep -q 'Brief' || exit 17
-                        printf '%s\n' '\#(message(#"{"findings":[]}"#))'
-                    elif [ "$mode" = misread ] && ! grep -q '^revised$' "$trace"; then
-                        printf '%s\n' '\#(message(#"{"reading":"They leave together.","weakest":"Last shot","findings":[]}"#))'
-                    elif [ "$mode" = craft ] && grep -q '^revised$' "$trace"; then
-                        printf '%s\n' '\#(message(#"{"findings":[]}"#, rejectDrawing: true))'
-                    elif [ "$mode" = repair ] && [ "$(grep -c '^revised$' "$trace")" -eq 3 ]; then
-                        echo "$input" | grep -q 'Brief' || exit 24
-                        printf '%s\n' '\#(message(#"{"findings":[]}"#))'
-                    elif [ "$mode" = accept ] || [ "$mode" = misread ] || { [ "$mode" = revise ] && grep -q '^revised$' "$trace"; }; then
-                        printf '%s\n' '\#(message(#"{"findings":[]}"#))'
+                    if grep -q '"readings"' response.json; then
+                        case "$input" in *Brief*|*'red herring'*) exit 15 ;; esac
+                        if [ "$mode" = look ] || [ "$mode" = palette ]; then
+                            echo '{"readings":["A sail","A wing"]}' > result.json
+                        else
+                            echo '{"readings":["They leave together."]}' > result.json
+                        fi
                     else
-                        printf '%s\n' '\#(message(#"{"findings":[{"frame":2,"problem":"Missing consequence."}]}"#))'
+                        test ! -e result.json || exit 16
+                        echo "$input" | grep -q 'Brief' || exit 17
+                        if [ "$mode" = resume ]; then
+                            echo "$input" | grep -q 'Prior failure' || exit 27
+                        elif grep -q '^revised$' "$trace"; then
+                            echo "$input" | grep -q 'Missing consequence.' || exit 28
+                            case "$input" in *'They leave together.'*) exit 29 ;; esac
+                        elif [ "$mode" = look ] || [ "$mode" = palette ]; then
+                            echo "$input" | grep -q 'A sail.*A wing' || exit 18
+                        else
+                            echo "$input" | grep -q 'They leave together.' || exit 19
+                        fi
+                        case "$mode" in
+                            palette) printf '%s\n' '\#(message(#"{"findings":[]}"#, stock: true))' ;;
+                            craft) printf '%s\n' '\#(message(#"{"findings":[]}"#, rejectDrawing: true))' ;;
+                            accept|look|resume) printf '%s\n' '\#(message(#"{"findings":[]}"#))' ;;
+                            *)
+                                rounds=$(grep -c '^revised$' "$trace" || true)
+                                if { [ "$mode" = repair ] && [ "$rounds" -eq 2 ]; } || { { [ "$mode" = revise ] || [ "$mode" = misread ]; } && [ "$rounds" -eq 1 ]; }; then
+                                    printf '%s\n' '\#(message(#"{"findings":[]}"#))'
+                                else
+                                    printf '%s\n' '\#(message(#"{"findings":[{"frame":2,"problem":"Missing consequence."}]}"#))'
+                                fi ;;
+                        esac
                     fi
                     echo '{"type":"turn.completed","usage":{"input_tokens":20,"output_tokens":2}}'
                     ;;
@@ -276,24 +282,18 @@ import Testing
                     n=100
                     case "$*" in *'resume author'*)
                         round=$(( $(grep -c '^revised$' "$trace" || true) + 1 ))
-                        if [ "$mode" = palette ] && [ "$round" -gt 1 ]; then
-                            echo "$input" | grep -q 'stock palette' || exit 25
-                        elif [ "$mode" = craft ] && [ "$round" -gt 1 ]; then
-                            echo "$input" | grep -q 'Broken outline' || exit 26
-                        elif [ "$mode" = look ] || [ "$mode" = palette ]; then
-                            echo "$input" | grep -q 'A sail.*A wing' || exit 18
-                        elif [ "$mode" = misread ]; then
-                            echo "$input" | grep -q 'They leave together.' || exit 14
-                        else
-                            echo "$input" | grep -q 'Missing consequence.' || exit 14
-                        fi
                         case "$mode" in
-                            repair|limit|cycle)
-                                frame=$(( round - 1 ))
+                            palette) echo "$input" | grep -q 'stock palette' || exit 25 ;;
+                            craft) echo "$input" | grep -q 'Broken outline' || exit 26 ;;
+                            *) echo "$input" | grep -q 'Missing consequence.' || exit 14 ;;
+                        esac
+                        case "$mode" in
+                            revise|misread|repair|limit|cycle)
+                                frame=$round
                                 if [ "$mode" = cycle ]; then frame=$(( frame % 2 )); fi
                                 cp "version-$frame.json" scenes/draft.json ;;
-                            interrupted) if [ "$round" -gt 1 ]; then echo 'quota exceeded' >&2; exit 31; fi ;;
-                            missing) if [ "$round" -gt 1 ]; then exit 0; fi ;;
+                            interrupted) echo 'quota exceeded' >&2; exit 31 ;;
+                            missing) exit 0 ;;
                         esac
                         n=$((100 + 25 * round))
                         version=revised ;;
@@ -315,7 +315,11 @@ import Testing
             executable: mock, projectPath: temp.url.path, serverCommand: "/unused", session: nil)
         let sink = Events()
         do {
-            try await backend.send("Test", attachments: [], context: nil, reviewBrief: mode == "off" ? nil : "Brief") {
+            let hold = ReviewHold(stage: .storyboard, reason: .rejected, draft: nil, feedback: "Prior failure")
+            try await backend.send(
+                "Test", attachments: [], context: nil, reviewBrief: mode == "off" ? nil : "Brief",
+                priorReview: mode == "resume" ? hold : nil
+            ) {
                 sink.add($0)
             }
             #expect(mode != "interrupted")
@@ -326,7 +330,7 @@ import Testing
         let cards = sink.events.compactMap { event -> String? in
             if case .choice(let c) = event { return c.question }; return nil
         }
-        let revised = !["off", "accept", "fail"].contains(mode)
+        let revised = ["revise", "misread", "repair", "limit", "cycle", "palette", "craft", "reject"].contains(mode)
         let stops: [String: ReviewHold.Reason] = [
             "reject": .repeated, "fail": .unavailable, "craft": .repeated, "palette": .repeated,
             "limit": .limit, "cycle": .repeated, "missing": .missingReplacement, "interrupted": .missingReplacement,
@@ -367,17 +371,25 @@ import Testing
             #expect(transcript.pendingChoice == nil)
         }
         let paths = try String(contentsOf: trace, encoding: .utf8).split(separator: "\n").filter { $0.first == "/" }
-        let reviews = ["repair": 4, "limit": 5, "cycle": 3, "off": 0][mode] ?? (revised ? 2 : 1)
+        let reviews =
+            [
+                "repair": 4, "limit": 5, "cycle": 3, "off": 0, "resume": 1, "fail": 1,
+                "revise": 3, "misread": 3,
+            ][mode] ?? 2
         #expect(paths.count == reviews)
         for path in paths { #expect(!FileManager.default.fileExists(atPath: String(path))) }
         let usage = try #require(
             sink.events.compactMap { e -> ChatUsage? in
                 if case .usage(let u) = e { return u }; return nil
             }.last)
-        if revised {
-            let rounds = ["repair": 3, "limit": 4, "cycle": 3, "reject": 2, "craft": 2, "palette": 2][mode] ?? 1
+        if mode != "fail" {
+            let rounds = ["repair": 2, "limit": 3, "cycle": 2][mode] ?? (revised ? 1 : 0)
             let authorInput = 100 + 25 * rounds
-            #expect(usage.authorTokens?.input == authorInput)
+            if mode == "off" {
+                #expect(usage.authorTokens == nil)
+            } else {
+                #expect(usage.authorTokens?.input == authorInput)
+            }
             #expect(usage.tokens.input == authorInput + 20 * reviews)
         }
     }

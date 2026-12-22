@@ -142,6 +142,7 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
 
     public func send(
         _ text: String, attachments: [ChatAttachment], context: String?, reviewBrief: String?,
+        priorReview: ReviewHold? = nil,
         onEvent: @escaping @Sendable (ChatEvent) -> Void
     ) async throws {
         let codexCapability = """
@@ -160,11 +161,16 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         var delivery = Delivery(reviewingEnabled: reviewBrief != nil)
         try await author(prompt, images: images, delivery: &delivery, onEvent: onEvent)
         guard let brief = reviewBrief else { return }
-        // One blind reading, then independent checks against the same brief after each resubmission.
-        for pass in 0...(1 + VisualReview.maxCorrections) {
+        var previous: [String] = []
+        if let priorReview, priorReview.stage == delivery.card?.stage, priorReview.needsRevision,
+            !priorReview.feedback.isEmpty
+        {
+            previous.append(priorReview.feedback)
+        }
+        for pass in 0...VisualReview.maxCorrections {
             try Task.checkCancellation()
             guard let card = delivery.card else { return }
-            guard let review = VisualReview(card, brief: brief, firstPass: pass == 0) else {
+            guard let review = VisualReview(card, brief: brief) else {
                 onEvent(.choice(card))
                 return
             }
@@ -177,12 +183,12 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
             }
             let id = UUID().uuidString
             let step =
-                pass < 2
-                ? card.stage.label : "\(card.stage.label) · correction \(pass - 1) of \(VisualReview.maxCorrections)"
+                pass == 0
+                ? card.stage.label : "\(card.stage.label) · correction \(pass) of \(VisualReview.maxCorrections)"
             onEvent(.toolStart(id: id, name: "visual_review", input: step))
             let result: Inspection
             do {
-                result = try await inspect(review, blind: pass == 0, delivery: &delivery, onEvent: onEvent)
+                result = try await inspect(review, previous: previous, delivery: &delivery, onEvent: onEvent)
                 try Task.checkCancellation()
             } catch {
                 onEvent(.toolEnd(id: id, ok: false, summary: "Independent visual review unavailable.", image: nil))
@@ -207,15 +213,13 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
             case .revise(let notes):
                 revision = notes
             }
-            guard pass <= VisualReview.maxCorrections else {
+            guard pass < VisualReview.maxCorrections else {
                 onEvent(.toolEnd(id: id, ok: false, summary: revision.feedback, image: nil))
                 hold(.limit, feedback: revision.feedback)
                 return
             }
-            let action =
-                pass == 0
-                ? "Checking the viewer’s reading against the brief."
-                : "Revising automatically · \(pass) of \(VisualReview.maxCorrections)"
+            previous.append(revision.feedback)
+            let action = "Revising automatically · \(pass + 1) of \(VisualReview.maxCorrections)"
             onEvent(.toolEnd(id: id, ok: true, summary: action + "\n" + revision.feedback, image: nil))
             delivery.card = nil
             do {
@@ -279,7 +283,7 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
     }
 
     private func inspect(
-        _ review: VisualReview, blind: Bool, delivery: inout Delivery,
+        _ review: VisualReview, previous: [String], delivery: inout Delivery,
         onEvent: @escaping @Sendable (ChatEvent) -> Void
     ) async throws -> Inspection {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("art-review-\(UUID().uuidString)")
@@ -289,18 +293,43 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         let project = URL(fileURLWithPath: projectPath)
         let (revisions, fingerprint) = try review.render(project: project, directory: dir)
         if let feedback = delivery.rejectedFrames[fingerprint] { return .repeated(feedback) }
-        try JSONEncoder().encode(review.schema).write(to: dir.appendingPathComponent("response.json"))
         let images = review.frames.indices.map { dir.appendingPathComponent("\($0).jpg").path }
-        delivery.reviewerText = ""
-        try await turn(
-            Data(review.prompt.utf8), images: images, approveMCP: false, directory: dir,
-            delivery: &delivery, onEvent: onEvent)
+        // Both readers see the same render. No author turn or second render between them.
+        var reading: [String]?
+        if previous.isEmpty {
+            let raw = try await readFrames(
+                review.readingPrompt, schema: VisualReview.readingSchema, images: images,
+                directory: dir, delivery: &delivery, onEvent: onEvent)
+            reading = try review.reading(raw)
+            try validate(revisions, project: project)
+        }
+        let prompt = try review.inspectionPrompt(reading: reading, previous: previous)
+        let result = try await readFrames(
+            prompt, schema: review.schema, images: images,
+            directory: dir, delivery: &delivery, onEvent: onEvent)
+        try validate(revisions, project: project)
+        guard let revision = try review.revision(result) else { return .passed }
+        delivery.rejectedFrames[fingerprint] = revision.feedback
+        return .revise(revision)
+    }
+
+    private func validate(_ revisions: [String: Int], project: URL) throws {
         let store = try ProjectStore(url: project)
         for (id, rev) in revisions where try store.scene(id).rev != rev { throw VisualReview.Failure.stale }
-        let lastMessage = try? String(contentsOf: dir.appendingPathComponent("result.json"), encoding: .utf8)
-        guard let revision = try review.revision(lastMessage ?? delivery.reviewerText) else { return .passed }
-        if !blind { delivery.rejectedFrames[fingerprint] = revision.feedback }
-        return .revise(revision)
+    }
+
+    private func readFrames(
+        _ prompt: String, schema: JSONValue, images: [String], directory: URL, delivery: inout Delivery,
+        onEvent: @escaping @Sendable (ChatEvent) -> Void
+    ) async throws -> String {
+        let result = directory.appendingPathComponent("result.json")
+        if FileManager.default.fileExists(atPath: result.path) { try FileManager.default.removeItem(at: result) }
+        try JSONEncoder().encode(schema).write(to: directory.appendingPathComponent("response.json"))
+        delivery.reviewerText = ""
+        try await turn(
+            Data(prompt.utf8), images: images, approveMCP: false, directory: directory,
+            delivery: &delivery, onEvent: onEvent)
+        return (try? String(contentsOf: result, encoding: .utf8)) ?? delivery.reviewerText
     }
 
     func reviewArguments(images: [String]) -> [String] {

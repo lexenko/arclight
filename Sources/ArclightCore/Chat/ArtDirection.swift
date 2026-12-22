@@ -24,7 +24,10 @@ public enum ArtDirection {
         Before generating, decide what must move relative to what. Keep those parts out of the same \
         image. For an enabled Look stage, show the event happening in a loop with three review times. \
         Reserve stills for static choices and still requests. Can the viewer follow the action without \
-        captions or a zoom?
+        captions or a zoom? For a transformation, decide what must stay intact, what changes and when \
+        the result becomes legible. Tie dependent parts to the same progress or contact point. Show the \
+        cause during the action and preserve the payoff. Keep this event consistent across treatments. \
+        Change the staging, viewpoint or material to explore a different look.
         """
 
     public static let standard = """
@@ -74,7 +77,9 @@ public enum ArtDirection {
         Read the pictures without captions. What other story could a stranger see? Find the visible evidence \
         that rules it out where the brief requires clarity. Check cause, contact and consequence, especially \
         what must be inferred. Preserve deliberate ambiguity and repetition. Restage interchangeable or misleading \
-        shots and render the sequence again before showing it.
+        shots. Check the riskiest transition on both sides in one sheet. Trace what must stay continuous. \
+        If a fix breaks another beat, change the construction. Extra samples are allowed. Reuse this sheet \
+        for ask_choice if it covers the proposed times in order and the draft has not changed.
         """
 }
 
