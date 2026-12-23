@@ -74,6 +74,7 @@ struct MetalCanvas: NSViewRepresentable {
         func draw(in view: MTKView) {
             let t = doc.playing ? doc.tick() : doc.viewTime
             guard let drawable = view.currentDrawable, let cb = doc.renderer.queue.makeCommandBuffer() else { return }
+            if doc.playing { doc.renderer.prepareUpcomingImages(scene: doc.scene, assets: doc.assets, time: t) }
             doc.renderer.draft = true
             doc.renderer.only = doc.soloIds.isEmpty ? nil : doc.soloIds
             doc.renderer.encodePreview(

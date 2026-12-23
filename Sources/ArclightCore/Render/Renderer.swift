@@ -49,6 +49,8 @@ public final class Renderer {
     let glyphs: GlyphCache
     let symbolRasters: SymbolRasterCache
     let textureLoader: MTKTextureLoader
+    let upcomingImages = UpcomingImages()
+    var lastLookahead: Double?
     var images: [String: MTLTexture] = [:]
     var missingImages: Set<String> = []
     var layouts: [TextLayoutInput: TextLayout] = [:]

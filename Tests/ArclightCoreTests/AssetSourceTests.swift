@@ -31,6 +31,29 @@ import Testing
         #expect(AuthorizationPolicy.imageSession(for: link, home: home) == nil)
     }
 
+    @Test func playbackPreparesUpcomingImageWithoutChangingLiveCache() async throws {
+        let box = try TempProject()
+        defer { box.remove() }
+        let assets = box.store.assetsURL
+        let src = "next.png"
+        try Self.pngData().write(to: assets.appendingPathComponent(src))
+        let renderer = try Renderer()
+        var image = Node(id: "next", type: "image", props: ["src": .value(.string(src))])
+        image.start = 2
+        let scene = ArclightCore.Scene(id: "cut", nodes: [image])
+        renderer.prepareUpcomingImages(scene: scene, assets: assets, time: 1.25)
+        let path = assets.appendingPathComponent(src).path
+        let key = path + "#srgb#" + String(FileStamp.of(path))
+        for _ in 0..<200 {
+            if let texture = renderer.upcomingImages.take(key) {
+                #expect(texture.width == 8 && texture.height == 4)
+                #expect(renderer.images.isEmpty)
+                return
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        Issue.record("The upcoming image was not prepared.")
+    }
 
     static let svg =
         ##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50" viewBox="0 0 100 50"><rect width="100" height="50" fill="#f00"/></svg>"##

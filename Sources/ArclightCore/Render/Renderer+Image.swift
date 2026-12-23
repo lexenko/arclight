@@ -1,13 +1,63 @@
 import CoreGraphics
 import Foundation
-import Metal
+import MetalKit
 import simd
 
 extension TexU {
     static let noClip = SIMD4<Float>(-1e7, -1e7, 1e7, 1e7)
 }
 
+/// The loader may finish on any queue. Only the renderer touches the live image cache.
+final class UpcomingImages: @unchecked Sendable {
+    private let lock = NSLock()
+    private var pending: Set<String> = []
+    private var ready: [String: MTLTexture] = [:]
+
+    func request(_ key: String, url: URL, loader: MTKTextureLoader) {
+        let accepted = lock.withLock {
+            pending.count < 4 && ready[key] == nil && pending.insert(key).inserted
+        }
+        guard accepted else { return }
+        loader.newTexture(URL: url, options: Renderer.imageOptions(linear: false)) { [weak self] texture, _ in
+            guard let self else { return }
+            self.lock.withLock {
+                self.pending.remove(key)
+                if self.ready.count < 4 { self.ready[key] = texture }
+            }
+        }
+    }
+
+    func take(_ key: String) -> MTLTexture? { lock.withLock { ready.removeValue(forKey: key) } }
+    func retain(_ keys: Set<String>) { lock.withLock { ready = ready.filter { keys.contains($0.key) } } }
+}
+
 extension Renderer {
+    static func imageOptions(linear: Bool) -> [MTKTextureLoader.Option: Any] {
+        [
+            .SRGB: !linear, .generateMipmaps: true, .allocateMipmaps: true,
+            .textureUsage: MTLTextureUsage.shaderRead.rawValue,
+            .textureStorageMode: MTLStorageMode.private.rawValue,
+        ]
+    }
+
+    /// Speculate only during playback. A seek, changed file or late load still takes the normal draw path.
+    public func prepareUpcomingImages(scene: Scene, assets: URL?, time: Double) {
+        if let lastLookahead, time >= lastLookahead, time - lastLookahead < 0.2 { return }
+        lastLookahead = time
+        var keys = Set<String>()
+        for node in scene.nodes where node.type == "image" {
+            guard let start = node.start, start >= time - 0.25, start <= time + 1,
+                case .value(.string(let src)) = node.props["src"], !src.isEmpty
+            else { continue }
+            let url = AssetPath.url(src, assets: assets)
+            let key = url.path + "#srgb#" + String(FileStamp.of(url.path))
+            guard images[key] == nil, !missingImages.contains(key), keys.insert(key).inserted else { continue }
+            upcomingImages.request(key, url: url, loader: textureLoader)
+            if keys.count == 4 { break }
+        }
+        upcomingImages.retain(keys)
+    }
+
     func texture(src: String, assets: URL?, linear: Bool = false) -> MTLTexture? {
         let url = AssetPath.url(src, assets: assets)
         let stamp = FileStamp.of(url.path)
@@ -15,13 +65,10 @@ extension Renderer {
         let key = prefix + "\(stamp)"
         if let t = images[key] { return t }
         if missingImages.contains(key) { return nil }
-        let t = try? textureLoader.newTexture(
-            URL: url,
-            options: [
-                .SRGB: !linear, .generateMipmaps: true, .allocateMipmaps: true,
-                .textureUsage: MTLTextureUsage.shaderRead.rawValue,
-                .textureStorageMode: MTLStorageMode.private.rawValue,
-            ])
+        let t =
+            upcomingImages.take(key)
+            ?? (try? textureLoader.newTexture(
+                URL: url, options: Self.imageOptions(linear: linear)))
         if let t {
             images = images.filter { !$0.key.hasPrefix(prefix) }; images[key] = t
         } else {
