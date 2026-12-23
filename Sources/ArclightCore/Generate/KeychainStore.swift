@@ -20,27 +20,45 @@ public enum KeychainStore {
     }
 
     public protocol Backend {
+        func contains(_ account: String) -> Bool
         func read(_ account: String) -> String?
         func write(_ account: String, _ value: String?) throws
     }
 
+    private static let falNames = ["ARCLIGHT_FAL_KEY", "FAL_KEY"]
+
     public static func falKey(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
-        key("fal", env: ["ARCLIGHT_FAL_KEY", "FAL_KEY"], environment: environment)
+        key("fal", env: falNames, environment: environment)
     }
 
     public static func setFalKey(_ key: String?) throws { try set("fal", key) }
+
+    private static func alibabaConfiguration(_ environment: [String: String], _ hermesEnvPath: URL?) -> String? {
+        for k in ["ALIBABA_TOKEN_PLAN_API_KEY", "DASHSCOPE_API_KEY"] {
+            if let v = environment[k]?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty { return v }
+        }
+        return readHermesEnv(key: "ALIBABA_TOKEN_PLAN_API_KEY", path: hermesEnvPath)
+    }
 
     public static func alibabaKey(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         hermesEnvPath: URL? = nil
     ) -> String? {
-        for k in ["ALIBABA_TOKEN_PLAN_API_KEY", "DASHSCOPE_API_KEY"] {
-            if let v = environment[k]?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty { return v }
-        }
-        if let v = readHermesEnv(key: "ALIBABA_TOKEN_PLAN_API_KEY", path: hermesEnvPath) {
-            return v
-        }
-        return key("alibaba-token-plan", env: [], environment: environment)
+        alibabaConfiguration(environment, hermesEnvPath) ?? key("alibaba-token-plan", env: [], environment: environment)
+    }
+
+    /// Capability discovery must not request keychain data. A newly built helper may
+    /// otherwise block the whole MCP connection on a system prompt during a local edit.
+    public static func falConfigured(environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
+        falNames.contains { environment[$0]?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false }
+            || backend.contains("fal")
+    }
+
+    public static func alibabaConfigured(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        hermesEnvPath: URL? = nil
+    ) -> Bool {
+        alibabaConfiguration(environment, hermesEnvPath) != nil || backend.contains("alibaba-token-plan")
     }
 
     public static func alibabaBaseURL(
@@ -181,6 +199,14 @@ public enum KeychainStore {
 
     public struct SystemKeychain: Backend {
         public init() {}
+        public func contains(_ account: String) -> Bool {
+            let query: [CFString: Any] = [
+                kSecClass: kSecClassGenericPassword, kSecAttrService: KeychainStore.service,
+                kSecAttrAccount: account, kSecMatchLimit: kSecMatchLimitOne,
+            ]
+            return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
+        }
+
         public func read(_ account: String) -> String? {
             let q: [CFString: Any] = [
                 kSecClass: kSecClassGenericPassword, kSecAttrService: KeychainStore.service,

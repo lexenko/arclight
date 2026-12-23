@@ -8,6 +8,17 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
+## [0.2.0-beta.2] - 2026-12-24
+
+### Sound design
+
+- Ask the agent to score motion with the built-in recordings. It can play musical lines, turn a recorded gesture into percussion and place accents at visible contacts. Try the [sound design guide](docs/sound-design.md).
+- The local library includes 50 Foley recordings and 131 instrument samples across 23 voices. Playing them requires no audio generation service. Your chat model may still require a network connection and use account quota.
+- Each part becomes an editable audio clip. Change the instrument while keeping the notes, revise one part, or undo a batch together. The new `sound_phrase` tool can also play a slice of an audio asset in the project.
+- Check the mix against frames and waveforms. Temporarily omit layers for comparisons and check levels across the joined edit before export.
+- Audio-capable chats can audition a sketch or a mono scene excerpt of up to 15 seconds. Sending project audio to the model requires approval. Other models can inspect timing and levels. Use the exported movie to check the full project soundtrack and tails across cuts.
+- Checking provider availability no longer requests the stored Keychain password data.
+
 ### Art direction
 
 - Added on-demand guides for colour, light, material, drawing, timing, cuts and reading conditions.
@@ -512,7 +523,8 @@ Found while preparing the release and fixed before it:
 - Requires macOS 14 or later on a Mac with Metal.
 - The project format may still change before 1.0. Old projects will keep loading.
 
-[Unreleased]: https://github.com/xndrpr/arclight/compare/v0.2.0-beta.1...HEAD
+[Unreleased]: https://github.com/xndrpr/arclight/compare/v0.2.0-beta.2...HEAD
+[0.2.0-beta.2]: https://github.com/xndrpr/arclight/compare/v0.2.0-beta.1...v0.2.0-beta.2
 [0.2.0-beta.1]: https://github.com/xndrpr/arclight/compare/v0.1.11-beta...v0.2.0-beta.1
 [0.1.11-beta]: https://github.com/xndrpr/arclight/compare/v0.1.10-beta...v0.1.11-beta
 [0.1.10-beta]: https://github.com/xndrpr/arclight/compare/v0.1.9...v0.1.10-beta

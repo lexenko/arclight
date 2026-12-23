@@ -5,7 +5,8 @@ import Foundation
 
 extension MCPServer {
     static let omitSounds = prop(
-        "array", "Compare a scene without these sound ids. Temporary, leaves the edit and reference track intact.",
+        "array",
+        "Leave this field out for the complete mix. For a comparison supply at least one sound id to mute. Temporary, leaves the edit and reference track intact.",
         extra: ["items": ["type": "string"], "minItems": 1, "uniqueItems": true])
 
     static func auditionScene(_ scene: Scene, omitting value: JSONValue?) throws -> Scene {
@@ -26,9 +27,10 @@ extension MCPServer {
         Tool(
             name: "audio_listen",
             description:
-                "Hear up to 15s as mono WAV in this chat. Give take (local Foley id) or scene (mastered mix). Solo bundled recordings with scope foley (no narration or speech ducking). Project audio requires explicit permission. Use mix_check for levels.",
+                "Hear up to 15s as mono WAV in this chat. Give phrase (try a bundled voice and notes without editing), take (local Foley id) or scene (mastered mix). Solo bundled recordings with scope foley (no narration or speech ducking). Project audio requires explicit permission. Use mix_check for levels.",
             schema: schema([
                 "omit": Self.omitSounds,
+                "phrase": schema(Self.performanceFields, required: ["voice", "notes"]),
                 "take": prop("string", "Local sound_search id, without scene"),
                 "scene": prop("string", "Scene id, without take"),
                 "start": prop("number", "Start seconds, default 0"),
@@ -51,14 +53,22 @@ extension MCPServer {
             let scope = args["scope"]?.string ?? "mix"
             guard scope == "mix" || scope == "foley" else { throw ToolError("Use mix or foley.") }
             var label = "Included recording"
-            switch (args["take"]?.string, args["scene"]?.string) {
-            case (let id?, nil):
+            switch (args["take"]?.string, args["scene"]?.string, args["phrase"]) {
+            case (nil, nil, let value?):
+                guard args["omit"] == nil, args["scope"] == nil,
+                    let fields = value.object, Set(fields.keys).isSubset(of: Self.performanceFields.keys)
+                else { throw ToolError("Phrase audition takes only bundled voice, notes and optional bpm.") }
+                let performance = try value.decoded(as: SoundPhrase.self)
+                let audio = try performance.render(available: AudioReviewPreparer.maximumDuration)
+                label = "Bundled phrase audition"
+                clip = try AudioReviewPreparer.excerpt(audio, label: label, start: start, duration: duration)
+            case (let id?, nil, nil):
                 guard args["omit"] == nil else { throw ToolError("omit requires a scene.") }
                 guard let take = Foley.recordings.first(where: { $0.id == id }) else {
                     throw ToolError("Use a local id from sound_search.")
                 }
                 clip = try AudioReviewPreparer.prepareAsset(url: take.asset, src: id, start: start, duration: duration)
-            case (nil, let id?):
+            case (nil, let id?, nil):
                 let store = try requireStore()
                 let scene = try Self.auditionScene(store.scene(id), omitting: args["omit"])
                 let isolated = try Self.bundledScene(scene, store: store, isolate: scope == "foley")
@@ -79,7 +89,7 @@ extension MCPServer {
                             project: store.url.lastPathComponent))
                     label = "Scene mix including project audio"
                 }
-            default: throw ToolError("Choose exactly one of take or scene.")
+            default: throw ToolError("Choose exactly one of phrase, take or scene.")
             }
             if args["omit"] != nil { label += " (temporary mute comparison)" }
             return text(

@@ -161,6 +161,7 @@ func debugTypeName(_ o: Any?) -> String {
 }
 
 private struct NoKeychain: KeychainStore.Backend {
+    func contains(_ account: String) -> Bool { false }
     func read(_ account: String) -> String? { nil }
     func write(_ account: String, _ value: String?) throws {}
 }

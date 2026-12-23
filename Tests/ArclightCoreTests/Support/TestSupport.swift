@@ -72,6 +72,7 @@ func near(_ a: CGFloat, _ b: CGFloat, _ eps: CGFloat = 1e-6) -> Bool { abs(a - b
 extension KeychainStore {
     final class MemoryBackend: Backend {
         var values: [String: String] = [:]
+        func contains(_ account: String) -> Bool { values[account] != nil }
         func read(_ account: String) -> String? { values[account] }
         func write(_ account: String, _ value: String?) throws { values[account] = value }
     }

@@ -41,7 +41,7 @@ enum Guide {
         ("editing", ["cut"]),
         ("typography", ["legibility"]),
         ("data", ["encoding"]),
-        ("sound", ["foley", "spotting", "mixing", "sound_meaning"]),
+        ("sound", ["foley", "spotting", "mixing", "sound_meaning", "scoring"]),
     ]
     static let knowledge = knowledgeSections.flatMap(\.chapters)
 

@@ -87,6 +87,7 @@ extension MCPServer {
         case "font_list": return "list fonts" + (a["query"]?.string.map { " “\($0)”" } ?? "")
         case "sound_search": return "search sounds “\(a["query"]?.string ?? "")”"
         case "sound_import": return "import sound \(a["sound"]?.string ?? "")"
+        case "sound_phrase": return "score the movement"
         case "sound_synth": return "make a \(a["preset"]?.string ?? "") sound"
         case "sound_generate":
             return "generate \(a["kind"]?.string ?? "sfx") “\((a["prompt"]?.string ?? "").prefix(60))”"

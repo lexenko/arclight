@@ -10,6 +10,41 @@ Play it twice. First listen for what seems to move and how heavy it feels. Then 
 
 For different surfaces, search for `soft`, `creamy`, `wet`, `squeeze`, `cap` or `mechanism`. Listen to the release as well as the attack. Liquid pouring into a bottle has a different weight from lotion rubbed into skin.
 
+## Play a gesture
+
+> Score this motion from scratch. Let the main gesture shape both the music and the sound effects. Keep the picture intact. Use only the built-in recordings and leave the parts editable.
+
+The [scoring guide](../Prompts/Practice/Knowledge/scoring.md) asks for two contrasting performances of the decisive moment when the direction is open. On models with audio input, `audio_listen` can play a sketch directly from the [bundled instruments](../Prompts/Practice/Library/Instruments/README.md) or local Foley without writing to a project. For example, try this as the tool's argument.
+
+```json
+{"phrase":{"voice":"pizz","notes":[[0,48,-16],[0.24,55,-20],[0.39,60,-22]]}}
+```
+
+Use `sound_phrase` to commit parts together. Each becomes a separate WAV clip with its performance saved in the scene. Playback and export use the WAV. One revision can contain several parts.
+
+```json
+{
+  "scene":"main",
+  "parts":[
+    {"id":"reach","voice":"pizz","role":"music","notes":[[0,48,-16],[0.24,55,-20],[0.39,60,-22]]},
+    {"id":"catch","voice":"foley-pad","at":0.39,"notes":[[0,0,-18],[0.085,-3,-25]]}
+  ]
+}
+```
+
+Every note has a contact time relative to the clip, pitch and peak level in dBFS. Two optional values set duration and pan. A duration of zero lets the recording ring out. Set `bpm` to measure contacts and durations in beats. The clip start `at` stays in seconds. Play pitched instruments with MIDI numbers, percussion and Foley with relative semitones. To reuse part of an audio asset in the project, replace `voice` with `sample` and `slice` (start, contact, end in source seconds). A change in pitch changes playback speed too.
+
+Try `{"scene":"main","parts":[{"id":"reach","voice":"harp","replace":true}]}` to change the performer while retaining the notes, tempo and mix. Use `scene_get` with `section:"sounds"` and `detail:"full"` to retrieve the score before rewriting notes. Keep the original sample in the project for later edits. The tool accepts up to 256 events in 60 seconds per part, 12 parts and 180 seconds of combined clip length per call. Split longer scores at phrase boundaries.
+
+## Check a first pass
+
+Start each test in a separate copy of the silent scene with a fresh chat. Remove any original audio assets and notes before the run. Use the same request for contrasting scenes. Keep the first complete pass, timestamped edits and the exported mix. Log assistance, approvals and unavailable tools. The recording library and rendering are local. The chat model can still require a network connection.
+
+1. Watch once in silence. Identify two moments when attention or effort changes and one interval where the picture needs room.
+2. Listen without the picture. Describe the implied character, material, distance and turning point. Watch again. What was misleading?
+3. Mute the prominent part over the same interval. Does something important disappear? Try swapping the score between films. If both still work equally well, look for a stronger relationship to movement.
+4. Only after freezing the first pass compare to a reference at matched loudness. Record separate judgments for sync, performance, fit and unnecessary detail. Retain disagreements and failed runs. Passing technical checks alone says nothing about a listener's preference.
+
 ## What reaches the model
 
 The built-in Codex connection checks the selected model’s declared input modalities. When audio is listed, `audio_listen` can send a mono WAV excerpt of up to 15 seconds to that chat. Other MCP clients with audio support can opt in at server launch with `arclight mcp --audio-input`. Only enable it if the client forwards MCP audio blocks and the model can consume them.

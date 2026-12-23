@@ -82,6 +82,7 @@ public enum SceneOps {
         ] {
             guard let v = o[k] else { continue }
             if k == "src", v == .null { continue }
+            if k == "src", v.string != r.src { obj["phrase"] = nil }
             obj[k] = v == .null ? nil : v
         }
         if let g = obj["gain"]?.double, !(0...4).contains(g) { throw ModelError.invalid("gain must be 0…4") }

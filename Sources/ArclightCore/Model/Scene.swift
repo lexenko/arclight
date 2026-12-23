@@ -128,6 +128,7 @@ public struct Marker: Codable, Equatable, Sendable {
 }
 
 public struct AudioRef: Codable, Equatable, Sendable {
+    public var phrase: SoundPhrase?
     public var id: String?
     public var src: String
     public var offset: Double?

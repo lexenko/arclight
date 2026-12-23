@@ -135,8 +135,8 @@ extension MCPServer {
                 "List available on-device, free library, Alibaba Token Plan, and fal.ai image/3D/audio capabilities & prices.",
             schema: schema([:]), readOnly: true
         ) { [unowned self] _ in
-            let fal = imageProviderOverride != nil || (ImageSettings.enabled && KeychainStore.falKey() != nil)
-            let alibaba = ImageSettings.enabled && KeychainStore.alibabaKey() != nil
+            let fal = imageProviderOverride != nil || (ImageSettings.enabled && KeychainStore.falConfigured())
+            let alibaba = ImageSettings.enabled && KeychainStore.alibabaConfigured()
             let m = ImageSettings.models
             var lines: [String] = []
             if hasNativeImageGen {
@@ -151,7 +151,7 @@ extension MCPServer {
             lines += [
                 "on-device (Apple Vision): image_remove_bg, image_select_subject — always available",
                 "free asset library (Poly Haven, CC0, no key): library_search / library_import — ready-made 3D models and tiling textures; try it before paying to generate",
-                "sound, free: sound_search / sound_import (local Foley, Openverse recordings and music), sound_synth (electronic tones), voice_generate engine local (system voices), audio_analyze (beats, hits, phrases → markers)",
+                "sound, free: sound_search / sound_import (local Foley, Openverse recordings and music), sound_phrase (recorded instruments or sampled gestures), sound_synth (electronic tones), voice_generate engine local (system voices), audio_analyze (beats, hits, phrases → markers)",
                 alibaba
                     ? "Alibaba Token Plan: on — image models: alibaba/qwen-image-3.0-pro (typography, posters, layouts, photoreal), alibaba/wan2.7-image-pro (cinematic, high-detail), alibaba/wan2.7-image (fast drafts). Included in the user's Token Plan."
                     : "Alibaba Token Plan: off",

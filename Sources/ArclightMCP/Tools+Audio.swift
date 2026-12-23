@@ -9,14 +9,14 @@ extension MCPServer {
         if let p = audioProviderOverride { return p }
         guard ImageSettings.enabled, let p = KeychainStore.falProvider() else {
             throw ToolError(
-                "AI audio needs the user's fal.ai key (Settings ▸ AI). Without it: sound_search (free sounds and music), sound_synth (electronic tones) and voice_generate engine local (system voices) all work."
+                "AI audio needs the user's fal.ai key (Settings ▸ AI). Without it: sound_search (free sounds and music), sound_phrase (play recorded instruments), sound_synth (electronic tones) and voice_generate engine local (system voices) all work."
             )
         }
         return p
     }
 
     static let soundTools: Set<String> = [
-        "sound_synth", "sound_search", "sound_import", "sound_generate", "voice_generate",
+        "sound_synth", "sound_phrase", "sound_search", "sound_import", "sound_generate", "voice_generate",
     ]
 
     func soundBrief() -> String {
@@ -180,6 +180,7 @@ extension MCPServer {
         [
             soundSearchTool(),
             soundImportTool(),
+            soundPhraseTool(),
             soundSynthTool(),
             soundGenerateTool(),
             voiceGenerateTool(),

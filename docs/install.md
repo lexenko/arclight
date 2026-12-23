@@ -12,7 +12,7 @@ macOS's protection (Gatekeeper) can't check who made it and warns the first time
 2. In that folder, run the following command for the beta. Adjust the version for other releases.
 
    ```bash
-   shasum -a 256 -c Arclight-0.2.0-beta.1.zip.sha256
+   shasum -a 256 -c Arclight-0.2.0-beta.2.zip.sha256
    ```
 
    Continue only if the named ZIP reports `OK`. This checks that the bytes match the release. It does not verify the developer’s identity.

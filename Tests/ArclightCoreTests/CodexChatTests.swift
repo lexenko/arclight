@@ -260,7 +260,8 @@ import os
 
         let backend = CodexChatBackend(
             executable: mock, model: "gpt-5.4", effort: .medium, projectPath: dir.path,
-            serverCommand: "/Applications/Arclight.app/Contents/MacOS/arclight", session: nil)
+            serverCommand: "/Applications/Arclight.app/Contents/MacOS/arclight", session: nil,
+            catalog: .init())
 
         let c1 = Collector()
         try await backend.send("First prompt", attachments: [], context: "<editor>s1</editor>") { c1.add($0) }

@@ -571,6 +571,13 @@ import Testing
         defer { KeychainStore.backend = saved }
         let counting = CountingKeychain()
         KeychainStore.backend = counting
+        #expect(!KeychainStore.falConfigured(environment: [:]))
+        #expect(KeychainStore.falConfigured(environment: ["FAL_KEY": "test"]))
+        #expect(KeychainStore.alibabaConfigured(environment: [:], hermesEnvPath: envFile))
+        try counting.write("fal", "test")
+        #expect(KeychainStore.falConfigured(environment: [:]))
+        try counting.write("fal", nil)
+        #expect(counting.reads.isEmpty)
         #expect(KeychainStore.alibabaKey(environment: [:], hermesEnvPath: envFile) == "sk-sp-test-123")
         #expect(counting.reads.isEmpty)
         if KeychainStore.alibabaKey() != nil {
@@ -638,6 +645,7 @@ import Testing
 private final class CountingKeychain: KeychainStore.Backend {
     var reads: [String] = []
     private var store: [String: String] = [:]
+    func contains(_ account: String) -> Bool { store[account] != nil }
     func read(_ account: String) -> String? {
         reads.append(account)
         return store[account]

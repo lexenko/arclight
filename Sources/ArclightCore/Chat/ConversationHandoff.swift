@@ -7,7 +7,8 @@ extension ChatTranscript {
         var remaining = 4300
         let mutations: Set<String> = [
             "scene_create", "scene_apply", "scene_delete", "image_generate", "asset_import", "asset_write",
-            "style_set", "style_apply", "sound_generate", "sound_import", "sound_synth", "voice_generate",
+            "style_set", "style_apply", "sound_generate", "sound_import", "sound_synth", "sound_phrase",
+            "voice_generate",
         ]
         var toolBudget = 1000
         let first = items.first { $0.kind == .user && $0.id != id }

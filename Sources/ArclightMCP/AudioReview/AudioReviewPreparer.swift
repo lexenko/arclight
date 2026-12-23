@@ -183,7 +183,10 @@ enum AudioReviewPreparer {
             throw ToolError("scene '\(scene.id)' has no audible audio to review")
         }
         let mix = SceneMix.master(rendered.mix, loudness: scene.loudness)
-        let label = "scene \"\(scene.id)\" mix"
+        return try excerpt(mix, label: "scene \"\(scene.id)\" mix", start: start, duration: duration)
+    }
+
+    static func excerpt(_ mix: Stereo, label: String, start: Double, duration: Double) throws -> AudioReviewClip {
         let window = try validateWindow(
             start: start, duration: duration, sourceDuration: mix.duration, sourceLabel: label)
         let i0 = max(0, Int((window.start * Stereo.rate).rounded(.down)))

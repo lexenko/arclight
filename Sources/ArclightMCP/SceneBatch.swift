@@ -133,6 +133,10 @@ enum SceneBatch {
         func extras(_ r: AudioRef) -> String {
             guard detail != .tree, var o = try? JSONValue(encoding: r).object else { return "" }
             for k in ["id", "src", "offset"] { o.removeValue(forKey: k) }
+            if var phrase = o["phrase"]?.object, let notes = phrase.removeValue(forKey: "notes")?.array {
+                phrase["noteCount"] = .number(Double(notes.count))
+                o["phrase"] = .object(phrase)
+            }
             return o.isEmpty ? "" : " " + compactJSON(JSONValue.object(o))
         }
         if let a = sc.audio { out.append("audio: \(a.src)@\(Format.number(a.offset ?? 0))" + extras(a)) }

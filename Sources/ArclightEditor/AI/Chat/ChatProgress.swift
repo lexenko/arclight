@@ -47,6 +47,7 @@ enum ChatToolNames {
         "mix_check": ("Checking the mix", "Checked the mix"),
         "sound_search": ("Looking for sounds", "Looked for sounds"),
         "sound_import": ("Importing a sound", "Imported a sound"),
+        "sound_phrase": ("Scoring the movement", "Scored the movement"),
         "sound_synth": ("Synthesizing a sound", "Synthesized a sound"),
         "sound_generate": ("Generating a sound", "Generated a sound"),
         "sound_notes": ("Writing sound notes", "Wrote sound notes"),
