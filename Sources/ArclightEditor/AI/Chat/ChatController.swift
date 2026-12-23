@@ -50,7 +50,9 @@ import Foundation
         let session: String
     }
     @ObservationIgnored var allowedImages: ImageScope?
-    @ObservationIgnored var approvalReply: (id: String, reply: EditorApproval.Reply, images: ImageScope?)?
+    @ObservationIgnored var allowedListening: (scope: ChatApproval.ListeningScope, remaining: Int)?
+    @ObservationIgnored var approvalReply:
+        (id: String, reply: EditorApproval.Reply, images: ImageScope?, listening: ChatApproval.ListeningScope?)?
     @ObservationIgnored var sentContext: TurnContext?
     @ObservationIgnored var lastKind: ChatBackendKind?
     @ObservationIgnored var task: Task<Void, Never>?

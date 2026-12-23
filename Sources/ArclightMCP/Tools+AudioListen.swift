@@ -23,6 +23,15 @@ extension MCPServer {
         return copy
     }
 
+    func authorizeListening(_ scene: Scene, store: ProjectStore, detail: String) throws {
+        try authorization.authorize(
+            .init(
+                capability: .audioReview, operation: "Send this scene excerpt to the current chat model",
+                detail: "\(detail). Includes project audio. The WAV becomes part of this conversation.",
+                project: store.url.lastPathComponent,
+                listeningScope: chat ? .init(connection: listeningConnection, scene: scene.id) : nil))
+    }
+
     func audioListenTool() -> Tool {
         Tool(
             name: "audio_listen",
@@ -30,6 +39,10 @@ extension MCPServer {
                 "Hear up to 15s as mono WAV in this chat. Give phrase (try a bundled voice with notes or texture without editing), take (local Foley id) or scene (mastered mix). Default mix includes printed parts. Use windows for several moments in one request. Foley solo EXCLUDES sound_phrase. Project audio requires explicit permission. Use mix_check for levels.",
             schema: schema([
                 "omit": Self.omitSounds,
+                "compare": prop(
+                    "boolean",
+                    "With scene and omit, hear the full mix then the muted version against the same frames, loudness matched. One 0.5–7s window. Requires approval."
+                ),
                 "picture": prop(
                     "boolean", "Include frames labelled with corresponding WAV and scene times. Scene only."),
                 "phrase": schema(Self.performanceFields, required: ["voice"]),
@@ -70,6 +83,17 @@ extension MCPServer {
             let clip: AudioReviewClip
             let scope = args["scope"]?.string ?? "mix"
             guard scope == "mix" || scope == "foley" else { throw ToolError("Use mix or foley.") }
+            if let compare = args["compare"] {
+                guard case .bool(let enabled) = compare else { throw ToolError("compare must be a boolean.") }
+                if enabled {
+                    guard let id = args["scene"]?.string, let omit = args["omit"], args["take"] == nil,
+                        args["phrase"] == nil, args["windows"] == nil, scope == "mix", args["picture"] != .bool(false)
+                    else { throw ToolError("Compare requires scene, omit and a single mix window with picture.") }
+                    let store = try requireStore()
+                    return try compareMix(
+                        store.scene(id), store: store, start: start, duration: duration, omitting: omit)
+                }
+            }
             var label = "Included recording"
             switch (args["take"]?.string, args["scene"]?.string, args["phrase"]) {
             case (nil, nil, let value?):
@@ -124,13 +148,7 @@ extension MCPServer {
                     frames = [["type": "image", "mimeType": "image/jpeg", "data": .string(jpg.base64EncodedString())]]
                 }
                 if isolated == nil {
-                    try authorization.authorize(
-                        .init(
-                            capability: .audioReview,
-                            operation: "Send this scene excerpt to the current chat model",
-                            detail:
-                                "\(clip.sourceLabel), \(cuts.ranges). Includes project audio. The WAV becomes part of this conversation.",
-                            project: store.url.lastPathComponent))
+                    try authorizeListening(scene, store: store, detail: "\(clip.sourceLabel), \(cuts.ranges)")
                 }
                 label = "Scene \(id) rev \(scene.rev) · " + (scope == "foley" ? "Bundled Foley solo" : "Scene mix")
                 if scope == "foley" {

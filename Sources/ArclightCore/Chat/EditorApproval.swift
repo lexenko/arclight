@@ -97,7 +97,10 @@ public final class EditorApproval: @unchecked Sendable {
     deinit { listener.cancel(); unlink(path) }
 
     /// nil means no editor is listening. Any protocol error after connection denies the request.
-    public static func ask(project: URL, title: String, detail: String, imageSession: String? = nil) -> Bool? {
+    public static func ask(
+        project: URL, title: String, detail: String, imageSession: String? = nil,
+        listeningScope: ChatApproval.ListeningScope? = nil
+    ) -> Bool? {
         guard let fd = socketAt(location(project), listen: false) else { return nil }
         defer { Darwin.close(fd) }
         guard trusted(fd) else { return false }
@@ -108,6 +111,7 @@ public final class EditorApproval: @unchecked Sendable {
                 .init(id: "allow", name: "Allow once", kind: "allow_once"),
             ])
         card.imageSession = imageSession
+        card.listeningScope = listeningScope
         guard let data = try? JSONEncoder().encode(card), data.count < 16384,
             data.withUnsafeBytes({ Darwin.send(fd, $0.baseAddress, data.count, 0) }) == data.count
         else { return false }

@@ -69,6 +69,13 @@ import Testing
         #expect(sounds.contains("\"sounds\"") && sounds.contains("voice.wav") && sounds.contains("\"loudness\""))
         #expect(!sounds.contains("\"nodes\""))
 
+        let selected = try run(server, "scene_get", ["scene": "a", "section": "sounds", "ids": ["pop", "dot"]])
+        #expect(selected.contains("pop.wav") && selected.contains("not found: dot"))
+        #expect(!selected.contains("voice.wav") && !selected.contains("title"))
+
+        let picked = try run(server, "scene_get", ["scene": "a", "ids": ["dot"], "section": "nodes", "full": true])
+        #expect(picked.contains("FF0000") && !picked.contains("title") && !picked.contains("voice.wav"))
+
         let meta = try run(server, "scene_get", ["scenes": ["a"], "detail": "outline", "section": "meta"])
         #expect(meta.contains("1920x1080") && meta.contains("markers") == false)
         #expect(!meta.contains("title text"), "meta section omits nodes")

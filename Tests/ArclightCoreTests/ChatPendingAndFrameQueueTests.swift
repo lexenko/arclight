@@ -106,6 +106,44 @@ struct FrameQueueTests {
 }
 
 @Suite(.serialized) struct ChatPendingReplyTests {
+    @Test @MainActor func listeningGrantIsOptInBoundedAndScopedToOneConnectionAndScene() throws {
+        let box = try TempProject()
+        defer { box.remove() }
+        let chat = ChatController(project: box.url)
+        chat.running = true
+        let once = ChatApproval.Option(id: "allow", name: "Allow once", kind: "allow_once")
+        let scope = ChatApproval.ListeningScope(connection: UUID(), scene: "main")
+        let result = LockedBox<Bool?>(nil)
+        func ask(_ scope: ChatApproval.ListeningScope?) -> ChatApproval? {
+            var card = ChatApproval(id: UUID().uuidString, tool: "Audio", detail: "", options: [once])
+            card.listeningScope = scope
+            result.set(nil)
+            chat.presentEditorApproval(card) { result.set($0) }
+            return chat.transcript.pendingApproval
+        }
+        let first = try #require(ask(scope))
+        #expect(first.listeningScope == nil && first.options.contains(ChatController.allowListening))
+        chat.resolve(first, option: once)
+        let second = try #require(ask(scope))
+        chat.resolve(second, option: ChatController.allowListening)
+        for other: ChatApproval.ListeningScope? in [
+            nil, .init(connection: scope.connection, scene: "other"), .init(connection: UUID(), scene: "main"),
+        ] {
+            let pending = try #require(ask(other))
+            if other == nil { #expect(pending.options == [once]) }
+            chat.resolve(pending, option: nil)
+            #expect(result.get() == false)
+        }
+        for _ in 1..<ChatController.listeningLimit {
+            #expect(ask(scope) == nil)
+            #expect(result.get() == true)
+        }
+        let next = try #require(ask(scope))
+        chat.resolve(next, option: ChatController.allowListening)
+        chat.stop()
+        #expect(chat.allowedListening == nil)
+    }
+
     @Test @MainActor func imagePermissionRequiresAnExplicitChoiceAndMatchingLiveChat() throws {
         let box = try TempProject()
         defer { box.remove() }

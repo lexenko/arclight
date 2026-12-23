@@ -8,15 +8,19 @@ Watch the strongest passage silently. Tap the change you remember. Then tap a pu
 
 Let something cross the boundary between score and effects. A sound of contact can establish the pulse. A change in material can take over the melody. A note may finish a scattered gesture as it becomes readable. A brief withdrawal can make a tiny detail feel enormous. In [BrightDrop](https://www.antfood.com/work/brightdrop) everyday events participate in the score. [BUCK’s iMac film](https://www.antfood.com/work/apple-imac) changes texture rapidly while the beat gives the changes a direction. Invent a relationship specific to this film.
 
-Cast the sound before writing the tune. Imagine the performer. What physical effort, attitude and space would give this piece its own character? Where does that performer breathe, hesitate, rush or lean in?
+## Compose a testable idea
 
-For an open score, hear two radically different performances of the same turning point. Try following the events with attacks. Then join them in one continuous action, as a player would on one breath or bow, or a single texture under changing pressure. Make that second line singable even without the picture. Two sets of short pitched hits test the same idea. Listen to these two sketches via audio_listen phrase when available, otherwise compare their envelopes. Choose what best expresses the character. Where the film wants both, let one carry the story and the other interrupt or answer. Let this relationship determine the ensemble. A familiar backing band can turn very different films into the same jingle. If another instrument joins, what does it say that the solo cannot? Check the unintended associations too. Does a premium object suddenly feel like a toy, a tender moment like a trailer or an intimate detail like a stock transition? Change the sound or the performance at the source.
+Find a signature in the way the subject moves. Sing its contour with your mouth. What does it cost this performer to start, to change direction, to stop? Let that effort determine the shape, length and spacing of sounds. Cast a voice for its behaviour. Check its associations. Does a premium object become a toy, or an intimate detail a trailer?
 
-Write a sentence with an ending. Carry a voice across the edit, then let a different one finish the thought. Shape individual attacks and lengths as a player would. Overlapping held and articulated takes can belong to the same performer. For a response, sample a few notes of your own printed line and change speed, perspective or register. Let the ear hear the kinship. Keep an audible family resemblance on returns. Change articulation, register or spacing as the subject changes. A repeated grid of equal hits quickly stops following the eye. Choose which pulses to leave implied. When surrounding motion is busy a single sustained sound may carry the phrase better. If the treatment calls for silence, speech or effects alone, respect it.
+Use sound_sketch {scene,start,duration,a:[{voice,notes},…],b:[{voice,notes},…]} for two readings of the SAME 0.5–7 seconds. Choose enough time to approach and leave the turn. Each starts at local zero and can combine 1–4 bundled parts with the notation below, including bpm or texture. No ids, at, effects, samples or project audio. Frames share an axis with interval peaks. Audio-capable chats also get A and B at matched loudness with 0.25s between them. Otherwise compare timing and dynamics only. No edit is made. Carry the winning performance into sound_phrase with at set to the scene start of this excerpt. Reassess its level against the other tracks.
+
+## Develop the idea
+
+What should the listener expect the second time? Keep a recognizable interval, rhythm or material. Change the answer as the picture changes. Try letting a physical gesture start a theme that a player completes, or let a texture absorb the last note. When energy builds, test withholding an expected attack. Give the ending enough room to register. A loop that ignores the turn has lost the story.
+
+Choose a foreground. Give it body, space and contrast. Let concurrent layers fuse into one cause. If another voice joins, what can it say that the first cannot? Check whether doubling every visible event makes the piece hurry. A held line can give fast cuts a single direction. Shape individual lengths and velocities like a player. When a performer returns, consider changing register, articulation or distance. Preserve the detail that made the sketch work.
 
 ## Perform
-
-If audio_listen is available try {phrase:{voice,notes,bpm?}} to hear a short figure with a bundled voice before committing. Up to 15s, no scene or project samples. Spend the remaining auditions on the assembled music and on removing a layer. Browsing a whole bank one sample at a time costs time and loses the musical context.
 
 Use sound_phrase for short scored lines, repeated gestures or transforming an existing sound. No fee or network. Use sound_import for a single recording. Respect scope for music. Use an existing or authorised generated performance for sustained, expressive playing that individual notes cannot deliver.
 
@@ -33,7 +37,7 @@ For a moving texture use texture instead of notes and bpm, with a foley- voice o
 
 ## Review in context
 
-Replay the approach, payoff and exit together. Reconsider the lead once the effects and rhythm are in. What sounded charming alone can double every tap, or a beautiful sustained line can cover the physical detail. For an open score, test one contrasting articulation **in the assembled passage**. Keep timing and pitches fixed to isolate the difference. On a phrase you authored, sound_phrase with id, replace:true and a different voice makes this a small edit. Keep the original voice name so you can restore it. Respect approved material and user tracks. Compare the same seconds via audio_listen when permitted. Which performance makes the character clearer, which leaves the key gesture audible? Keep the stronger reading. If the same music fits a different order of shots just as well, make the phrasing respond to something specific. If every edit shouts, let one idea carry through. Without audio access report the timing, level and remaining uncertainty.
+Replay the approach, payoff and exit together. Can you follow the signature without looking? Does it pull attention to the right place with picture? If you suspect the lead masks the action, try a shorter articulation in the same register or recast your part with id, replace:true and voice alone. Compare the same seconds. Keep the previous voice name so you can restore it. Listen again after committing. Without audio report the timing, level and remaining uncertainty.
 
 ## Leave room to direct
 

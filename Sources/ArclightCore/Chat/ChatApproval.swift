@@ -20,6 +20,14 @@ public struct ChatApproval: Codable, Equatable, Identifiable, Sendable {
     /// Set by the local editor socket for a generated asset import. Removed before displaying the card.
     public var imageSession: String?
 
+    /// Transient metadata from the project socket. Never inferred from the tool name or its text.
+    public struct ListeningScope: Codable, Equatable, Sendable {
+        public let connection: UUID
+        public let scene: String
+        public init(connection: UUID, scene: String) { self.connection = connection; self.scene = scene }
+    }
+    public var listeningScope: ListeningScope?
+
     public init(id: String, tool: String, detail: String, options: [Option], answer: String? = nil) {
         self.id = id; self.tool = tool; self.detail = detail; self.options = options; self.answer = answer
     }

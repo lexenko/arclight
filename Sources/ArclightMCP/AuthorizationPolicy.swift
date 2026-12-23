@@ -19,6 +19,7 @@ struct AuthorizationPolicy: Sendable {
         let detail: String
         let project: String
         var imageSession: String? = nil
+        var listeningScope: ChatApproval.ListeningScope? = nil
     }
     var approve: @Sendable (Request) -> Bool = { _ in false }
     static let interactive = AuthorizationPolicy(approve: { nativeApproval($0) })
@@ -30,7 +31,7 @@ struct AuthorizationPolicy: Sendable {
             return EditorApproval.ask(
                 project: url, title: request.capability.rawValue,
                 detail: cost + request.operation + " · " + request.detail + " · " + request.project,
-                imageSession: request.imageSession)
+                imageSession: request.imageSession, listeningScope: request.listeningScope)
                 ?? nativeApproval(request)
         })
     }

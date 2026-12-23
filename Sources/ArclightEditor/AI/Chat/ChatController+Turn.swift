@@ -5,6 +5,10 @@ extension ChatController {
     static let allowImages = ChatApproval.Option(
         id: "allow_chat_images", name: "Allow images for this chat", kind: "allow_session")
 
+    static let listeningLimit = 10
+    static let allowListening = ChatApproval.Option(
+        id: "allow_scene_listening", name: "Allow for this reply", kind: "allow_turn")
+
     func presentEditorApproval(_ request: ChatApproval, reply: @escaping EditorApproval.Reply) {
         guard running, !stopping, transcript.pendingApproval == nil, approvalReply == nil else {
             reply(false)
@@ -12,13 +16,21 @@ extension ChatController {
         }
         var card = request
         card.imageSession = nil
+        card.listeningScope = nil
         var scope: ImageScope?
         if kind == .codex, let session = request.imageSession, session == transcript.cliSession {
             scope = ImageScope(chat: id, session: session)
             if allowedImages == scope { reply(true); return }
             card.options.append(Self.allowImages)
+        } else if let listening = request.listeningScope {
+            if let grant = allowedListening, grant.scope == listening, grant.remaining > 0 {
+                allowedListening = (listening, grant.remaining - 1)
+                reply(true)
+                return
+            }
+            card.options.append(Self.allowListening)
         }
-        approvalReply = (card.id, reply, scope)
+        approvalReply = (card.id, reply, scope, request.listeningScope)
         replay([.approval(card)])
     }
 
@@ -31,6 +43,9 @@ extension ChatController {
                 scope.session == transcript.cliSession, kind == .codex
             {
                 allowedImages = scope
+                pending.reply(true)
+            } else if option == Self.allowListening, let scope = pending.listening, !stopping {
+                allowedListening = (scope, Self.listeningLimit - 1)
                 pending.reply(true)
             } else {
                 pending.reply(option?.id == "allow")
@@ -88,6 +103,7 @@ extension ChatController {
         _ text: String, attachments: [ChatAttachment] = [], answering item: String?, connection: BackendConnection
     ) {
         guard Pref.chatEnabled else { return }
+        allowedListening = nil
         running = true
         liveTokensPerSecond = nil
         streamRate = ChatStreamRate()
@@ -168,6 +184,7 @@ extension ChatController {
     func stop() {
         guard running else { return }
         stopping = true
+        allowedListening = nil
         liveTokensPerSecond = nil
         approvalReply?.reply(false)
         approvalReply = nil
@@ -226,6 +243,7 @@ extension ChatController {
             approvalReply?.reply(false)
             approvalReply = nil
             editorApproval = nil
+            allowedListening = nil
             transcript.endThinking()
             if let i = transcript.turns.indices.last, transcript.turns[i].measuredSpeed == nil {
                 transcript.turns[i].estimatedSpeed = streamRate.average

@@ -28,11 +28,15 @@ Keep distinct contacts in a separate part if they need to survive a change in te
 
 > Score this motion from scratch. Let the main gesture shape both the music and the sound effects. Keep the picture intact. Use only the built-in recordings and leave the parts editable.
 
-The [scoring guide](../Prompts/Practice/Knowledge/scoring.md) asks for two contrasting performances of the decisive moment when the direction is open. On models with audio input, `audio_listen` can play a sketch directly from the [bundled instruments](../Prompts/Practice/Library/Instruments/README.md) or local Foley without writing to a project. For example, try this as the tool's argument.
+On a silent film, a general request for sound design leaves room for an original musical idea. Say “effects only” to keep music out. Existing tracks and project direction still matter.
+
+The [scoring guide](../Prompts/Practice/Knowledge/scoring.md) calls for two readings of the same moment. Use `sound_sketch` to play them against one set of frames before editing. Each reading lasts 0.5–7 seconds and combines up to four parts from the [bundled instruments](../Prompts/Practice/Library/Instruments/README.md) and Foley. Times start at zero inside the excerpt. No project recordings are used.
 
 ```json
-{"phrase":{"voice":"pizz","notes":[[0,48,-16],[0.24,55,-20],[0.39,60,-22]]}}
+{"scene":"main","start":1,"duration":2,"a":[{"voice":"pizz","notes":[[0,48,-16],[0.24,55,-20],[0.8,60,-15]]},{"voice":"wood","notes":[[0.8,-4,-18]]}],"b":[{"voice":"cello","notes":[[0.1,48,-15,1.6]]}]}
 ```
+
+The model gets frames and peak levels for twelve intervals. With audio input it also gets a loudness-matched mono WAV, A then B with a quarter-second gap. This gain adjustment affects only the comparison. Move the chosen parts to the scene timeline with `at`, then check balances in context.
 
 Use `sound_phrase` to commit parts together. Each becomes a separate WAV clip with its performance saved in the scene. Playback and export use the WAV. One revision can contain several parts.
 
@@ -65,7 +69,7 @@ The built-in Codex connection checks the selected model’s declared input modal
 
 - `audio_listen {"take":"foley-cream"}` auditions a bundled recording.
 - `audio_listen {"scene":"main","scope":"foley"}` solos tracks matching the bundled originals by content. It reports excluded tracks, including printed phrases. Their ducking is also excluded.
-- `audio_listen {"scene":"main","start":0,"duration":3}` auditions the scene. Sending any custom recording requires approval for each request. This is a scene render, excluding project-level soundtrack and tails. Judge stereo and the full joined mix in playback.
+- `audio_listen {"scene":"main","start":0,"duration":3}` auditions the scene. Sending project recordings requires approval. In the editor, choose **Allow once** or **Allow for this reply**. The latter covers up to ten requests (including this one) for the same scene on this connection, including subsequent edits. It expires when the reply ends or is stopped. Each request remains limited to 15 seconds. Separate provider reviews always require their own approval. This is a scene render, excluding project-level soundtrack and tails. Judge stereo and the full joined mix in playback.
 
 To check several edits together, use `audio_listen {"scene":"main","picture":true,"windows":[[0,2.5],[6,3]]}`. Each pair gives the start and duration in seconds. Two to four excerpts share one scene master and one approval decision when required. The 15-second budget includes 0.15 seconds of silence between excerpts. Frame labels show WAV and scene times. A mix report can identify the last revision returned in this connection. Only the receiving client can confirm that it actually heard the audio.
 
@@ -103,6 +107,8 @@ Try removing one layer. Does the train still feel close to the viewer at the cro
 ## Check sound against motion
 
 Try `mix_check {"scene":"main","picture":true,"from":1,"to":3}`. The eight pictures sample the centres of equal intervals. Each vertical guide locates that sample on the spectrum and loudness plot. The white trace in each clip lane shows its post-effect peak envelope, including any quiet lead-in. Narrow the interval to see a short action. Scene loudness and master peaks still cover the entire scene.
+
+For a direct comparison use `audio_listen {"scene":"main","start":0,"duration":4,"compare":true,"omit":["layer-id"]}`. This sends two level-matched readings of the same 0.5–7 seconds, first the mix and then the version without those layers. This needs consent even for bundled sources. Check the finished mix at its real level after editing.
 
 Try `omit:["layer-id"]` on a single scene in `mix_check` or `audio_listen`. Use actual sound ids. This recomputes a temporary mix with those sounds removed and keeps the scene reference. It writes no project edits. Compare the same interval. Does the motion feel less precise or lighter? Does removing a layer make the picture easier to follow? No amount of visible waveform detail can answer those questions on its own.
 

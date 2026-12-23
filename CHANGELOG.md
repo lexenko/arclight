@@ -10,6 +10,10 @@ project format; older projects keep loading.
 
 ### Sound design
 
+- Compare two short arrangements against the same frames before writing any tracks. Review a busy passage with and without selected layers at matched loudness.
+- Optionally approve up to ten scene audio excerpts for one chat reply. Single-use permission remains available.
+- Read selected sound clips by id and accept empty optional gate and pan fields in note lists.
+
 - Add a chat note to a sound clip or the scene audio from the timeline, inspector or chat selection. Notes keep the clip and scene time.
 - Adjust sound intensity locally by switching between sparse, balanced and full arrangements. Mark optional clips in the inspector. Existing scenes play as before.
 - Shape recorded textures with pressure, pitch and pan curves. Four additional sounds cover fine grains, brittle scatter, viscous flow and foam.

@@ -18,6 +18,7 @@ struct ApprovalCard: View {
             }
             .foregroundStyle(UI.ai)
             let images = ChatController.allowImages
+            let listening = ChatController.allowListening
             let canAllowImages = approval.options.contains(images)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(canAllowImages ? "Import generated image?" : approval.tool)
@@ -49,9 +50,17 @@ struct ApprovalCard: View {
                     Button(images.name) { chat.resolve(approval, option: images) }
                         .buttonStyle(PillButtonStyle(primary: false))
                 }
+                if approval.options.contains(listening) {
+                    Text(
+                        "Share up to \(ChatController.listeningLimit) excerpts from this scene, including later edits, with the current chat model during this reply. Each excerpt can include up to 15 seconds of project audio."
+                    )
+                    .font(UI.small).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
+                    Button(listening.name) { chat.resolve(approval, option: listening) }
+                        .buttonStyle(PillButtonStyle(primary: false))
+                }
                 HStack(spacing: 6) {
                     Spacer()
-                    ForEach(approval.options.filter { $0 != images }) { o in
+                    ForEach(approval.options.filter { $0 != images && $0 != listening }) { o in
                         if o.allows {
                             Button(o.name) { chat.resolve(approval, option: o) }
                                 .buttonStyle(PillButtonStyle(primary: true))
@@ -69,11 +78,16 @@ struct ApprovalCard: View {
     }
 
     private var summary: some View {
-        let line =
-            allowed
-            ? (approval.answer == ChatController.allowImages.id
-                ? "You allowed generated image imports for this chat." : "You allowed it.")
-            : (approval.answer == nil ? "Stopped before it ran." : "You denied it.")
+        let line: String
+        if !allowed {
+            line = approval.answer == nil ? "Stopped before it ran." : "You denied it."
+        } else if approval.answer == ChatController.allowImages.id {
+            line = "You allowed generated image imports for this chat."
+        } else if approval.answer == ChatController.allowListening.id {
+            line = "You allowed scene audio excerpts for this reply."
+        } else {
+            line = "You allowed it."
+        }
         return HStack(alignment: .top, spacing: 5) {
             Image(systemName: allowed ? "checkmark" : "xmark")
                 .font(.system(size: 9, weight: .bold))

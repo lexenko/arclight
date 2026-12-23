@@ -35,6 +35,15 @@ extension MCPServer {
             score["notes"] = .array([])
         }
         guard score["notes"] != nil else { throw ToolError("Supply notes or texture.") }
+        // Some clients pad optional gate and pan columns with null. Their defaults are both zero.
+        if let notes = fields["notes"]?.array {
+            score["notes"] = .array(
+                notes.map { note in
+                    guard var row = note.array, (4...5).contains(row.count) else { return note }
+                    for i in 3..<row.count where row[i] == .null { row[i] = 0 }
+                    return .array(row)
+                })
+        }
         return try JSONValue.object(score).decoded(as: SoundPhrase.self)
     }
 

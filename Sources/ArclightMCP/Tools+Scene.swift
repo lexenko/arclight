@@ -74,7 +74,9 @@ extension MCPServer {
                     "scene": prop("string"),
                     "scenes": prop(
                         "array", "Batch ids, or [\"*\"] for every scene", extra: ["items": ["type": "string"]]),
-                    "ids": prop("array", "Full node JSON", extra: ["items": ["type": "string"]]),
+                    "ids": prop(
+                        "array", "Full node JSON, or sound clip ids with section sounds. Single scene only.",
+                        extra: ["items": ["type": "string"]]),
                     "full": prop("boolean"),
                     "detail": prop("string", nil, extra: ["enum": ["tree", "outline", "full"]]),
                     "section": prop("string", nil, extra: ["enum": ["nodes", "sounds", "meta"]]),
@@ -92,15 +94,33 @@ extension MCPServer {
             let scene = try s.scene(try a.str("scene"))
             let detail = try SceneBatch.detail(a)
             let section = try SceneBatch.section(a)
-            if a["full"]?.bool == true { return text(compactJSON(scene)) }
             if let ids = a["ids"]?.array?.compactMap(\.string) {
-                if detail != nil || section != nil { throw ToolError("'ids' cannot combine with detail/section") }
+                if let section {
+                    var selected = scene
+                    let missing: [String]
+                    switch section {
+                    case .sounds:
+                        selected.audio = nil
+                        selected.sounds = ids.compactMap { scene.sound($0) }
+                        missing = ids.filter { scene.sound($0) == nil }
+                    case .nodes:
+                        selected.nodes = ids.compactMap { scene.node($0) }
+                        missing = ids.filter { scene.node($0) == nil }
+                    case .meta:
+                        throw ToolError("ids selects nodes or sounds, not scene metadata.")
+                    }
+                    return text(
+                        SceneBatch.text(selected, detail: detail ?? .full, section: section, project: s.project)
+                            + (missing.isEmpty ? "" : "\nnot found: \(missing.joined(separator: ", "))"))
+                }
+                if detail != nil { throw ToolError("Specify section nodes or sounds to combine ids with detail.") }
                 let nodes = ids.compactMap { scene.node($0) }
                 let missing = ids.filter { scene.node($0) == nil }
                 return text(
                     "rev \(scene.rev)\n" + nodes.map(compactJSON).joined(separator: "\n")
                         + (missing.isEmpty ? "" : "\nnot found: \(missing.joined(separator: ", "))"))
             }
+            if a["full"]?.bool == true && section == nil { return text(compactJSON(scene)) }
             if detail != nil || section != nil {
                 return text(SceneBatch.text(scene, detail: detail ?? .outline, section: section, project: s.project))
             }
