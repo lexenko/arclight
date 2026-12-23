@@ -1,0 +1,1 @@
+built-in (Codex subscription): Codex's native image_gen tool is included. For new art consult the direction or art_direction guide before generating. Prefer it to paid fal.ai for complex illustration when allowed. Respect medium restrictions. Plan clean layers for moving parts. Import the returned file with asset_import {path}.

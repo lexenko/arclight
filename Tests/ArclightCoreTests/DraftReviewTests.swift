@@ -75,6 +75,55 @@ import Testing
         #expect(stories.values.contains { $0.count > 1 })
     }
 
+    @Test func contactWindowUsesNativeFramesAndClampsAtBoundaries() throws {
+        #expect(try MCPServer.contactTimes(duration: 1, fps: 25) == [0, 0.32, 0.64, 0.96])
+        #expect(try MCPServer.contactTimes(duration: 0.09, fps: 25) == [0, 0.04, 0.08])
+        #expect(throws: ToolError.self) { try MCPServer.contactTimes(duration: .infinity, fps: 30) }
+        let fps = 24000.0 / 1001
+        let center = try MCPServer.contactTimes(around: 0.501, duration: 1, fps: fps)
+        #expect(center == (10...14).map { Double($0) / fps })
+        #expect(try MCPServer.contactTimes(around: 0, duration: 1, fps: 25) == [0, 0.04, 0.08])
+        #expect(try MCPServer.contactTimes(around: 1, duration: 1, fps: 25) == [0.88, 0.92, 0.96])
+        #expect(try MCPServer.contactTimes(around: 0, duration: 0.01, fps: 25) == [0])
+        for seconds in [-0.1, 1.1, Double.nan, .infinity] {
+            #expect(throws: ToolError.self) { try MCPServer.contactTimes(around: seconds, duration: 1, fps: fps) }
+        }
+        #expect(throws: ToolError.self) { try MCPServer.contactTimes(around: 0, duration: 1, fps: 0) }
+    }
+
+    @Test func movingDraftStudiesRespectScopeAndActualSamples() throws {
+        let project = try TempProject("contact-window")
+        defer { project.remove() }
+        let server = MCPServer(projectPath: project.url.path, chat: true)
+        let create = try #require(server.tools.first { $0.name == "scene_create" })
+        let render = try #require(server.tools.first { $0.name == "render_frames" })
+        for id in ["work", "real"] {
+            _ = try create.run([
+                "id": .string(id), "draft": .bool(id == "work"), "duration": 2,
+                "nodes": [["id": "title", "type": "text", "text": "Film", "x": 160, "y": 160]],
+            ])
+        }
+        func images(_ args: [String: JSONValue]) throws -> Int {
+            let result = try render.run(args)
+            let count = result.filter { $0["type"] == "image" }.count
+            let caption = result.compactMap { $0["text"]?.string }.joined()
+            #expect(caption.contains("grayscale") == (count == 2))
+            return count
+        }
+        #expect(try images(["scene": "work", "around": 1]) == 2)
+        #expect(try images(["scene": "work", "around": 1, "values": false]) == 1)
+        #expect(try images(["scene": "real", "around": 1]) == 1)
+        #expect(try images(["scene": "real", "time": 0.5, "values": true]) == 2)
+        #expect(try images(["shots": [["scene": "work", "times": [0, 0.5, 1]]]]) == 2)
+        #expect(
+            try images(["shots": [["scene": "work", "times": [0, 0.5, 1]], ["scene": "real", "times": [0.5]]]]) == 1)
+        for key in ["time", "times", "region", "focus", "shots"] {
+            #expect(throws: ToolError.self) { try render.run(["scene": "work", "around": 1, key: 0]) }
+        }
+        #expect(throws: ToolError.self) { try render.run(["scene": "work", "around": "later"]) }
+        #expect(throws: ToolError.self) { try render.run(["scene": "work", "values": true, "focus": "title"]) }
+    }
+
     @Test func compareSingleFramesAcrossDraftsOnly() throws {
         let project = try TempProject("compare-looks")
         defer { project.remove() }
@@ -191,9 +240,13 @@ import Testing
         #expect(try ask("symbols", "Something") == Guide.topic("symbols"))
         let pitch = "A tired porter walks through an empty station."
         let response = try ask("quickstart,storyboard", pitch)
-        #expect(response.hasSuffix(Guide.developTreatment))
+        #expect(response.hasSuffix(Guide.developTreatment(pitch)))
         #expect(!response.contains(pitch))
-        #expect(try ask("art_direction", pitch).hasSuffix(Guide.developTreatment))
+        #expect(try ask("quickstart,storyboard", "  " + pitch + "\n") == response)
+        let variants = Set((0..<64).map { Guide.developTreatment("Shot \($0)") })
+        #expect(variants.count >= 4)
+        #expect(!Guide.developTreatment("{{countershot}}").contains("{{"))
+        #expect(try ask("art_direction", pitch).hasSuffix(Guide.developTreatment(pitch)))
         let create = try #require(server.tools.first { $0.name == "scene_create" })
         _ = try create.run([
             "id": "look", "draft": true, "duration": 1,

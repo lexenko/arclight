@@ -62,6 +62,10 @@ extension ArtDirection {
         $0.components(separatedBy: "\n")
     }
 
+    package static func studySeed(_ text: String) -> UInt64 {
+        text.utf8.reduce(UInt64(0)) { ($0 &* 31) &+ UInt64($1) }
+    }
+
     static func study(for conversation: String) -> Study {
         // Describe how to construct the image, leaving the subject and palette to the commission.
         let families = media
@@ -70,7 +74,7 @@ extension ArtDirection {
         let colours = Prompt.text("Practice/Library/Studies/colours").components(separatedBy: "\n")
         let stories = Prompt.text("Practice/Library/Studies/stories").components(separatedBy: "\n")
         let actions = Prompt.text("Practice/Library/Studies/actions").components(separatedBy: "\n")
-        var seed = conversation.utf8.reduce(UInt64(0)) { ($0 &* 31) &+ UInt64($1) }
+        var seed = studySeed(conversation)
         func pick<T>(_ choices: [T]) -> T {
             let count = UInt64(choices.count)
             let index = Int(seed % count)

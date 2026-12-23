@@ -1,3 +1,4 @@
+import ArclightPrompts
 import Foundation
 
 extension Schema {
@@ -40,6 +41,8 @@ extension Schema {
             + "\n\n# Effects (text, shape, symbol, image, group)\n" + fieldLines(layerEffects + motionEffects)
     }
 
+    private static let effectAnimation = Prompt.text("Runtime/Tools/Guide/effect-animation")
+
     /// Show where an effect belongs as well as the names accepted inside it.
     public static func effectReference(_ name: String) -> String? {
         let fields = layerEffects + motionEffects
@@ -50,7 +53,7 @@ extension Schema {
                 return "## \(path) — \(obj.doc)\n" + fieldLines(obj.fields)
             }
             return "# Layer properties (text, shape, symbol, image, group)\n" + fieldLines(fields)
-                + "\n\n" + sections.joined(separator: "\n\n")
+                + "\n\n" + effectAnimation + "\n\n" + sections.joined(separator: "\n\n")
         }
         if let field = fields.first(where: { $0.name == name }) {
             let detail = nested.first { $0.name == name }.map { "\n" + fieldLines($0.fields) } ?? ""
@@ -59,7 +62,7 @@ extension Schema {
         let key = name.hasPrefix("effects.") ? String(name.dropFirst("effects.".count)) : name
         guard let field = effectsObject.fields.first(where: { $0.name == key }) else { return nil }
         let detail = nested.first { $0.name == key }.map { "\n" + fieldLines($0.fields) } ?? ""
-        return "# Layer property effects.\(key)\n" + fieldLines([field]) + detail
+        return "# Layer property effects.\(key)\n" + fieldLines([field]) + detail + "\n\n" + effectAnimation
     }
 
     public static var sceneReference: String {

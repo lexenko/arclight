@@ -20,6 +20,10 @@ The chat and standalone MCP introductions both start with Identity followed by P
 
 [Experience](Experience/README.md) documents the boundary for personal and project evidence. This directory is excluded from the app. Each user's existing project notes and approved styles enter through runtime context. No automatic learning or personal records are packaged here.
 
+### After the first shot is proposed
+
+A nonempty treatment on a blank project without a saved style or drafts can trigger a [second staging exercise](Practice/Skills/treatment.md). The first shot has to be viable. Its text selects one [camera constraint](Practice/Library/Studies/countershots.md) deterministically. Only the bundled instruction is returned. The director adapts it before making artwork, skips it for locked choices and retains the first shot if the alternative obscures the point. No second model call or paid generation is required by the exercise.
+
 ### How a first viewing works
 
 The `direction`, `art_direction` and `critique` topics include the same short set of first-viewing questions, once per request. The six chapters load on demand. Their links identify the source for each claim. The experiments under “Try it” are proposals for the current design. The papers did not validate those edits in Arclight.
@@ -38,6 +42,10 @@ See the [evidence and evaluation notes](../docs/perception.md) for the studies, 
 ### Composition across a shot
 
 The [composition skill](Practice/Skills/composition.md) connects staging and critique. It opens six optional topics covering [hierarchy](Practice/Knowledge/hierarchy.md), [grouping](Practice/Knowledge/grouping.md), [balance](Practice/Knowledge/balance.md), [framing](Practice/Knowledge/framing.md), [silhouette](Practice/Knowledge/silhouette.md) and [depth](Practice/Knowledge/depth.md). See [research, professional practice and evaluation cases](../docs/composition.md).
+
+### Colour, light and movement
+
+The [colour skill](Practice/Skills/colour.md) routes to value, palette, illumination, material, meaning and colour scripts. References, timing, editing, typography and data lead to specialist chapters for construction, weight, cuts, legibility and encoding. See [evidence, inspection tools and evaluation cases](../docs/visual-direction.md).
 
 To add a chapter, add the Markdown file under Practice/Knowledge, register the topic under its index in `Guide.knowledgeSections` and name it in that index. Cite the observation, describe where it applies and put the proposed exercise under “Try it”.
 
@@ -68,6 +76,7 @@ swift run arclight prompts mcp
 swift run arclight prompts art_direction,timing,typography
 swift run arclight prompts critique,continuity
 swift run arclight prompts composition,framing
+swift run arclight prompts colour,illumination,material
 swift test --filter PromptLibraryTests
 ```
 

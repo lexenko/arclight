@@ -10,6 +10,12 @@ project format; older projects keep loading.
 
 ### Art direction
 
+- Added on-demand guides for colour, light, material, drawing, timing, cuts and reading conditions.
+- Frame sheets now include both ends of the shot by default. Use `around` to inspect adjacent poses and
+  `values` to compare grayscale thumbnails with the originals.
+- Reduced false motion warnings on layered backgrounds, timed entrances and intentional cuts.
+- Fixed guidance for keyframing nested effects such as a moving shadow.
+
 - Chat now shows the assistant a close-up of newly generated artwork on generation or native import. It can
   check the source before placing it, including proportions and details that suggest the wrong subject.
 - Independent review checks local shapes before reading the scene as a whole. It compares the first

@@ -8,7 +8,7 @@ For open staging, choose a relationship that changes in the frame. What does the
 
 {{artwork}}
 
-For open colour, try another hue family at the same value and contrast. What would be lost? Look for a reason in the light, material, meaning or production process. Test it in the render. Protect prescribed colours.
+Plan what the opening reserves for the turn. Where does the strongest contrast move? For open palettes compare a different distribution of colour across surfaces and time. Protect prescribed colours. Use guide("colour") when light or colour carries the action.
 
 {{sourceCheck}}
 

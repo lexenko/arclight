@@ -174,7 +174,7 @@ import Testing
         #expect(motionGuide.contains("# Motion craft") && motionGuide.contains("Separate planes"))
     }
 
-    @Test func detectsMostlyStaticPlatesAndAbruptSlideshowCuts() {
+    @Test(arguments: [2.0, 2.03, 1.8]) func flagsSuccessivePlateCutsWithoutPrescribingTransitions(secondStart: Double) {
         let project = Project(name: "Slides", size: [1920, 1080], fps: 30)
         var scene = Scene(id: "slide", duration: 6)
         scene.background = .value("#000000")
@@ -184,7 +184,7 @@ import Testing
         g1.props["scale"] = .keys([Keyframe(t: 0, v: 1), Keyframe(t: 2, v: 1.05)])
 
         var g2 = Node(id: "g2", type: "group")
-        g2.start = 2; g2.end = 4
+        g2.start = secondStart; g2.end = 4
         g2.props["x"] = .keys([Keyframe(t: 0, v: 0), Keyframe(t: 2, v: 20)])
 
         var g3 = Node(id: "g3", type: "group")
@@ -197,8 +197,34 @@ import Testing
 
         scene.nodes = [g1, p1, g2, p2, g3, p3, p4]
         let issues = SceneCritic.analyze(scene, project: project)
-        #expect(
-            issues.contains { $0.category == .motion && $0.message.contains("visual layers animate independently") })
-        #expect(issues.contains { $0.category == .motion && $0.message.contains("abrupt slideshow cuts") })
+        let cuts = issues.filter { $0.category == .motion && $0.message.contains("successive cuts") }
+        if secondStart == 2 {
+            #expect(cuts.count == 1)
+            #expect(cuts.first?.time == 4)
+        } else {
+            #expect(cuts.isEmpty)
+        }
+    }
+
+    @Test func oneMovingPartAgainstManyFixedLayersIsValid() {
+        let project = Project(name: "Hold", size: [1920, 1080], fps: 24)
+        var scene = Scene(id: "stage", duration: 4)
+        scene.nodes = (0..<7).map { i in
+            Node(
+                id: "part-\(i)", type: "shape",
+                props: [
+                    "shape": .value("rect"), "x": .value(.number(120 + Double(i) * 220)), "y": .value(400),
+                    "width": .value(100), "height": .value(100),
+                ])
+        }
+        func motion() -> [SceneIssue] {
+            SceneCritic.analyze(scene, project: project).filter { $0.category == .motion }
+        }
+        #expect(motion().contains { $0.message.contains("static scene") })
+        scene.nodes[0].start = 1.5
+        #expect(motion().isEmpty)
+        scene.nodes[0].start = 0
+        scene.nodes[0].props["y"] = .keys([Keyframe(t: 0, v: 400), Keyframe(t: 2, v: 650)])
+        #expect(motion().isEmpty)
     }
 }

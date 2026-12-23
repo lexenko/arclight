@@ -18,7 +18,7 @@ extension MCPServer {
             name: "render_frames",
             description:
                 "Render labelled contact sheets and critic errors. Stills show poses and timing, but cannot verify real-time playback or diagnose dropped frames. Single scene: "
-                + "{scene, times, scale} (default scale 0.25, up to \(Self.singleSheetLimit) frames). Cross-scene: "
+                + "{scene, times, scale} (default first and last frames plus interior poses at scale 0.25, up to \(Self.singleSheetLimit) frames). Cross-scene: "
                 + "{shots:[{scene, times}]} (<=\(ContactSheet.maxScenes) scenes, <=\(ContactSheet.maxFrames) frames). "
                 + "Pixel inspection: add region:[x,y,w,h] or focus:nodeId for a native 1:1 lossless PNG crop "
                 + "(uncaptioned, bounded). The returned sheet's long edge is capped at \(ContactSheet.maxReturnEdge); "
@@ -38,6 +38,14 @@ extension MCPServer {
                             "required": ["scene"],
                         ]
                     ]),
+                "around": prop(
+                    "number",
+                    "Single scene only. Seconds to inspect at native scene fps with up to two frames either side. Replaces time/times."
+                ),
+                "values": prop(
+                    "boolean",
+                    "Include a small grayscale sheet for value and silhouette. Automatic for chat draft comparisons and sequences."
+                ),
                 "scale": prop("number", "0.25 (sheet scale; ignored for region/focus)"),
                 "save": prop("string", "PNG path (full resolution)"),
                 "region": prop("array", "Native 1:1 crop [x,y,w,h] in canvas px", extra: ["items": ["type": "number"]]),
@@ -50,7 +58,11 @@ extension MCPServer {
         ) { [unowned self] a in
             let s = try requireStore()
             let r = try renderer()
+            if a["around"] != nil, ["shots", "time", "times", "region", "focus"].contains(where: { a[$0] != nil }) {
+                throw ToolError("Use around with scene alone, without shots, times, time or crops.")
+            }
             if a["region"] != nil || a["focus"] != nil {
+                if a["values"]?.bool == true { throw ToolError("Value studies require full frames.") }
                 return try renderPixelInspection(a, store: s, renderer: r)
             }
             if let shots = a["shots"]?.array {
@@ -60,8 +72,23 @@ extension MCPServer {
         }
     }
 
-    private func defaultTimes(_ scene: Scene) -> [Double] {
-        [0.15, 0.4, 0.7, 0.98].map { ($0 * scene.duration).rounded(places: 2) }
+    /// Sample the same frame grid as a single-scene export. Never pad the ends with duplicate poses.
+    static func contactTimes(around seconds: Double? = nil, duration: Double, fps: Double) throws -> [Double] {
+        guard let count = Int(exactly: (duration * fps).rounded(.up)), count > 0, fps > 0 else {
+            throw ToolError("Invalid duration or frame rate")
+        }
+        let last = count - 1
+        guard let seconds else {
+            // Keep the four-frame budget, but catch stray artwork at either edit boundary.
+            if count <= 4 { return (0..<count).map { Double($0) / fps } }
+            let third = Int((Double(last) / 3).rounded())
+            return [0, third, last - third, last].map { Double($0) / fps }
+        }
+        guard seconds >= 0, seconds <= duration else {
+            throw ToolError("around requires a time within the scene")
+        }
+        let center = min(last, Int((seconds * fps).rounded()))
+        return (max(0, center - 2)...min(last, center + 2)).map { Double($0) / fps }
     }
 
     private func sheetScale(_ a: [String: JSONValue]) -> Double {
@@ -107,7 +134,8 @@ extension MCPServer {
         }
         var content = [image(jpg)]
         if let study { content.append(image(study)) }
-        content.append(["type": "text", "text": .string(caption)])
+        let legend = study == nil ? "" : "\nSecond image: small unlabelled grayscale studies in the same order."
+        content.append(["type": "text", "text": .string(caption + legend)])
         return content
     }
 
@@ -118,13 +146,18 @@ extension MCPServer {
     {
         let scene = try s.scene(try a.str("scene"))
         var times = a["times"]?.doubles ?? a["time"]?.double.map { [$0] } ?? []
-        if times.isEmpty { times = defaultTimes(scene) }
+        if let around = a["around"] {
+            guard let seconds = around.double else { throw ToolError("around requires seconds") }
+            times = try Self.contactTimes(around: seconds, duration: scene.duration, fps: scene.fps ?? s.project.fps)
+        }
+        if times.isEmpty { times = try Self.contactTimes(duration: scene.duration, fps: scene.fps ?? s.project.fps) }
         let remaining = times.dropFirst(Self.singleSheetLimit)
         times = Array(times.prefix(Self.singleSheetLimit))
         let samples = try times.map { t in
             (t, try r.image(scene: scene, project: s.project, assets: s.assetsURL, time: t, scale: sheetScale(a)))
         }
-        let img = try ContactSheet.tile(samples.map { $0.1 }, labels: times.map { String(format: "t=%.2fs", $0) })
+        let img = try ContactSheet.tile(
+            samples.map { $0.1 }, labels: times.map { String(format: a["around"] == nil ? "t=%.2fs" : "t=%.4fs", $0) })
         var caption =
             "\(scene.id) rev \(scene.rev) at t=\(times.map { String(format: "%g", $0) }.joined(separator: ", "))"
         if !remaining.isEmpty {
@@ -136,7 +169,9 @@ extension MCPServer {
         if chat && scene.isDraft {
             caption += "\n" + (samples.count > 1 ? ArtDirection.sequenceReview : ArtDirection.stillReview)
         }
-        let result = try sheetReturn(img, caption: caption, save: a["save"]?.string, store: s)
+        let values = a["values"]?.bool ?? (chat && scene.isDraft && samples.count >= 3)
+        let study = values ? try DraftImages.valueStudy(samples.map { $0.1 }) : nil
+        let result = try sheetReturn(img, caption: caption, study: study, save: a["save"]?.string, store: s)
         recordPreview(scene, times: times)
         return result
     }
@@ -162,7 +197,9 @@ extension MCPServer {
             let scene = try rendered[id] ?? s.scene(id)
             rendered[id] = scene
             var times = o["times"]?.doubles ?? []
-            if times.isEmpty { times = defaultTimes(scene) }
+            if times.isEmpty {
+                times = try Self.contactTimes(duration: scene.duration, fps: scene.fps ?? s.project.fps)
+            }
             let included = times.prefix(ContactSheet.maxFrames - frames.count)
             omitted += times.count - included.count
             if !included.isEmpty {
@@ -190,10 +227,9 @@ extension MCPServer {
         let comparing =
             largestDraft == 1 && samples.count > 1 && samples.keys.allSatisfy { rendered[$0]?.isDraft == true }
         let comparison = comparing ? UUID() : nil
-        let study = comparing ? (try? DraftImages.valueStudy(frames)) : nil
-        if study != nil {
-            caption += "\nSecond image: small unlabelled grayscale studies in the same order."
-        }
+        let moving = largestDraft >= 3 && samples.keys.allSatisfy { rendered[$0]?.isDraft == true }
+        let values = a["values"]?.bool ?? (comparing || moving)
+        let study = values ? try DraftImages.valueStudy(frames) : nil
         if largestDraft > 1 {
             caption += "\n" + ArtDirection.sequenceReview
         } else if largestDraft == 1 {
@@ -220,7 +256,7 @@ extension MCPServer {
             throw ToolError("region/focus needs a scene (or shots) to inspect")
         }
         let scene = try s.scene(id)
-        let time: Double = a["time"]?.double ?? a["times"]?.doubles?.first ?? defaultTimes(scene).first ?? 0
+        let time: Double = a["time"]?.double ?? a["times"]?.doubles?.first ?? (0.15 * scene.duration).rounded(places: 2)
         let (cw, ch) = s.project.size(for: scene)
         let canvas = CGRect(x: 0, y: 0, width: cw, height: ch)
 

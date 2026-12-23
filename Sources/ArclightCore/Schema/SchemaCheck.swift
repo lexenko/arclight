@@ -119,7 +119,9 @@ extension Schema {
         var out: [String] = []
         for (k, sub) in obj.sorted(by: { $0.key < $1.key }) where !k.hasPrefix("_") {
             guard let f = o.field(k) else {
-                if k == "k" {
+                if k == "k", path.contains(".") {
+                    out.append("\(path).k is not a supported keyframe location")
+                } else if k == "k" {
                     out.append(
                         "\(path).k is not a \(o.name) setting — to keyframe \(o.name), pass ONLY {\"k\":[[t,{...}],...]} with no sibling keys"
                     )
@@ -136,7 +138,10 @@ extension Schema {
             }
             var errs = checkValue(sub, f, path: "\(path).\(k)")
             if sub.object?["k"] != nil, !errs.isEmpty {
-                errs[0] += " (keyframe the whole \(o.name) object as {\"k\":[[t,{...}],...]}, not individual fields)"
+                // Object interpolation belongs to the layer/scene property, even for a
+                // deeply nested value such as effects.dropShadow.blur.
+                let property = path.prefix { $0 != "." && $0 != "@" }
+                errs[0] += " (keyframe the whole \(property) object as {\"k\":[[t,{...}],...]}, not individual fields)"
             }
             out += errs
         }

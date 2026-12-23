@@ -1,1 +1,1 @@
-Flag a static illustration disguised by camera drift, broken contacts or an unexplained jump in form. Respect purposeful holds, cuts and abstraction. You cannot judge playback smoothness from stills.
+Flag a static illustration disguised by camera drift, broken contacts or an unexplained jump in form. Trace the moving boundary against a fixed landmark. Look for a duplicate baked into the background, a sliding pivot or a shadow contradicting contact. Respect purposeful holds, cuts and abstraction. You cannot judge playback smoothness from stills.

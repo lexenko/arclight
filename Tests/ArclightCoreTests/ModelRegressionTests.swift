@@ -27,6 +27,28 @@ import Testing
         return p
     }
 
+    @Test func shadowKeyframeAdviceMatchesTheEvaluator() throws {
+        var layer = Node(id: "paper", type: "shape")
+        for invalid: JSONValue in [
+            ["dropShadow": ["blur": ["k": [[0, 4], [1, 12]]]]],
+            ["dropShadow": ["k": [[0, ["blur": 4]], [1, ["blur": 12]]]]],
+        ] {
+            layer.props["effects"] = .value(invalid)
+            let error = Schema.check(layer).joined()
+            #expect(error.contains("keyframe the whole effects object"))
+            #expect(!error.contains("keyframe the whole dropShadow"))
+        }
+        let reference = try #require(Schema.effectReference("effects"))
+        let example = try #require(reference.split(separator: "\n").first { $0.hasPrefix("{\"effects\"") })
+        let props = try JSONDecoder().decode([String: Prop].self, from: Data(example.utf8))
+        layer.props = props
+        #expect(Schema.check(layer).isEmpty)
+        let effect = try #require(props["effects"])
+        let midpoint = Evaluator(theme: Self.theme).value(effect, t: 0.5, T: 0.5, duration: 1)
+        #expect(midpoint["dropShadow"]?["blur"]?.double == 8)
+        #expect(midpoint["dropShadow"]?["x"]?.double == 12)
+    }
+
     @Test func nestedColourKeysExplainAndSupportTheWholeObjectAlternative() throws {
         let invalid: JSONValue = ["shadows": ["k": [[0, "#111111"], [1, "#777777"]]], "highlights": "#eeeeee"]
         var image = Node(id: "ink", type: "image", props: ["duotone": .value(invalid)])

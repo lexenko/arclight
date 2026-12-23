@@ -82,7 +82,7 @@ public enum SceneCritic {
         }
         issues += checkSpanAndSize(scene, width: W, height: H, state: &state)
         issues += checkSpace(scene, samples: samples, width: W, height: H, evaluator: ev)
-        issues += checkMotion(scene, samples: samples)
+        issues += checkMotion(scene, samples: samples, fps: ev.fps)
         issues += checkCompetingMotion(scene, samples: samples, width: W, height: H, evaluator: ev)
         if !frames.isEmpty {
             issues += checkSampledContrast(

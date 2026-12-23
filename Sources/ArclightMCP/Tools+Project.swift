@@ -48,14 +48,14 @@ extension MCPServer {
                 guard let g = Guide.topic(t) else {
                     throw ToolError("unknown topic '\(t)' — topics: \(Guide.topicNames.joined(separator: ", "))")
                 }
-                guard let pitch = a["treatment"]?.string,
-                    !pitch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                guard let pitch = a["treatment"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+                    !pitch.isEmpty,
                     g.contains(ArtDirection.guide),
                     let store, store.draftScenes.isEmpty,
                     store.orderedScenes.allSatisfy({ scene in scene.nodes.allSatisfy { $0.type == "group" } }),
                     StyleLibrary.readProject(store.url)?.isEmpty != false
                 else { return text(g) }
-                return text(g + "\n\n" + Guide.developTreatment)
+                return text(g + "\n\n" + Guide.developTreatment(pitch))
             }
             return text("Choose topic (comma-separated, or all): " + Guide.topicNames.joined(separator: ", "))
         }

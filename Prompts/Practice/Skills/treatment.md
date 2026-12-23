@@ -1,2 +1,9 @@
-For open colour, imagine the most predictable treatment of the subject. Would you have to invent a prop, time of day or light source to justify it? Keep the action and find a different pattern of light, dark and saturation that makes it clear. Specify the new palette positively in generation prompts. Leave the discarded palette out. Respect specified colours and references.
-Before making assets for an event, test the plan. What is the state before it happens? Which layer changes and what stays fixed? If your first pitch only describes the aftermath, revise the staging now. Keep any required still deliverables. Continue directly without another pitch.
+# A second camera
+
+Only if the staging is open, set your first pitch aside and stage the same event under this constraint. Keep established work, precise instructions and supplied references intact.
+
+{{countershot}}
+
+Rebuild the palette from the material now filling the frame. Which colour belonged only to the first setup? Begin the actual image prompt with the new crop, dominant shape and colour relationship. Leave the discarded setup out. In a comparison use this for one alternative.
+
+Keep every explicit requirement. Where the new position would hide a necessary fact or fight the chosen medium, adapt the constraint or keep the stronger first shot. Preserve requested stills. Separate moving parts and their shadows from the clean plate. Continue without an extra generation or asking the maker.

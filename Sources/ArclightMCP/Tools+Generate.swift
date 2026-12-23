@@ -1,4 +1,5 @@
 import ArclightCore
+import ArclightPrompts
 import CoreGraphics
 import Foundation
 import simd
@@ -139,9 +140,7 @@ extension MCPServer {
             let m = ImageSettings.models
             var lines: [String] = []
             if hasNativeImageGen {
-                lines.append(
-                    "built-in (Codex subscription): Codex's native image_gen tool is available and included in the subscription — use it for new complex illustration before composing the draft, unless the user requires another medium or disallows generation. Prefer it over paid fal.ai. Import the returned cutout with asset_import {path}."
-                )
+                lines.append(Prompt.text("Runtime/Tools/included-image"))
             }
             if m.generate == ModelCatalog.codexBuiltin {
                 lines.append("image generation preference: Codex built-in (do not call paid fal.ai unless asked)")

@@ -4,4 +4,4 @@ Block the action in key poses. Choose the breakdown that makes the path legible.
 
 Separate planes when occlusion, parallax or depth reveals something. Separate parts by what must move independently. Anchor interacting parts to a shared control. Let weight and material determine what follows through and what settles first.
 
-Test the beat with secondary motion removed. Restore only what clarifies the action, place or atmosphere. A held pose, hard cut or sudden change of scale may carry more force. See guide("timing,editing") for diagnosis and guide("animation") for key syntax.
+Check the first and last displayed frames. Inspect a collision or suspected pop with render_frames {scene,around:seconds}. Test the beat with secondary motion removed. Restore only what clarifies the action, place or atmosphere. A held pose, hard cut or sudden change of scale may carry more force. See guide("timing,editing") for diagnosis and guide("animation") for key syntax.

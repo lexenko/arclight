@@ -55,7 +55,7 @@ extension SceneCritic {
                 SceneIssue(
                     severity: .warning, category: .motion, node: nil, time: T,
                     message:
-                        "\(subjects.count) foreground subjects move at once with no visual hierarchy — give one hero the lead action, stagger entrances, or calm secondary motion"
+                        "\(subjects.count) foreground subjects move at once with similar size and displacement — check whether they read together or compete"
                 )
             ]
         }
@@ -124,73 +124,51 @@ extension SceneCritic {
         return (translation, scale, rotation)
     }
 
-    static func checkMotion(_ scene: Scene, samples: [(Double, [EvalNode])]) -> [SceneIssue] {
+    static func checkMotion(_ scene: Scene, samples: [(Double, [EvalNode])], fps: Double) -> [SceneIssue] {
         guard !scene.isDraft, scene.duration > 1.2 else { return [] }
         var out: [SceneIssue] = []
         let sceneAnimated =
             scene.camera?.isAnimated == true || scene.fog?.isAnimated == true || scene.post?.isAnimated == true
-        let anyNodeAnimated = scene.nodes.contains { isNodeAnimated($0) }
-        if scene.duration >= 2, !sceneAnimated, !anyNodeAnimated {
+        let timedChange = scene.nodes.contains {
+            ($0.start ?? 0) > 0 || ($0.end ?? scene.duration) < scene.duration
+        }
+        if scene.duration >= 2, !sceneAnimated, !timedChange, !scene.nodes.contains(where: isNodeAnimated) {
             out.append(
                 SceneIssue(
                     severity: .warning, category: .motion, node: nil,
-                    message: "static scene — animate layers (keyframes, reveal, expressions) or camera"))
+                    message: "static scene — check whether the full duration is an intended hold"))
         }
-        let staticStartZero = scene.nodes.filter {
-            $0.type != "group" && $0.props["inside"] != .value(.bool(true)) && ($0.start ?? 0) <= 0.01
-                && !isNodeAnimated($0)
-        }
-        if scene.camera?.isAnimated != true, staticStartZero.count >= 5 {
-            out.append(
-                SceneIssue(
-                    severity: .warning, category: .motion, node: nil, time: 0,
-                    message:
-                        "\(staticStartZero.count) layers appear statically at t=0 — stagger entrances or split into timed beats"
-                ))
-        }
-        if scene.duration >= 3, scene.camera?.isAnimated != true {
-            let maskIds = Set(scene.nodes.compactMap { $0.props["mask"]?.json["node"]?.string })
-            let visual = scene.nodes.filter {
-                !["group", "light"].contains($0.type)
-                    && $0.props["inside"] != .value(.bool(true))
-                    && !maskIds.contains($0.id)
-            }
-            if visual.count >= 4 {
-                let ownAnimated = visual.filter { isNodeAnimated($0) }.count
-                if anyNodeAnimated, Double(ownAnimated) / Double(visual.count) <= 0.25 {
-                    out.append(
-                        SceneIssue(
-                            severity: .warning, category: .motion, node: nil,
-                            message:
-                                "only \(ownAnimated)/\(visual.count) visual layers animate independently — animate foreground, midground, shadows, lighting, or masks instead of only zooming static plates"
-                        ))
-                }
-            }
+        // A layered background can be a single composition. Count consecutive plate cuts,
+        // rather than asking a fixed fraction of the artwork to move independently.
+        if scene.duration >= 3, !sceneAnimated, fps.isFinite, fps > 0 {
             let groups = scene.nodes.filter {
                 $0.type == "group" && $0.parent == nil
                     && (($0.start ?? 0) > 0.01 || ($0.end ?? scene.duration) < scene.duration - 0.05)
             }.sorted { ($0.start ?? 0) < ($1.start ?? 0) }
-            var abruptCuts = 0
-            if groups.count >= 2 {
-                for i in 0..<(groups.count - 1) {
-                    let cut = groups[i].end ?? scene.duration
-                    let nextStart = groups[i + 1].start ?? 0
-                    guard abs(cut - nextStart) <= 0.05 else { continue }
-                    let bridged = scene.nodes.contains { n in
-                        guard n.type != "group" else { return false }
-                        let s = n.start ?? 0, e = n.end ?? scene.duration
-                        return s < cut - 0.15 && e > cut + 0.15 && isNodeAnimated(n)
-                    }
-                    if !bridged { abruptCuts += 1 }
+            let plateParents = Set(
+                scene.nodes.compactMap { node -> String? in
+                    node.type == "image" && !isNodeAnimated(node) ? node.parent : nil
+                })
+            var consecutiveCuts = 0
+            for (outgoing, incoming) in zip(groups, groups.dropFirst()) {
+                let cut = outgoing.end ?? scene.duration
+                let nextStart = incoming.start ?? 0
+                guard plateParents.contains(outgoing.id), plateParents.contains(incoming.id),
+                    (cut * fps).rounded(.up) == (nextStart * fps).rounded(.up)
+                else {
+                    consecutiveCuts = 0
+                    continue
                 }
-            }
-            if abruptCuts >= 2 {
-                out.append(
-                    SceneIssue(
-                        severity: .warning, category: .motion, node: nil,
-                        message:
-                            "abrupt slideshow cuts between beat groups — bridge beats with overlapping masks/wipes, crossfades, camera motion, or shared moving layers"
-                    ))
+                consecutiveCuts += 1
+                if consecutiveCuts == 2 {
+                    out.append(
+                        SceneIssue(
+                            severity: .warning, category: .motion, node: nil, time: cut,
+                            message:
+                                "successive cuts between image groups — check that the change reads across the cuts. Keep intentional hard cuts"
+                        ))
+                    break
+                }
             }
         }
         let d = scene.duration

@@ -16,7 +16,14 @@ extension MCPServer {
 }
 
 enum Guide {
-    static let developTreatment = Prompt.text("Practice/Skills/treatment")
+    private static let countershots = Prompt.text("Practice/Library/Studies/countershots").split(separator: "\n")
+
+    /// Only select from shipped text. Never echo a proposed shot back as instructions.
+    static func developTreatment(_ pitch: String) -> String {
+        let seed = ArtDirection.studySeed(pitch)
+        let index = Int(seed % UInt64(countershots.count))
+        return Prompt.text("Practice/Skills/treatment", ["countershot": String(countershots[index])])
+    }
 
     static let instructions = Prompt.text("Runtime/Capabilities/mcp")
 
@@ -28,6 +35,12 @@ enum Guide {
     static let knowledgeSections: [(index: String, chapters: [String])] = [
         ("perception", ["attention", "continuity", "causality", "cognitive_load", "anticipation", "emotion"]),
         ("composition", ["hierarchy", "grouping", "balance", "framing", "silhouette", "depth"]),
+        ("colour", ["value", "palette", "illumination", "material", "colour_meaning", "colour_script"]),
+        ("references", ["construction"]),
+        ("timing", ["weight"]),
+        ("editing", ["cut"]),
+        ("typography", ["legibility"]),
+        ("data", ["encoding"]),
     ]
     static let knowledge = knowledgeSections.flatMap(\.chapters)
 
