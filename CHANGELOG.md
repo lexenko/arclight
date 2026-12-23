@@ -8,12 +8,15 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
+## [0.2.0-beta.3] - 2026-12-24
+
+Try asking Arclight to add sound design to a silent scene. It can explore two musical ideas, play them against the same movement and develop the chosen one into editable tracks. See the [sound design guide](docs/sound-design.md).
+
 ### Sound design
 
 - Compare two short arrangements against the same frames before writing any tracks. Review a busy passage with and without selected layers at matched loudness.
 - Optionally approve up to ten scene audio excerpts for one chat reply. Single-use permission remains available.
 - Read selected sound clips by id and accept empty optional gate and pan fields in note lists.
-
 - Add a chat note to a sound clip or the scene audio from the timeline, inspector or chat selection. Notes keep the clip and scene time.
 - Adjust sound intensity locally by switching between sparse, balanced and full arrangements. Mark optional clips in the inspector. Existing scenes play as before.
 - Shape recorded textures with pressure, pitch and pan curves. Four additional sounds cover fine grains, brittle scatter, viscous flow and foam.
@@ -535,7 +538,8 @@ Found while preparing the release and fixed before it:
 - Requires macOS 14 or later on a Mac with Metal.
 - The project format may still change before 1.0. Old projects will keep loading.
 
-[Unreleased]: https://github.com/xndrpr/arclight/compare/v0.2.0-beta.2...HEAD
+[Unreleased]: https://github.com/xndrpr/arclight/compare/v0.2.0-beta.3...HEAD
+[0.2.0-beta.3]: https://github.com/xndrpr/arclight/compare/v0.2.0-beta.2...v0.2.0-beta.3
 [0.2.0-beta.2]: https://github.com/xndrpr/arclight/compare/v0.2.0-beta.1...v0.2.0-beta.2
 [0.2.0-beta.1]: https://github.com/xndrpr/arclight/compare/v0.1.11-beta...v0.2.0-beta.1
 [0.1.11-beta]: https://github.com/xndrpr/arclight/compare/v0.1.10-beta...v0.1.11-beta
