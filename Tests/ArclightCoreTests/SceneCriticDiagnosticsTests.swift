@@ -92,6 +92,16 @@ import Testing
         #expect(SceneCritic.analyze(scene(nodes), project: fullHD) == issues)
     }
 
+    @Test func aRegisteredLightPassIsNotAnotherCopyOfTheSubject() {
+        let a = imageNode("a", src: "paper.png", width: 600, height: 450, x: 360, y: 540)
+        let b = imageNode("b", src: "paper.png", width: 600, height: 450, x: 960, y: 540)
+        var light = imageNode("light", src: "paper.png", width: 600, height: 450, x: 960, y: 540)
+        light.props["blend"] = .value("add")
+        #expect(duplicateIssues(SceneCritic.analyze(scene([a, b, light]), project: fullHD)).isEmpty)
+        light.props["x"] = .value(1560)
+        #expect(duplicateIssues(SceneCritic.analyze(scene([a, b, light]), project: fullHD)).count == 1)
+    }
+
     @Test func duplicateHeroIgnoresSmallPatternsTwoCopiesAndStaggeredCopies() {
         let small = (0..<4).map { i in
             imageNode("dot\(i)", src: "pattern.png", width: 120, height: 120, x: 400 + Double(i) * 300, y: 540)

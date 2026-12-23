@@ -113,6 +113,13 @@ extension SceneCritic {
             guard !inter.isNull, inter.width > 0, inter.height > 0 else { continue }
             let visible = (inter.width * inter.height) / (r.width * r.height)
             guard visible >= 0.5, r.width >= 0.2 * W, r.height >= 0.2 * H else { continue }
+            // A highlight or shadow pass can reuse the same pixels at the same position.
+            // Keep detecting repeated subjects at distinct locations even in a blend mode.
+            if n.str("blend", "normal") != "normal",
+                bySource[key]?.contains(where: { $0.rect == r }) == true
+            {
+                continue
+            }
             bySource[key, default: []].append((n.node.id, r))
         }
         var out: [SceneIssue] = []
