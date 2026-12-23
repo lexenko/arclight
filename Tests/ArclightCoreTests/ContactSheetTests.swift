@@ -103,6 +103,19 @@ private func boxScene(_ id: String, x: Double = 200, y: Double = 150) -> Scene {
         #expect(saved.width == 3844 && saved.height == 2164)
     }
 
+    @Test func singleSceneSeparatesInspectedFramesFromNextBatch() throws {
+        let (sv, p) = try server([boxScene("a")])
+        defer { p.remove() }
+        let times = (0..<16).map { JSONValue.number(Double($0) / 10) }
+        let out = try run(sv, ["scene": "a", "times": .array(times), "scale": 0.1])
+        let caption = try #require(out.last?["text"]?.string)
+        #expect(caption.split(separator: "\n").first?.hasSuffix("0.7, 0.8") == true)
+        #expect(caption.contains("7 frames omitted (budget 9)"))
+        #expect(caption.contains("times=[0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5]"))
+        let full = try run(sv, ["scene": "a", "times": .array(Array(times.prefix(9))), "scale": 0.1])
+        #expect(full.last?["text"]?.string?.contains("omitted") == false)
+    }
+
     @Test func crossSceneSheetLabelsEveryScene() throws {
         let (sv, p) = try server([boxScene("a"), boxScene("b", x: 400, y: 300)])
         defer { p.remove() }
@@ -129,6 +142,7 @@ private func boxScene(_ id: String, x: Double = 200, y: Double = 150) -> Scene {
             sv, ["shots": [["scene": "a", "times": .array(times)]], "scale": 0.1])
         let caption = try #require(out.last?["text"]?.string)
         #expect(caption.contains("omitted (budget \(ContactSheet.maxFrames))"))
+        #expect(caption.split(separator: "\n").first?.hasSuffix("0.5, 0.55") == true)
     }
 
     @Test func regionReturnsNativeLosslessPngCrop() throws {

@@ -11,12 +11,14 @@ extension MCPServer {
         ]
     }
 
+    private static let singleSheetLimit = 9
+
     private func renderFramesTool() -> Tool {
         Tool(
             name: "render_frames",
             description:
                 "Render labelled contact sheets and critic errors. Stills show poses and timing, but cannot verify real-time playback or diagnose dropped frames. Single scene: "
-                + "{scene, times, scale} (default scale 0.25, up to 9 frames). Cross-scene: "
+                + "{scene, times, scale} (default scale 0.25, up to \(Self.singleSheetLimit) frames). Cross-scene: "
                 + "{shots:[{scene, times}]} (<=\(ContactSheet.maxScenes) scenes, <=\(ContactSheet.maxFrames) frames). "
                 + "Pixel inspection: add region:[x,y,w,h] or focus:nodeId for a native 1:1 lossless PNG crop "
                 + "(uncaptioned, bounded). The returned sheet's long edge is capped at \(ContactSheet.maxReturnEdge); "
@@ -117,13 +119,19 @@ extension MCPServer {
         let scene = try s.scene(try a.str("scene"))
         var times = a["times"]?.doubles ?? []
         if times.isEmpty { times = defaultTimes(scene) }
-        times = Array(times.prefix(9))
+        let remaining = times.dropFirst(Self.singleSheetLimit)
+        times = Array(times.prefix(Self.singleSheetLimit))
         let samples = try times.map { t in
             (t, try r.image(scene: scene, project: s.project, assets: s.assetsURL, time: t, scale: sheetScale(a)))
         }
         let img = try ContactSheet.tile(samples.map { $0.1 }, labels: times.map { String(format: "t=%.2fs", $0) })
         var caption =
             "\(scene.id) rev \(scene.rev) at t=\(times.map { String(format: "%g", $0) }.joined(separator: ", "))"
+        if !remaining.isEmpty {
+            let next = remaining.prefix(Self.singleSheetLimit).map { String(format: "%g", $0) }.joined(separator: ", ")
+            caption +=
+                "\n\(remaining.count) frames omitted (budget \(Self.singleSheetLimit)). Render next with times=[\(next)]."
+        }
         caption += criticCaption(scene, store: s, renderer: r, frames: samples)
         if chat && scene.isDraft {
             caption += "\n" + (samples.count > 1 ? ArtDirection.sequenceReview : ArtDirection.stillReview)
@@ -146,7 +154,7 @@ extension MCPServer {
         var frames: [CGImage] = [], labels: [String] = [], header: [String] = []
         var samples: [String: [(Double, CGImage)]] = [:]
         var rendered: [String: Scene] = [:]
-        var omitted = 0, seen = Set<String>()
+        var omitted = 0
         for shot in shots {
             guard let o = shot.object, let id = o["scene"]?.string, !id.isEmpty else {
                 throw ToolError("each shot needs a scene id")
@@ -155,12 +163,13 @@ extension MCPServer {
             rendered[id] = scene
             var times = o["times"]?.doubles ?? []
             if times.isEmpty { times = defaultTimes(scene) }
-            if seen.insert(id).inserted {
-                let at = times.map { String(format: "%g", $0) }.joined(separator: ", ")
+            let included = times.prefix(ContactSheet.maxFrames - frames.count)
+            omitted += times.count - included.count
+            if !included.isEmpty {
+                let at = included.map { String(format: "%g", $0) }.joined(separator: ", ")
                 header.append("\(id) rev \(scene.rev) at t=\(at)")
             }
-            for t in times {
-                guard frames.count < ContactSheet.maxFrames else { omitted += 1; continue }
+            for t in included {
                 frames.append(
                     try r.image(scene: scene, project: s.project, assets: s.assetsURL, time: t, scale: scale))
                 samples[id, default: []].append((t, frames[frames.count - 1]))
@@ -172,7 +181,7 @@ extension MCPServer {
         var caption = header.joined(separator: "\n")
         if omitted > 0 { caption += "\n… \(omitted) more frames omitted (budget \(ContactSheet.maxFrames))" }
         var largestDraft = 0
-        for id in seen.sorted() {
+        for id in samples.keys.sorted() {
             if let scene = rendered[id], let frames = samples[id] {
                 caption += criticCaption(scene, store: s, renderer: r, frames: frames)
                 if chat && scene.isDraft { largestDraft = max(largestDraft, frames.count) }
