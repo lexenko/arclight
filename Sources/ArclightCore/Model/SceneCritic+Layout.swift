@@ -28,11 +28,30 @@ extension SceneCritic {
             }
         }
         if texts.count > 5, !state.clutterWarned {
-            state.clutterWarned = true
-            issues.append(
-                SceneIssue(
-                    severity: .warning, category: .layout, node: nil, time: T,
-                    message: "\(texts.count) simultaneous text layers — keep at most 3-4 readable elements per beat"))
+            // A kinetic title may animate each letter on a separate layer. Count sibling
+            // letters together for density only. Keep each glyph for clipping and overlaps.
+            var preceding = [String: CGRect]()
+            var units = 0
+            let canvas = CGRect(x: 0, y: 0, width: W, height: H)
+            for (layer, rect, content) in texts.sorted(by: { $0.1.minX < $1.1.minX }) where canvas.intersects(rect) {
+                let text = content.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !text.isEmpty else { continue }
+                if let parent = layer.node.parent, text.count == 1, text.first?.isLetter == true {
+                    if let previous = preceding.updateValue(rect, forKey: parent) {
+                        let height = min(previous.height, rect.height)
+                        if rect.minX - previous.maxX < height, abs(rect.midY - previous.midY) < height { continue }
+                    }
+                }
+                units += 1
+            }
+            if units > 5 {
+                state.clutterWarned = true
+                issues.append(
+                    SceneIssue(
+                        severity: .warning, category: .layout, node: nil, time: T,
+                        message:
+                            "several simultaneous text elements — check the reading order and time available for each"))
+            }
         }
         issues += checkOverlaps(texts: texts, time: T, state: &state)
         issues += checkContrast2D(

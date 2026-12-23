@@ -206,6 +206,30 @@ import Testing
         }
     }
 
+    @Test func densityTreatsGroupedLettersAsOneReadingTask() {
+        let project = Project(name: "Title", size: [1920, 1080], fps: 30)
+        func warned(_ parts: [String], grouped: Bool = true, spacing: Double = 39) -> Bool {
+            var scene = Scene(id: "lettering", duration: 2)
+            scene.nodes = [Node(id: "word", type: "group")]
+            for (index, part) in parts.enumerated() {
+                scene.nodes.append(
+                    Node(
+                        id: "letter-\(index)", type: "text", parent: grouped ? "word" : nil,
+                        props: [
+                            "text": .value(.string(part)), "x": .value(.number(100 + spacing * Double(index))),
+                            "y": .value(500), "size": .value(50),
+                        ]))
+            }
+            return SceneCritic.analyze(scene, project: project).contains { $0.message.contains("simultaneous text") }
+        }
+        let letters = "ВМЕСТЕ".map(String.init)
+        #expect(!warned(letters))
+        #expect(warned(letters, grouped: false))
+        #expect(warned(letters, spacing: 220))
+        #expect(warned(["12", "34", "56", "78", "90", "13"]))
+        #expect(warned(["1", "2", "3", "4", "5", "6"]))
+    }
+
     @Test func oneMovingPartAgainstManyFixedLayersIsValid() {
         let project = Project(name: "Hold", size: [1920, 1080], fps: 24)
         var scene = Scene(id: "stage", duration: 4)
