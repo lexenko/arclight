@@ -9,3 +9,9 @@ A sound may suggest its everyday source even in an abstract film ([Gaver on audi
 Follow one sentence all the way through, including pauses. What should the listener remember? Design the change in sound around that shift. A sustained change in density, distance or effort can convey a relationship. If the relationship has no credible sound, leave the words alone and place the sound where it can establish or release the scene. Do not fill a pause just because it is available.
 
 Compare against the narration alone. Ask whether the added layer competes for the same attention, even when quiet. [Moreno and Mayer](https://doi.org/10.1037/0022-0663.92.1.117) found costs from irrelevant audio in narrated instructional animations. That finding concerns learning tasks. Expressive counterpoint and pleasure may be the goal in a different brief.
+
+## Keep the relation
+
+When a value grows or a sequence converges, preserve that journey in the sound. Pick an audible dimension that follows the change. Spacing can tighten, friction can resolve, a resonant material can change pitch with the quantity. Check whether the pattern suggests an unintended melody or notification. Imagine the stages played backwards. Would the sound reveal which way the change went? Check the early contacts against the voice as well as the ending. A single isolated rustle often says nothing about the change. Under speech, shape a frequency or a pause around the words before throwing away the whole phrase.
+
+For product motion, infer the construction and how it is handled. Which movement would the owner recognize with eyes closed? Let the satisfying moment come from this mechanism or material. Resist automatic three-part stings. A highlight can be silent. Listen for the finish after the motion stops.

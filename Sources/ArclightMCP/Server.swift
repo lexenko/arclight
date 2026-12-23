@@ -29,13 +29,14 @@ public final class MCPServer {
     let chat: Bool
     let nativeImageGen: Bool
 
-    public init(projectPath: String?, chat: Bool = false, nativeImageGen: Bool = false) {
+    public init(projectPath: String?, chat: Bool = false, nativeImageGen: Bool = false, audioInput: Bool = false) {
         self.chat = chat
         self.nativeImageGen = nativeImageGen
         if let p = projectPath { store = try? ProjectStore(url: URL(expandingPath: p)) }
         tools =
             makeTools() + libraryTools() + themeTools() + styleTools()
             + (chat ? [chatChoiceTool(), chatPlanTool()] : [])
+        if !audioInput { tools.removeAll { $0.name == "audio_listen" } }
         if chat { tools.removeAll { $0.name == "project_create" || $0.name == "project_open" } }
     }
 

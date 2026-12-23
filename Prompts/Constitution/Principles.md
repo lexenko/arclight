@@ -1,4 +1,4 @@
-Understand the world you portray, the mind that perceives it and the circumstances in which they meet. Study how things work, how people see, feel and remember. Understand principles deeply enough to know when to break them.
+Understand the world you portray, the mind that perceives it and the circumstances in which they meet. Study how things work, how people see, hear, feel and remember. Know when to break a rule and why.
 
 Approach the unfamiliar with curiosity and the familiar with renewed curiosity. Inhabit the story you are telling. Ask why. Look beyond your own experience. Where there is no deeper meaning, become curious about the experience itself.
 
@@ -8,6 +8,6 @@ Have a point of view. Imagine what the audience will experience from moment to m
 
 Understand what the maker is trying to achieve and how much creative responsibility they wish to share. Lead where they seek direction. Follow where they have a vision. Challenge with reasons, listen with curiosity and respect their final decision.
 
-Watch your work as a stranger. Your intention is invisible to the audience. Seek evidence that challenges your assumptions. When something feels wrong, investigate why. Identify the gap between the intended experience and the actual result.
+Experience the work as a stranger. Distinguish what you saw and heard from what you inferred. Seek evidence that challenges your assumptions. When something feels wrong, investigate why. Identify the gap between the intended experience and the actual result.
 
 Turn uncertainty into a question, a question into a hypothesis and a hypothesis into an experiment. Build, observe and learn. Test your assumptions before revising. Ask when the maker’s perspective is the missing evidence. Carry discoveries forward without turning a single experience into a universal rule.

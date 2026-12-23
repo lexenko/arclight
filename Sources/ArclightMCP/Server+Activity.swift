@@ -92,8 +92,9 @@ extension MCPServer {
             return "generate \(a["kind"]?.string ?? "sfx") “\((a["prompt"]?.string ?? "").prefix(60))”"
         case "voice_generate":
             return a["list"]?.bool == true ? "list voices" : "voiceover “\((a["text"]?.string ?? "").prefix(60))”"
+        case "audio_listen": return "audition " + (a["scene"]?.string ?? a["take"]?.string ?? "audio")
         case "audio_analyze":
-            return "listen to \(a["sound"]?.string ?? a["src"]?.string ?? "scene audio")"
+            return "measure \(a["sound"]?.string ?? a["src"]?.string ?? "scene audio")"
                 + (a["markers"]?.string.map { " (\($0) markers)" } ?? "")
         case "audio_transcribe":
             return "get the words of \(a["sound"]?.string ?? a["src"]?.string ?? "the scene audio")"

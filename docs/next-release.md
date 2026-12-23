@@ -21,6 +21,7 @@ Confirm who supplies voice and music and whether the brief calls for sparse acce
 - The tail can extend audio 0–10 seconds across cuts and past the final video frame. Use zero when the delivery duration must match the last frame. Gain automation runs on the processed file clock before trimming. EQ uses low, mid and high gains in dB.
 - Use `audio_analyze` for onset and level guidance. Missing tracks and decode failures raise errors. Recorded silence remains valid. Explicit voice replacement reports a restore operation.
 - Run `mix_check {"scenes":["*"]}` after edits and `mix_check {"joined":true}` for the joined master when using stems or tails. The first checks individual scenes and continuity. The second measures the final sum. Use `audio_audit` for marker proximity, repeated endings and speech conflicts. These checks cannot judge taste.
+- [Audition sound in chat](sound-design.md#what-reaches-the-model) with `audio_listen` when the model and client support audio input. Project recordings require explicit approval. Clients without audio input retain local measurements. The bundled library includes mechanical, soft, creamy and wet sounds.
 - `audio_review` sends one approved excerpt of at most 15 seconds to an audio-capable Alibaba endpoint. It accepts one asset or scene, a start and a duration. Its mono 16 kHz conversion cannot assess stereo width. Account and region support need live confirmation. No automatic paid fallback is provided. `audio_jobs` tracks successful generated audio and marks unavailable prices.
 
 ## Project context and cost

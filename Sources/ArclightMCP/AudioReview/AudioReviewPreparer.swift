@@ -58,7 +58,9 @@ enum AudioReviewPreparer {
         let assets = store.assetsURL
         let candidate = assets.appendingPathComponent(src)
         let resolved = URL(fileURLWithPath: PathGuard.resolvedPath(candidate))
-        guard PathGuard.isInside(candidate, root: assets), PathGuard.isInside(resolved, root: assets) else {
+        guard PathGuard.isInside(assets, root: store.url), PathGuard.isInside(candidate, root: assets),
+            PathGuard.isInside(resolved, root: assets)
+        else {
             throw ToolError("src '\(src)' must stay inside assets/")
         }
         var isDirectory: ObjCBool = false
@@ -82,7 +84,7 @@ enum AudioReviewPreparer {
             throw ToolError("duration must be a finite number of seconds above 0")
         }
         guard duration <= maximumDuration else {
-            throw ToolError("duration must be at most \(Format.number(maximumDuration)) seconds for audio_review")
+            throw ToolError("duration must be at most \(Format.number(maximumDuration)) seconds")
         }
         guard sourceDuration.isFinite, sourceDuration > 0 else {
             throw ToolError("\(sourceLabel) has no readable audio")
@@ -167,7 +169,11 @@ enum AudioReviewPreparer {
         _ scene: Scene, store s: ProjectStore, start: Double, duration: Double
     ) throws -> AudioReviewClip {
         try validateSceneSources(scene, store: s)
-        let rendered = SceneMix.render(scene, assets: s.assetsURL)
+        return try renderScene(scene, assets: s.assetsURL, start: start, duration: duration)
+    }
+
+    static func renderScene(_ scene: Scene, assets: URL, start: Double, duration: Double) throws -> AudioReviewClip {
+        let rendered = SceneMix.render(scene, assets: assets)
         guard rendered.missing.isEmpty else {
             throw ToolError(
                 "scene '\(scene.id)' audio is incomplete — files not found: \(rendered.missing.joined(separator: ", "))"
@@ -202,7 +208,8 @@ enum AudioReviewPreparer {
             }
             let candidate = s.assetsURL.appendingPathComponent(src)
             let resolved = URL(fileURLWithPath: PathGuard.resolvedPath(candidate))
-            guard PathGuard.isInside(candidate, root: s.assetsURL), PathGuard.isInside(resolved, root: s.assetsURL)
+            guard PathGuard.isInside(s.assetsURL, root: s.url), PathGuard.isInside(candidate, root: s.assetsURL),
+                PathGuard.isInside(resolved, root: s.assetsURL)
             else {
                 throw ToolError("scene '\(scene.id)' audio '\(src)' must stay inside assets/")
             }

@@ -9,3 +9,9 @@ Source the motion at the right scale. Look for a recording whose attack, sustain
 Describe the cause a listener could infer without seeing the frame. Compare it with the character, material and effort on screen. If a source invents a different event, replace it or leave it out. Changing pitch rarely fixes a mistaken action.
 
 sound_search {source:"local",query:""} lists the library. Use one keyword to widen a search. Remote measure:true inspects up to five files. Use sound_import without scene to stage a candidate, then scene_apply to reuse its src. Credits are logged in assets/CREDITS.md. Flag required attribution. Preserve the user's assets and rights restrictions.
+
+## Tactile language
+
+Read adjectives as hypotheses about contact. For soft, try a padded attack and a fast return to quiet. For creamy, listen for smooth resistance through a stroke with a rounded release. For wet, seek adhesion, a separating film or a little escaping air. Distinguish a thick pull from a thin pour. Check whether bright splats or conspicuous suction suggest a different material. Audition the section where contact changes. Describe what remains uncertain.
+
+Use sound_search with short English terms like soft, creamy, wet, squeeze, friction or mechanism. For an uncertain material, compare one or two shortlisted takes once with audio_listen {take:id} if permitted. The sound of the assembled scene matters more than a beautiful solo take.

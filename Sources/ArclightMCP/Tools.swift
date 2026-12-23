@@ -5,7 +5,7 @@ extension MCPServer {
     func makeTools() -> [Tool] {
         projectTools() + sceneTools() + thumbnailTools() + generateTools() + modelTools() + assetLibraryTools()
             + audioTools()
-            + [audioReviewTool()]
+            + [audioListenTool(), audioReviewTool()]
             + creatorTools()
             + outputTools()
             + editorTools()

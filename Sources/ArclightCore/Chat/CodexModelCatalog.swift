@@ -5,12 +5,16 @@ public struct CodexModelOption: Codable, Equatable, Hashable, Identifiable, Send
     public var name: String
     public var summary: String
     public var contextWindow: Int?
+    public var inputModalities: [String]?
 
-    public init(id: String, name: String, summary: String = "", contextWindow: Int? = nil) {
+    public init(
+        id: String, name: String, summary: String = "", contextWindow: Int? = nil, inputModalities: [String]? = nil
+    ) {
         self.id = id
         self.name = name
         self.summary = summary
         self.contextWindow = contextWindow
+        self.inputModalities = inputModalities
     }
 }
 
@@ -143,7 +147,7 @@ public enum CodexModelCatalog {
                     id: slug,
                     name: (display?.isEmpty == false ? display : nil) ?? slug,
                     summary: desc ?? "",
-                    contextWindow: ctx))
+                    contextWindow: ctx, inputModalities: entry["input_modalities"]?.array?.compactMap(\.string)))
         }
         return out
     }

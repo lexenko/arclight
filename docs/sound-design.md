@@ -1,10 +1,29 @@
 # Sound design for animation in Arclight
 
-Sound design support is incomplete. This exercise uses the audio tools available in the beta.
+## Start with a product
+
+Open a copy of [Still Life](../Examples/still-life.arclight). Watch the camera move. A change in viewpoint can be silent. A mechanical movement has a source, a distance and a point of contact. Ask the agent to make the difference audible.
+
+> Give this product reveal a sound pass. Use the bundled recordings. Keep the picture intact, leave each cue editable and avoid music. Check whether the hero gesture reads when I close my eyes.
+
+Play it twice. First listen for what seems to move and how heavy it feels. Then check sync against the image. Mute any continuous layer. What do you lose?
+
+For different surfaces, search for `soft`, `creamy`, `wet`, `squeeze`, `cap` or `mechanism`. Listen to the release as well as the attack. Liquid pouring into a bottle has a different weight from lotion rubbed into skin.
+
+## What reaches the model
+
+The built-in Codex connection checks the selected model’s declared input modalities. When audio is listed, `audio_listen` can send a mono WAV excerpt of up to 15 seconds to that chat. Other MCP clients with audio support can opt in at server launch with `arclight mcp --audio-input`. Only enable it if the client forwards MCP audio blocks and the model can consume them.
+
+- `audio_listen {"take":"foley-cream"}` auditions a bundled recording.
+- `audio_listen {"scene":"main","scope":"foley"}` solos tracks matching the bundled originals by content. Other tracks and any ducking they trigger are excluded.
+- `audio_listen {"scene":"main","start":0,"duration":3}` auditions the scene. Sending any custom recording requires approval for each request. This is a scene render, excluding project-level soundtrack and tails. Judge stereo and the full joined mix in playback.
+
+For local-only processing, skip chat auditions. Without confirmed audio input the tool is hidden. The agent still has timing, source descriptions, `audio_analyze`, `mix_check` and `audio_audit`. These cannot establish what the result feels like. A listening note flags a quiet short accent against speech for comparison. It never changes the gain. The separate `audio_review` service requires its own setup and approval.
+
+## Practice distance with a moving subject
 
 Open a copy of [Alpes](../Examples/social-vertical.arclight) and play the eight-second scene. It starts silent. The goal is to make the train feel as if it passes you on the bridge, even with your eyes closed.
 
-## Build a train pass
 
 Use recordings you own or have permission to use. Keep each sound on a separate clip so you can adjust the timing by ear.
 

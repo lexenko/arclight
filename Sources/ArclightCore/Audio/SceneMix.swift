@@ -208,6 +208,7 @@ public struct MixReport: Sendable {
         public var duck: Double = 0
     }
 
+    var listeningNote: String?
     public var duration: Double
     public var lufs: Double
     public var truePeakDB: Double
@@ -355,6 +356,7 @@ public struct MixReport: Sendable {
                 at: 0)
         }
         return MixReport(
+            listeningNote: SoundAudit.quietAccent(scene, rows: rows),
             duration: scene.duration, lufs: lufs.rounded(places: 1), truePeakDB: tp.db.rounded(places: 1),
             truePeakAt: AudioAnalysis.round2(tp.at), referenceLufs: refLufs.map { $0.rounded(places: 1) }, rows: rows,
             warnings: warnings, masteredLufs: masteredLufs, masteredTruePeakDB: masteredTP.db.rounded(places: 1),
@@ -398,6 +400,7 @@ public struct MixReport: Sendable {
         lines.append(
             warnings.isEmpty
                 ? "no problems measured" : "problems:\n" + warnings.map { "  ! " + $0 }.joined(separator: "\n"))
+        if let listeningNote { lines.append("Listening check: " + listeningNote) }
         return lines.joined(separator: "\n")
     }
 }

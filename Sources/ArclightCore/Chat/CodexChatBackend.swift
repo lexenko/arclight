@@ -59,7 +59,13 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
     }
 
     func arguments(resume: String?, images: [String] = [], approveMCP: Bool = true) -> [String] {
-        let mcpArgs = Self.editorArguments(projectPath: projectPath).map(Self.tomlString)
+        var editor = Self.editorArguments(projectPath: projectPath)
+        let selected = model.isEmpty ? catalog.current : model
+        if let selected, catalog.models.first(where: { $0.id == selected })?.inputModalities?.contains("audio") == true
+        {
+            editor.append("--audio-input")
+        }
+        let mcpArgs = editor.map(Self.tomlString)
             .joined(separator: ",")
         var a = ["exec", "--json", "--skip-git-repo-check"]
         a += EditorToolIsolation.codexArguments()

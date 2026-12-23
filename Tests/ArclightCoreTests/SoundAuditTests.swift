@@ -348,3 +348,29 @@ import Testing
         #expect(placed.gain == nil && placed.trim == nil)
     }
 }
+
+extension SoundAuditTests {
+    @Test func shortAccentsAreComparedToSimultaneousSpeechWithoutFlaggingBeds() {
+        var scene = Scene(id: "demo", duration: 4)
+        scene.audio = AudioRef(src: "guide.wav")
+        scene.audio?.role = "voice"
+        let rows = [-28.0, -30, -38].enumerated().map { index, level in
+            MixReport.Row(
+                id: "cue-\(index)", src: "tap.wav", from: 0.1, to: 0.3, peakAt: 0.2, level: level, rest: -13,
+                reference: -13, isReference: false, speechOverlap: 0.2)
+        }
+        scene.sounds = rows.map { row in
+            var sound = AudioRef(src: row.src)
+            sound.id = row.id
+            sound.role = row.id == "cue-2" ? "ambience" : "sfx"
+            return sound
+        }
+        let note = SoundAudit.quietAccent(scene, rows: rows)
+        #expect(note?.contains("cue-1") == true && note?.contains("17 dB") == true)
+        var gap = rows[1]
+        gap.reference = nil
+        #expect(SoundAudit.quietAccent(scene, rows: [gap]) == nil)
+        scene.audio?.role = "music"
+        #expect(SoundAudit.quietAccent(scene, rows: rows) == nil)
+    }
+}

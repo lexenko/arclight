@@ -2,7 +2,7 @@
 
 These are edited excerpts of individual [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) Freesound recordings. [catalog.json](catalog.json) records each source title, original creator, landing page, license, start and duration in seconds. The editor adds provenance to the project credits on import. These recordings are independent of the license on the editor code.
 
-The source material came from the high quality MP3 previews linked by the original recording pages. Excerpts were downmixed to mono, trimmed, given short edge fades and gain adjusted for headroom, then stored in PCM WAV at 48 kHz, 16 bit. Converting the previews to PCM avoids an extra lossy encode. It cannot restore information lost in the original compression.
+The source material came from the high quality MP3 previews linked by the original recording pages. Excerpts were downmixed to mono, trimmed, given short edge fades and gain adjusted for headroom, then stored in PCM WAV at 48 kHz, 16 bit. Some excerpts also have corrective filtering, documented under `processing` in the catalog. Converting the previews to PCM avoids an extra lossy encode. It cannot restore information lost in the original compression.
 
 ## Adding a take
 

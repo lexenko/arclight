@@ -1,0 +1,4 @@
+interface:
+  display_name: "Arclight Sound Design"
+  short_description: "Spot, audition and mix sound for motion in Arclight"
+  default_prompt: "Use $arclight-sound-design to design a sound pass for this scene and check the result."

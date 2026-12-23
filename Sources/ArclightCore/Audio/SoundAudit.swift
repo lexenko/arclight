@@ -137,14 +137,32 @@ public enum SoundAudit {
         return out
     }
 
-    public static func cueNotes(_ scene: Scene, report: MixReport) -> [String] {
-        guard !(scene.markers ?? []).isEmpty else { return [] }
-        return report.rows.filter { row in
-            let role = scene.sound(row.id)?.role
-            return !row.isReference && row.marker == nil && (role == nil || role == "sfx")
-        }.map {
-            "'\($0.id)' at \(Format.number($0.from))s has no event marker within 0.5s — check the cue matches something on screen"
+    // Find a listening candidate, not a defect. A short accent can be intentional even
+    // well below speech. Use the simultaneous voice here, never its whole-scene average.
+    static func quietAccent(_ scene: Scene, rows: [MixReport.Row]) -> String? {
+        guard scene.audio?.role == "voice" else { return nil }
+        let candidates = rows.compactMap { row -> (MixReport.Row, Double)? in
+            guard !row.isReference, row.to - row.from <= 1, row.speechOverlap > 0,
+                let voice = row.reference, row.level < voice - 10,
+                let sound = scene.sound(row.id), sound.role == nil || sound.role == "sfx"
+            else { return nil }
+            return (row, voice - row.level)
         }
+        guard let (row, gap) = candidates.max(by: { $0.1 < $1.1 }) else { return nil }
+        return
+            "'\(row.id)' near \(Format.number(row.peakAt))s sits \(Format.number(gap.rounded(places: 1))) dB below the voice. If it carries the action, check that it survives speech. Compare timing or timbre before raising gain."
+    }
+
+    public static func cueNotes(_ scene: Scene, report: MixReport) -> [String] {
+        let listening = [report.listeningNote].compactMap { $0 }
+        guard !(scene.markers ?? []).isEmpty else { return listening }
+        return listening
+            + report.rows.filter { row in
+                let role = scene.sound(row.id)?.role
+                return !row.isReference && row.marker == nil && (role == nil || role == "sfx")
+            }.map {
+                "'\($0.id)' at \(Format.number($0.from))s has no event marker within 0.5s — check the cue matches something on screen"
+            }
     }
 
     public static func suggestions(

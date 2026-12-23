@@ -397,7 +397,9 @@ import Testing
         #expect(SoundNotes.read(project.url) == "- only this")
 
         let prompt = ChatPrompt.system(instructions: Guide.instructions, projectPath: project.url.path)
-        for must in ["You cannot hear", "mix_check", "ask_choice stage \"sound\"", "sound_notes", "guide(\"sound\")"] {
+        for must in [
+            "audio_listen when available", "mix_check", "ask_choice stage \"sound\"", "sound_notes", "guide(\"sound\")",
+        ] {
             #expect(prompt.contains(must), "prompt lacks \(must)")
         }
         for must in ["foley", "spotting", "mixing", "contact_at", "level", "mix_check", "sound_notes"] {
