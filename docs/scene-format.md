@@ -200,6 +200,7 @@ A 3D model (.glb, .gltf, .obj, .usdz, …) from assets/, centred on x,y,z and sc
 | `fog` | {fog} |  | Distance fog for the 3D layer. |
 | `post` | {post} |  | Final grade, bloom, grain, motion blur, fades. |
 | `markers` | [{marker}] |  | Named times (scene_apply {"op":"marker","name":"lock","t":3.4}). Not animatable. |
+| `soundIntensity` | "sparse"\|"balanced"\|"full" | `"full"` | Choose which supporting layers play. Full restores the whole arrangement. Independent of mute and gain. Not animatable. |
 | `audio` | {audio} |  | Reference audio track. Not animatable. |
 | `loudness` | number (LUFS) |  | Bring the exported mix to this loudness (−14 suits online video). Unset: levels stay as mixed. Not animatable. |
 | `sounds` | [{sound}] |  | Sound clips over the audio (scene_apply {"op":"sound","id":"pop-1","src":"pop.wav","offset":1.2}). Not animatable. |
@@ -353,6 +354,7 @@ A sound clip (whoosh, pop, stinger, extra voice line) mixed over the reference a
 | Property | Kind | Default | Description |
 |---|---|---|---|
 | `id` | string |  | Unique name, e.g. "whoosh-1". |
+| `minimumIntensity` | "sparse"\|"balanced"\|"full" | `"sparse"` | Sparse for essential parts, balanced for support, full for optional details. Speech always plays unless muted. |
 | `src` | audio file |  | File in assets/ (wav, aiff, mp3, m4a). |
 | `offset` | number (s) | `0` | Scene time where the audio starts. |
 | `trim` | number (s) | `0` | Seconds skipped at the start of the file. |
