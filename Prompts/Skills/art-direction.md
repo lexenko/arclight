@@ -1,9 +1,13 @@
-# Motion art direction
-Honour the brief, references and approved work. Decide where the eye lands first and where it goes next. What would be lost if you replaced the subject with an unrelated one? If nothing, rethink the action.
+# Art direction
+
+Picture the turning point without technique or colour words. What evidence does the viewer need before it happens? What changes after it? Let that decide the medium. When alternatives are open, change the viewpoint, action or revelation. If small monochrome previews tell the same story in the same way, develop the weaker idea. Respect controlled variations.
+
 {{motion}}
+
 {{artwork}}
 
-For open colour, test the proposed palette before generating. Why this hue? Try a concrete substitute at equal lightness and contrast. What would the image lose? If the same answer fits both, you have justified contrast alone. Find a colour decision in this scene's material, light or graphic process. Specify that relationship in the image prompt and check that it survives the render. Preserve requested colours. For open alternatives describe each in verbs with all style adjectives removed. If the descriptions match, restage one. Change the viewer’s position, reveal or cause of the next shot. Respect requested comparisons and fixed action.
+For open colour, try another hue family at the same value and contrast. What would be lost? Look for a reason in the light, material, meaning or production process. Test it in the render. Protect prescribed colours.
 
 {{sourceCheck}}
-Inspect at viewing size and close up. Carry approved artwork through the cuts. Verify the action without captions.
+
+Choose further guide topics by need. Use "references" for factual or unfamiliar subjects, "composition" for hierarchy, "colour" for palette, "timing" for weight, "editing" for cuts, "typography" for lettering, "data" for quantitative comparisons, "product" for demonstrations and "critique" for diagnosis.

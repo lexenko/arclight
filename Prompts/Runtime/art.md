@@ -1,3 +1,1 @@
-For new open art direction call guide({topic:"direction", treatment:"…"}) before making assets. Use topic "art_direction" for direct builds. State the intended visual idea and how the main subject will be made. For motion include the change and riskiest detail. For open alternatives pitch two different actions or viewpoints before naming media. For open colour identify the predictable stock palette to set aside in this treatment. Skip the pitch for edits, references and settled looks.
-{{motion}}
-{{artwork}}
+For new art call guide with topic "direction" for staged work or "art_direction" for direct builds. When the idea is open, supply treatment with the action, how to make it and the biggest uncertainty. Skip the pitch for edits and settled work. Add relevant guide topics in the same call, e.g. "art_direction,timing,typography". Use "critique" to turn vague feedback into a specific correction.

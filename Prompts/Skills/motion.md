@@ -1,6 +1,7 @@
-# Motion craft (not static slideshows or generic infographics)
-Choose motion that supports the brief. Preserve intentional stillness, hard cuts and graphic simplicity. The techniques below are options for shots that need depth, sustained movement or a fluid transition.
-1. Separate planes so things actually move: keep background, midground props, foreground hero/subjects, shadow plates,    light shafts/vignettes, and animated matte masks on separate layers (use `transparent:true` cutouts or `image_remove_bg`)    and animate each plane at its own depth speed (parallax) and timing.
-2. Secondary motion: when a hold needs life, try slow `wiggle`/`noise`, drifting dust/light, `effects.blur` focus pulls,    `trim` reveals on strokes or breathing scale/rotation. Keep the primary action clear.
-3. Motivated transitions: carry an action, shape or direction across a cut. For continuous movement, bridge beats    with animated `mask` shapes, overlapping crossfades, directional pushes or continuous 3D camera moves.
-4. Type and data: use exact copy and consistent scales. Verify a settled reading frame. Keep labels    concise and respect text restrictions. When a count matters, show distinct events and the gaps between them.
+# Motion craft
+
+Block the action in key poses. Choose the breakdown that makes the path legible. For a hard contact, verify the gap just before, the point of contact and the resulting change. Follow the gesture through the cut.
+
+Separate planes when occlusion, parallax or depth reveals something. Separate parts by what must move independently. Anchor interacting parts to a shared control. Let weight and material determine what follows through and what settles first.
+
+Test the beat with secondary motion removed. Restore only what clarifies the action, place or atmosphere. A held pose, hard cut or sudden change of scale may carry more force. See guide("timing,editing") for diagnosis and guide("animation") for key syntax.

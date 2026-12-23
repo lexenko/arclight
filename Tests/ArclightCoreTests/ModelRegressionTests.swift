@@ -27,6 +27,25 @@ import Testing
         return p
     }
 
+    @Test func nestedColourKeysExplainAndSupportTheWholeObjectAlternative() throws {
+        let invalid: JSONValue = ["shadows": ["k": [[0, "#111111"], [1, "#777777"]]], "highlights": "#eeeeee"]
+        var image = Node(id: "ink", type: "image", props: ["duotone": .value(invalid)])
+        #expect(Schema.check(image).contains { $0.contains("shadows") && $0.contains("keyframe the whole") })
+
+        image.props["duotone"] = .keys([
+            Keyframe(t: 0, v: ["shadows": "#111111", "highlights": "#eeeeee"]),
+            Keyframe(t: 1, v: ["shadows": "#777777", "highlights": "#eeeeee"]),
+        ])
+        #expect(Schema.check(image).isEmpty)
+        var scene = ArclightCore.Scene(id: "s", duration: 2)
+        scene.nodes = [image]
+        let frame = try #require(Evaluator(theme: Self.theme).evaluate(scene, T: 0.5).first)
+        let ink = try #require(frame.props["duotone"])
+        let shadow = try #require(rgb(ink["shadows"]))
+        #expect(shadow.r > 0.07 && shadow.r < 0.46)
+        #expect(rgb(ink["highlights"]) == rgb("#eeeeee"))
+    }
+
     @Test func e3_nestedLightIntensityCanBeKeyframed() throws {
         let pool: JSONValue = ["radius": 200, "intensity": ["k": [[0, 0], [2, 2]]]]
         let beam: JSONValue = ["height": 900, "intensity": ["k": [[0, 0.2], [2, 0.6]]]]

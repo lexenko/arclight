@@ -95,6 +95,12 @@ fi
 # A copy under its own name: a `screenshots-cli` settings domain that appears during this run anyway (UserDefaults
 # ignore CFFIXED_USER_HOME) is removed on exit. One that existed before is left alone.
 cp "$BIN" "$WORK/bin/screenshots-cli"
+for resources in "$(dirname "$BIN")" "$(dirname "$BIN")/../Resources"; do
+  if [[ -d "$resources/Arclight_ArclightPrompts.bundle" ]]; then
+    cp -R "$resources/Arclight_ArclightPrompts.bundle" "$WORK/bin/"
+    break
+  fi
+done
 PREFS_FILE="$HOME/Library/Preferences/screenshots-cli.plist"
 PREFS_EXISTED=0; [[ -e "$PREFS_FILE" ]] && PREFS_EXISTED=1
 cleanup_prefs() {

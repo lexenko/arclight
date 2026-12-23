@@ -76,8 +76,7 @@ public final class ACPChatBackend: ChatBackend, @unchecked Sendable {
     ) async throws {
         let sid = try await ensureSession()
         let instructions =
-            ChatPrompt.workflowSummary
-            + "\n" + Prompt.text("Runtime/acp")
+            Prompt.text("Runtime/acp")
             + (provider == .hermes ? "\n" + EditorToolIsolation.hermesInstructions : "")
         let sys = sentSystemPrompt ? nil : ChatPrompt.system(instructions: instructions, projectPath: projectPath)
         let notes = [

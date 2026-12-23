@@ -59,7 +59,7 @@ jobs:
           fi
 
       - name: Lint (swift format)
-        run: swift format lint --strict --parallel -r Sources Tests Scripts Package.swift
+        run: swift format lint --strict --parallel -r Sources Tests Scripts Prompts Package.swift
 
       - name: Build (release, warnings as errors)
         run: swift build -c release --scratch-path "$RELEASE_BUILD" -Xswiftc -warnings-as-errors

@@ -9,7 +9,7 @@ public enum ArtDirection {
 
     public static let motion = Prompt.text("Skills/staging")
 
-    public static let standard = Prompt.text("Runtime/art", ["motion": motion, "artwork": artwork])
+    public static let standard = Prompt.text("Runtime/art")
 
     public static let guide = Prompt.text(
         "Skills/art-direction", ["motion": motion, "artwork": artwork, "sourceCheck": sourceCheck])

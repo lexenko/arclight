@@ -2,12 +2,15 @@ import ArclightPrompts
 import Foundation
 
 public enum ChatPrompt {
+    public static let constitution = Prompt.text("Constitution")
     public static let workflowSummary = Prompt.text("Runtime/workflow")
 
     public static func system(instructions: String, projectPath: String) -> String {
         let trimmed = instructions.trimmingCharacters(in: .whitespacesAndNewlines)
-        let notes = trimmed.isEmpty ? workflowSummary : trimmed
-        return Prompt.text("Runtime/system", ["project": projectPath, "art": ArtDirection.standard, "workflow": notes])
+        let notes = trimmed.isEmpty || trimmed == workflowSummary ? workflowSummary : workflowSummary + "\n" + trimmed
+        return Prompt.text(
+            "Runtime/system",
+            ["constitution": constitution, "project": projectPath, "art": ArtDirection.standard, "workflow": notes])
     }
 
     public static func modelGuidance(_ model: String, acp: Bool) -> String? {

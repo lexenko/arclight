@@ -135,7 +135,7 @@ extension Schema {
                 continue
             }
             var errs = checkValue(sub, f, path: "\(path).\(k)")
-            if !nestedKeys, sub.object?["k"] != nil, !errs.isEmpty {
+            if sub.object?["k"] != nil, !errs.isEmpty {
                 errs[0] += " (keyframe the whole \(o.name) object as {\"k\":[[t,{...}],...]}, not individual fields)"
             }
             out += errs

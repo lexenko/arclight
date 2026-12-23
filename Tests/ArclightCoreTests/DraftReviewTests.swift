@@ -9,8 +9,9 @@ import Testing
     @Test func artDirectionIsAvailableInChatAndGuide() throws {
         let system = ChatPrompt.system(instructions: Guide.instructions, projectPath: "test")
         #expect(system.contains(ArtDirection.standard))
-        #expect(system.contains(ArtDirection.artwork))
-        #expect(system.contains(ArtDirection.motion))
+        #expect(system.hasPrefix(ChatPrompt.constitution))
+        #expect(!system.contains(ArtDirection.artwork))
+        #expect(!system.contains(ArtDirection.motion))
         #expect(ArtDirection.guide.contains(ArtDirection.motion))
         #expect(ArtDirection.guide.contains(ArtDirection.artwork))
         #expect(ArtDirection.guide.contains(ArtDirection.sourceCheck))

@@ -1,6 +1,6 @@
 # Architecture
 
-Arclight is one Swift package with four production targets and one test target. The same `arclight` executable is the editor app, the MCP server
+Arclight is one Swift package with five production targets and one test target. The same `arclight` executable is the editor app, the MCP server
 and the command-line renderer; which one runs depends on its arguments.
 
 ```
@@ -15,8 +15,9 @@ and the command-line renderer; which one runs depends on its arguments.
                                   ArclightCore: model, schema, evaluator, renderer, export, library
 ```
 
-`ArclightEditor` and `ArclightMCP` both depend on `ArclightCore` and never on each other. The test target,
-`ArclightCoreTests`, depends on all three libraries.
+`ArclightEditor` and `ArclightMCP` both depend on `ArclightCore` and never on each other. Core and MCP share [ArclightPrompts](../Prompts/README.md), a SwiftPM resource library for the director, guide and reviewers. The test target, `ArclightCoreTests`, depends on all four libraries.
+
+The standalone CLI needs `Arclight_ArclightPrompts.bundle` next to its executable. The signed app includes it under `Contents/Resources`. Use `arclight prompts list` to inspect available topics.
 
 ## First read
 

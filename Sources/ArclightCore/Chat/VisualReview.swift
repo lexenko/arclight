@@ -249,7 +249,12 @@ struct VisualReview {
             choice.stage == .storyboard
             ? Self.storyReview
             : Prompt.text("Review/look")
-        prompt = "\(Self.craft)\n\(palette)\(groupOrder)\(movement)\(motion)\(focus)\n\(Self.rubric)\nBrief:\n" + brief
+        prompt = Prompt.text(
+            "Review/inspection",
+            [
+                "craft": Self.craft, "palette": palette, "groupOrder": groupOrder, "movement": movement,
+                "motion": motion, "focus": focus, "rubric": Self.rubric, "brief": brief,
+            ])
     }
 
     func render(project: URL, directory: URL) throws -> (revisions: [String: Int], fingerprint: Data) {

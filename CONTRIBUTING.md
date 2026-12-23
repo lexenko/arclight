@@ -26,6 +26,7 @@ To build the app bundle: `Scripts/bundle.sh` writes `dist/Arclight.app` (ad-hoc 
 also installs it to `/Applications` (see [docs/install.md](docs/install.md)).
 
 [docs/architecture.md](docs/architecture.md) explains how the code is organised and where things go.
+[The prompt library](Prompts/README.md) explains how to edit and preview the motion director’s instructions.
 
 ## Checks
 
@@ -33,7 +34,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs these on every 
 before you push:
 
 ```bash
-swift format lint --strict -r Sources Tests Scripts Package.swift    # formatting (config: .swift-format)
+swift format lint --strict -r Sources Tests Scripts Prompts Package.swift    # formatting (config: .swift-format)
 swift build -c release -Xswiftc -warnings-as-errors                 # no warnings allowed
 swift test
 # The CLI with an empty home folder, so it doesn't read or write your ~/Library (see below):

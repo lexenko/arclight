@@ -16,6 +16,7 @@ let usage = """
           --join plays the scenes one after another in a single file (named after the project).
       arclight mcp [--project <project.arclight>] [--chat]
           Run the MCP server on stdio (for Claude Code: claude mcp add arclight -- /path/to/arclight mcp).
+      arclight prompts [list|constitution|system|codex|mcp|TOPIC]
       arclight docs [--out FILE.md]
           Print the scene format reference (generated from the schema).
       arclight validate <project.arclight>
@@ -283,6 +284,11 @@ case "clickprobe":
     if let p = args.positional.first { exit(ClickProbe.runEditor(project: p)) }
     exit(ClickProbe.run())
 
+case "prompts":
+    guard args.positional.count <= 1, let body = MCPServer.promptPreview(args.positional.first ?? "constitution") else {
+        fail("Unknown prompt. Run arclight prompts list for available topics.")
+    }
+    print(body)
 case "docs":
     let md = Schema.markdown()
     if let out = args.one("out") {

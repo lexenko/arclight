@@ -110,5 +110,6 @@ else
   codesign --force --sign - --timestamp=none "$APP"
 fi
 codesign --verify --strict "$APP"
+"$APP/Contents/MacOS/arclight" prompts constitution | diff -u Prompts/Constitution.md -
 du -sh "$APP"
 echo "Built $APP"

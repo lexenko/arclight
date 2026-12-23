@@ -143,6 +143,7 @@ BINDIR="$(swift build -c release --scratch-path "$BUILD_PATH" --show-bin-path)"
 CLI="$BINDIR/arclight"
 [[ -x "$CLI" ]] || { print "verify: no arclight executable in $BINDIR"; exit 1; }
 cp "$CLI" "$WORK/bin/verify-cli"
+cp -R "$BINDIR/Arclight_ArclightPrompts.bundle" "$WORK/bin/"
 print "     CLI: $CLI"
 
 # Helper tool (image diff, MCP normalisation), rebuilt when its source changes.

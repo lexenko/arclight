@@ -1,20 +1,44 @@
 import ArclightCore
 import ArclightPrompts
 
+extension MCPServer {
+    /// Inspect the shipped instructions without opening a project or contacting a provider.
+    public static func promptPreview(_ topic: String) -> String? {
+        let example = "/Example.arclight"
+        switch topic {
+        case "list": return (["system", "codex", "mcp"] + Guide.topicNames).joined(separator: "\n")
+        case "system": return ChatPrompt.system(instructions: "", projectPath: example)
+        case "codex": return CodexChatBackend.systemPrompt(projectPath: example)
+        case "mcp": return Guide.externalInstructions
+        default: return Guide.topic(topic)
+        }
+    }
+}
+
 enum Guide {
     static let developTreatment = Prompt.text("Skills/treatment")
 
     static let instructions = Prompt.text("Runtime/mcp")
 
+    static let chatInstructions = Prompt.text("Runtime/chat-mcp")
+    static let externalInstructions = [
+        ChatPrompt.constitution, ArtDirection.standard, ChatPrompt.workflowSummary, instructions,
+    ].joined(separator: "\n\n")
+
+    static let skills = [
+        "references", "composition", "colour", "timing", "editing", "typography", "data", "product", "critique",
+    ]
+
     static var topicNames: [String] {
         ["quickstart", "overview", "motion", "animation", "common"] + Schema.nodes.map(\.type) + [
             "project", "scene", "symbols", "effects", "ops", "export", "sound", "direction", "art_direction", "space",
             "thumbnails",
-            "recipes", "patterns", "marks",
-        ]
+            "recipes", "patterns", "marks", "constitution",
+        ] + skills
     }
 
     static let aliases: [String: [String]] = [
+        "color": ["colour"],
         "nodes": ["common", "text", "shape", "symbol", "image", "group"],
         "choreography": ["motion"],
         "cinematic": ["motion"],
@@ -67,7 +91,9 @@ enum Guide {
 
     private static func singleTopic(_ name: String) -> String? {
         if let a = aliases[name] { return a.compactMap(singleTopic).joined(separator: "\n\n") }
+        if skills.contains(name) { return Prompt.text("Skills/" + name) }
         switch name {
+        case "constitution": return ChatPrompt.constitution
         case "quickstart": return quickstart
         case "overview": return overview
         case "motion": return motion

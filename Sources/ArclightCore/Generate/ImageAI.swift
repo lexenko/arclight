@@ -1,3 +1,4 @@
+import ArclightPrompts
 import CoreGraphics
 import Foundation
 import simd
@@ -75,7 +76,7 @@ public enum ImageAI {
             throw ImageAIError.badImage
         }
         var out = try await provider.fill(
-            image: canvas, mask: mask, prompt: prompt.isEmpty ? "continue the picture naturally" : prompt, seed: nil)
+            image: canvas, mask: mask, prompt: prompt.isEmpty ? Prompt.text("Runtime/expand") : prompt, seed: nil)
         if out.width != canvas.width || out.height != canvas.height {
             out = ImageData.resize(out, canvas.width, canvas.height) ?? out
         }

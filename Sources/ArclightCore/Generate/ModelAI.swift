@@ -1,3 +1,4 @@
+import ArclightPrompts
 import CoreGraphics
 import Foundation
 
@@ -9,7 +10,7 @@ public enum ModelAI {
     }
 
     static let objectStyle =
-        "a single object, the whole of it in view, centred, on a plain light grey studio background, soft even light, no shadows, no text"
+        Prompt.text("Runtime/model-reference")
 
     public static func generate(
         prompt: String?, source: String?, name: String?, store: ProjectStore, provider: ImageProvider

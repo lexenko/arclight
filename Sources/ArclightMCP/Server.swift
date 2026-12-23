@@ -115,7 +115,7 @@ public final class MCPServer {
                 "protocolVersion": params["protocolVersion"] ?? "2025-06-18",
                 "capabilities": ["tools": ["listChanged": false]],
                 "serverInfo": ["name": "arclight", "version": .string(ArclightVersion.display)],
-                "instructions": .string(Guide.instructions),
+                "instructions": .string(chat ? Guide.chatInstructions : Guide.externalInstructions),
             ])
         case "ping":
             reply([:])

@@ -12,7 +12,7 @@
 - [ ] `swift build -Xswiftc -warnings-as-errors` builds with no warnings
 - [ ] `swift test` passes
 - [ ] `Scripts/verify.sh` passes, or the differences are explained above
-- [ ] `swift format lint --strict -r Sources Tests Scripts Package.swift` reports nothing
+- [ ] `swift format lint --strict -r Sources Tests Scripts Prompts Package.swift` reports nothing
 - [ ] Refactors don't change behaviour; behaviour changes and bug fixes are in their own commits
 - [ ] `docs/scene-format.md` regenerated (`swift run arclight docs --out docs/scene-format.md`) if the schema changed
 - [ ] CHANGELOG.md updated under "Unreleased" for user-visible changes

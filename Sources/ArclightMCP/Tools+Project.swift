@@ -1,4 +1,5 @@
 import ArclightCore
+import ArclightPrompts
 import Foundation
 
 extension MCPServer {
@@ -30,8 +31,7 @@ extension MCPServer {
     private func guideTool() -> Tool {
         Tool(
             name: "guide",
-            description:
-                "Schema & workflow reference. Call ONCE with topic:\"quickstart\" (or comma-separated like \"quickstart,space\" / \"quickstart,sound\"). Topics: \(Guide.topicNames.joined(separator: ", ")); omit for index, all for full.",
+            description: Prompt.text("Runtime/guide", ["topics": Guide.topicNames.joined(separator: ", ")]),
             schema: schema([
                 "topic": prop(
                     "string",
@@ -39,7 +39,7 @@ extension MCPServer {
                 ),
                 "treatment": prop(
                     "string",
-                    "For open art direction, describe the idea, technique, hardest visible change in a film and, if colour is open, the stock palette to avoid. Omit for an established look."
+                    Prompt.text("Runtime/treatment")
                 ),
             ]), readOnly: true
         ) { [unowned self] a in

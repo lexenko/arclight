@@ -86,6 +86,11 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         return a
     }
 
+    public static func systemPrompt(projectPath: String) -> String {
+        let instructions = Prompt.text("Runtime/codex") + "\n" + EditorToolIsolation.codexInstructions
+        return ChatPrompt.system(instructions: instructions, projectPath: projectPath)
+    }
+
     static func promptText(
         _ text: String, attachments: [ChatAttachment], context: String?, systemPrompt: String?
     ) -> (prompt: String, images: [String]) {
@@ -145,12 +150,9 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         priorReview: ReviewHold? = nil, heldRevisions: [String: Int]? = nil,
         onEvent: @escaping @Sendable (ChatEvent) -> Void
     ) async throws {
-        let codexCapability = Prompt.text("Runtime/codex")
-        let instructions =
-            ChatPrompt.workflowSummary + "\n" + codexCapability + "\n" + EditorToolIsolation.codexInstructions
         let sys =
             cliSession == nil
-            ? ChatPrompt.system(instructions: instructions, projectPath: projectPath)
+            ? Self.systemPrompt(projectPath: projectPath)
             : nil
         let (prompt, images) = Self.promptText(text, attachments: attachments, context: context, systemPrompt: sys)
         var delivery = Delivery(reviewingEnabled: reviewBrief != nil)
