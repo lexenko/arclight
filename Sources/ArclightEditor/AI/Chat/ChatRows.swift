@@ -16,6 +16,7 @@ struct ChatRow: View, Equatable {
     var cancelEdit: () -> Void = {}
     var revert: () -> Void = {}
     @State private var hover = false
+    @State private var reviewExpanded = false
     @State private var editHeight: CGFloat = ChatTextView.minHeight
     @State private var editFocused = false
     @State private var revertPopover = false
@@ -61,7 +62,20 @@ struct ChatRow: View, Equatable {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(hold.message).foregroundStyle(UI.label2)
                     if !hold.feedback.isEmpty {
-                        DisclosureGroup("Review notes") {
+                        Button {
+                            reviewExpanded.toggle()
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: reviewExpanded ? "chevron.down" : "chevron.right")
+                                    .font(.system(size: 10, weight: .semibold)).frame(width: 12)
+                                Text("Review notes")
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityValue(reviewExpanded ? "Expanded" : "Collapsed")
+                        if reviewExpanded {
                             Text(hold.feedback).textSelection(.enabled).lineSpacing(3)
                                 .fixedSize(horizontal: false, vertical: true)
                         }

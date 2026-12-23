@@ -420,12 +420,16 @@ enum Guide {
         Use style_set for approved decisions. Use add_avoid only for explicit exclusions that apply across the project.
         3. Storyboard (stage "storyboard"): in the chosen look, 3–6 beats of the scene in order as ONE still draft ("board", 1s per beat for layout inspection only) \
            with no invented HUD/infographic labels. Render all proposed times together with render_frames. Review the \
-           entire board and fix weak beats. After any edit inspect all card times again. Use ask_choice with one option visual {scene:"board", times:[0.5, 1.5, …]}.
+           entire board and fix weak beats. For narration, pair each beat with its exact phrase. Check what \
+           the opening suggests before reading the rest. If it tells a different story, change the staging. \
+           In the option note describe the opening action and how it leads to the next beat. After any edit inspect all card times again. Use ask_choice with one option visual {scene:"board", times:[0.5, 1.5, …]}.
         4. Motion feel (stage "motion"): the hero element animating in 2–3 ways differing in timing and physics (`snappy`, `smooth`, `playful` or brief-specific). \
            Draft scenes "motion-a"… of 1.5–2 s. ask_choice with visual {scene:"motion-a", loop:true} per option.
         Then build the animated scene with scene_create. Apply agreed project tokens with theme_set where appropriate. \
         Reuse approved artwork and consult guide("motion") for choreography. Compare both sides of a cut for continuity \
-        of action, framing, light and type, preserving deliberate contrasts. Verify with render_frames, then scene_delete {drafts:true}.
+        of action, framing, light and type, preserving deliberate contrasts. Verify with render_frames. For narration, \
+        include the opening and each key phrase in that sheet. Use recorded timing when available or estimate from \
+        the script. Fix premature reveals and unintended readings in the final cut before scene_delete {drafts:true}.
         Keep exploration focused on the decision at hand. Limit the number of shots and duration of previews. No draft exports.
         In the in-app chat, show the whole job with update_plan before stage 1 (the stages you will ask, then the build steps: \
         assets, models, animation, check) and update it as each stage is answered, so the user always sees where they are and what is left.

@@ -8,6 +8,26 @@ import Testing
         try JSONDecoder().decode(ChatTranscript.self, from: JSONEncoder().encode(transcript.boundedForPersistence()))
     }
 
+    @Test func revisedStoryboardRetainsOriginalScriptAfterRetryAndAnswer() throws {
+        var chat = ChatTranscript()
+        chat.items.append(.init(kind: .user, text: "Start as a race against time."))
+        chat.apply(
+            .choice(.init(id: "brief", stage: .brief, question: "Ready?", body: "Only reveal the clock at the end.")))
+        chat.answer("brief", .init(picked: ["yes"]))
+        for reason in [ReviewHold.Reason.unavailable, .missingReplacement] {
+            let hold = ReviewHold(stage: .storyboard, reason: reason, draft: nil, feedback: "Private finding")
+            chat.apply(.reviewHeld(hold))
+            chat.items.append(.init(kind: .user, text: hold.retryRequest))
+        }
+        chat.apply(.choice(.init(id: "board", stage: .storyboard, question: "Ready?")))
+        chat.answer("board", .init(comment: "Keep the wide shot."))
+        chat = try reload(chat)
+        #expect(
+            chat.visualBrief == "Start as a race against time.\nOnly reveal the clock at the end.\nKeep the wide shot.")
+        chat.items.append(.init(kind: .user, text: "Make a separate title."))
+        #expect(chat.visualBrief == "Make a separate title.")
+    }
+
     @Test func legacyRejectionSurvivesFalseStatusAndRetry() throws {
         var chat = ChatTranscript()
         chat.items.append(.init(kind: .user, text: "Unrelated earlier task"))

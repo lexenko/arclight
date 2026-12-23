@@ -15,6 +15,10 @@ public enum ArtDirection {
         """
 
     public static let motion = """
+        For a narrated sequence, stage the opening from the viewer’s point of view. What question or \
+        feeling does the first line set up? What visible action puts us in that role before the answer \
+        arrives? Save later details for the words that give them meaning. Let the voice and image do \
+        different work. Resist explaining a weak shot with labels.
         For motion, design the change first. What can the viewer discover only as time passes? Which \
         familiar shortcut would hide the hard part? Pick the instant most likely to look fake. If a pose, \
         surface or environment depends on detail you cannot sustain, try another viewpoint, a graphic \

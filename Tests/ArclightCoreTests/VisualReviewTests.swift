@@ -144,6 +144,8 @@ import Testing
             #expect(throws: (any Error).self) { try review.revision(invalid) }
         }
         #expect(!review.readingPrompt.contains("change of heart"))
+        #expect(review.readingPrompt.contains("first image alone"))
+        #expect(review.prompt.contains("opening lines"))
         #expect(review.readingSchema["properties"]?["readings"] != nil)
         #expect(review.readingSchema["properties"]?["inspections"] == nil)
         let reading = try review.reading(#"{"readings":["They are leaving together.","She stays."]}"#)
@@ -169,6 +171,8 @@ import Testing
         let review = try #require(VisualReview(choice, brief: "Show a storm"))
         for word in ["storm", "rescue", "Lifeline", "Net"] { #expect(!review.readingPrompt.contains(word)) }
         #expect(review.readingPrompt.contains("1–2, 3–3"))
+        #expect(!review.readingPrompt.contains("first image alone"))
+        #expect(!review.prompt.contains("opening lines"))
         for result in [#"{}"#, #"{"readings":["One"]}"#, #"{"readings":["One"," "]}"#] {
             #expect(throws: (any Error).self) { try review.reading(result) }
         }
