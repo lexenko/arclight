@@ -90,3 +90,37 @@ struct AudioListenTests {
         }
     }
 }
+
+extension AudioListenTests {
+    @Test func temporaryMuteLetsEitherClientCompareTheSameEdit() async throws {
+        try await offPool {
+            let project = try TempProject("phrase", scenes: [Scene(id: "s", duration: 2)])
+            defer { project.remove() }
+            let server = MCPServer(projectPath: project.url.path, chat: true, audioInput: true)
+            let listen = try #require(server.tools.first { $0.name == "audio_listen" })
+            let place = try #require(server.tools.first { $0.name == "sound_import" })
+            _ = try place.run(["sound": "foley-pad", "scene": "s", "at": 0, "id": "touch"])
+            let one = try listen.run(["scene": "s"])
+            _ = try place.run(["sound": "foley-glass", "scene": "s", "at": 1, "id": "ring"])
+            let both = try listen.run(["scene": "s"])
+            let without = try listen.run(["scene": "s", "omit": ["ring"]])
+            #expect(one.last?["data"] == without.last?["data"])
+            #expect(both.last?["data"] != one.last?["data"])
+            let silentClient = MCPServer(projectPath: project.url.path, chat: true)
+            let check = try #require(silentClient.tools.first { $0.name == "mix_check" })
+            let report = try check.run(["scene": "s", "omit": ["ring"], "picture": true, "from": 0.05, "to": 1.8])
+            let text = try #require(report.last?["text"]?.string)
+            #expect(text.contains("Temporary mute") && text.contains("touch") && !text.contains("ring  "))
+            #expect(report.first?["type"] == "image")
+            #expect(throws: ToolError.self) { try check.run(["scenes": ["s"], "omit": ["ring"]]) }
+            for value: JSONValue in [[], ["unknown"], ["ring", "ring"], ["touch", false], "ring"] {
+                #expect(throws: ToolError.self) { try check.run(["scene": "s", "omit": value]) }
+                #expect(throws: ToolError.self) { try listen.run(["scene": "s", "omit": value]) }
+            }
+            try project.store.reload()
+            let saved = try project.store.scene("s")
+            #expect(saved.sounds?.count == 2 && saved.sound("ring")?.mute != true)
+            #expect(try listen.run(["scene": "s"]).last?["data"] == both.last?["data"])
+        }
+    }
+}

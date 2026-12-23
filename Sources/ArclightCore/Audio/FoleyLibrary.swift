@@ -29,11 +29,15 @@ extension SoundLibrary {
     }
 
     static func localItem(_ row: Foley.Recording) -> Item {
-        Item(
+        var credit = "“\(row.original)” by \(row.creator), CC0 1.0, excerpt from \(row.start)s"
+        if row.derivedFrom != nil, let process = row.processing {
+            credit += ". Sound design: " + process
+        }
+        return Item(
             id: row.id, title: row.description, creator: row.creator, duration: row.duration, license: "cc0",
             licenseVersion: "1.0", licenseURL: "https://creativecommons.org/publicdomain/zero/1.0/",
             source: "Arclight Foley", landing: row.url, fileURL: row.asset.absoluteString, fileType: "wav",
-            tags: row.keywords, attribution: "“\(row.original)” by \(row.creator), CC0 1.0, excerpt from \(row.start)s",
+            tags: row.keywords, attribution: credit,
             contact: row.contact, events: row.events)
     }
 

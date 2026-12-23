@@ -13,6 +13,12 @@ struct FoleyTests {
             #expect(row.id.hasPrefix("foley-") && row.license == "CC0-1.0")
             #expect(row.url.hasPrefix("https://freesound.org/people/\(row.creator)/sounds/"))
             #expect(!row.original.isEmpty && !row.keywords.isEmpty)
+            if let id = row.derivedFrom {
+                let original = try #require(rows.first { $0.id == id })
+                let details = try #require(row.processing)
+                #expect(original.derivedFrom == nil && original.url == row.url && original.creator == row.creator)
+                #expect(!details.isEmpty && SoundLibrary.localItem(row).credit.contains(details))
+            }
             let file = try Stereo.read(row.asset)
             #expect(abs(file.duration - row.duration) < 0.002, "\(row.id)")
             let descriptors = AudioDescriptors.measure(file)

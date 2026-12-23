@@ -49,6 +49,12 @@ Try removing one layer. Does the train still feel close to the viewer at the cro
 - `sound_import {"sound":"foley-leaf","scene":"main","contact_at":1.7,"level":-9}` places a page turn with its marked contact at 1.7 seconds. The lead-in starts earlier. Use `at` instead for an unmarked clip or when placing by file start. A negative start clips the lead-in at time zero.
 - On an effect `level` sets the loudest short window of the processed slice relative to the integrated scene reference before ducking. Without a reference the baseline is −16 LUFS. That number is a gain reference, independent of the export loudness target. Check the resulting gain and the sum in context.
 
+## Check sound against motion
+
+Try `mix_check {"scene":"main","picture":true,"from":1,"to":3}`. The eight pictures sample the centres of equal intervals. Each vertical guide locates that sample on the spectrum and loudness plot. The white trace in each clip lane shows its post-effect peak envelope, including any quiet lead-in. Narrow the interval to see a short action. Scene loudness and master peaks still cover the entire scene.
+
+Try `omit:["layer-id"]` on a single scene in `mix_check` or `audio_listen`. Use actual sound ids. This recomputes a temporary mix with those sounds removed and keeps the scene reference. It writes no project edits. Compare the same interval. Does the motion feel less precise or lighter? Does removing a layer make the picture easier to follow? No amount of visible waveform detail can answer those questions on its own.
+
 ## Check the mix
 
 - **Timing.** Use the waveform and timeline markers to compare a cue with the movement. Try moving it two frames earlier and listen at normal speed.

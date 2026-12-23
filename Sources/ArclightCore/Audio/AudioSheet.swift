@@ -9,6 +9,14 @@ public enum AudioSheet {
         public var from: Double
         public var to: Double
         public var highlight: Bool
+        var samples: Stereo?
+
+        public init(stem: SceneMix.Stem) {
+            self.init(
+                label: stem.id, from: Double(stem.start) / Stereo.rate,
+                to: Double(stem.range.upperBound) / Stereo.rate, highlight: stem.isReference)
+            samples = stem.audio
+        }
         public init(label: String, from: Double, to: Double, highlight: Bool = false) {
             self.label = label; self.from = from; self.to = to; self.highlight = highlight
         }
@@ -16,12 +24,13 @@ public enum AudioSheet {
 
     public static func render(
         _ s: Stereo, start: Double = 0, lanes: [Lane] = [], marks: [(name: String, t: Double)] = [],
-        phrases: [ClosedRange<Double>] = []
+        phrases: [ClosedRange<Double>] = [], pictures: [CGImage] = []
     ) throws -> CGImage {
         let W = 1400, left = 112, right = 12
         let specH = 240, loudH = 110, axisH = 22, laneH = 16
         let shown = Array(lanes.prefix(28))
-        let H = specH + loudH + axisH + shown.count * laneH + (shown.isEmpty ? 0 : 8) + 8
+        let pictureH = pictures.isEmpty ? 0 : 124
+        let H = pictureH + specH + loudH + axisH + shown.count * laneH + (shown.isEmpty ? 0 : 8) + 8
         guard let ctx = ImageData.context(W, H) else { throw RenderError.readback }
         func rgb(_ r: Double, _ g: Double, _ b: Double, _ a: Double = 1) -> CGColor {
             CGColor(red: r, green: g, blue: b, alpha: a)
@@ -40,9 +49,10 @@ public enum AudioSheet {
             CTLineDraw(CTLineCreateWithAttributedString(attr), ctx)
         }
         let plotW = W - left - right
-        let dur = max(s.duration, 0.01)
+        let dur = max(s.duration, 1 / Stereo.rate)
         func x(_ t: Double) -> CGFloat { CGFloat(left) + CGFloat((t - start) / dur) * CGFloat(plotW) }
-        let specY = H - specH, loudY = specY - loudH, axisY = loudY - axisH
+        let top = H - pictureH
+        let specY = top - specH, loudY = specY - loudH, axisY = loudY - axisH
 
         let frame = 2048
         let mono = s.mono
@@ -125,21 +135,57 @@ public enum AudioSheet {
         var t = (start / tick).rounded(.up) * tick
         while t <= start + dur + 1e-6 {
             ctx.setFillColor(rgb(1, 1, 1, 0.12))
-            ctx.fill(CGRect(x: x(t), y: CGFloat(axisY), width: 1, height: CGFloat(H - axisY)))
+            ctx.fill(CGRect(x: x(t), y: CGFloat(axisY), width: 1, height: CGFloat(top - axisY)))
             label(Format.number(t.rounded(places: 2)) + "s", x: x(t) + 3, y: CGFloat(axisY + 6))
             t += tick
         }
         for m in marks where m.t >= start && m.t <= start + dur {
             ctx.setFillColor(rgb(0.3, 1, 0.5, 0.7))
-            ctx.fill(CGRect(x: x(m.t), y: CGFloat(axisY), width: 1, height: CGFloat(H - axisY)))
-            label(m.name, x: x(m.t) + 3, y: CGFloat(H - 14), color: rgb(0.4, 1, 0.6))
+            ctx.fill(CGRect(x: x(m.t), y: CGFloat(axisY), width: 1, height: CGFloat(top - axisY)))
+            label(m.name, x: x(m.t) + 3, y: CGFloat(top - 14), color: rgb(0.4, 1, 0.6))
         }
 
+        // One cell per sample, centred on the same time as the vertical guide.
+        if !pictures.isEmpty {
+            let cell = CGFloat(plotW) / CGFloat(pictures.count)
+            label("Picture", x: 6, y: CGFloat(top + 55))
+            for (i, image) in pictures.enumerated() {
+                let fraction = (Double(i) + 0.5) / Double(pictures.count)
+                let time = start + dur * fraction
+                let cx = x(time)
+                let factor = min((cell - 3) / CGFloat(image.width), 99 / CGFloat(image.height))
+                let w = CGFloat(image.width) * factor, h = CGFloat(image.height) * factor
+                ctx.draw(image, in: CGRect(x: cx - w / 2, y: CGFloat(top + 72) - h / 2, width: w, height: h))
+                ctx.setFillColor(rgb(1, 1, 1, 0.25))
+                ctx.fill(CGRect(x: cx, y: CGFloat(axisY), width: 1, height: CGFloat(top - axisY)))
+                label(String(format: "%.3fs", time), x: cx - 21, y: CGFloat(top + 7))
+            }
+        }
         for (i, lane) in shown.enumerated() {
             let y = CGFloat(axisY - 6 - (i + 1) * laneH)
             let a = x(max(start, lane.from)), b = x(min(start + dur, lane.to))
+            guard b > a else { continue }
             ctx.setFillColor(lane.highlight ? rgb(0.3, 0.6, 1, 0.8) : rgb(1, 0.55, 0.2, 0.75))
             ctx.fill(CGRect(x: a, y: y + 2, width: max(2, b - a), height: CGFloat(laneH - 4)))
+            if let samples = lane.samples, samples.count > 0 {
+                // Shared amplitude scale. A silent lead-in must look different from contact.
+                ctx.setFillColor(rgb(1, 1, 1, 0.94))
+                let perColumn = dur * Stereo.rate / Double(plotW)
+                let origin = (start - lane.from) * Stereo.rate
+                for column in max(left, Int(a))..<min(W - right, Int(ceil(b))) {
+                    let position = origin + Double(column - left) * perColumn
+                    let lo = max(0, Int(position.rounded(.down)))
+                    let hi = min(samples.count, Int((position + perColumn).rounded(.up)))
+                    guard hi > lo else { continue }
+                    var peak: Float = 0
+                    for index in lo..<hi {
+                        peak = max(peak, abs(samples.l[index]), abs(samples.r[index]))
+                    }
+                    let height = CGFloat(min(1, peak).squareRoot()) * CGFloat(laneH - 4)
+                    ctx.fill(
+                        CGRect(x: CGFloat(column), y: y + CGFloat(laneH) / 2 - height / 2, width: 1, height: height))
+                }
+            }
             label(String(lane.label.prefix(14)), x: 4, y: y + 3)
         }
         guard let out = ctx.makeImage() else { throw RenderError.readback }

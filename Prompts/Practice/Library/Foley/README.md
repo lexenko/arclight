@@ -4,6 +4,10 @@ These are edited excerpts of individual [CC0 1.0](https://creativecommons.org/pu
 
 The source material came from the high quality MP3 previews linked by the original recording pages. Excerpts were downmixed to mono, trimmed, given short edge fades and gain adjusted for headroom, then stored in PCM WAV at 48 kHz, 16 bit. Some excerpts also have corrective filtering, documented under `processing` in the catalog. Converting the previews to PCM avoids an extra lossy encode. It cannot restore information lost in the original compression.
 
+## Shaped recordings
+
+Search for `motion` to find continuous gestures made from individual recordings. Each entry identifies its source in `derivedFrom` and describes the processing. Contact and event timings refer to the resulting file. The original credit and license travel with it. These textures can carry a change of energy without implying a separate literal event. Compare the movement with and without them.
+
 ## Adding a take
 
 1. Verify the individual sound and license on the source page. Listen to the whole excerpt for other events, speech, music, clipping and distracting noise.

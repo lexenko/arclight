@@ -1,4 +1,5 @@
 import ArclightCore
+import CoreGraphics
 import Foundation
 
 extension MCPServer {
@@ -234,7 +235,7 @@ extension MCPServer {
         Tool(
             name: "mix_check",
             description:
-                "Render and measure scene audio: post-FX LUFS/peaks, per-clip vs voice balance, speech overlap over the whole clip, clipping/buried/click issues, levels before and after mastering. One scene: full report. scenes:[ids] or [\"*\"]: compact failure-only batch plus cross-scene continuity (full:true for full reports). Run on the assembled mix and after corrections. image:true for a lane image (single scene).",
+                "Render and measure scene audio: post-FX LUFS/peaks, per-clip vs voice balance, speech overlap over the whole clip, clipping/buried/click issues, levels before and after mastering. One scene: full report. scenes:[ids] or [\"*\"]: compact failure-only batch plus cross-scene continuity (full:true for full reports). Run on the assembled mix and after corrections. picture:true aligns frames and sound envelopes. omit compares a temporary mute (single scene).",
             schema: schema(
                 [
                     "scene": prop("string"),
@@ -245,6 +246,9 @@ extension MCPServer {
                     "joined": prop(
                         "boolean", "Measure the exported timeline including any soundtrack and tails. Use alone."),
                     "full": prop("boolean", "Batch: full report per scene (default false)"),
+                    "picture": prop(
+                        "boolean", "Show 8 frame samples aligned to audio. Narrow from/to for precise gestures."),
+                    "omit": Self.omitSounds,
                     "image": prop("boolean", "Lane image (default false)"),
                 ]),
             readOnly: true
@@ -268,25 +272,30 @@ extension MCPServer {
             }
             if let list = a["scenes"]?.array?.compactMap(\.string) {
                 guard a["scene"] == nil else { throw ToolError("Use scene or scenes") }
-                guard a["image"]?.bool != true else { throw ToolError("image needs a single 'scene'") }
+                guard a["image"]?.bool != true, a["picture"]?.bool != true, a["omit"] == nil else {
+                    throw ToolError("image, picture and omit need a single scene")
+                }
                 return try mixCheckBatch(list, a: a, store: s)
             }
-            let scene = try s.scene(try a.str("scene"))
+            let scene = try Self.auditionScene(s.scene(try a.str("scene")), omitting: a["omit"])
             let from = max(0, a["from"]?.double ?? 0)
             let to = min(scene.duration, a["to"]?.double ?? scene.duration)
             guard to > from else { throw ToolError("'to' must be after 'from'") }
             let rendered = SceneMix.render(scene, assets: s.assetsURL)
+            let context = a["omit"] == nil ? "" : "Temporary mute comparison. "
             guard !rendered.stems.isEmpty else {
                 return text(
-                    "\(scene.id) has no sound"
+                    "\(context)\(scene.id) has no sound"
                         + (rendered.missing.isEmpty
                             ? "" : " (files not found: \(rendered.missing.joined(separator: ", ")))"))
             }
             let whole = from <= 0 && to >= scene.duration
             let report = MixReport.make(scene, rendered: rendered, from: whole ? nil : from, to: whole ? nil : to)
             var blocks: [JSONValue] = []
-            if a["image"]?.bool == true {
+            let withPicture = a["picture"]?.bool == true
+            if a["image"]?.bool == true || withPicture {
                 let i0 = Int(from * Stereo.rate), i1 = min(rendered.mix.count, Int(to * Stereo.rate))
+                guard i1 > i0 else { throw ToolError("Select at least one audio sample.") }
                 let part = Stereo(l: Array(rendered.mix.l[i0..<i1]), r: Array(rendered.mix.r[i0..<i1]))
                 var phrases: [ClosedRange<Double>] = []
                 if let ref = rendered.stems.first(where: \.isReference) {
@@ -298,22 +307,33 @@ extension MCPServer {
                 let lanes = rendered.stems.filter {
                     Double($0.range.upperBound) / Stereo.rate >= from && Double($0.start) / Stereo.rate <= to
                 }
-                .map {
-                    AudioSheet.Lane(
-                        label: $0.id, from: Double($0.start) / Stereo.rate,
-                        to: Double($0.range.upperBound) / Stereo.rate, highlight: $0.isReference)
+                .map(AudioSheet.Lane.init(stem:))
+                var pictures: [CGImage] = []
+                if withPicture {
+                    let renderer = try renderer()
+                    let (w, h) = s.project.size(for: scene)
+                    let scale = min(1, 320.0 / Double(max(w, h)))
+                    for index in 0..<8 {
+                        let time = from + part.duration * (Double(index) + 0.5) / 8
+                        pictures.append(
+                            try renderer.image(
+                                scene: scene, project: s.project, assets: s.assetsURL, time: time, scale: scale))
+                    }
                 }
                 let img = try AudioSheet.render(
                     part, start: from, lanes: lanes, marks: (scene.markers ?? []).map { ($0.name, $0.t) },
-                    phrases: phrases)
+                    phrases: phrases, pictures: pictures)
                 if let jpg = ContactSheet.jpeg(img) {
                     blocks.append([
                         "type": "image", "data": .string(jpg.base64EncodedString()), "mimeType": "image/jpeg",
                     ])
                 }
             }
+            let scope = whole ? "" : "Scene-wide levels and whole clips overlapping this range.\n"
             return blocks
-                + text("\(scene.id) rev \(scene.rev), \(Format.number(from))–\(Format.number(to))s\n" + report.text)
+                + text(
+                    "\(context)\(scene.id) rev \(scene.rev), \(Format.number(from))–\(Format.number(to))s\n"
+                        + scope + report.text)
         }
     }
 

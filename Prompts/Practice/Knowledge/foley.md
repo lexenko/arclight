@@ -1,6 +1,6 @@
 # Foley · infer the cause
 
-Imagine making the sound with your hands. What resists? What yields? Which part vibrates afterwards? Preserve the action even when substituting another object. An impact where a surface should drag changes the performance. Listeners can recover actions as well as materials from sound ([Lemaitre & Heller](https://pubmed.ncbi.nlm.nih.gov/22352507/), [Gaver](https://www.cs.tufts.edu/comp/150DR/readings/week9/gaverWhat.pdf)).
+For literal actions, imagine making the sound with your hands. For graphic movement, choose material by its changing energy and avoid suggesting incidental work. What resists? What yields? Which part vibrates afterwards? Preserve the action even when substituting another object. An impact where a surface should drag changes the performance. Listeners can recover actions as well as materials from sound ([Lemaitre & Heller](https://pubmed.ncbi.nlm.nih.gov/22352507/), [Gaver](https://www.cs.tufts.edu/comp/150DR/readings/week9/gaverWhat.pdf)).
 
 Source the motion at the right scale. Look for a recording whose attack, sustained friction and release already tell that story. A long resonant tail can imply a larger body or room. Check for extra gestures, music, speech, clipping or unwanted background. Trim to one convincing performance. Where the picture repeats, prefer a continuous take or alternate real contacts. Timing itself can suggest a living gait ([auditory biological motion](https://pubmed.ncbi.nlm.nih.gov/25638938/)). Keep deliberate mechanical precision when it belongs.
 

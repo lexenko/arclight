@@ -16,6 +16,8 @@ public enum Foley {
         public let url: String
         public let start: Double
         public let license: String
+        public let derivedFrom: String?
+        public let processing: String?
 
         public var asset: URL {
             Foley.root.appendingPathComponent(String(id.dropFirst("foley-".count))).appendingPathExtension("wav")
