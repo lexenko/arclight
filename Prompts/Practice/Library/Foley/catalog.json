@@ -1178,7 +1178,7 @@
     "start": 21.49,
     "license": "CC0-1.0",
     "events": "Early weight decays into a soft tail. Check bass against small speakers.",
-    "processing": "Variable-speed book close layered with time-stretched resonance convolved with the same recording",
+    "processing": "Variable-speed book close layered with time-stretched resonance convolved with the same recording, tapered release",
     "derivedFrom": "foley-cover"
   }
 ]
