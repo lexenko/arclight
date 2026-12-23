@@ -108,7 +108,7 @@ public struct AudioDescriptors: Equatable, Sendable {
             bands[bandEdges.firstIndex { f < $0 } ?? bandEdges.count] += power[b]
         }
         bands = bands.map { ($0 / total).rounded(places: 2) }
-        let lo = Int(40 / hz), hi = Int(4000 / hz)
+        let lo = Int(ceil(40 / hz)), hi = Int(4000 / hz)
         var tone: Double?
         if let (b, p) = power[lo...hi].enumerated().max(by: { $0.element < $1.element }).map({
             ($0.offset + lo, $0.element)
@@ -118,15 +118,23 @@ public struct AudioDescriptors: Equatable, Sendable {
             let around = power[(b - 2)...(b + 2)].reduce(0, +)
             if around / total > 0.2 {
                 let a = power[b - 1], c = power[b + 1]
-                let shift = (a - c) / (2 * (a - 2 * p + c))
-                tone = ((Double(b) + (shift.isFinite ? shift : 0)) * hz).rounded(places: 1)
+                // At the edge of the search band the strongest bin can be on a slope.
+                // A parabolic peak estimate is only meaningful at a local maximum.
+                if p > a, p > c {
+                    let shift = (a - c) / (2 * (a - 2 * p + c))
+                    let estimate = (Double(b) + shift) * hz
+                    if abs(shift) <= 0.5, (40...4000).contains(estimate) {
+                        tone = estimate.rounded(places: 1)
+                    }
+                }
             }
         }
         return (weighted / total, bands, tone)
     }
 
     public static func note(_ hz: Double) -> String {
-        let n = Int((12 * log2(hz / 440)).rounded()) + 69
+        guard hz.isFinite, hz > 0 else { return "unknown" }
+        let n = Int((12 * (log2(hz) - log2(440.0))).rounded()) + 69
         let names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
         return "\(names[((n % 12) + 12) % 12])\(n / 12 - 1)"
     }

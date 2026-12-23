@@ -15,9 +15,17 @@ struct FoleyTests {
             #expect(!row.original.isEmpty && !row.keywords.isEmpty)
             let file = try Stereo.read(row.asset)
             #expect(abs(file.duration - row.duration) < 0.002, "\(row.id)")
+            let descriptors = AudioDescriptors.measure(file)
+            if let hz = descriptors.tone { #expect((40...4000).contains(hz)) }
+            #expect(descriptors.line.contains("LUFS"))
             #expect(file.peak > 0.03 && file.peak < 0.99, "\(row.id)")
             if let point = row.contact { #expect((0..<file.duration).contains(point)) }
         }
+    }
+
+    @Test func invalidFrequencyCannotBreakTheToolResponse() {
+        for hz in [Double.nan, .infinity, -1, 0] { #expect(AudioDescriptors.note(hz) == "unknown") }
+        #expect(AudioDescriptors.note(440) == "A4")
     }
 
     @Test func localSearchAndCuePlacement() async throws {
