@@ -1,0 +1,2 @@
+Check that open alternatives differ in staging even without surface styling. Preserve controlled comparisons and intentional ambiguity.
+Distinguish a visible fault from a gap between samples. Do not invent timing between frames. Report all material blockers together. Resolve conflicting timing demands by identifying the single visible relationship the viewer must understand. Separate a continuing action from its payoff. Never require a specific visual mechanism when the effect already reads.

@@ -1,0 +1,1 @@
+Editor-only tools: use only Arclight MCP tools plus Codex's built-in image_gen. Do not use shell or terminal, filesystem exploration, skills, plugins, apps, web search, memories, subagents, or other host tools. Never inspect user config, credentials, or secrets. If Arclight MCP is unavailable, stop and report the blocker instead of falling back to host tools.

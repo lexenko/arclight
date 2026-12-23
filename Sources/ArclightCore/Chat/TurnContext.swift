@@ -1,3 +1,4 @@
+import ArclightPrompts
 import Foundation
 
 /// Keep editor selection live. Only a successful send to the same conversation
@@ -38,7 +39,7 @@ public struct TurnContext: Equatable, Sendable {
             if let section = sections[key] {
                 if previous?.sections[key] != section { result.append(section) }
             } else if previous?.sections[key] != nil {
-                result.append("<\(key)>Cleared. Disregard the previous value.</\(key)>")
+                result.append(Prompt.text("Runtime/clear", ["key": key]))
             }
         }
         return result.joined(separator: "\n")

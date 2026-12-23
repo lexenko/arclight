@@ -1,0 +1,1 @@
+What does the opening promise? Check the result and trace what changed. Include the crucial instant and its neighbours. For distinct pulses include the reset. For type or data verify the actual words and quantities. Reuse this sheet for ask_choice when it covers the proposed times in order.

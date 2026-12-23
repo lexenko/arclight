@@ -1,3 +1,4 @@
+import ArclightPrompts
 import Foundation
 
 enum EditorToolIsolation {
@@ -33,22 +34,12 @@ enum EditorToolIsolation {
         return args
     }
 
-    static let codexInstructions = """
-        Editor-only tools: use only Arclight MCP tools plus Codex's built-in image_gen. Do not use shell or terminal, \
-        filesystem exploration, skills, plugins, apps, web search, memories, subagents, or other host tools. Never \
-        inspect user config, credentials, or secrets. If Arclight MCP is unavailable, stop and report the blocker \
-        instead of falling back to host tools.
-        """
+    static let codexInstructions = Prompt.text("Runtime/codex-isolation")
 
-    static let hermesInstructions = """
-        Editor-only tools: use only Arclight MCP tools and native image generation where available. Do not call \
-        session_search, skills, plugins, memory, cronjob, delegation, code execution, browser or computer tools, \
-        terminal/shell, or general filesystem tools. Never inspect user config, credentials, or secrets or unrelated \
-        sessions. If Arclight MCP is unavailable, stop and report the blocker instead of falling back to host tools.
-        """
+    static let hermesInstructions = Prompt.text("Runtime/hermes-isolation")
 
     static let hermesReminder =
-        "Editor-only tools: use Arclight MCP (and native image_gen where available) only. No session_search, skills/plugins, terminal/shell, or reading config/secrets. Stop if Arclight MCP is unavailable."
+        Prompt.text("Runtime/hermes-reminder")
 
     private static let hermesPolicyEnvironmentKeys = [
         "HERMES_YOLO_MODE",

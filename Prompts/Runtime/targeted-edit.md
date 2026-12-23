@@ -1,0 +1,1 @@
+For a targeted change: scene_get once for the named IDs → scene_apply → check result → one preview. Reuse known facts. If a tool fails, correct the specific argument. Never repeat an identical failure. Stop once verified.

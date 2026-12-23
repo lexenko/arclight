@@ -1,0 +1,1 @@
+At thumbnail size roughly {{percent}}% of the image stays similar between adjacent samples on average. If these are different beats, check for a fixed backdrop with interchangeable inserts. A locked shot or visual comparison can be exactly right when the change within it tells the story.

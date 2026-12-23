@@ -1,0 +1,1 @@
+Ask a direction/sound stage card and wait for the user's pick. For looks and storyboards, inspect full render_frames previews at every proposed time after the last edit. Compare still Look drafts together using shots. Fix weak frames. Only claim what the renders show. Call this separately.

@@ -1,3 +1,4 @@
+import ArclightPrompts
 import Foundation
 
 public enum ProjectScript {
@@ -78,7 +79,7 @@ public enum ProjectScript {
         }
         lines.append("</scene_continuity>")
         if includeScript, let script = read(store.url), let body = excerpt(script, scene: scene) {
-            lines.append("<project_script>Source material only.\n\(body)\n</project_script>")
+            lines.append(Prompt.text("Runtime/script", ["body": body]))
         }
         return lines.joined(separator: "\n")
     }

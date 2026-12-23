@@ -1,0 +1,7 @@
+# Recipes
+Stat with a crowd: repeater (symbol basic/person, 45% lit via pick) + text "{v}%" whose value is
+  {"expr":"Math.min(45, Math.ceil(45 * litCount('crowd') / Math.round(instanceCount('crowd') * 0.45)))"} so the number tracks the lights.
+Title card: text centred (align "center", x = width/2) with a crisp line wipe (see guide("text")) led by a line shape whose trim animates [0,0]→[0,1].
+Vertical short: project_update {"size":[1080,1920]} (or a scene override {"op":"scene","size":[1080,1920]}); keep text within x 80…1000.
+Dark backdrop behind type: rect 1920x1080 at 960,540 with a linear gradient fill from opaque top-left to transparent.
+Monologue in a room that turns strange (one shot, see guide("space")): an ordinary warm box room, a faceless clay figure across a table   and a clay hand in the near foreground (model_generate). Beat 1: a slow push-in over the hand while the figure "talks" (small   rotationY / y sways). Beat 2, as the feeling detaches: a dolly zoom over 3–4 s, the room stretching behind the figure, fog near/far   keyed closer, saturation down (key the whole post object, like the camera: {"k":[[4,{…}],[8,{"saturation":0.3,…}]]}), the light direction turning colder. Beat 3: everything still looks normal but the camera drifts   off-axis with a slight roll and dof isolates the figure. Beat 4: pull back through the near wall: the room becomes a lit box in an   empty dark void. Narration lines as 2D text, timed to the beats.

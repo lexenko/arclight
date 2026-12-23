@@ -1,3 +1,4 @@
+import ArclightPrompts
 import Foundation
 
 public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
@@ -122,9 +123,8 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
             notes.append(note)
         }
         if !notes.isEmpty {
-            let header =
-                "The user attached \(attachments.count == 1 ? "this file" : "these files"). Copies are kept on this Mac; "
-                + "asset_import {\"path\": …} brings one into the project:"
+            let header = Prompt.text(
+                "Runtime/attachments", ["files": attachments.count == 1 ? "this file" : "these files"])
             parts.append(([header] + notes).joined(separator: "\n"))
         }
         if !text.isEmpty || parts.isEmpty {
@@ -145,12 +145,7 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         priorReview: ReviewHold? = nil, heldRevisions: [String: Int]? = nil,
         onEvent: @escaping @Sendable (ChatEvent) -> Void
     ) async throws {
-        let codexCapability = """
-            Codex image generation:
-            - You have Codex's built-in `image_gen` tool included in the user's Codex subscription (supports reference images and transparent backgrounds).
-            - For complex new illustration use `image_gen` at the first draft. Import its saved path with `asset_import`. Preserve the user’s chosen source, media and generation restrictions.
-            - Never invoke paid `fal.ai` tools without explicitly asking the user first and receiving native approval.
-            """
+        let codexCapability = Prompt.text("Runtime/codex")
         let instructions =
             ChatPrompt.workflowSummary + "\n" + codexCapability + "\n" + EditorToolIsolation.codexInstructions
         let sys =

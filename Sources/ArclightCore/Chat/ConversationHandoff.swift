@@ -1,3 +1,4 @@
+import ArclightPrompts
 import Foundation
 
 extension ChatTranscript {
@@ -37,11 +38,6 @@ extension ChatTranscript {
         }
         if let first { recent.append("Original request: " + first.text.prefix(1100)) }
         guard !recent.isEmpty else { return nil }
-        return """
-            <conversation_handoff>
-            Earlier context only. Follow the latest request. Verify interrupted edits in the open project.
-            \(recent.reversed().joined(separator: "\n"))
-            </conversation_handoff>
-            """
+        return Prompt.text("Runtime/handoff", ["history": recent.reversed().joined(separator: "\n")])
     }
 }

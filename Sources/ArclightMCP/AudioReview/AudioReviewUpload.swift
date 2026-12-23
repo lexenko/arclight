@@ -1,4 +1,5 @@
 import ArclightCore
+import ArclightPrompts
 import Foundation
 
 enum AudioReviewResponse {
@@ -62,17 +63,13 @@ struct AudioReviewUpload: Sendable {
     let intent: String?
 
     private var requestBody: JSONValue {
-        var prompt = [
-            "Review the supplied audio clip as a sound designer and mix engineer.",
-            "Describe what is audible, any timing, balance, clarity, noise or clipping problems, and concrete fixes.",
-        ]
-        if let intent, !intent.isEmpty {
-            prompt.append("Review focus requested by the user: \(intent)")
-        }
-        prompt.append(
-            "Clip: \(clip.sourceLabel), \(Format.number(clip.start))–\(Format.number(clip.end))s (bounded source window)."
-        )
-        let text = prompt.joined(separator: "\n")
+        let focus = intent.flatMap { $0.isEmpty ? nil : Prompt.text("Review/audio-focus", ["intent": $0]) + "\n" }
+        let text = Prompt.text(
+            "Review/audio",
+            [
+                "focus": focus ?? "", "source": clip.sourceLabel,
+                "start": Format.number(clip.start), "end": Format.number(clip.end),
+            ])
         let audio = "data:audio/wav;base64," + clip.wav.base64EncodedString()
         return [
             "model": .string(config.model),
@@ -80,7 +77,7 @@ struct AudioReviewUpload: Sendable {
                 [
                     "role": "system",
                     "content": .string(
-                        "You are an audio-native reviewer. Base the review only on the supplied audio clip and do not invent visual context."
+                        Prompt.text("Review/audio-system")
                     ),
                 ],
                 [

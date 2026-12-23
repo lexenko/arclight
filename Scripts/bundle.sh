@@ -33,6 +33,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp CHANGELOG.md LICENSE "$APP/Contents/Resources/"
 cp "$BIN" "$APP/Contents/MacOS/arclight"
+cp -R "${BIN:h}/Arclight_ArclightPrompts.bundle" "$APP/Contents/Resources/"
 # Debug symbols are 60% of the binary: they go to dist/Arclight.dSYM (for crash reports), not into the app.
 rm -rf "$OUTPUT/Arclight.dSYM"
 dsymutil "$BIN" -o "$OUTPUT/Arclight.dSYM"

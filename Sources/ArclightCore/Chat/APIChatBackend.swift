@@ -1,3 +1,4 @@
+import ArclightPrompts
 import Foundation
 
 public protocol ChatBackend: AnyObject {
@@ -125,7 +126,7 @@ public final class APIChatBackend: ChatBackend, @unchecked Sendable {
                         if choice.options.contains(where: { $0.visual != nil }) {
                             if changingPreview {
                                 throw ChatChoiceError(
-                                    "Inspect the rendered frames after edits, fix issues, then send ask_choice separately."
+                                    Prompt.text("Runtime/verify-choice")
                                 )
                             }
                             // The local chat server checks the referenced project just as for CLI clients.
@@ -159,7 +160,7 @@ public final class APIChatBackend: ChatBackend, @unchecked Sendable {
                 } else if msg.invalidToolInputs.contains(id) || !runTools {
                     let why =
                         runTools
-                        ? "The tool input wasn't valid JSON (it may have been cut off). Send it again, smaller if needed."
+                        ? Prompt.text("Runtime/incomplete-call")
                         : "Not run: the reply ended before the call was complete."
                     results.append(Self.errorResult(id, why))
                     onEvent(.toolEnd(id: id, ok: false, summary: why, image: nil))

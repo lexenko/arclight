@@ -1,3 +1,4 @@
+import ArclightPrompts
 import Foundation
 
 public typealias HermesChatBackend = ACPChatBackend
@@ -76,7 +77,7 @@ public final class ACPChatBackend: ChatBackend, @unchecked Sendable {
         let sid = try await ensureSession()
         let instructions =
             ChatPrompt.workflowSummary
-            + "\nUse Arclight MCP in this project. Never use session_search or scrape chat logs."
+            + "\n" + Prompt.text("Runtime/acp")
             + (provider == .hermes ? "\n" + EditorToolIsolation.hermesInstructions : "")
         let sys = sentSystemPrompt ? nil : ChatPrompt.system(instructions: instructions, projectPath: projectPath)
         let notes = [

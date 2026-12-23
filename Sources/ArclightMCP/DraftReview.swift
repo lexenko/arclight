@@ -1,4 +1,5 @@
 import ArclightCore
+import ArclightPrompts
 import CoreGraphics
 import Foundation
 
@@ -102,11 +103,7 @@ enum DraftImages {
         }
         let comparisons = (images.count - 1) * count
         guard fixed * 2 >= comparisons else { return nil }
-        return """
-            At thumbnail size roughly \(100 * fixed / comparisons)% of the image stays similar between adjacent samples on average. \
-            If these are different beats, check for a fixed backdrop with interchangeable inserts. A locked shot or \
-            visual comparison can be exactly right when the change within it tells the story.
-            """
+        return Prompt.text("Review/repetition", ["percent": String(100 * fixed / comparisons)])
     }
 }
 

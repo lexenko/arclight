@@ -1,3 +1,4 @@
+import ArclightPrompts
 import Foundation
 
 public struct ChatPlan: Codable, Equatable, Sendable {
@@ -50,7 +51,7 @@ public struct ChatPlan: Codable, Equatable, Sendable {
         [
             "name": .string(toolName),
             "description": .string(
-                "Update the chat progress checklist (required for multi-step jobs; send full step list each call, one in_progress)."
+                Prompt.text("Runtime/plan")
             ),
             "input_schema": [
                 "type": "object",
@@ -93,7 +94,7 @@ public struct ChatPlan: Codable, Equatable, Sendable {
         return ChatPlan(goal: goal, steps: steps)
     }
 
-    public static let ack = "Shown to the user. Keep working; call update_plan again when a step starts or ends."
+    public static let ack = Prompt.text("Runtime/plan-ack")
 }
 
 public struct ChatPlanError: Error, CustomStringConvertible {

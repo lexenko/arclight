@@ -1,3 +1,4 @@
+import ArclightPrompts
 import Foundation
 
 public struct ChatChoice: Codable, Equatable, Sendable {
@@ -154,7 +155,7 @@ public struct ChatChoice: Codable, Equatable, Sendable {
         return [
             "name": .string(toolName),
             "description": .string(
-                "Ask a direction/sound stage card and wait for the user's pick. For looks and storyboards, inspect full render_frames previews at every proposed time after the last edit. Compare still Look drafts together using shots. Fix weak frames. Only claim what the renders show. Call this separately."
+                Prompt.text("Runtime/choice")
             ),
             "input_schema": [
                 "type": "object",
@@ -262,7 +263,7 @@ public struct ChatChoice: Codable, Equatable, Sendable {
         }
         if !notes.isEmpty {
             var lines = [
-                "\(stage.label): the user left frame feedback. Address it before proceeding. The board is awaiting review."
+                Prompt.text("Runtime/feedback", ["stage": stage.label])
             ]
             if options.count > 1, !a.picked.isEmpty {
                 lines.append("Preferred options: \(a.picked.joined(separator: ", ")).")
@@ -295,7 +296,7 @@ public struct ChatChoice: Codable, Equatable, Sendable {
         }
         if stage == .look, picked.contains(where: { $0.visual != nil }) {
             s +=
-                " Revisit the selected artwork. Preserve its visual language and finish. Stage each beat for its own action."
+                " " + Prompt.text("Runtime/selection")
         }
         if !comment.isEmpty { s += " Their comment: \(comment)" }
         return s
