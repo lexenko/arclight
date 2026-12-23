@@ -53,6 +53,31 @@ import Testing
         #expect(!Guide.chatInstructions.contains(ChatPrompt.principles))
     }
 
+    @Test func perceptionGuidanceIsSharedAndResearchLoadsOnDemand() throws {
+        let index = try #require(Guide.topic("perception"))
+        let all = Guide.all
+        #expect(all.components(separatedBy: index).count == 2)
+        for topic in ["art_direction", "direction", "critique", " critique ", "storyboard,perception,critique"] {
+            let intro = try #require(Guide.topic(topic))
+            #expect(intro.components(separatedBy: index).count == 2)
+            for key in Guide.knowledge {
+                let body = try #require(Guide.topic(key))
+                #expect(!intro.contains(body))
+            }
+        }
+        for key in Guide.knowledge {
+            let chapter = try #require(Guide.topic(key))
+            #expect(index.contains("\"\(key)\""))
+            #expect(chapter.contains("](https://"))
+            #expect(chapter.contains("## Try it"))
+            #expect(all.components(separatedBy: chapter).count == 2)
+            let combined = try #require(Guide.topic("critique,\(key),\(key)"))
+            #expect(combined.components(separatedBy: chapter).count == 2)
+        }
+        #expect(Guide.topic("perception,../attention") == nil)
+        #expect(Guide.topic("attention,unknown") == nil)
+    }
+
     @Test func projectDataCannotInsertAdditionalTemplateSlots() {
         let path = "/{{art}}/{{workflow}}.arclight"
         let system = ChatPrompt.system(instructions: "{{constitution}}", projectPath: path)

@@ -12,13 +12,28 @@ The chat and standalone MCP introductions both start with Identity followed by P
 
 | Source | Purpose | How to use it |
 | --- | --- | --- |
-| [Knowledge](Practice/Knowledge) | Explain a phenomenon | Request `perception` to investigate shifts of attention and recognition |
+| [Knowledge](Practice/Knowledge) | Explain a phenomenon | Start with [first viewing](Practice/Knowledge/perception.md) and choose a specific risk |
 | [Skills](Practice/Skills) | Make a decision or diagnose a problem | Request a specialist topic such as `critique`, `timing` or `colour` |
 | [Library](Practice/Library) | Offer a starting point for exploration | [Studies](Practice/Library/Studies) supply optional suggestions for eligible new conversations, stable within each conversation |
 
 [Art direction](Practice/Skills/art-direction.md) combines [staging](Practice/Skills/staging.md), [illustration](Practice/Skills/illustration.md) and [source inspection](Runtime/Orchestration/Review/source.md). The [direction guide](Runtime/Tools/Guide/direction.md) adds the steps for staged work.
 
 [Experience](Experience/README.md) documents the boundary for personal and project evidence. This directory is excluded from the app. Each user's existing project notes and approved styles enter through runtime context. No automatic learning or personal records are packaged here.
+
+### How a first viewing works
+
+The `direction`, `art_direction` and `critique` topics include the same short set of first-viewing questions, once per request. The six chapters load on demand. Their links identify the source for each claim. The experiments under “Try it” are proposals for the current design. The papers did not validate those edits in Arclight.
+
+| Risk | Topic |
+| --- | --- |
+| Another movement starts during the reveal | [attention](Practice/Knowledge/attention.md) |
+| A crossing or cut obscures identity | [continuity](Practice/Knowledge/continuity.md) |
+| The reaction seems unrelated to the action | [causality](Practice/Knowledge/causality.md) |
+| A necessary comparison depends on memory | [cognitive_load](Practice/Knowledge/cognitive_load.md) |
+| The next beat feels arbitrary | [anticipation](Practice/Knowledge/anticipation.md) |
+| The setup changes the emotional reading | [emotion](Practice/Knowledge/emotion.md) |
+
+See the [evidence and evaluation notes](../docs/perception.md) for the studies, professional texts and test cases.
 
 ## Runtime
 
@@ -45,7 +60,7 @@ swift run arclight prompts list
 swift run arclight prompts codex
 swift run arclight prompts mcp
 swift run arclight prompts art_direction,timing,typography
-swift run arclight prompts critique,perception
+swift run arclight prompts critique,continuity
 swift test --filter PromptLibraryTests
 ```
 

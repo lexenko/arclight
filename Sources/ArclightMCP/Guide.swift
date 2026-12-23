@@ -25,6 +25,8 @@ enum Guide {
         ChatPrompt.constitution, ArtDirection.standard, ChatPrompt.workflowSummary, instructions,
     ].joined(separator: "\n\n")
 
+    static let knowledge = ["attention", "continuity", "causality", "cognitive_load", "anticipation", "emotion"]
+
     static let skills = [
         "references", "composition", "colour", "timing", "editing", "typography", "data", "product", "critique",
     ]
@@ -34,7 +36,7 @@ enum Guide {
             "project", "scene", "symbols", "effects", "ops", "export", "sound", "direction", "art_direction", "space",
             "thumbnails",
             "recipes", "patterns", "marks", "constitution", "identity", "principles", "perception",
-        ] + skills
+        ] + skills + knowledge
     }
 
     static let aliases: [String: [String]] = [
@@ -74,29 +76,30 @@ enum Guide {
             $0.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         guard !parts.isEmpty, parts.allSatisfy({ !$0.isEmpty }) else { return nil }
-        if parts.count == 1 { return singleTopic(parts[0]) }
-        var keys: [String] = []
         var seen = Set<String>()
-        for p in parts {
-            if let alias = aliases[p] {
-                for k in alias where seen.insert(k).inserted { keys.append(k) }
-            } else if singleTopic(p) != nil {
-                if seen.insert(p).inserted { keys.append(p) }
-            } else {
-                return nil
-            }
-        }
+        var keys = parts.flatMap { aliases[$0] ?? [$0] }.filter { seen.insert($0).inserted }
+        // Art direction includes the first-viewing questions. Standalone critique also needs them.
         if seen.contains("direction") { keys.removeAll { $0 == "art_direction" } }
-        return keys.compactMap(singleTopic).joined(separator: "\n\n")
+        if !seen.isDisjoint(with: ["direction", "art_direction"]) {
+            keys.removeAll { $0 == "perception" }
+        } else if seen.contains("critique") && !seen.contains("perception") {
+            keys.append("perception")
+        }
+        var sections: [String] = []
+        for key in keys {
+            guard let body = singleTopic(key) else { return nil }
+            sections.append(body)
+        }
+        return sections.joined(separator: "\n\n")
     }
 
     private static func singleTopic(_ name: String) -> String? {
-        if let a = aliases[name] { return a.compactMap(singleTopic).joined(separator: "\n\n") }
+        if knowledge.contains(name) { return Prompt.text("Practice/Knowledge/" + name) }
         if skills.contains(name) { return Prompt.text("Practice/Skills/" + name) }
         switch name {
         case "identity": return ChatPrompt.identity
         case "principles": return ChatPrompt.principles
-        case "perception": return Prompt.text("Practice/Knowledge/perception")
+        case "perception": return ArtDirection.perception
         case "quickstart": return quickstart
         case "overview": return overview
         case "motion": return motion
@@ -123,7 +126,7 @@ enum Guide {
     }
 
     static var all: String {
-        topicNames.filter { aliases[$0] == nil }.compactMap(singleTopic).joined(separator: "\n\n")
+        topic(topicNames.joined(separator: ",")) ?? ""
     }
 
     static let quickstart = Prompt.text("Runtime/Tools/Guide/quickstart")

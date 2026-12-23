@@ -11,3 +11,5 @@ For open colour, try another hue family at the same value and contrast. What wou
 {{sourceCheck}}
 
 Choose further guide topics by need. Use "references" for factual or unfamiliar subjects, "composition" for hierarchy, "colour" for palette, "timing" for weight, "editing" for cuts, "typography" for lettering, "data" for quantitative comparisons, "product" for demonstrations and "critique" for diagnosis.
+
+{{perception}}

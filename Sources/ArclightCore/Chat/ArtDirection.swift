@@ -11,8 +11,11 @@ public enum ArtDirection {
 
     public static let standard = Prompt.text("Runtime/Capabilities/art")
 
+    public static let perception = Prompt.text("Practice/Knowledge/perception")
+
     public static let guide = Prompt.text(
-        "Practice/Skills/art-direction", ["motion": motion, "artwork": artwork, "sourceCheck": sourceCheck])
+        "Practice/Skills/art-direction",
+        ["motion": motion, "artwork": artwork, "sourceCheck": sourceCheck, "perception": perception])
 
     public static let stillReview = Prompt.text("Runtime/Orchestration/Review/still")
 
