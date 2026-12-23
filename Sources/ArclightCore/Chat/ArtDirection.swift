@@ -3,22 +3,22 @@ import ArclightPrompts
 /// Shared by the in-app assistants and the editor's MCP guide.
 public enum ArtDirection {
     /// Keep the initial instructions and standalone MCP guide in agreement.
-    public static let artwork = Prompt.text("Skills/illustration")
+    public static let artwork = Prompt.text("Practice/Skills/illustration")
 
-    public static let sourceCheck = Prompt.text("Review/source")
+    public static let sourceCheck = Prompt.text("Runtime/Orchestration/Review/source")
 
-    public static let motion = Prompt.text("Skills/staging")
+    public static let motion = Prompt.text("Practice/Skills/staging")
 
-    public static let standard = Prompt.text("Runtime/art")
+    public static let standard = Prompt.text("Runtime/Capabilities/art")
 
     public static let guide = Prompt.text(
-        "Skills/art-direction", ["motion": motion, "artwork": artwork, "sourceCheck": sourceCheck])
+        "Practice/Skills/art-direction", ["motion": motion, "artwork": artwork, "sourceCheck": sourceCheck])
 
-    public static let stillReview = Prompt.text("Review/still")
+    public static let stillReview = Prompt.text("Runtime/Orchestration/Review/still")
 
-    public static let comparisonReview = Prompt.text("Review/comparison")
+    public static let comparisonReview = Prompt.text("Runtime/Orchestration/Review/comparison")
 
-    public static let sequenceReview = Prompt.text("Review/sequence")
+    public static let sequenceReview = Prompt.text("Runtime/Orchestration/Review/sequence")
 }
 
 extension ArtDirection {
@@ -28,14 +28,14 @@ extension ArtDirection {
         let start = study(for: conversation)
         if !exploreLooks {
             return Prompt.text(
-                "Studies/direct",
+                "Practice/Library/Studies/direct",
                 [
                     "story": start.story, "technique": start.technique, "viewpoint": start.viewpoint,
                     "colour": start.colour,
                 ])
         }
         return Prompt.text(
-            "Studies/alternatives",
+            "Practice/Library/Studies/alternatives",
             [
                 "colour": start.colour, "otherColour": start.otherColour, "light": start.light,
                 "technique": start.technique, "viewpoint": start.viewpoint, "action": start.action,
@@ -55,18 +55,18 @@ extension ArtDirection {
         let otherAction: String
     }
 
-    static let media = Prompt.text("Studies/media").components(separatedBy: "\n\n").map {
+    static let media = Prompt.text("Practice/Library/Studies/media").components(separatedBy: "\n\n").map {
         $0.components(separatedBy: "\n")
     }
 
     static func study(for conversation: String) -> Study {
         // Describe how to construct the image, leaving the subject and palette to the commission.
         let families = media
-        let viewpoints = Prompt.text("Studies/viewpoints").components(separatedBy: "\n")
-        let lighting = Prompt.text("Studies/lighting").components(separatedBy: "\n")
-        let colours = Prompt.text("Studies/colours").components(separatedBy: "\n")
-        let stories = Prompt.text("Studies/stories").components(separatedBy: "\n")
-        let actions = Prompt.text("Studies/actions").components(separatedBy: "\n")
+        let viewpoints = Prompt.text("Practice/Library/Studies/viewpoints").components(separatedBy: "\n")
+        let lighting = Prompt.text("Practice/Library/Studies/lighting").components(separatedBy: "\n")
+        let colours = Prompt.text("Practice/Library/Studies/colours").components(separatedBy: "\n")
+        let stories = Prompt.text("Practice/Library/Studies/stories").components(separatedBy: "\n")
+        let actions = Prompt.text("Practice/Library/Studies/actions").components(separatedBy: "\n")
         var seed = conversation.utf8.reduce(UInt64(0)) { ($0 &* 31) &+ UInt64($1) }
         func pick<T>(_ choices: [T]) -> T {
             let count = UInt64(choices.count)

@@ -126,7 +126,7 @@ public final class APIChatBackend: ChatBackend, @unchecked Sendable {
                         if choice.options.contains(where: { $0.visual != nil }) {
                             if changingPreview {
                                 throw ChatChoiceError(
-                                    Prompt.text("Runtime/verify-choice")
+                                    Prompt.text("Runtime/Orchestration/verify-choice")
                                 )
                             }
                             // The local chat server checks the referenced project just as for CLI clients.
@@ -160,7 +160,7 @@ public final class APIChatBackend: ChatBackend, @unchecked Sendable {
                 } else if msg.invalidToolInputs.contains(id) || !runTools {
                     let why =
                         runTools
-                        ? Prompt.text("Runtime/incomplete-call")
+                        ? Prompt.text("Runtime/Orchestration/incomplete-call")
                         : "Not run: the reply ended before the call was complete."
                     results.append(Self.errorResult(id, why))
                     onEvent(.toolEnd(id: id, ok: false, summary: why, image: nil))

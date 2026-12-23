@@ -79,7 +79,7 @@ public enum ProjectScript {
         }
         lines.append("</scene_continuity>")
         if includeScript, let script = read(store.url), let body = excerpt(script, scene: scene) {
-            lines.append(Prompt.text("Runtime/script", ["body": body]))
+            lines.append(Prompt.text("Runtime/Orchestration/script", ["body": body]))
         }
         return lines.joined(separator: "\n")
     }

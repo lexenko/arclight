@@ -51,7 +51,7 @@ public struct ChatPlan: Codable, Equatable, Sendable {
         [
             "name": .string(toolName),
             "description": .string(
-                Prompt.text("Runtime/plan")
+                Prompt.text("Runtime/Tools/plan")
             ),
             "input_schema": [
                 "type": "object",
@@ -94,7 +94,7 @@ public struct ChatPlan: Codable, Equatable, Sendable {
         return ChatPlan(goal: goal, steps: steps)
     }
 
-    public static let ack = Prompt.text("Runtime/plan-ack")
+    public static let ack = Prompt.text("Runtime/Orchestration/plan-ack")
 }
 
 public struct ChatPlanError: Error, CustomStringConvertible {

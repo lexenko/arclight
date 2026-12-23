@@ -34,12 +34,12 @@ enum EditorToolIsolation {
         return args
     }
 
-    static let codexInstructions = Prompt.text("Runtime/codex-isolation")
+    static let codexInstructions = Prompt.text("Runtime/Permissions/codex-isolation")
 
-    static let hermesInstructions = Prompt.text("Runtime/hermes-isolation")
+    static let hermesInstructions = Prompt.text("Runtime/Permissions/hermes-isolation")
 
     static let hermesReminder =
-        Prompt.text("Runtime/hermes-reminder")
+        Prompt.text("Runtime/Providers/hermes-reminder")
 
     private static let hermesPolicyEnvironmentKeys = [
         "HERMES_YOLO_MODE",

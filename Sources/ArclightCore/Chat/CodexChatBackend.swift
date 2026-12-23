@@ -87,7 +87,7 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
     }
 
     public static func systemPrompt(projectPath: String) -> String {
-        let instructions = Prompt.text("Runtime/codex") + "\n" + EditorToolIsolation.codexInstructions
+        let instructions = Prompt.text("Runtime/Providers/codex") + "\n" + EditorToolIsolation.codexInstructions
         return ChatPrompt.system(instructions: instructions, projectPath: projectPath)
     }
 
@@ -129,7 +129,7 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         }
         if !notes.isEmpty {
             let header = Prompt.text(
-                "Runtime/attachments", ["files": attachments.count == 1 ? "this file" : "these files"])
+                "Runtime/Orchestration/attachments", ["files": attachments.count == 1 ? "this file" : "these files"])
             parts.append(([header] + notes).joined(separator: "\n"))
         }
         if !text.isEmpty || parts.isEmpty {

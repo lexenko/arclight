@@ -10,10 +10,9 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "ArclightPrompts", path: "Prompts", exclude: ["README.md"],
+            name: "ArclightPrompts", path: "Prompts", exclude: ["README.md", "Experience"],
             resources: [
-                .copy("Constitution.md"), .copy("Skills"), .copy("Review"), .copy("Guide"),
-                .copy("Runtime"), .copy("Studies"),
+                .copy("Constitution"), .copy("Practice"), .copy("Runtime"),
             ]),
         .target(name: "ArclightCore", dependencies: ["ArclightPrompts"]),
         .target(name: "ArclightMCP", dependencies: ["ArclightCore", "ArclightPrompts"]),

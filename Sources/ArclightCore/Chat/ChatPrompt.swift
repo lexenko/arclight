@@ -2,8 +2,10 @@ import ArclightPrompts
 import Foundation
 
 public enum ChatPrompt {
-    public static let constitution = Prompt.text("Constitution")
-    public static let workflowSummary = Prompt.text("Runtime/workflow")
+    public static let identity = Prompt.text("Constitution/Identity")
+    public static let principles = Prompt.text("Constitution/Principles")
+    public static let constitution = [identity, principles].joined(separator: "\n\n")
+    public static let workflowSummary = Prompt.text("Runtime/Capabilities/workflow")
 
     public static func system(instructions: String, projectPath: String) -> String {
         let trimmed = instructions.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -18,9 +20,9 @@ public enum ChatPrompt {
         let needsSteps = ["qwen", "deepseek", "llama", "mistral", "gemma", "gpt-oss"].contains { name.contains($0) }
         guard needsSteps || acp else { return nil }
         let reminder =
-            Prompt.text("Runtime/reminder")
+            Prompt.text("Runtime/Providers/reminder")
         guard needsSteps else { return reminder }
-        return reminder + " " + Prompt.text("Runtime/targeted-edit")
+        return reminder + " " + Prompt.text("Runtime/Providers/targeted-edit")
     }
 
     public static let webTools: [JSONValue] = [
@@ -160,13 +162,13 @@ public enum ChatPrompt {
 
     public static func directionNote(_ stages: [ChatChoice.Stage]) -> String {
         stages.isEmpty
-            ? Prompt.text("Runtime/direct")
-            : Prompt.text("Runtime/stages", ["stages": stages.map(\.rawValue).joined(separator: ", ")])
+            ? Prompt.text("Runtime/Orchestration/direct")
+            : Prompt.text("Runtime/Orchestration/stages", ["stages": stages.map(\.rawValue).joined(separator: ", ")])
     }
 
     public static func projectNote(_ notes: String?) -> String? {
         notes.map {
-            Prompt.text("Runtime/notes", ["notes": $0])
+            Prompt.text("Runtime/Orchestration/notes", ["notes": $0])
         }
     }
 
@@ -179,20 +181,20 @@ public enum ChatPrompt {
             let assets = project.appendingPathComponent(ProjectLayout.assets)
             let block = style.promptBlock(projectAssetsURL: assets)
             guard !block.isEmpty else { return nil }
-            return Prompt.text("Runtime/style", ["style": block])
+            return Prompt.text("Runtime/Orchestration/style", ["style": block])
         }
         guard !library.isEmpty else { return nil }
         let list = library.prefix(8).map { p -> String in
             let desc = p.summary.isEmpty ? p.medium : p.summary
             return "- \(p.id) — \(p.name)" + (desc.isEmpty ? "" : ": \(desc.prefix(120))")
         }.joined(separator: "\n")
-        return Prompt.text("Runtime/style-library", ["styles": list])
+        return Prompt.text("Runtime/Orchestration/style-library", ["styles": list])
     }
 
     public static func projectScenesNote(_ scenes: [String]) -> String? {
         guard !scenes.isEmpty else { return nil }
         return
-            Prompt.text("Runtime/scenes", ["scenes": scenes.joined(separator: ", ")])
+            Prompt.text("Runtime/Orchestration/scenes", ["scenes": scenes.joined(separator: ", ")])
     }
 
     public static func editorNote(

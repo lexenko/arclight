@@ -110,6 +110,10 @@ else
   codesign --force --sign - --timestamp=none "$APP"
 fi
 codesign --verify --strict "$APP"
-"$APP/Contents/MacOS/arclight" prompts constitution | diff -u Prompts/Constitution.md -
+{
+  cat Prompts/Constitution/Identity.md
+  echo
+  cat Prompts/Constitution/Principles.md
+} | diff -u - <("$APP/Contents/MacOS/arclight" prompts constitution)
 du -sh "$APP"
 echo "Built $APP"

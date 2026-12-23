@@ -103,7 +103,7 @@ enum DraftImages {
         }
         let comparisons = (images.count - 1) * count
         guard fixed * 2 >= comparisons else { return nil }
-        return Prompt.text("Review/repetition", ["percent": String(100 * fixed / comparisons)])
+        return Prompt.text("Runtime/Orchestration/Review/repetition", ["percent": String(100 * fixed / comparisons)])
     }
 }
 

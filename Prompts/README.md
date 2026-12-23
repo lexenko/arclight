@@ -1,55 +1,72 @@
 # Arclight prompt library
 
-Start with [the constitution](Constitution.md). It defines how the director makes decisions under uncertainty. Keep it short enough to remember. A principle belongs here if it still helps with a silent logo, a factual explanation and an experimental title. Put techniques, provider details and examples elsewhere.
+Three layers shape the director’s decisions. The first two form the constitution. The third supplies methods and evidence for the work at hand.
 
-## Find the decision you want to change
+1. [Identity](Constitution/Identity.md) defines the teammate’s character and responsibility to the maker and the audience. Keep this stable across models and projects.
+2. [Principles](Constitution/Principles.md) describes how the director understands, questions, creates, collaborates, tests and learns. Revise a principle when it improves decisions across different kinds of work.
+3. [Practice](Practice) supplies knowledge, methods and examples as needed. Put individual techniques, professional vocabulary and exceptions here.
 
-| Question | Source | When it reaches the model |
+The chat and standalone MCP introductions both start with Identity followed by Principles. In-app MCP only adds coordinate conventions. Independent reviewers receive their own task and evidence so they can report what they see without the author’s rationale.
+
+## Practice
+
+| Source | Purpose | How to use it |
 | --- | --- | --- |
-| What is the director responsible for? | [Constitution](Constitution.md) | Start of chat and standalone MCP |
-| What can the assistant do here? | [System](Runtime/system.md), [routing](Runtime/art.md), [workflow](Runtime/workflow.md), [provider instructions](Runtime) | Chat startup, according to the provider |
-| What should be approved? | [Direction](Guide/direction.md) | Enabled creative stages |
-| How should the work be made? | [Art direction](Skills/art-direction.md), [staging](Skills/staging.md), [illustration](Skills/illustration.md), [source inspection](Review/source.md) | Combined by the direction and art_direction topics |
-| What expertise is relevant now? | [Skills](Skills) | Individual topics through the guide tool |
-| Where could an open brief go? | [Studies](Studies) | Optional suggestions in eligible new conversations, stable within a conversation |
-| What did an outside viewer see? | [Reading](Review/reading.md), [inspection](Review/inspection.md), [rubric](Review/rubric.md) | Separate review calls with their own evidence and response format |
-| How do we recover? | [Revision](Review/revise.md), [retry](Review/retry.md), [hold](Review/hold.md) | Review outcomes |
-| How does the editor represent it? | [Technical guide](Guide) and generated schema documentation | On demand |
+| [Knowledge](Practice/Knowledge) | Explain a phenomenon | Request `perception` to investigate shifts of attention and recognition |
+| [Skills](Practice/Skills) | Make a decision or diagnose a problem | Request a specialist topic such as `critique`, `timing` or `colour` |
+| [Library](Practice/Library) | Offer a starting point for exploration | [Studies](Practice/Library/Studies) supply optional suggestions for eligible new conversations, stable within each conversation |
 
-The in-app MCP connection supplies coordinate conventions. The in-app provider already receives the constitution. Standalone MCP provides its own complete introduction. The external Arclight skill routes to this library. Independent readers stay separate from the author’s rationale so they can report what they saw.
+[Art direction](Practice/Skills/art-direction.md) combines [staging](Practice/Skills/staging.md), [illustration](Practice/Skills/illustration.md) and [source inspection](Runtime/Orchestration/Review/source.md). The [direction guide](Runtime/Tools/Guide/direction.md) adds the steps for staged work.
+
+[Experience](Experience/README.md) documents the boundary for personal and project evidence. This directory is excluded from the app. Each user's existing project notes and approved styles enter through runtime context. No automatic learning or personal records are packaged here.
+
+## Runtime
+
+[System](Runtime/system.md) places the constitution before project and editor instructions. Runtime implements the mechanics around the three creative layers.
+
+| Source | Responsibility |
+| --- | --- |
+| [Capabilities](Runtime/Capabilities) | Discover tools, select the right guide and route requests |
+| [Providers](Runtime/Providers) | Adapt to provider capabilities |
+| [Permissions](Runtime/Permissions) | Communicate restrictions enforced by the host |
+| [Tools](Runtime/Tools) | Describe tools and their [technical reference](Runtime/Tools/Guide) |
+| [Orchestration](Runtime/Orchestration) | Supply context, handle choices, handoffs and retries |
+| [Review](Runtime/Orchestration/Review) | Collect an independent [reading](Runtime/Orchestration/Review/reading.md), inspect the work and request revisions |
 
 ## Edit and inspect
 
-Run from the repository root. These commands print bundled text without opening a project or requesting a model turn.
+Run from the repository root. With no topic, `arclight prompts` prints the complete constitution. These commands print bundled text without opening a project or requesting a model turn.
 
 ```sh
-swift run arclight prompts
+swift run arclight prompts identity
+swift run arclight prompts principles
+swift run arclight prompts constitution
 swift run arclight prompts list
 swift run arclight prompts codex
 swift run arclight prompts mcp
 swift run arclight prompts art_direction,timing,typography
-swift run arclight prompts critique
+swift run arclight prompts critique,perception
 swift test --filter PromptLibraryTests
 ```
 
 System previews use a sample project path. Conversation history, live editor state, conditional studies, tool schemas and provider-owned instructions are outside the preview.
 
-Edit the English Markdown source and rebuild. Start a fresh conversation for comparisons. Keep template slots such as `{{project}}` intact. Each value is inserted once. Never resolve prompt files relative to a project. Swift owns tool permissions, available topics, validation, schemas and dynamic project data. To add a specialist topic, write a short file in Skills, register it in Guide.skills and give the director a reason to request it in Skills/art-direction.md.
+Edit the English Markdown source and rebuild. Start a fresh conversation for comparisons. Keep template slots such as `{{project}}` intact. Each value is inserted once. Never resolve prompt files relative to a project. Swift owns tool permissions, available topics, validation, schemas and dynamic project data. To add a specialist topic, write a short file in Practice/Skills, register it in Guide.skills and give the director a reason to request it in Practice/Skills/art-direction.md.
 
 ## Writing a skill
 
 Begin with a decision a professional actually makes. Name a visible failure mode. Give an economical way to test it and a reason to choose differently. Preserve deliberate exceptions. Keep references and evaluation cases out of the permanent message.
 
-* [Timing](Skills/timing.md) distinguishes key poses, breakdowns and spacing. See [Toon Boom on timing charts](https://learn.toonboom.com/modules/paperless-animation/topic/activity-1-timing-charts-and-animating-key-poses) and [Animation Mentor on staging and follow-through](https://www.animationmentor.com/blog/tutorial-12-principles-of-animation/).
-* [Editing](Skills/editing.md) follows attention through a cut. Test the duration of each beat in an animatic, as in [Toon Boom’s animatic workflow](https://docs.toonboom.com/help/storyboard-pro-24/storyboard/getting-started/animatic.html).
-* [Data](Skills/data.md) checks comparisons and meaning without colour. See [USWDS on accessible data visualizations](https://designsystem.digital.gov/components/data-visualizations/).
-* [Critique](Skills/critique.md) locates the first misreading. [References](Skills/references.md) separates evidence of construction from stylistic influence.
+* [Timing](Practice/Skills/timing.md) distinguishes key poses, breakdowns and spacing. See [Toon Boom on timing charts](https://learn.toonboom.com/modules/paperless-animation/topic/activity-1-timing-charts-and-animating-key-poses) and [Animation Mentor on staging and follow-through](https://www.animationmentor.com/blog/tutorial-12-principles-of-animation/).
+* [Editing](Practice/Skills/editing.md) follows attention through a cut. Test the duration of each beat in an animatic, as in [Toon Boom’s animatic workflow](https://docs.toonboom.com/help/storyboard-pro-24/storyboard/getting-started/animatic.html).
+* [Data](Practice/Skills/data.md) checks comparisons and meaning without colour. See [USWDS on accessible data visualizations](https://designsystem.digital.gov/components/data-visualizations/).
+* [Critique](Practice/Skills/critique.md) locates the first misreading. [References](Practice/Skills/references.md) separates evidence of construction from stylistic influence.
 
 ## How to challenge a change
 
 Use the same brief and source assets before and after. Inspect the renders without their titles or the director’s explanation. Record the first misread, its visible cause, the change and the remaining tradeoff. Check a different subject and a brief that deliberately asks for the technique under scrutiny. Track time, retries and extra approvals. Passing code tests proves packaging and contracts. Artistic improvement still needs comparison.
 
-A moving Look takes three increasing sample times. Extra render_frames calls can inspect contact and neighbouring frames. Three samples alone cannot establish cadence. A storyboard strip accepts at most eight times. Neither limit comes from JSON. For animated settings, consult [animation](Guide/animation.md) before assuming every nested field accepts its own keys.
+A moving Look takes three increasing sample times. Extra render_frames calls can inspect contact and neighbouring frames. Three samples alone cannot establish cadence. A storyboard strip accepts at most eight times. Neither limit comes from JSON. For animated settings, consult [animation](Runtime/Tools/Guide/animation.md) before assuming every nested field accepts its own keys.
 
 ## Open design decisions
 

@@ -155,7 +155,7 @@ public struct ChatChoice: Codable, Equatable, Sendable {
         return [
             "name": .string(toolName),
             "description": .string(
-                Prompt.text("Runtime/choice")
+                Prompt.text("Runtime/Tools/choice")
             ),
             "input_schema": [
                 "type": "object",
@@ -263,7 +263,7 @@ public struct ChatChoice: Codable, Equatable, Sendable {
         }
         if !notes.isEmpty {
             var lines = [
-                Prompt.text("Runtime/feedback", ["stage": stage.label])
+                Prompt.text("Runtime/Orchestration/feedback", ["stage": stage.label])
             ]
             if options.count > 1, !a.picked.isEmpty {
                 lines.append("Preferred options: \(a.picked.joined(separator: ", ")).")
@@ -296,7 +296,7 @@ public struct ChatChoice: Codable, Equatable, Sendable {
         }
         if stage == .look, picked.contains(where: { $0.visual != nil }) {
             s +=
-                " " + Prompt.text("Runtime/selection")
+                " " + Prompt.text("Runtime/Orchestration/selection")
         }
         if !comment.isEmpty { s += " Their comment: \(comment)" }
         return s

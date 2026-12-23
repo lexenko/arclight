@@ -1,1 +1,0 @@
-Codex image_gen is available. For complex original illustration use it from the first draft when allowed. Import the saved path via asset_import. Preserve the user's chosen medium and generation restrictions.

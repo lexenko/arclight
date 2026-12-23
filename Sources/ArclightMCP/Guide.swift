@@ -16,11 +16,11 @@ extension MCPServer {
 }
 
 enum Guide {
-    static let developTreatment = Prompt.text("Skills/treatment")
+    static let developTreatment = Prompt.text("Practice/Skills/treatment")
 
-    static let instructions = Prompt.text("Runtime/mcp")
+    static let instructions = Prompt.text("Runtime/Capabilities/mcp")
 
-    static let chatInstructions = Prompt.text("Runtime/chat-mcp")
+    static let chatInstructions = Prompt.text("Runtime/Capabilities/chat-mcp")
     static let externalInstructions = [
         ChatPrompt.constitution, ArtDirection.standard, ChatPrompt.workflowSummary, instructions,
     ].joined(separator: "\n\n")
@@ -33,11 +33,12 @@ enum Guide {
         ["quickstart", "overview", "motion", "animation", "common"] + Schema.nodes.map(\.type) + [
             "project", "scene", "symbols", "effects", "ops", "export", "sound", "direction", "art_direction", "space",
             "thumbnails",
-            "recipes", "patterns", "marks", "constitution",
+            "recipes", "patterns", "marks", "constitution", "identity", "principles", "perception",
         ] + skills
     }
 
     static let aliases: [String: [String]] = [
+        "constitution": ["identity", "principles"],
         "color": ["colour"],
         "nodes": ["common", "text", "shape", "symbol", "image", "group"],
         "choreography": ["motion"],
@@ -91,9 +92,11 @@ enum Guide {
 
     private static func singleTopic(_ name: String) -> String? {
         if let a = aliases[name] { return a.compactMap(singleTopic).joined(separator: "\n\n") }
-        if skills.contains(name) { return Prompt.text("Skills/" + name) }
+        if skills.contains(name) { return Prompt.text("Practice/Skills/" + name) }
         switch name {
-        case "constitution": return ChatPrompt.constitution
+        case "identity": return ChatPrompt.identity
+        case "principles": return ChatPrompt.principles
+        case "perception": return Prompt.text("Practice/Knowledge/perception")
         case "quickstart": return quickstart
         case "overview": return overview
         case "motion": return motion
@@ -110,7 +113,7 @@ enum Guide {
         case "thumbnails": return thumbnails
         case "common": return Schema.transformReference
         case "project":
-            return Prompt.text("Guide/project")
+            return Prompt.text("Runtime/Tools/Guide/project")
         case "scene": return Schema.sceneReference
         case "symbols": return symbols
         default:
@@ -119,19 +122,22 @@ enum Guide {
         }
     }
 
-    static var all: String { topicNames.compactMap(singleTopic).joined(separator: "\n\n") }
+    static var all: String {
+        topicNames.filter { aliases[$0] == nil }.compactMap(singleTopic).joined(separator: "\n\n")
+    }
 
-    static let quickstart = Prompt.text("Guide/quickstart")
+    static let quickstart = Prompt.text("Runtime/Tools/Guide/quickstart")
 
-    static let overview = Prompt.text("Guide/overview", ["nodeTypes": Schema.nodes.map(\.type).joined(separator: ", ")])
+    static let overview = Prompt.text(
+        "Runtime/Tools/Guide/overview", ["nodeTypes": Schema.nodes.map(\.type).joined(separator: ", ")])
 
-    static let animation = Prompt.text("Guide/animation")
+    static let animation = Prompt.text("Runtime/Tools/Guide/animation")
 
-    static let ops = Prompt.text("Guide/ops")
+    static let ops = Prompt.text("Runtime/Tools/Guide/ops")
 
-    static let export = Prompt.text("Guide/export")
+    static let export = Prompt.text("Runtime/Tools/Guide/export")
 
-    static let sound = Prompt.text("Guide/sound")
+    static let sound = Prompt.text("Runtime/Tools/Guide/sound")
 
     static var symbols: String {
         let all = Symbols.all()
@@ -140,23 +146,24 @@ enum Guide {
             let names = items.map { $0.id.split(separator: "/").last.map(String.init) ?? $0.id }
             return pack + ": " + names.joined(separator: ", ")
         }
-        return Prompt.text("Guide/symbols", ["packs": list.joined(separator: "\n")])
+        return Prompt.text("Runtime/Tools/Guide/symbols", ["packs": list.joined(separator: "\n")])
     }
 
     static let notes: [String: String] = [
-        "text": Prompt.text("Guide/text"),
-        "repeater": Prompt.text("Guide/repeater"),
+        "text": Prompt.text("Runtime/Tools/Guide/text"),
+        "repeater": Prompt.text("Runtime/Tools/Guide/repeater"),
     ]
 
-    static let direction = Prompt.text("Guide/direction", ["artDirection": ArtDirection.guide])
+    static let direction = Prompt.text("Runtime/Tools/Guide/direction", ["artDirection": ArtDirection.guide])
 
-    static let space = Prompt.text("Guide/space")
+    static let space = Prompt.text("Runtime/Tools/Guide/space")
 
-    static let patterns = Prompt.text("Guide/patterns")
+    static let patterns = Prompt.text("Runtime/Tools/Guide/patterns")
 
-    static let recipes = Prompt.text("Guide/recipes")
+    static let recipes = Prompt.text("Runtime/Tools/Guide/recipes")
 
-    static let thumbnails = Prompt.text("Guide/thumbnails", ["presets": ArtboardPresets.names.joined(separator: ", ")])
+    static let thumbnails = Prompt.text(
+        "Runtime/Tools/Guide/thumbnails", ["presets": ArtboardPresets.names.joined(separator: ", ")])
 
-    static let motion = Prompt.text("Skills/motion")
+    static let motion = Prompt.text("Practice/Skills/motion")
 }

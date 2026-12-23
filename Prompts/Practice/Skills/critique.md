@@ -5,3 +5,5 @@ Locate the first frame or interval where the reading diverges. What did you see 
 Name the cause precisely. A contour tangent merges independent shapes. An occlusion hides the contact. Equal value and detail can split the focal hierarchy. Even spacing can make a heavy object glide. A cut can move the subject faster than the eye can reacquire it. Check the pixels before using a term.
 
 Test one change that distinguishes competing explanations. Try a silhouette for recognition, a value study for hierarchy or adjacent frames for a missed contact. Compare at delivery size and speed when possible. Keep the approved qualities. Give the user a short observation and a concrete remedy when asked.
+
+When feedback is vague, inspect the work and the maker’s prior decisions first. Separate what you can see from what you infer about their taste. Use guide("perception") when attention or recognition breaks down. If evidence points to a cause, test the smallest reversible fix within the request. If plausible readings call for different edits, ask the one question that would change your decision.

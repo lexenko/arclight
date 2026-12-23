@@ -93,9 +93,9 @@ struct VisualReview {
     }
 
     // Reserve a separate inspection for each image. Plot notes cannot consume the drawing review.
-    static let craft = Prompt.text("Review/craft")
+    static let craft = Prompt.text("Runtime/Orchestration/Review/craft")
 
-    static let paletteCheck = Prompt.text("Review/palette")
+    static let paletteCheck = Prompt.text("Runtime/Orchestration/Review/palette")
 
     // A fresh viewer reports what they saw. Only the independent inspection can request changes.
     let readingPrompt: String
@@ -156,20 +156,20 @@ struct VisualReview {
         }
     }
 
-    static let storyReview = Prompt.text("Review/story")
+    static let storyReview = Prompt.text("Runtime/Orchestration/Review/story")
 
-    static let rubric = Prompt.text("Review/rubric")
+    static let rubric = Prompt.text("Runtime/Orchestration/Review/rubric")
 
     func inspectionPrompt(reading: [String]?, previous: [String]) throws -> String {
         var result = prompt
         if let reading {
             let json = String(decoding: try JSONEncoder().encode(reading), as: UTF8.self)
-            result += "\n" + Prompt.text("Review/compare", ["observations": json])
+            result += "\n" + Prompt.text("Runtime/Orchestration/Review/compare", ["observations": json])
         }
         if !previous.isEmpty {
             let notes = previous.map { String($0.prefix(1800)) }
             let json = String(decoding: try JSONEncoder().encode(notes), as: UTF8.self)
-            result += "\n" + Prompt.text("Review/previous", ["observations": json])
+            result += "\n" + Prompt.text("Runtime/Orchestration/Review/previous", ["observations": json])
         }
         return result
     }
@@ -233,24 +233,25 @@ struct VisualReview {
         let movement = motionGroups.isEmpty ? "" : "Motion samples in order: \(motionGroups.joined(separator: ", ")).\n"
         let instruction =
             groups.count == 1
-            ? Prompt.text("Review/single", ["count": String(samples.count)])
-            : Prompt.text("Review/multiple", ["count": String(groups.count)])
+            ? Prompt.text("Runtime/Orchestration/Review/single", ["count": String(samples.count)])
+            : Prompt.text("Runtime/Orchestration/Review/multiple", ["count": String(groups.count)])
         let opening =
             choice.stage == .storyboard
-            ? Prompt.text("Review/opening") + " "
+            ? Prompt.text("Runtime/Orchestration/Review/opening") + " "
             : ""
         readingPrompt =
-            groupOrder + movement + Prompt.text("Review/reading", ["opening": opening, "instruction": instruction])
+            groupOrder + movement
+            + Prompt.text("Runtime/Orchestration/Review/reading", ["opening": opening, "instruction": instruction])
         let motion =
             motionGroups.isEmpty
             ? ""
-            : Prompt.text("Review/motion") + "\n"
+            : Prompt.text("Runtime/Orchestration/Review/motion") + "\n"
         let focus =
             choice.stage == .storyboard
             ? Self.storyReview
-            : Prompt.text("Review/look")
+            : Prompt.text("Runtime/Orchestration/Review/look")
         prompt = Prompt.text(
-            "Review/inspection",
+            "Runtime/Orchestration/Review/inspection",
             [
                 "craft": Self.craft, "palette": palette, "groupOrder": groupOrder, "movement": movement,
                 "motion": motion, "focus": focus, "rubric": Self.rubric, "brief": brief,
@@ -322,7 +323,8 @@ struct VisualReview {
         guard !observations.isEmpty else { return nil }
         let data = try JSONEncoder().encode(observations)
         let prompt = Prompt.text(
-            "Review/revise", ["stage": choice.stage.rawValue, "observations": String(decoding: data, as: UTF8.self)])
+            "Runtime/Orchestration/Review/revise",
+            ["stage": choice.stage.rawValue, "observations": String(decoding: data, as: UTF8.self)])
         return Revision(feedback: observations.joined(separator: "\n"), prompt: prompt)
     }
 }

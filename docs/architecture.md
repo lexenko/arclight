@@ -17,6 +17,8 @@ and the command-line renderer; which one runs depends on its arguments.
 
 `ArclightEditor` and `ArclightMCP` both depend on `ArclightCore` and never on each other. Core and MCP share [ArclightPrompts](../Prompts/README.md), a SwiftPM resource library for the director, guide and reviewers. The test target, `ArclightCoreTests`, depends on all four libraries.
 
+The director reads [Identity](../Prompts/Constitution/Identity.md) and [Principles](../Prompts/Constitution/Principles.md) once at startup. [Practice](../Prompts/Practice) supplies knowledge, skills and examples on demand. [Runtime](../Prompts/Runtime) handles the editor, providers and independent review. Personal experience stays outside the resource bundle.
+
 The standalone CLI needs `Arclight_ArclightPrompts.bundle` next to its executable. The signed app includes it under `Contents/Resources`. Use `arclight prompts list` to inspect available topics.
 
 ## First read

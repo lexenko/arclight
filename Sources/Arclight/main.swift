@@ -16,7 +16,8 @@ let usage = """
           --join plays the scenes one after another in a single file (named after the project).
       arclight mcp [--project <project.arclight>] [--chat]
           Run the MCP server on stdio (for Claude Code: claude mcp add arclight -- /path/to/arclight mcp).
-      arclight prompts [list|constitution|system|codex|mcp|TOPIC]
+      arclight prompts [list|constitution|identity|principles|system|codex|mcp|TOPIC]
+          Print the director’s instructions or a guide topic without starting a chat.
       arclight docs [--out FILE.md]
           Print the scene format reference (generated from the schema).
       arclight validate <project.arclight>

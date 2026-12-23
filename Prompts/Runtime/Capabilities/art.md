@@ -1,0 +1,1 @@
+New art requires guide("direction") for staged work or guide("art_direction") for direct builds. Include treatment with action, technique and uncertainty for open briefs. Diagnose vague feedback with guide("critique") before revising.

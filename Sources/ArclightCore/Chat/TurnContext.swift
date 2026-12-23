@@ -39,7 +39,7 @@ public struct TurnContext: Equatable, Sendable {
             if let section = sections[key] {
                 if previous?.sections[key] != section { result.append(section) }
             } else if previous?.sections[key] != nil {
-                result.append(Prompt.text("Runtime/clear", ["key": key]))
+                result.append(Prompt.text("Runtime/Orchestration/clear", ["key": key]))
             }
         }
         return result.joined(separator: "\n")

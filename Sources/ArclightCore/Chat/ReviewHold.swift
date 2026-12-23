@@ -38,18 +38,20 @@ public struct ReviewHold: Codable, Equatable, Sendable {
 
     public var retryRequest: String {
         needsRevision
-            ? Prompt.text("Review/retry", ["label": stage.label])
-            : Prompt.text("Review/rerender", ["label": stage.label])
+            ? Prompt.text("Runtime/Orchestration/Review/retry", ["label": stage.label])
+            : Prompt.text("Runtime/Orchestration/Review/rerender", ["label": stage.label])
     }
 
     public var context: String {
         let visuals = draft?.options.compactMap(\.visual) ?? []
         let data = (try? JSONEncoder().encode(visuals)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
         return Prompt.text(
-            "Review/hold",
+            "Runtime/Orchestration/Review/hold",
             [
                 "label": stage.label, "message": message, "stage": stage.rawValue,
-                "action": needsRevision ? Prompt.text("Review/correct") : Prompt.text("Review/check"), "visuals": data,
+                "action": needsRevision
+                    ? Prompt.text("Runtime/Orchestration/Review/correct")
+                    : Prompt.text("Runtime/Orchestration/Review/check"), "visuals": data,
                 "feedback": String(feedback.prefix(4000)),
             ])
     }

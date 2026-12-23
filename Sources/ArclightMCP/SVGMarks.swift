@@ -5,7 +5,7 @@ import Foundation
 /// Inline SVG shorthand for families of marks. Expand once, before the normal PNG import.
 /// Only numbers are substituted. No host runtime, scene expressions or per-frame work.
 enum SVGMarks {
-    static let guide = Prompt.text("Guide/marks")
+    static let guide = Prompt.text("Runtime/Tools/Guide/marks")
 
     static func expand(_ svg: String) throws -> String {
         guard svg.contains("<repeat") else { return svg }

@@ -20,7 +20,7 @@ extension MCPServer {
     ]
 
     func soundBrief() -> String {
-        var s = Prompt.text("Guide/sound-brief")
+        var s = Prompt.text("Runtime/Tools/Guide/sound-brief")
         if let url = store?.url, let notes = SoundNotes.read(url) { s += "\nThis project's sound notes:\n" + notes }
         return s
     }

@@ -10,7 +10,7 @@ public enum ModelAI {
     }
 
     static let objectStyle =
-        Prompt.text("Runtime/model-reference")
+        Prompt.text("Runtime/Tools/model-reference")
 
     public static func generate(
         prompt: String?, source: String?, name: String?, store: ProjectStore, provider: ImageProvider

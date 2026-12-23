@@ -19,14 +19,29 @@ import Testing
         #expect(Guide.topic("critique,timing,critique") == Guide.topic("critique,timing"))
     }
 
+    @Test func constitutionIsOrderedAndIndividuallyReadable() throws {
+        let identity = try #require(MCPServer.promptPreview("identity"))
+        let principles = try #require(MCPServer.promptPreview("principles"))
+        #expect(identity == ChatPrompt.identity)
+        #expect(principles == ChatPrompt.principles)
+        #expect(identity.split(whereSeparator: \.isWhitespace).count <= 90)
+        #expect(principles.split(whereSeparator: \.isWhitespace).count <= 280)
+        #expect(ChatPrompt.constitution == identity + "\n\n" + principles)
+        #expect(Guide.topic("constitution") == ChatPrompt.constitution)
+        #expect(Guide.topic("constitution,principles,identity") == ChatPrompt.constitution)
+        #expect(Guide.all.components(separatedBy: identity).count == 2)
+        #expect(Guide.all.components(separatedBy: principles).count == 2)
+    }
+
     @Test func oneConstitutionWithCraftOnDemand() throws {
         let constitution = ChatPrompt.constitution
-        #expect(constitution.split(whereSeparator: \.isWhitespace).count <= 160)
-        #expect(Guide.topic("constitution") == constitution)
+        let perception = try #require(Guide.topic("perception"))
         for name in ["system", "codex", "mcp"] {
             let message = try #require(MCPServer.promptPreview(name))
             #expect(message.hasPrefix(constitution))
-            #expect(message.components(separatedBy: constitution).count == 2)
+            #expect(message.components(separatedBy: ChatPrompt.identity).count == 2)
+            #expect(message.components(separatedBy: ChatPrompt.principles).count == 2)
+            #expect(!message.contains(perception))
             #expect(message.split(whereSeparator: \.isWhitespace).count < 600)
             for skill in Guide.skills {
                 #expect(ArtDirection.guide.contains("\"\(skill)\""))
@@ -34,7 +49,8 @@ import Testing
                 #expect(!message.contains(body))
             }
         }
-        #expect(!Guide.chatInstructions.contains(constitution))
+        #expect(!Guide.chatInstructions.contains(ChatPrompt.identity))
+        #expect(!Guide.chatInstructions.contains(ChatPrompt.principles))
     }
 
     @Test func projectDataCannotInsertAdditionalTemplateSlots() {
@@ -49,7 +65,7 @@ import Testing
         #expect(ArtDirection.media.count >= 2)
         #expect(ArtDirection.media.allSatisfy { !$0.isEmpty && !$0.contains("") })
         for name in ["viewpoints", "lighting", "colours", "stories", "actions"] {
-            let values = Prompt.text("Studies/" + name).components(separatedBy: "\n")
+            let values = Prompt.text("Practice/Library/Studies/" + name).components(separatedBy: "\n")
             #expect(Set(values).count >= 2 && !values.contains(""))
         }
     }

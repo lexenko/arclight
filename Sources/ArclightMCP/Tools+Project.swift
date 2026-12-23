@@ -31,7 +31,7 @@ extension MCPServer {
     private func guideTool() -> Tool {
         Tool(
             name: "guide",
-            description: Prompt.text("Runtime/guide", ["topics": Guide.topicNames.joined(separator: ", ")]),
+            description: Prompt.text("Runtime/Tools/guide", ["topics": Guide.topicNames.joined(separator: ", ")]),
             schema: schema([
                 "topic": prop(
                     "string",
@@ -39,7 +39,7 @@ extension MCPServer {
                 ),
                 "treatment": prop(
                     "string",
-                    Prompt.text("Runtime/treatment")
+                    Prompt.text("Runtime/Tools/treatment")
                 ),
             ]), readOnly: true
         ) { [unowned self] a in

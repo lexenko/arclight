@@ -38,6 +38,6 @@ extension ChatTranscript {
         }
         if let first { recent.append("Original request: " + first.text.prefix(1100)) }
         guard !recent.isEmpty else { return nil }
-        return Prompt.text("Runtime/handoff", ["history": recent.reversed().joined(separator: "\n")])
+        return Prompt.text("Runtime/Orchestration/handoff", ["history": recent.reversed().joined(separator: "\n")])
     }
 }

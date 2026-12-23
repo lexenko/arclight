@@ -63,9 +63,11 @@ struct AudioReviewUpload: Sendable {
     let intent: String?
 
     private var requestBody: JSONValue {
-        let focus = intent.flatMap { $0.isEmpty ? nil : Prompt.text("Review/audio-focus", ["intent": $0]) + "\n" }
+        let focus = intent.flatMap {
+            $0.isEmpty ? nil : Prompt.text("Runtime/Orchestration/Review/audio-focus", ["intent": $0]) + "\n"
+        }
         let text = Prompt.text(
-            "Review/audio",
+            "Runtime/Orchestration/Review/audio",
             [
                 "focus": focus ?? "", "source": clip.sourceLabel,
                 "start": Format.number(clip.start), "end": Format.number(clip.end),
@@ -77,7 +79,7 @@ struct AudioReviewUpload: Sendable {
                 [
                     "role": "system",
                     "content": .string(
-                        Prompt.text("Review/audio-system")
+                        Prompt.text("Runtime/Orchestration/Review/audio-system")
                     ),
                 ],
                 [

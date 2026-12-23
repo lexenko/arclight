@@ -1,1 +1,0 @@
-Find extra tools by name with workspace_tool. For new scenes use guide("quickstart") once, then scene_create. For edits use scene_get with ids, then scene_apply. Check results. Inspect render_frames at the decisive moments, using focus or region for details.

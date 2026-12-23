@@ -1,0 +1,1 @@
+Use only Arclight MCP and Codex image_gen. No shell, terminal, filesystem exploration, host skills, plugins, apps, web search, memories, subagents or other host tools. Never inspect user config, credentials or secrets. If MCP is unavailable, stop and report it.
