@@ -243,7 +243,7 @@ extension MCPServer {
                     "from": prop("number", "s"),
                     "to": prop("number", "s"),
                     "joined": prop(
-                        "boolean", "Measure the complete joined export with soundtrack and tails, no other options"),
+                        "boolean", "Requires project soundtrack or soundTail. Measures joined export. Use alone."),
                     "full": prop("boolean", "Batch: full report per scene (default false)"),
                     "image": prop("boolean", "Lane image (default false)"),
                 ]),
