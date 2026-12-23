@@ -11,6 +11,7 @@ public struct ReviewHold: Codable, Equatable, Sendable {
     public let draft: ChatChoice?
     public let feedback: String
     var dismissed = false
+    var failureDetail: String?
 
     public var title: String {
         switch reason {
@@ -28,7 +29,7 @@ public struct ReviewHold: Codable, Equatable, Sendable {
             "Art review still found problems after \(VisualReview.maxCorrections) automatic corrections. Paused to limit account usage."
         case .missingReplacement: "The revision ended without a replacement to review. No choice is pending."
         case .stale: "The draft changed during review. Render the latest version to continue."
-        case .unavailable: "Art review could not finish. The draft is saved for another attempt."
+        case .unavailable: failureDetail ?? "Art review could not finish. The draft is saved for another attempt."
         }
     }
 
@@ -75,6 +76,12 @@ extension ChatTranscript {
     public var pendingReview: ReviewHold? {
         guard let i = reviewRange?.upperBound else { return nil }
         return items[i].reviewHold
+    }
+
+    /// A retry can reuse an already submitted card only while its scene revisions still match.
+    public var heldReviewRevisions: [String: Int]? {
+        guard let i = reviewRange?.upperBound, items[i].reviewHold?.reason == .unavailable else { return nil }
+        return items[..<i].last(where: { $0.kind == .user })?.sceneRevisionsAfter
     }
 
     public mutating func dismissReview() {

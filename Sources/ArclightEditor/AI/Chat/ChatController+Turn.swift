@@ -127,11 +127,12 @@ extension ChatController {
                     try await codex.send(
                         text, attachments: attachments, context: context,
                         reviewBrief: transcript.visualBrief(in: style), priorReview: transcript.pendingReview,
-                        onEvent: emit)
+                        heldRevisions: transcript.heldReviewRevisions, onEvent: emit)
                 } else {
                     try await b.send(text, attachments: attachments, context: context, onEvent: emit)
                 }
-                self.sentContext = current
+                // A review-only retry can leave the author session untouched.
+                self.sentContext = transcript.pendingReview?.reason == .unavailable ? nil : current
                 self.finish(nil)
             } catch {
                 self.finish(Task.isCancelled ? CancellationError() : error)

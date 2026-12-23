@@ -144,8 +144,8 @@ import Testing
             #expect(throws: (any Error).self) { try review.revision(invalid) }
         }
         #expect(!review.readingPrompt.contains("change of heart"))
-        #expect(VisualReview.readingSchema["properties"]?["readings"] != nil)
-        #expect(VisualReview.readingSchema["properties"]?["inspections"] == nil)
+        #expect(review.readingSchema["properties"]?["readings"] != nil)
+        #expect(review.readingSchema["properties"]?["inspections"] == nil)
         let reading = try review.reading(#"{"readings":["They are leaving together.","She stays."]}"#)
         let check = try review.inspectionPrompt(reading: reading, previous: [])
         #expect(check.contains("They are leaving together."))
@@ -181,6 +181,86 @@ import Testing
         let revision = try #require(try review.revision(checked(#"{"findings":[{"frame":3,"problem":"Detached"}]}"#)))
         #expect(revision.feedback == "b at 0.5s: Detached")
         #expect(revision.prompt.contains("Keep successful options"))
+    }
+
+    @Test func storyboardReadingGroupsOnlyCompleteResponses() throws {
+        let option = ChatChoice.Option(
+            id: "a", title: "Board", visual: .init(scene: "draft", times: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5]))
+        var card = ChatChoice(id: "card", stage: .storyboard, question: "Ready?", options: [option])
+        let review = try #require(VisualReview(card, brief: "Secret"))
+        #expect(review.readingSchema["properties"]?["sequence"]?["type"]?.string == "string")
+        #expect(!review.readingPrompt.contains("Secret"))
+        #expect(try review.reading(#"{"sequence":"A single sequence"}"#) == ["A single sequence"])
+        let perFrame = #"{"readings":["a","b","c","d","e","f"]}"#
+        #expect(try review.reading(perFrame) == ["a → b → c → d → e → f"])
+        for incomplete in [
+            #"{"sequence":" "}"#, #"{"readings":["a","b","c","d","e"]}"#,
+            #"{"readings":["a","b","c","d"," ","f"]}"#,
+        ] {
+            #expect(throws: VisualReview.Failure.invalid) { try review.reading(incomplete) }
+        }
+        card.options[0].visual?.times = [0.5, 1.5]
+        card.options.append(.init(id: "b", title: "Other", visual: .init(scene: "other", times: [0, 1, 2, 3])))
+        let pair = try #require(VisualReview(card, brief: ""))
+        #expect(try pair.reading(perFrame) == ["a → b", "c → d → e → f"])
+        #expect(throws: VisualReview.Failure.invalid) { try pair.reading(#"{"sequence":"One only"}"#) }
+    }
+
+    @Test(arguments: ["pass", "invalidReading", "invalidInspection", "changed"])
+    func retrySavedStoryboard(_ mode: String) async throws {
+        let temp = try TempProject("retry-board")
+        defer { temp.remove() }
+        var board = Scene(id: "board", duration: 6)
+        board.draft = true
+        try temp.store.save(scene: board, summary: "saved", source: .editor)
+        let card = ChatChoice(
+            id: "q", stage: .storyboard, question: "Ready?",
+            options: [
+                .init(id: "a", title: "Board", visual: .init(scene: "board", times: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5]))
+            ])
+        var chat = ChatTranscript()
+        var request = ChatItem(kind: .user, text: "Original request")
+        request.sceneRevisionsAfter = temp.store.scenes.mapValues(\.rev)
+        if mode == "changed" { request.sceneRevisionsAfter?["board"] = -1 }
+        chat.items.append(request)
+        chat.apply(.reviewHeld(.init(stage: .storyboard, reason: .unavailable, draft: card, feedback: "")))
+        let hold = try #require(chat.pendingReview)
+        chat.items.append(.init(kind: .user, text: hold.retryRequest))
+        let mock = temp.url.appendingPathComponent("mock")
+        let trace = temp.url.appendingPathComponent("calls")
+        let script = #"""
+            #!/bin/sh
+            set -eu
+            cat >/dev/null
+            trace="\#(trace.path)"
+            case "$*" in
+                *--ephemeral*) test -s 5.jpg || exit 1 ;;
+                *) echo author >> "$trace"; exit 0 ;;
+            esac
+            if grep -q '"sequence"' response.json; then
+                echo viewer >> "$trace"
+                echo '\#(mode == "invalidReading" ? "{}" : #"{"sequence":"The sun sets."}"#)' > result.json
+            else
+                echo inspector >> "$trace"
+                echo '\#(checked(#"{"findings":[]}"#, count: mode == "invalidInspection" ? 5 : 6))' > result.json
+            fi
+            """#
+        try Data(script.utf8).write(to: mock)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: mock.path)
+        let backend = CodexChatBackend(
+            executable: mock, projectPath: temp.url.path, serverCommand: "/unused", session: "author")
+        let sink = Events()
+        try await backend.send(
+            hold.retryRequest, attachments: [], context: nil, reviewBrief: chat.visualBrief,
+            priorReview: hold, heldRevisions: chat.heldReviewRevisions
+        ) { sink.add($0) }
+        for event in sink.events { chat.apply(event) }
+        let calls = try String(contentsOf: trace, encoding: .utf8)
+        #expect(
+            calls == (mode == "changed" ? "author\n" : mode == "invalidReading" ? "viewer\n" : "viewer\ninspector\n"))
+        #expect((chat.pendingChoice == card) == (mode == "pass"))
+        if mode == "invalidReading" { #expect(chat.pendingReview?.message.contains("description") == true) }
+        if mode == "invalidInspection" { #expect(chat.pendingReview?.message.contains("assessment") == true) }
     }
 
     @Test(arguments: [
@@ -232,7 +312,10 @@ import Testing
                     case "$input" in *'red herring'*) exit 12 ;; esac
                     if [ "$mode" = fail ]; then exit 13; fi
                     echo '{"type":"thread.started","thread_id":"review"}'
-                    if grep -q '"readings"' response.json; then
+                    if grep -q '"sequence"' response.json; then
+                        case "$input" in *Brief*|*'red herring'*) exit 15 ;; esac
+                        echo '{"sequence":"They leave together."}' > result.json
+                    elif grep -q '"readings"' response.json; then
                         case "$input" in *Brief*|*'red herring'*) exit 15 ;; esac
                         if [ "$mode" = look ] || [ "$mode" = palette ]; then
                             echo '{"readings":["A sail","A wing"]}' > result.json

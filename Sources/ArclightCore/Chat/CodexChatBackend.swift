@@ -142,7 +142,7 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
 
     public func send(
         _ text: String, attachments: [ChatAttachment], context: String?, reviewBrief: String?,
-        priorReview: ReviewHold? = nil,
+        priorReview: ReviewHold? = nil, heldRevisions: [String: Int]? = nil,
         onEvent: @escaping @Sendable (ChatEvent) -> Void
     ) async throws {
         let codexCapability = """
@@ -159,7 +159,20 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
             : nil
         let (prompt, images) = Self.promptText(text, attachments: attachments, context: context, systemPrompt: sys)
         var delivery = Delivery(reviewingEnabled: reviewBrief != nil)
-        try await author(prompt, images: images, delivery: &delivery, onEvent: onEvent)
+        if let brief = reviewBrief, let hold = priorReview, hold.reason == .unavailable,
+            text == hold.retryRequest, attachments.isEmpty, cliSession != nil,
+            let draft = hold.draft, draft.stage == hold.stage, draft.answer == nil,
+            let review = VisualReview(draft, brief: brief), let heldRevisions,
+            let store = try? ProjectStore(url: URL(fileURLWithPath: projectPath)),
+            review.frames.allSatisfy({ frame in
+                guard let rev = heldRevisions[frame.scene] else { return false }
+                return store.scenes[frame.scene]?.rev == rev
+            })
+        {
+            delivery.card = draft
+        } else {
+            try await author(prompt, images: images, delivery: &delivery, onEvent: onEvent)
+        }
         guard let brief = reviewBrief else { return }
         var previous: [String] = []
         if let priorReview, priorReview.stage == delivery.card?.stage, priorReview.needsRevision,
@@ -174,8 +187,11 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
                 onEvent(.choice(card))
                 return
             }
-            func hold(_ reason: ReviewHold.Reason, feedback: String = "") {
-                onEvent(.reviewHeld(ReviewHold(stage: card.stage, reason: reason, draft: card, feedback: feedback)))
+            func hold(_ reason: ReviewHold.Reason, feedback: String = "", detail: String? = nil) {
+                onEvent(
+                    .reviewHeld(
+                        ReviewHold(
+                            stage: card.stage, reason: reason, draft: card, feedback: feedback, failureDetail: detail)))
             }
             guard cliSession != nil else {
                 hold(.unavailable)
@@ -191,11 +207,14 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
                 result = try await inspect(review, previous: previous, delivery: &delivery, onEvent: onEvent)
                 try Task.checkCancellation()
             } catch {
-                onEvent(.toolEnd(id: id, ok: false, summary: "Independent visual review unavailable.", image: nil))
+                let detail = (error as? ReviewResponseError)?.rawValue
+                onEvent(
+                    .toolEnd(id: id, ok: false, summary: detail ?? "Independent visual review unavailable.", image: nil)
+                )
                 if case VisualReview.Failure.stale = error {
                     hold(.stale)
                 } else {
-                    hold(.unavailable)
+                    hold(.unavailable, detail: detail)
                 }
                 try Task.checkCancellation()
                 return
@@ -278,6 +297,11 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         }
     }
 
+    private enum ReviewResponseError: String, Error {
+        case reading = "The viewer returned an incomplete or invalid description. The artwork has not been judged yet."
+        case inspection = "The reviewer did not return a valid assessment for every frame. The draft is saved."
+    }
+
     private enum Inspection {
         case passed, revise(VisualReview.Revision), repeated(String)
     }
@@ -298,9 +322,9 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         var reading: [String]?
         if previous.isEmpty {
             let raw = try await readFrames(
-                review.readingPrompt, schema: VisualReview.readingSchema, images: images,
+                review.readingPrompt, schema: review.readingSchema, images: images,
                 directory: dir, delivery: &delivery, onEvent: onEvent)
-            reading = try review.reading(raw)
+            do { reading = try review.reading(raw) } catch { throw ReviewResponseError.reading }
             try validate(revisions, project: project)
         }
         let prompt = try review.inspectionPrompt(reading: reading, previous: previous)
@@ -308,7 +332,9 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
             prompt, schema: review.schema, images: images,
             directory: dir, delivery: &delivery, onEvent: onEvent)
         try validate(revisions, project: project)
-        guard let revision = try review.revision(result) else { return .passed }
+        let assessment: VisualReview.Revision?
+        do { assessment = try review.revision(result) } catch { throw ReviewResponseError.inspection }
+        guard let revision = assessment else { return .passed }
         delivery.rejectedFrames[fingerprint] = revision.feedback
         return .revise(revision)
     }
