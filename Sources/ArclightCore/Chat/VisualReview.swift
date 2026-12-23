@@ -173,8 +173,10 @@ struct VisualReview {
     static let storyReview = """
         Check cause, change and outcome in order. Compare the first impression \
         to the opening lines and intended point of view. A subject from later in the script may accidentally \
-        tell a different story up front. Flag a concrete misreading with its visible cause. Allow intentional \
-        misdirection, metaphor and information carried by the voice. Never require captions or genre props.
+        tell a different story up front. For a comparison, can you follow both subjects and distinguish \
+        their roles before and after the change? If the script promises a consequence, check that the ending \
+        conveys it. Flag a concrete misreading with its visible cause. Respect intentional ambiguity, metaphor \
+        and facts carried by the voice. Never require captions or genre props.
         """
 
     static let rubric = """
@@ -275,7 +277,7 @@ struct VisualReview {
             : "Return exactly \(groups.count) readings in order, one per group, under 40 words each."
         let opening =
             choice.stage == .storyboard
-            ? "From the first image alone, what kind of story do you expect and why? Then follow the sequence. "
+            ? "From the first image alone, what story do you expect? Follow the subjects. What is different by the last image, and how do you know? "
             : ""
         readingPrompt =
             groupOrder + movement + opening + """

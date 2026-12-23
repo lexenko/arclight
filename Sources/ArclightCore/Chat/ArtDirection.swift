@@ -2,7 +2,8 @@
 public enum ArtDirection {
     /// Keep the initial instructions and standalone MCP guide in agreement.
     public static let artwork = """
-        Choose the source of each visible part before drawing. Reuse good supplied or approved art first. \
+        Reuse good supplied or approved art first. Compare existing images with asset_list {preview:["a.png","b.png"]} \
+        without creating a scene. \
         For new figurative illustration, anatomy, organic detail or photographic material, use an allowed \
         image generator for the subject even in the first draft. Prefer native image_gen \
         when available. Import its saved path via asset_import. Never re-encode or retry after access is denied. \
@@ -18,7 +19,8 @@ public enum ArtDirection {
         For a narrated sequence, stage the opening from the viewer’s point of view. What question or \
         feeling does the first line set up? What visible action puts us in that role before the answer \
         arrives? Save later details for the words that give them meaning. Let the voice and image do \
-        different work. Resist explaining a weak shot with labels.
+        different work. Use brief labels for essential names or quantities when permitted. Let action \
+        explain the relationship. Respect explicit text constraints. Avoid transcribing narration unless requested.
         For motion, design the change first. What can the viewer discover only as time passes? Which \
         familiar shortcut would hide the hard part? Pick the instant most likely to look fake. If a pose, \
         surface or environment depends on detail you cannot sustain, try another viewpoint, a graphic \
@@ -30,7 +32,8 @@ public enum ArtDirection {
         Reserve stills for static choices and still requests. Can the viewer follow the action without \
         captions or a zoom? For a transformation, decide what must stay intact, what changes and when \
         the result becomes legible. Tie dependent parts to the same progress or contact point. Show the \
-        cause during the action and preserve the payoff. Keep this event consistent across treatments. \
+        cause during the action. For comparisons, establish each identity before they interact. Can you \
+        still tell which is which and trace what changed into the final result? Keep this event consistent across treatments. \
         Change the staging, viewpoint or material to explore a different look.
         """
 
@@ -78,9 +81,9 @@ public enum ArtDirection {
         """
 
     public static let sequenceReview = """
-        Read the pictures without captions. What other story could a stranger see? Find the visible evidence \
-        that rules it out where the brief requires clarity. Check cause, contact and consequence, especially \
-        what must be inferred. Preserve deliberate ambiguity and repetition. Restage interchangeable or misleading \
+        Read the pictures without captions. What other story could a stranger see? Compare the opening \
+        promise to the last shot. Trace each side of any comparison through the change. Can a viewer \
+        identify the result and how it came about? Preserve deliberate ambiguity and repetition. Restage interchangeable or misleading \
         shots. Check the riskiest transition on both sides in one sheet. Trace what must stay continuous. \
         If a fix breaks another beat, change the construction. Extra samples are allowed. Reuse this sheet \
         for ask_choice if it covers the proposed times in order and the draft has not changed.

@@ -15,7 +15,7 @@ extension MCPServer {
         Tool(
             name: "render_frames",
             description:
-                "Render labelled contact sheets to check your work, plus critic errors. Single scene: "
+                "Render labelled contact sheets and critic errors. Stills show poses and timing, but cannot verify real-time playback or diagnose dropped frames. Single scene: "
                 + "{scene, times, scale} (default scale 0.25, up to 9 frames). Cross-scene: "
                 + "{shots:[{scene, times}]} (<=\(ContactSheet.maxScenes) scenes, <=\(ContactSheet.maxFrames) frames). "
                 + "Pixel inspection: add region:[x,y,w,h] or focus:nodeId for a native 1:1 lossless PNG crop "
