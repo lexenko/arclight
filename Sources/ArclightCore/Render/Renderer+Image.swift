@@ -18,8 +18,9 @@ final class UpcomingImages: @unchecked Sendable {
             pending.count < 4 && ready[key] == nil && pending.insert(key).inserted
         }
         guard accepted else { return }
-        loader.newTexture(URL: url, options: Renderer.imageOptions(linear: false)) { [weak self] texture, _ in
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
+            let texture = Renderer.loadImageTexture(url, loader: loader, linear: false)
             self.lock.withLock {
                 self.pending.remove(key)
                 if self.ready.count < 4 { self.ready[key] = texture }
@@ -38,6 +39,20 @@ extension Renderer {
             .textureUsage: MTLTextureUsage.shaderRead.rawValue,
             .textureStorageMode: MTLStorageMode.private.rawValue,
         ]
+    }
+
+    static func loadImageTexture(_ url: URL, loader: MTKTextureLoader, linear: Bool) -> MTLTexture? {
+        let options = imageOptions(linear: linear)
+        if let texture = try? loader.newTexture(URL: url, options: options) { return texture }
+        // Some indexed PNGs decode in ImageIO but fail in MetalKit, even via its CGImage overload.
+        // Expand the palette once at native resolution and keep the same sampler and colour settings.
+        guard url.pathExtension.lowercased() == "png", let source = try? ImageData.load(url),
+            source.colorSpace?.model == .indexed, source.width <= SafeNumber.maxCanvas,
+            source.height <= SafeNumber.maxCanvas,
+            source.width * source.height <= 32 * 1024 * 1024,
+            let expanded = ImageData.resize(source, source.width, source.height)
+        else { return nil }
+        return try? loader.newTexture(cgImage: expanded, options: options)
     }
 
     /// Speculate only during playback. A seek, changed file or late load still takes the normal draw path.
@@ -67,8 +82,7 @@ extension Renderer {
         if missingImages.contains(key) { return nil }
         let t =
             upcomingImages.take(key)
-            ?? (try? textureLoader.newTexture(
-                URL: url, options: Self.imageOptions(linear: linear)))
+            ?? Self.loadImageTexture(url, loader: textureLoader, linear: linear)
         if let t {
             images = images.filter { !$0.key.hasPrefix(prefix) }; images[key] = t
         } else {

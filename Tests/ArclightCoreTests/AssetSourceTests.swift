@@ -31,12 +31,19 @@ import Testing
         #expect(AuthorizationPolicy.imageSession(for: link, home: home) == nil)
     }
 
-    @Test func playbackPreparesUpcomingImageWithoutChangingLiveCache() async throws {
+    @Test(arguments: [false, true])
+    func playbackPreparesUpcomingImageWithoutChangingLiveCache(indexed: Bool) async throws {
         let box = try TempProject()
         defer { box.remove() }
         let assets = box.store.assetsURL
         let src = "next.png"
-        try Self.pngData().write(to: assets.appendingPathComponent(src))
+        // 8×4, 4-bit palette PNG. The left half is red, the right half blue.
+        let palettePNG = try #require(
+            Data(
+                base64Encoded:
+                    "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAEBAMAAABB42PDAAAABlBMVEX/AAAAAP9sof2OAAAAD0lEQVR4nGNgYBAUZEAlAATcAIn9bJAvAAAAAElFTkSuQmCC"
+            ))
+        try (indexed ? palettePNG : Self.pngData()).write(to: assets.appendingPathComponent(src))
         let renderer = try Renderer()
         var image = Node(id: "next", type: "image", props: ["src": .value(.string(src))])
         image.start = 2
@@ -48,6 +55,8 @@ import Testing
             if let texture = renderer.upcomingImages.take(key) {
                 #expect(texture.width == 8 && texture.height == 4)
                 #expect(renderer.images.isEmpty)
+                let synchronous = try #require(renderer.texture(src: src, assets: assets))
+                #expect(synchronous.width == texture.width && synchronous.height == texture.height)
                 return
             }
             try await Task.sleep(for: .milliseconds(10))

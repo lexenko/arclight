@@ -17,6 +17,7 @@ project format; older projects keep loading.
 - Open looks draw from different families of techniques. Typography, data and product films get specific
   checks for legibility, quantities and the action that demonstrates the product.
 - Fixed single-scene `render_frames` requests with `time` returning a default sequence instead of the requested frame.
+- Fixed some indexed PNGs appearing in the asset browser but disappearing on the canvas and in exports.
 
 ## [0.2.0-beta.1] - 2026-12-22
 
