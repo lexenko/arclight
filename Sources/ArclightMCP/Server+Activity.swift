@@ -78,6 +78,9 @@ extension MCPServer {
             return "resolve note \(a["id"]?.string ?? "?")" + (a["reply"]?.string.map { " — \($0)" } ?? "")
         case "project_get": return "read project summary"
         case "guide": return "read guide" + (a["topic"]?.string.map { " (\($0))" } ?? "")
+        case "asset_list":
+            if let images = a["preview"]?.array { return "preview \(images.count) project images" }
+            return "list project assets"
         case "asset_import": return "import " + URL(fileURLWithPath: a["path"]?.string ?? "").lastPathComponent
         case "asset_write": return "write asset " + (a["name"]?.string ?? "")
         case "symbol_save": return "save symbol " + (a["pack"]?.string ?? "") + "/" + (a["id"]?.string ?? "")

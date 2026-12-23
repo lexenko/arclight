@@ -7,8 +7,15 @@ extension MCPServer {
         Tool(
             name: "asset_list",
             description:
-                "Project files, raster dimensions, recorded origin and scene usage. Pass one name for visible bounds [x,y,w,h] in source pixels from top left.",
-            schema: schema(["name": prop("string"), "offset": prop("integer", "Next page start")]),
+                "Project files, dimensions, origin and scene usage. Pass name for visible bounds [x,y,w,h] from top left, or preview for an ordered image sheet without creating a scene.",
+            schema: schema([
+                "name": prop("string"), "offset": prop("integer", "Next page start"),
+                "preview": prop(
+                    "array", "Project image filenames in viewing order. Omit name and offset.",
+                    extra: [
+                        "items": prop("string"), "minItems": 1, "maxItems": .number(Double(ContactSheet.maxFrames)),
+                    ]),
+            ]),
             readOnly: true
         ) { [unowned self] args in
             let store = try requireStore()
@@ -29,6 +36,18 @@ extension MCPServer {
                 else { return false }
                 return info.isRegularFile == true && info.isSymbolicLink == false
             }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+            if let preview = args["preview"] {
+                guard args["name"] == nil, args["offset"] == nil, let names = preview.array,
+                    (1...ContactSheet.maxFrames).contains(names.count)
+                else { throw ToolError("Use preview alone with 1–\(ContactSheet.maxFrames) project image names.") }
+                // Only open URLs from the filtered inventory, never a caller-supplied path.
+                return try assetSheet(
+                    names.map { value in
+                        guard let name = value.string, let url = files.first(where: { $0.lastPathComponent == name })
+                        else { throw ToolError("No such project image: \(compactJSON(value))") }
+                        return url
+                    })
+            }
             if requested != nil && files.isEmpty { throw ToolError("No such project asset") }
             var usage = [String: Set<String>]()
             for scene in store.scenes.values {
@@ -52,8 +71,32 @@ extension MCPServer {
     }
 }
 
+private let rasterExtensions: Set<String> = ["png", "jpg", "jpeg", "webp", "heic", "tif", "tiff", "gif"]
+
+private func assetSheet(_ urls: [URL]) throws -> [JSONValue] {
+    let edge = urls.count == 1 ? 768 : urls.count <= 4 ? 512 : urls.count <= 9 ? 400 : 300
+    let options: [CFString: Any] = [
+        kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+        kCGImageSourceThumbnailMaxPixelSize: edge,
+    ]
+    let thumbnails = try urls.map { url in
+        guard rasterExtensions.contains(url.pathExtension.lowercased()),
+            let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+            let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        else { throw ToolError("Cannot preview project image \(compactJSON(url.lastPathComponent))") }
+        return image
+    }
+    let labels = urls.indices.map { String($0 + 1) }
+    let sheet = try ContactSheet.tile(thumbnails, labels: labels)
+    guard let jpeg = ContactSheet.jpeg(sheet, quality: 0.88) else { throw ToolError("Cannot encode asset preview") }
+    let legend = urls.indices.map { "\(labels[$0])  \(compactJSON(urls[$0].lastPathComponent))" }
+    return text(legend.joined(separator: "\n")) + [
+        ["type": "image", "mimeType": "image/jpeg", "data": .string(jpeg.base64EncodedString())]
+    ]
+}
+
 func rasterSummary(_ url: URL, inspect: Bool = true) -> String {
-    guard ["png", "jpg", "jpeg", "webp", "heic", "tif", "tiff", "gif"].contains(url.pathExtension.lowercased()),
+    guard rasterExtensions.contains(url.pathExtension.lowercased()),
         let source = CGImageSourceCreateWithURL(url as CFURL, nil),
         let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
         let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int,

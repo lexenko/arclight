@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import ImageIO
 import Testing
 
 @testable import ArclightCore
@@ -31,6 +32,49 @@ struct AssetInventoryTests {
         #expect(try run("asset_list", ["name": "sprite.png"]).contains("bounds=[3,1,5,3]"))
         #expect(throws: (any Error).self) { try run("asset_list", ["name": "../project.json"]) }
         #expect(throws: (any Error).self) { try run("asset_list", ["name": "link.png"]) }
+    }
+
+    @Test func previewUsesOnlyLocalRasterAssetsInRequestedOrderWithoutEditing() throws {
+        let project = try TempProject(scenes: [ArclightCore.Scene(id: "main")])
+        defer { project.remove() }
+        let assets = project.store.assetsURL
+        let context = try #require(ImageData.context(1600, 800))
+        for (i, name) in ["light.png", "dark.png"].enumerated() {
+            context.setFillColor(CGColor(gray: i == 0 ? 1 : 0, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: 1600, height: 800))
+            let data = try #require(context.makeImage().flatMap(ImageData.png))
+            try data.write(to: assets.appendingPathComponent(name))
+        }
+        try FileManager.default.createSymbolicLink(
+            at: assets.appendingPathComponent("alias.png"),
+            withDestinationURL: assets.appendingPathComponent("light.png"))
+        try Data("invalid".utf8).write(to: assets.appendingPathComponent("broken.png"))
+        let server = MCPServer(projectPath: project.url.path, chat: true)
+        let tool = try #require(server.advertisedTools().first { $0.name == "asset_list" })
+        #expect(tool.readOnly)
+        let blocks = try tool.run(["preview": ["dark.png", "light.png"]])
+        #expect(blocks.count == 2)
+        #expect(blocks.first?["text"]?.string == "1  \"dark.png\"\n2  \"light.png\"")
+        let bytes = try #require(blocks.last?["data"]?.string.flatMap { Data(base64Encoded: $0) })
+        let source = try #require(CGImageSourceCreateWithData(bytes as CFData, nil))
+        let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        #expect(image.width <= ContactSheet.maxReturnEdge && image.height <= ContactSheet.maxReturnEdge)
+        let pixels = try #require(ImageData.context(image.width, image.height))
+        pixels.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let middle = try #require(
+            pixels.data?.advanced(by: pixels.bytesPerRow * (image.height / 2)).assumingMemoryBound(to: UInt8.self))
+        #expect(middle[image.width] < 15 && middle[3 * image.width] > 240)
+        let invalid: [JSONValue] = [
+            [], ["../dark.png"], ["alias.png"], ["broken.png"], ["missing.png"], [false],
+            .array(Array(repeating: "dark.png", count: ContactSheet.maxFrames + 1)),
+        ]
+        for names in invalid {
+            #expect(throws: ToolError.self) { try tool.run(["preview": names]) }
+        }
+        #expect(throws: ToolError.self) { try tool.run(["preview": ["light.png"], "name": "light.png"]) }
+        let saved = try ProjectStore(url: project.url)
+        #expect(saved.scenes == project.store.scenes)
+        #expect(saved.previewDrafts.isEmpty)
     }
 
     @Test func conflictPreservesImageAndConcurrentChange() throws {

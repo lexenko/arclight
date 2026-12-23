@@ -33,6 +33,7 @@ enum ChatToolNames {
         "project_get": ("Reading the project", "Read the project"),
         "editor_state": ("Looking at the editor", "Looked at the editor"),
         "reference_analyze": ("Studying the reference", "Studied the reference"),
+        "asset_list": ("Checking project assets", "Checked project assets"),
         "asset_import": ("Importing a file", "Imported a file"),
         "theme_set": ("Setting the theme", "Set the theme"),
         "theme_apply": ("Applying the theme", "Applied the theme"),
