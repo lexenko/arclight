@@ -90,6 +90,16 @@ private func boxScene(_ id: String, x: Double = 200, y: Double = 150) -> Scene {
         #expect(caption.contains("a rev") && caption.contains("t=0.5"))
     }
 
+    @Test func exactTimeReturnsOnlyTheRequestedFrame() throws {
+        let (sv, p) = try server([boxScene("a")])
+        defer { p.remove() }
+        let out = try run(sv, ["scene": "a", "time": 0.375, "scale": 0.25])
+        let caption = try #require(out.last?["text"]?.string)
+        #expect(caption.split(separator: "\n").first?.hasSuffix("at t=0.375") == true)
+        let sequence = try run(sv, ["scene": "a", "time": 0, "times": [0.1, 0.2], "scale": 0.25])
+        #expect(sequence.last?["text"]?.string?.contains("at t=0.1, 0.2") == true)
+    }
+
     @Test func returnedSheetIsCappedButSavedFileKeepsFullResolution() throws {
         let (sv, p) = try server([boxScene("a")])
         defer { p.remove() }

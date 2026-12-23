@@ -210,6 +210,12 @@ import Testing
         card.options.append(.init(id: "b", title: "Other", visual: .init(scene: "other", times: [0, 1, 2, 3])))
         let pair = try #require(VisualReview(card, brief: ""))
         #expect(try pair.reading(perFrame) == ["a → b", "c → d → e → f"])
+        #expect(pair.readingSchema["properties"]?["details"]?["minItems"]?.double == 6)
+        let details = try pair.reading(
+            #"{"details":["","rope","","fish","",""],"readings":["first","second"]}"#)
+        #expect(details == ["Image 2 detail: rope\nfirst", "Image 4 detail: fish\nsecond"])
+        let partial = try pair.reading(#"{"details":["stray"],"readings":["first","second"]}"#)
+        #expect(partial == ["first", "second"])
         #expect(throws: VisualReview.Failure.invalid) { try pair.reading(#"{"sequence":"One only"}"#) }
     }
 

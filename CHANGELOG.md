@@ -8,6 +8,16 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
+### Art direction
+
+- Chat now shows the assistant a close-up of newly generated artwork on generation or native import. It can
+  check the source before placing it, including proportions and details that suggest the wrong subject.
+- Independent review checks local shapes before reading the scene as a whole. It compares the first
+  impression with the brief and checks the construction of factual illustrations.
+- Open looks draw from different families of techniques. Typography, data and product films get specific
+  checks for legibility, quantities and the action that demonstrates the product.
+- Fixed single-scene `render_frames` requests with `time` returning a default sequence instead of the requested frame.
+
 ## [0.2.0-beta.1] - 2026-12-22
 
 This first 0.2 beta focuses on the picture. The new sound design workflow is planned for a later beta.

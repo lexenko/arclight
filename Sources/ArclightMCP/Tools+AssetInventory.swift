@@ -3,6 +3,20 @@ import Foundation
 import ImageIO
 
 extension MCPServer {
+    // The write already succeeded. A preview failure must never trigger a second paid generation.
+    func generatedArtwork(_ report: String, at url: URL) -> [JSONValue] {
+        guard chat else { return text(report) }
+        guard let info = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+            info.isRegularFile == true, info.isSymbolicLink == false,
+            let image = try? assetPreview([url], labels: [])
+        else {
+            return text(
+                report
+                    + "\nSaved without preview. Inspect with asset_list before use. Do not regenerate just to preview.")
+        }
+        return text(report + "\n" + ArtDirection.sourceCheck) + [image]
+    }
+
     func assetListTool() -> Tool {
         Tool(
             name: "asset_list",
@@ -74,6 +88,12 @@ extension MCPServer {
 private let rasterExtensions: Set<String> = ["png", "jpg", "jpeg", "webp", "heic", "tif", "tiff", "gif"]
 
 private func assetSheet(_ urls: [URL]) throws -> [JSONValue] {
+    let labels = urls.indices.map { String($0 + 1) }
+    let legend = urls.indices.map { "\(labels[$0])  \(compactJSON(urls[$0].lastPathComponent))" }
+    return text(legend.joined(separator: "\n")) + [try assetPreview(urls, labels: labels)]
+}
+
+private func assetPreview(_ urls: [URL], labels: [String]) throws -> JSONValue {
     let edge = urls.count == 1 ? 768 : urls.count <= 4 ? 512 : urls.count <= 9 ? 400 : 300
     let options: [CFString: Any] = [
         kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
@@ -86,13 +106,9 @@ private func assetSheet(_ urls: [URL]) throws -> [JSONValue] {
         else { throw ToolError("Cannot preview project image \(compactJSON(url.lastPathComponent))") }
         return image
     }
-    let labels = urls.indices.map { String($0 + 1) }
     let sheet = try ContactSheet.tile(thumbnails, labels: labels)
     guard let jpeg = ContactSheet.jpeg(sheet, quality: 0.88) else { throw ToolError("Cannot encode asset preview") }
-    let legend = urls.indices.map { "\(labels[$0])  \(compactJSON(urls[$0].lastPathComponent))" }
-    return text(legend.joined(separator: "\n")) + [
-        ["type": "image", "mimeType": "image/jpeg", "data": .string(jpeg.base64EncodedString())]
-    ]
+    return ["type": "image", "mimeType": "image/jpeg", "data": .string(jpeg.base64EncodedString())]
 }
 
 func rasterSummary(_ url: URL, inspect: Bool = true) -> String {

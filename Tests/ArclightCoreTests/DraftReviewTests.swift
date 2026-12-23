@@ -13,6 +13,7 @@ import Testing
         #expect(system.contains(ArtDirection.motion))
         #expect(ArtDirection.guide.contains(ArtDirection.motion))
         #expect(ArtDirection.guide.contains(ArtDirection.artwork))
+        #expect(ArtDirection.guide.contains(ArtDirection.sourceCheck))
         #expect(!system.contains("guide(\"patterns\")"))
         #expect(Guide.topic("patterns") != nil)
         #expect(Guide.topic("art_direction") == ArtDirection.guide)

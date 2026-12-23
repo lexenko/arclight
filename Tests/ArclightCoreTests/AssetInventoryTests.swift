@@ -7,6 +7,40 @@ import Testing
 @testable import ArclightMCP
 
 struct AssetInventoryTests {
+    @Test(arguments: [true, false])
+    func generatedSourceProofIsChatOnly(chat: Bool) throws {
+        let project = try TempProject(scenes: [ArclightCore.Scene(id: "shot")])
+        defer { project.remove() }
+        let server = MCPServer(projectPath: project.url.path, chat: chat)
+        let provider = FakeProvider()
+        server.imageProviderOverride = provider
+        let tool = try #require(server.tools.first { $0.name == "image_generate" })
+        let blocks = try tool.run(["prompt": "test", "place": false])
+        #expect(provider.calls.count == 1)
+        #expect(blocks.count == (chat ? 2 : 1))
+        #expect(blocks.first?["text"]?.string?.contains(ArtDirection.sourceCheck) == chat)
+        guard chat else { return }
+        let bytes = try #require(blocks.last?["data"]?.string.flatMap { Data(base64Encoded: $0) })
+        let source = try #require(CGImageSourceCreateWithData(bytes as CFData, nil))
+        let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        #expect(max(image.width, image.height) <= 768)
+        let missing = project.store.assetsURL.appendingPathComponent("missing.png")
+        let fallback = server.generatedArtwork("saved", at: missing)
+        #expect(fallback.count == 1 && fallback.first?["text"]?.string?.contains("saved") == true)
+    }
+
+    @Test func ordinaryImageImportDoesNotAttachPixels() throws {
+        let project = try TempProject(scenes: [ArclightCore.Scene(id: "shot")])
+        defer { project.remove() }
+        let server = MCPServer(projectPath: project.url.path, chat: true)
+        let tool = try #require(server.tools.first { $0.name == "asset_import" })
+        let file = project.url.appendingPathComponent("reference.png")
+        try #require(ImageData.png(FakeProvider().solid(32, 16, 1, 0, 0))).write(to: file)
+        let blocks = try tool.run(["path": .string(file.path)])
+        #expect(blocks.count == 1)
+        #expect(blocks.first?["text"]?.string?.contains("reference.png 32x16") == true)
+    }
+
     @Test func inspectCutoutAndReferences() throws {
         var scene = ArclightCore.Scene(id: "first")
         scene.nodes = [Node(id: "art", type: "image", props: ["src": .value("sprite.png")])]

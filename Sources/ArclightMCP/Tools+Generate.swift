@@ -349,7 +349,7 @@ extension MCPServer {
                     )
                 }
             }
-            return text(report)
+            return generatedArtwork(report, at: s.assetsURL.appendingPathComponent(r.asset))
         }
     }
 

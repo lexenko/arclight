@@ -45,7 +45,7 @@ extension MCPServer {
                     "string",
                     "Native 1:1 crop around a 2D node or group. Large objects show the center, up to \(ContactSheet.maxInspectionEdge) px per side."
                 ),
-                "time": prop("number", "Second for region/focus (default: first time)"),
+                "time": prop("number", "Single second for a scene or detail crop. For a sequence use times."),
             ]), readOnly: true
         ) { [unowned self] a in
             let s = try requireStore()
@@ -117,7 +117,7 @@ extension MCPServer {
         -> [JSONValue]
     {
         let scene = try s.scene(try a.str("scene"))
-        var times = a["times"]?.doubles ?? []
+        var times = a["times"]?.doubles ?? a["time"]?.double.map { [$0] } ?? []
         if times.isEmpty { times = defaultTimes(scene) }
         let remaining = times.dropFirst(Self.singleSheetLimit)
         times = Array(times.prefix(Self.singleSheetLimit))
@@ -381,6 +381,7 @@ extension MCPServer {
                 throw ToolError("no file at \(src.path)")
             }
             var name = try a["name"]?.string.map { try SafeName.fileName($0) }
+            let generated = chat && AuthorizationPolicy.imageSession(for: src) != nil
             src = try authorization.externalFile(src, in: s, importing: true)
             if a["replace"]?.bool == true {
                 let destination = name ?? src.lastPathComponent
@@ -414,7 +415,10 @@ extension MCPServer {
                 )
             }
             guard Mesh.extensions.contains(src.pathExtension.lowercased()) else {
-                return text("src: " + n + rasterSummary(s.assetsURL.appendingPathComponent(n)))
+                let imported = s.assetsURL.appendingPathComponent(n)
+                let report = "src: " + n + rasterSummary(imported)
+                guard generated else { return text(report) }
+                return generatedArtwork(report, at: imported)
             }
             let mesh = try Mesh.load(s.assetsURL.appendingPathComponent(n))
             return text("src: \(n)\n\(mesh.summary)")

@@ -7,34 +7,40 @@ public enum ArtDirection {
         For new figurative illustration, anatomy, organic detail or photographic material, use an allowed \
         image generator for the subject even in the first draft. Prefer native image_gen \
         when available. Import its saved path via asset_import. Never re-encode or retry after access is denied. \
-        Group only parts that keep a fixed pose. Request transparent cutouts for \
-        independently moving subjects. Build type, precise diagrams and continuous geometry with editor layers. \
+        For factual subjects, describe the major shapes, relative sizes and connections in the image prompt \
+        before the finish. Leave out uncertain internal detail. Separate magnified views from the whole. \
+        Keep independently moving parts separate. For related cutouts at similar scale, request one transparent \
+        sheet with generous gutters and crop each part on its own layer. Keep hero details at full resolution. \
+        Build type, precise diagrams and continuous geometry with editor layers. \
         Reserve SVG for graphic shapes, patterns or requested vector work. Never approximate complex subjects \
         with piles of primitives or hand-coded paths. If generation is unavailable or disallowed, simplify the \
         staging to something you can execute beautifully or ask for a source. Respect explicit media, privacy \
         and cost limits. Never switch to a paid service without approval.
         """
 
+    public static let sourceCheck = """
+        Check the source before staging it. Ignore its filename. Look at edge shapes and internal details in \
+        isolation. What do they resemble? If a distracting likeness competes with the subject, change the \
+        shapes causing it. Trace the functional parts, their connections and relative scale. For factual \
+        art, prefer a supplied reference and simplify uncertain detail. If texture hides invented features, \
+        repeated motifs replace anatomy or the material reads wrong, replace or simplify the source. Preserve \
+        intentional abstraction. Do not spend a paid request on a retry without approval.
+        """
+
     public static let motion = """
-        For a narrated sequence, stage the opening from the viewer’s point of view. What question or \
-        feeling does the first line set up? What visible action puts us in that role before the answer \
-        arrives? Save later details for the words that give them meaning. Let the voice and image do \
-        different work. Use brief labels for essential names or quantities when permitted. Let action \
-        explain the relationship. Respect explicit text constraints. Avoid transcribing narration unless requested.
-        For motion, design the change first. What can the viewer discover only as time passes? Which \
-        familiar shortcut would hide the hard part? Pick the instant most likely to look fake. If a pose, \
-        surface or environment depends on detail you cannot sustain, try another viewpoint, a graphic \
-        interpretation or the visible consequence. Preserve required subjects. Before adding a performer, \
-        ask what the object alone could express. Let an optional actor stay offscreen when the result tells \
-        us what they did. A rigid photographic cutout cannot act, flex or change perspective. \
-        Before generating, decide what must move relative to what. Keep those parts out of the same \
-        image. For an enabled Look stage, show the event happening in a loop with three review times. \
-        Reserve stills for static choices and still requests. Can the viewer follow the action without \
-        captions or a zoom? For a transformation, decide what must stay intact, what changes and when \
-        the result becomes legible. Tie dependent parts to the same progress or contact point. Show the \
-        cause during the action. For comparisons, establish each identity before they interact. Can you \
-        still tell which is which and trace what changed into the final result? Keep this event consistent across treatments. \
-        Change the staging, viewpoint or material to explore a different look.
+        Decide what changes on screen before choosing a style. Use the medium that makes that change clear. \
+        For typography, animate the letterforms, spacing or line breaks to enact the words. Keep exact copy \
+        editable and allow a clean read. For data, preserve units and baselines. Follow the same marks through \
+        the change and verify the final values. For a product, reveal a distinctive feature in use. Protect its \
+        silhouette, proportions and brand details. Use only the advice relevant to this commission.
+        For narration, what does the first line make us expect? Stage that experience before revealing the answer. \
+        Represent elapsed time through visible consequences or a change in a recurring action. Let the voice \
+        carry facts where appropriate. Use concise names or quantities when helpful and permitted.
+        Test the least convincing instant. A rigid cutout cannot flex or turn in depth. Change viewpoint, use \
+        separate poses or reveal the consequence instead. Keep optional performers offscreen if the object \
+        tells the story. Tie related motion to one contact or progress value. For an enabled Look, test a \
+        single action in a playable loop at three times. Keep static choices still. Carry each subject’s \
+        identity through comparisons. Follow the change into its result.
         """
 
     public static let standard = """
@@ -49,8 +55,8 @@ public enum ArtDirection {
 
     public static let guide = """
         # Motion art direction
-        Honour the brief, references and approved work. Find a specific visual idea for this moment. \
-        Decide which silhouette the viewer should recognise first. Remove anything that competes with it.
+        Honour the brief, references and approved work. Decide where the eye lands first and where it goes next. \
+        What would be lost if you replaced the subject with an unrelated one? If nothing, rethink the action.
         \(motion)
         \(artwork)
 
@@ -62,10 +68,8 @@ public enum ArtDirection {
         descriptions match, restage one. Change the viewer’s position, reveal or cause of the next shot. \
         Respect requested comparisons and fixed action.
 
-        Inspect every result at viewing size and close up. Trace edges, overlaps, joints, contacts and repeated \
-        structures. Would you believe the weight, grip, light and scale without the finish? Distrust \
-        convincing texture on unconvincing construction. Replace a failing asset or change technique \
-        before presenting. Carry the approved artwork through the cuts. Check that the audience can see each change without captions.
+        \(sourceCheck)
+        Inspect at viewing size and close up. Carry approved artwork through the cuts. Verify the action without captions.
         """
 
     public static let stillReview = """
@@ -81,12 +85,9 @@ public enum ArtDirection {
         """
 
     public static let sequenceReview = """
-        Read the pictures without captions. What other story could a stranger see? Compare the opening \
-        promise to the last shot. Trace each side of any comparison through the change. Can a viewer \
-        identify the result and how it came about? Preserve deliberate ambiguity and repetition. Restage interchangeable or misleading \
-        shots. Check the riskiest transition on both sides in one sheet. Trace what must stay continuous. \
-        If a fix breaks another beat, change the construction. Extra samples are allowed. Reuse this sheet \
-        for ask_choice if it covers the proposed times in order and the draft has not changed.
+        What does the opening promise? Check the result and trace what changed. Include the crucial instant \
+        and its neighbours. For distinct pulses include the reset. For type or data verify the actual words \
+        and quantities. Reuse this sheet for ask_choice when it covers the proposed times in order.
         """
 }
 
@@ -98,9 +99,10 @@ extension ArtDirection {
         if !exploreLooks {
             return """
                 <creative_direction>
-                For a new film only where art direction is open. First decide what the audience must see. \
-                For a sequence, build the idea around this constraint: \(start.story)
-                Carry one visual language through the cuts: \(start.technique).
+                Optional study for a new, open film. Skip suggestions that distract from the content. \
+                When the subject is type, information or a product, start from its own behaviour.
+                Narrative study: \(start.story)
+                Possible visual language: \(start.technique).
                 Camera study: \(start.viewpoint)
                 Colour study: \(start.colour)
                 Override any part that conflicts with the brief, references, clarity or approved decisions. \
@@ -111,7 +113,8 @@ extension ArtDirection {
         return """
             <creative_direction>
             Optional starting points for a new, open commission. First decide what the audience must see. \
-            Keep only ideas that serve it. User requests, references and approved choices always win.
+            User requests, references and approved choices always win. For type, data and products let the \
+            subject dictate the medium. Treat these studies as optional even when the palette is open.
             For open colour, develop the first look with this relationship: \(start.colour)
             Give a second look a different relationship: \(start.otherColour)
             Carry the selected relationship into generation prompts and the rendered scene. If the brief \
@@ -139,17 +142,27 @@ extension ArtDirection {
 
     static func study(for conversation: String) -> Study {
         // Describe how to construct the image, leaving the subject and palette to the commission.
-        let materials = [
-            "wood engraving. Start with a solid dark block. Cut tapering slivers of bare paper around the form, bending the cuts with its muscles and planes. Reserve uncut black",
-            "paper theatre. Model depth with folded planes of coloured card, glimpses of the pale cut edge and cast shadows that widen with the gap to the next plane",
-            "charcoal. Mass broad rubbed shadows on a luminous page. Lift the lights with an eraser, lose edges in the atmosphere and sharpen only the point of action",
-            "a photographic negative. Make the objects block the light. Leave bone-white silhouettes with translucent internal structures, soft penumbras and sharp contact edges on a deep single-colour field",
-            "a pen study on tracing paper. Build volume from fine searching contours and translucent cutaways. Leave most of the sheet bare. Spend one spot ink on the action",
-            "a miniature clay set. Sculpt rounded, slightly uneven volumes with indentations and seams. Use broad reflected light and the deep shadow where forms touch",
-            "opaque gouache. Block in a few luminous colour masses. Turn surfaces with broken, interlocking strokes of neighbouring hues. Let a contrasting underpainting show through the gaps",
-            "a broad ink brush. Let each mark run from saturated pressure to a split dry tip. Leave gaps for the eye to close. Give untouched space a strong shape",
-            "coloured pencil on toned stock. Build every shadow from crossing strokes of different hues. Burnish small highlights and leave the ground visible in midtones",
-            "watercolour. Stack translucent stains on white, pool pigment against irregular edges, let wet shapes bleed together and reserve untouched paper for light",
+        let families = [
+            [
+                "optical photography. Reveal a surface through a moving specular reflection, then resolve its full silhouette",
+                "documentary montage. Cut from an observed detail to an unexpected wide view. Match the direction of movement across the cut",
+                "a photographic negative. Let objects block light. Use translucent internal detail and sharp contact edges",
+            ],
+            [
+                "dimensional studio design. Light a continuous floor and wall. Use cast shadows to show altitude and contact",
+                "miniature clay. Sculpt rounded volumes and fine seams. Change poses on decisive beats",
+                "paper theatre. Separate folded planes with cut edges and shadows that widen with distance",
+            ],
+            [
+                "geometric abstraction. Work with solid positive and negative shapes. Let the action redraw the boundary",
+                "editorial graphics. Anchor the composition to one strong axis. Let a change of scale shift the hierarchy",
+                "technical drafting. Use precise line weights and an aligned cutaway to reveal hidden relationships",
+            ],
+            [
+                "wood engraving. Bend tapering cuts around the form. Let bare paper carry the light",
+                "opaque gouache. Turn surfaces with interlocking strokes. Let an underpainting show through gaps",
+                "charcoal. Lift light out of rubbed shadows and sharpen only the point of action",
+            ],
         ]
         let viewpoints = [
             "Open in extreme close-up at the point of contact. Reveal the surrounding world later.",
@@ -197,16 +210,18 @@ extension ArtDirection {
             "Let a material resist a force, yield abruptly, then settle with a visible consequence.",
         ]
         var seed = conversation.utf8.reduce(UInt64(0)) { ($0 &* 31) &+ UInt64($1) }
-        func pick(_ choices: [String]) -> String {
+        func pick<T>(_ choices: [T]) -> T {
             let count = UInt64(choices.count)
             let index = Int(seed % count)
             seed /= count
             return choices[index]
         }
-        let technique = pick(materials)
+        // Pick the process first so a large collection of drawing techniques cannot dominate both looks.
+        let family = pick(families)
+        let technique = pick(family)
         let viewpoint = pick(viewpoints)
         let light = pick(lighting)
-        let alternative = pick(materials.filter { $0 != technique })
+        let alternative = pick(pick(families.filter { $0 != family }))
         let story = pick(stories)
         let colour = pick(colours)
         let otherColour = pick(colours.filter { $0 != colour })

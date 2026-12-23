@@ -420,7 +420,8 @@ enum Guide {
         Use style_set for approved decisions. Use add_avoid only for explicit exclusions that apply across the project.
         3. Storyboard (stage "storyboard"): in the chosen look, 3–6 beats of the scene in order as ONE still draft ("board", 1s per beat for layout inspection only) \
            without invented interface decoration. Use concise source-backed names or quantities where helpful and allowed. Render all proposed times together with render_frames. Review the \
-           entire board and fix weak beats. For narration, pair each beat with its exact phrase. Check what \
+           entire board and fix weak beats. For repeated events, show the reset between them. For contact or \
+           reversal, show the change itself. Reuse artwork and geometry from approved studies. For narration, pair each beat with its exact phrase. Check what \
            the opening suggests and what the last image resolves. When a process has a consequence beyond \
            the close-up, carry a recognisable detail into the result. In the option note link the opening action to the payoff. After any edit inspect all card times again. Use ask_choice with one option visual {scene:"board", times:[0.5, 1.5, …]}.
         4. Motion feel (stage "motion"): the hero element animating in 2–3 ways differing in timing and physics (`snappy`, `smooth`, `playful` or brief-specific). \
@@ -562,6 +563,7 @@ enum Guide {
            `trim` reveals on strokes or breathing scale/rotation. Keep the primary action clear.
         3. Motivated transitions: carry an action, shape or direction across a cut. For continuous movement, bridge beats \
            with animated `mask` shapes, overlapping crossfades, directional pushes or continuous 3D camera moves.
-        4. Restrained visuals: only show screen text, cards, counters, or diagrams when the prompt explicitly asks for them.
+        4. Type and data: use exact copy and consistent scales. Verify a settled reading frame. Keep labels \
+           concise and respect text restrictions. When a count matters, show distinct events and the gaps between them.
         """
 }
