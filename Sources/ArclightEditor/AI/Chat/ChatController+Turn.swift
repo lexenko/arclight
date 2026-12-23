@@ -2,12 +2,39 @@ import ArclightCore
 import Foundation
 
 extension ChatController {
+    static let allowImages = ChatApproval.Option(
+        id: "allow_chat_images", name: "Allow images for this chat", kind: "allow_session")
+
+    func presentEditorApproval(_ request: ChatApproval, reply: @escaping EditorApproval.Reply) {
+        guard running, !stopping, transcript.pendingApproval == nil, approvalReply == nil else {
+            reply(false)
+            return
+        }
+        var card = request
+        card.imageSession = nil
+        var scope: ImageScope?
+        if kind == .codex, let session = request.imageSession, session == transcript.cliSession {
+            scope = ImageScope(chat: id, session: session)
+            if allowedImages == scope { reply(true); return }
+            card.options.append(Self.allowImages)
+        }
+        approvalReply = (card.id, reply, scope)
+        replay([.approval(card)])
+    }
+
     func resolve(_ approval: ChatApproval, option: ChatApproval.Option?) {
         guard running, transcript.pendingApproval?.id == approval.id else { return }
         transcript.resolveApproval(approval.id, option: option)
-        if let (id, reply) = approvalReply, id == approval.id {
+        if let pending = approvalReply, pending.id == approval.id {
             approvalReply = nil
-            reply(option?.id == "allow")
+            if option == Self.allowImages, let scope = pending.images, scope.chat == id,
+                scope.session == transcript.cliSession, kind == .codex
+            {
+                allowedImages = scope
+                pending.reply(true)
+            } else {
+                pending.reply(option?.id == "allow")
+            }
         } else {
             backend?.resolveApproval(approval.id, option: option?.id)
         }
@@ -43,6 +70,7 @@ extension ChatController {
         let changed = !transcript.history.isEmpty && transcript.historyDestination != destination
         transcript.historyDestination = destination
         if changed || (lastKind != nil && lastKind != kind) {
+            allowedImages = nil
             transcript.cliSession = nil
             transcript.history = []
             limits = nil
@@ -103,11 +131,8 @@ extension ChatController {
         ].compactMap { $0 }.joined(separator: "\n")
         editorApproval = EditorApproval(project: project) { [weak self] card, reply in
             DispatchQueue.main.async {
-                guard let self, self.running, !self.stopping, self.transcript.pendingApproval == nil,
-                    self.approvalReply == nil
-                else { reply(false); return }
-                self.approvalReply = (card.id, reply)
-                self.replay([.approval(card)])
+                guard let self else { reply(false); return }
+                self.presentEditorApproval(card, reply: reply)
             }
         }
         let server = tools
@@ -144,7 +169,7 @@ extension ChatController {
         guard running else { return }
         stopping = true
         liveTokensPerSecond = nil
-        approvalReply?.1(false)
+        approvalReply?.reply(false)
         approvalReply = nil
         editorApproval = nil
         task?.cancel()
@@ -198,7 +223,7 @@ extension ChatController {
     private func finish(_ error: Error?) {
         DispatchQueue.main.async { [self] in
             drain()
-            approvalReply?.1(false)
+            approvalReply?.reply(false)
             approvalReply = nil
             editorApproval = nil
             transcript.endThinking()

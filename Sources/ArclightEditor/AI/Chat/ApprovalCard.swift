@@ -17,12 +17,15 @@ struct ApprovalCard: View {
                 Spacer(minLength: 0)
             }
             .foregroundStyle(UI.ai)
+            let images = ChatController.allowImages
+            let canAllowImages = approval.options.contains(images)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(approval.tool)
+                Text(canAllowImages ? "Import generated image?" : approval.tool)
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
                     .foregroundStyle(UI.text)
-                Text("wants to run")
-                    .font(UI.small).foregroundStyle(UI.dim)
+                if !approval.id.hasPrefix("native-") {
+                    Text("wants to run").font(UI.small).foregroundStyle(UI.dim)
+                }
             }
             if !approval.detail.isEmpty {
                 Text(approval.detail)
@@ -38,9 +41,17 @@ struct ApprovalCard: View {
             if resolved {
                 summary
             } else if waiting {
+                if canAllowImages {
+                    Text(
+                        "You can allow future imports of images generated in this chat until the project closes."
+                    )
+                    .font(UI.small).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
+                    Button(images.name) { chat.resolve(approval, option: images) }
+                        .buttonStyle(PillButtonStyle(primary: false))
+                }
                 HStack(spacing: 6) {
                     Spacer()
-                    ForEach(approval.options) { o in
+                    ForEach(approval.options.filter { $0 != images }) { o in
                         if o.allows {
                             Button(o.name) { chat.resolve(approval, option: o) }
                                 .buttonStyle(PillButtonStyle(primary: true))
@@ -58,7 +69,11 @@ struct ApprovalCard: View {
     }
 
     private var summary: some View {
-        let line = allowed ? "You allowed it." : (approval.answer == nil ? "Stopped before it ran." : "You denied it.")
+        let line =
+            allowed
+            ? (approval.answer == ChatController.allowImages.id
+                ? "You allowed generated image imports for this chat." : "You allowed it.")
+            : (approval.answer == nil ? "Stopped before it ran." : "You denied it.")
         return HStack(alignment: .top, spacing: 5) {
             Image(systemName: allowed ? "checkmark" : "xmark")
                 .font(.system(size: 9, weight: .bold))

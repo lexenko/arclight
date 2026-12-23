@@ -18,6 +18,7 @@ struct AuthorizationPolicy: Sendable {
         let operation: String
         let detail: String
         let project: String
+        var imageSession: String? = nil
     }
     var approve: @Sendable (Request) -> Bool = { _ in false }
     static let interactive = AuthorizationPolicy(approve: { nativeApproval($0) })
@@ -28,18 +29,36 @@ struct AuthorizationPolicy: Sendable {
                 request.capability == .paid ? "This sends data to fal.ai and charges the configured account. " : ""
             return EditorApproval.ask(
                 project: url, title: request.capability.rawValue,
-                detail: cost + request.operation + " · " + request.detail + " · " + request.project)
+                detail: cost + request.operation + " · " + request.detail + " · " + request.project,
+                imageSession: request.imageSession)
                 ?? nativeApproval(request)
         })
     }
 
-    func externalFile(_ file: URL, in store: ProjectStore, writing: Bool = false) throws -> URL {
+    // Only a real, directly generated PNG can be offered for a chat-scoped import grant.
+    static func imageSession(for file: URL, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> String? {
+        let folder = file.deletingLastPathComponent()
+        let session = folder.lastPathComponent
+        let name = file.deletingPathExtension().lastPathComponent
+        guard file.pathExtension == "png", name.hasPrefix("exec-"),
+            UUID(uuidString: String(name.dropFirst(5))) != nil, UUID(uuidString: session) != nil,
+            folder.deletingLastPathComponent().path == home.appendingPathComponent(".codex/generated_images").path,
+            PathGuard.resolvedPath(file) == file.path,
+            let attrs = try? FileManager.default.attributesOfItem(atPath: file.path),
+            attrs[.type] as? FileAttributeType == .typeRegular, attrs[.referenceCount] as? Int == 1
+        else { return nil }
+        return session
+    }
+
+    func externalFile(_ file: URL, in store: ProjectStore, writing: Bool = false, importing: Bool = false) throws -> URL
+    {
         let resolved = URL(fileURLWithPath: PathGuard.resolvedPath(file))
         if !PathGuard.isInside(resolved, root: store.url) {
             try authorize(
                 .init(
                     capability: writing ? .write : .read, operation: writing ? "Export" : "Read file",
-                    detail: resolved.path, project: store.url.lastPathComponent))
+                    detail: resolved.path, project: store.url.lastPathComponent,
+                    imageSession: importing && !writing ? Self.imageSession(for: file) : nil))
         }
         return resolved
     }

@@ -372,7 +372,7 @@ extension MCPServer {
                 throw ToolError("no file at \(src.path)")
             }
             var name = try a["name"]?.string.map { try SafeName.fileName($0) }
-            src = try authorization.externalFile(src, in: s)
+            src = try authorization.externalFile(src, in: s, importing: true)
             if a["replace"]?.bool == true {
                 let destination = name ?? src.lastPathComponent
                 try authorization.authorize(

@@ -45,7 +45,12 @@ import Foundation
     @ObservationIgnored var backend: ChatBackend?
     @ObservationIgnored var backendConfig: BackendIdentity?
     @ObservationIgnored var editorApproval: EditorApproval?
-    @ObservationIgnored var approvalReply: (String, EditorApproval.Reply)?
+    struct ImageScope: Equatable {
+        let chat: String
+        let session: String
+    }
+    @ObservationIgnored var allowedImages: ImageScope?
+    @ObservationIgnored var approvalReply: (id: String, reply: EditorApproval.Reply, images: ImageScope?)?
     @ObservationIgnored var sentContext: TurnContext?
     @ObservationIgnored var lastKind: ChatBackendKind?
     @ObservationIgnored var task: Task<Void, Never>?

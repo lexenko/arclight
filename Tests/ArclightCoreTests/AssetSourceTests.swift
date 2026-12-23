@@ -6,6 +6,32 @@ import Testing
 @testable import ArclightMCP
 
 @Suite(.serialized) struct AssetSourceTests {
+    @Test func imageScopeOnlyRecognizesDirectGeneratedFiles() throws {
+        let box = try TempProject()
+        defer { box.remove() }
+        let home = box.url.resolvingSymlinksInPath()
+        let session = UUID().uuidString.lowercased()
+        let folder = home.appendingPathComponent(".codex/generated_images/" + session)
+        let fm = FileManager.default
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("exec-\(UUID().uuidString).png")
+        try Self.pngData().write(to: file)
+        #expect(AuthorizationPolicy.imageSession(for: file, home: home) == session)
+        #expect(AuthorizationPolicy.imageSession(for: file, home: folder) == nil)
+        for name in ["image.png", "exec-invalid.png", "exec-\(UUID().uuidString).txt"] {
+            let other = folder.appendingPathComponent(name)
+            try fm.copyItem(at: file, to: other)
+            #expect(AuthorizationPolicy.imageSession(for: other, home: home) == nil)
+        }
+        let link = folder.appendingPathComponent("exec-\(UUID().uuidString).png")
+        try fm.createSymbolicLink(at: link, withDestinationURL: file)
+        #expect(AuthorizationPolicy.imageSession(for: link, home: home) == nil)
+        try fm.removeItem(at: link)
+        try fm.linkItem(at: file, to: link)
+        #expect(AuthorizationPolicy.imageSession(for: link, home: home) == nil)
+    }
+
+
     static let svg =
         ##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50" viewBox="0 0 100 50"><rect width="100" height="50" fill="#f00"/></svg>"##
 

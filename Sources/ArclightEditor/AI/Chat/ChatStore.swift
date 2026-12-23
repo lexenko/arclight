@@ -68,6 +68,7 @@ import Foundation
 
     func disconnect() {
         for chat in open.values {
+            chat.allowedImages = nil
             chat.flushAfterStop = false
             chat.pendingChoiceReply = nil
             let wasRunning = chat.running

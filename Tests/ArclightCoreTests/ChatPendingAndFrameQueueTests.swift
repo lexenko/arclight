@@ -106,6 +106,43 @@ struct FrameQueueTests {
 }
 
 @Suite(.serialized) struct ChatPendingReplyTests {
+    @Test @MainActor func imagePermissionRequiresAnExplicitChoiceAndMatchingLiveChat() throws {
+        let box = try TempProject()
+        defer { box.remove() }
+        let chat = ChatSettings.withOverrideURL(box.url.appendingPathComponent("chat-settings.json")) {
+            ChatSettings.backend = .codex
+            return ChatController(project: box.url)
+        }
+        chat.running = true
+        chat.transcript.cliSession = "session"
+        let result = LockedBox<Bool?>(nil)
+        let once = ChatApproval.Option(id: "allow", name: "Allow once", kind: "allow_once")
+        func ask(_ session: String?) -> ChatApproval? {
+            var card = ChatApproval(id: UUID().uuidString, tool: "Import", detail: "", options: [once])
+            card.imageSession = session
+            result.set(nil)
+            chat.presentEditorApproval(card) { result.set($0) }
+            return chat.transcript.pendingApproval
+        }
+        let first = try #require(ask("session"))
+        #expect(first.imageSession == nil)
+        chat.resolve(first, option: once)
+        #expect(result.get() == true)
+        let second = try #require(ask("session"))
+        #expect(second.options.contains(ChatController.allowImages))
+        chat.resolve(second, option: ChatController.allowImages)
+        #expect(ask("session") == nil)
+        #expect(result.get() == true)
+        for other in [nil, "another"] {
+            let card = try #require(ask(other))
+            #expect(card.options == [once])
+            chat.resolve(card, option: nil)
+            #expect(result.get() == false)
+        }
+        chat.transcript.id = UUID().uuidString
+        #expect(ask("session") != nil)
+    }
+
     private func makeController() throws -> (ChatController, TempProject) {
         let box = try TempProject("pending-reply")
         var t = ChatTranscript()
