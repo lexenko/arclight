@@ -102,3 +102,7 @@ A moving Look takes three increasing sample times. Extra render_frames calls can
 ## Open design decisions
 
 Keep public craft knowledge, project decisions and personal taste distinct. A future reference catalogue should retain provenance, attribution, permitted use and what each reference actually demonstrates. A future personal memory should retain the evidence and scope of each preference, allow inspection and deletion, and distinguish a tentative pattern from an explicit instruction. A single approved look is weak evidence of a lasting preference. Neither mechanism should silently rewrite the constitution.
+
+## Sound
+
+[Sound direction](Runtime/Tools/Guide/sound.md) routes to the listening and editing practices in [the sound guide](../docs/sound-design.md). The [Foley library](Practice/Library/Foley/README.md) is local media. The model gets descriptions and contact points on request. Only selected takes are copied into projects.

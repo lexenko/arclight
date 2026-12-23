@@ -114,7 +114,22 @@ enum AudioReviewPreparer {
             guard frameCount > 0, frameCount <= AVAudioFramePosition(AVAudioFrameCount.max) else {
                 throw ToolError("no audio samples in \(label) at \(Format.number(window.start))s")
             }
-            file.framePosition = max(0, min(startFrame, file.length))
+            if startFrame > 0 {
+                // Read forward for FLAC. Seeking inside a short stream can abort AVAudioFile.
+                if file.fileFormat.streamDescription.pointee.mFormatID == kAudioFormatFLAC {
+                    guard let scratch = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 16384) else {
+                        throw ToolError("couldn't allocate a decoder buffer")
+                    }
+                    var remaining = startFrame
+                    while remaining > 0 {
+                        try file.read(into: scratch, frameCount: AVAudioFrameCount(min(16384, remaining)))
+                        guard scratch.frameLength > 0 else { throw ToolError("unexpected end of audio") }
+                        remaining -= AVAudioFramePosition(scratch.frameLength)
+                    }
+                } else {
+                    file.framePosition = startFrame
+                }
+            }
             guard
                 let buffer = AVAudioPCMBuffer(
                     pcmFormat: format, frameCapacity: AVAudioFrameCount(frameCount))

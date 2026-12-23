@@ -234,7 +234,7 @@ extension MCPServer {
         Tool(
             name: "mix_check",
             description:
-                "Render and measure scene audio: post-FX LUFS/peaks, per-clip vs voice balance, speech overlap over the whole clip, clipping/buried/click issues, levels before and after mastering. One scene: full report. scenes:[ids] or [\"*\"]: compact failure-only batch plus cross-scene continuity (full:true for full reports). Run after every sound edit. image:true for a lane image (single scene).",
+                "Render and measure scene audio: post-FX LUFS/peaks, per-clip vs voice balance, speech overlap over the whole clip, clipping/buried/click issues, levels before and after mastering. One scene: full report. scenes:[ids] or [\"*\"]: compact failure-only batch plus cross-scene continuity (full:true for full reports). Run on the assembled mix and after corrections. image:true for a lane image (single scene).",
             schema: schema(
                 [
                     "scene": prop("string"),

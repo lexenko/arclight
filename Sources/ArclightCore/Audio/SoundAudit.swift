@@ -5,7 +5,7 @@ public enum SoundAudit {
     private static var phraseCache: [String: [ClosedRange<Double>]] = [:]
 
     public static func speechPhrases(_ scene: Scene, assets: URL?) -> [ClosedRange<Double>] {
-        guard let a = scene.audio, a.mute != true, !a.src.isEmpty else { return [] }
+        guard let a = scene.audio, a.role == nil || a.role == "voice", a.mute != true, !a.src.isEmpty else { return [] }
         let u = SceneAudio.url(a, assets: assets)
         let key = "\(u.path)|\(FileStamp.of(u.path))"
         lock.lock()
@@ -50,6 +50,42 @@ public enum SoundAudit {
         return Overlap(seconds: seconds.rounded(places: 2), overVoice: worst.map { $0.rounded(places: 1) })
     }
 
+    static func backgroundCompetition(
+        mix: Stereo, voice: Stereo, speech: [ClosedRange<Double>],
+        from: Double?, to: Double?
+    ) -> (delta: Double, time: Double)? {
+        let window = Int(0.4 * Stereo.rate)
+        let threshold = max(-60, Loudness.integrated(voice) - 12)
+        var result: (delta: Double, time: Double)?
+        for phrase in speech {
+            let start = max(phrase.lowerBound, from ?? 0)
+            let end = min(phrase.upperBound, to ?? mix.duration)
+            guard end - start >= 0.4 else { continue }
+            var i = Int((start * Stereo.rate).rounded())
+            let stop = min(mix.count, voice.count, Int((end * Stereo.rate).rounded()))
+            while i + window <= stop {
+                let range = i..<(i + window)
+                let spoken = Loudness.level(voice, range)
+                if spoken >= threshold {
+                    var energy = 0.0
+                    for j in range {
+                        let l = Double(mix.l[j] - voice.l[j])
+                        let r = Double(mix.r[j] - voice.r[j])
+                        energy += l * l + r * r
+                    }
+                    let difference = Loudness.lufs(energy / Double(window)) - spoken
+                    if difference > (result?.delta ?? -6) {
+                        result = (
+                            difference.rounded(places: 1), (Double(i + window / 2) / Stereo.rate).rounded(places: 2)
+                        )
+                    }
+                }
+                i += window / 2
+            }
+        }
+        return result
+    }
+
     public static let endingWindow = 0.35, endingMaxLength = 4.0, extremePitch = 12.0
 
     public static func crossScene(_ scenes: [Scene], assets: URL?) -> [String] {
@@ -75,6 +111,7 @@ public enum SoundAudit {
                 }
                 guard let d = SceneAudio.info(SceneAudio.url(ref, assets: assets))?.duration else { continue }
                 let clip = AudioClip(ref, fileDuration: d, sceneDuration: sc.duration)
+                guard clip.audibleEnd > clip.audibleStart, ref.role == nil || ref.role == "sfx" else { continue }
                 let ending =
                     clip.audibleEnd - clip.audibleStart <= endingMaxLength
                     && clip.audibleEnd >= sc.duration - endingWindow
@@ -82,15 +119,18 @@ public enum SoundAudit {
             }
         }
         for (src, list) in uses.sorted(by: { $0.key < $1.key }) {
-            let endings = list.filter(\.ending)
+            var seen = Set<String>()
+            let endings = list.filter { $0.ending && seen.insert($0.scene).inserted }
+            seen.removeAll()
+            let distinct = list.filter { seen.insert($0.scene).inserted }
             if endings.count >= 2 {
                 out.append(
                     "'\(src)' ends \(endings.count) scenes (\(endings.map(\.scene).joined(separator: ", "))) — the same sting at every cut feels repetitive; vary it or let one music bed carry across"
                 )
-            } else if list.count >= 2 {
-                let shown = list.prefix(6).map { "\($0.scene)@\(Format.number($0.at.rounded(places: 1)))s" }
+            } else if distinct.count >= 2 {
+                let shown = distinct.prefix(6).map { "\($0.scene)@\(Format.number($0.at.rounded(places: 1)))s" }
                 out.append(
-                    "'\(src)' repeats in \(list.count) scenes (\(shown.joined(separator: ", "))\(list.count > 6 ? ", …" : "")) — vary pitch, seed or choice if it marks the same kind of event"
+                    "'\(src)' repeats in \(distinct.count) scenes (\(shown.joined(separator: ", "))\(distinct.count > 6 ? ", …" : "")) — check whether the repetition is a motif or an accidental copy"
                 )
             }
         }
@@ -99,7 +139,10 @@ public enum SoundAudit {
 
     public static func cueNotes(_ scene: Scene, report: MixReport) -> [String] {
         guard !(scene.markers ?? []).isEmpty else { return [] }
-        return report.rows.filter { !$0.isReference && $0.marker == nil }.map {
+        return report.rows.filter { row in
+            let role = scene.sound(row.id)?.role
+            return !row.isReference && row.marker == nil && (role == nil || role == "sfx")
+        }.map {
             "'\($0.id)' at \(Format.number($0.from))s has no event marker within 0.5s — check the cue matches something on screen"
         }
     }

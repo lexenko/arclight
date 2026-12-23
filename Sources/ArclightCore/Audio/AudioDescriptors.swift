@@ -25,7 +25,7 @@ public struct AudioDescriptors: Equatable, Sendable {
     public static func measure(_ s: Stereo) -> AudioDescriptors {
         let k = Loudness.kWeighted(s)
         let lufs = Loudness.integrated(k)
-        let momentary = Loudness.windows(k, window: 0.4).max() ?? -120
+        let momentary = Loudness.loudestMoment(k).level
         let tp = Loudness.truePeak(s)
         let mono = s.mono
         let (centroid, bands, tone) = spectrum(mono)

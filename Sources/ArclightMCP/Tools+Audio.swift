@@ -9,7 +9,7 @@ extension MCPServer {
         if let p = audioProviderOverride { return p }
         guard ImageSettings.enabled, let p = KeychainStore.falProvider() else {
             throw ToolError(
-                "AI audio needs the user's fal.ai key (Settings ▸ AI). Without it: sound_search (free sounds and music), sound_synth (motion effects) and voice_generate engine local (system voices) all work."
+                "AI audio needs the user's fal.ai key (Settings ▸ AI). Without it: sound_search (free sounds and music), sound_synth (electronic tones) and voice_generate engine local (system voices) all work."
             )
         }
         return p
@@ -58,7 +58,7 @@ extension MCPServer {
         "eq": prop("array", "[low,mid,high] dB", extra: ["items": ["type": "number"]]),
         "automation": prop(
             "array", "[seconds,gain] pairs", extra: ["items": ["type": "array", "items": ["type": "number"]]]),
-        "level": prop("number", "dB vs audio (−10)"),
+        "level": prop("number", "dB relative to reference, or −16 LUFS if absent. Overrides gain."),
     ]
 
     static func with(place extra: [String: JSONValue]) -> [String: JSONValue] {
@@ -73,29 +73,36 @@ extension MCPServer {
     func place(_ asset: String, _ a: [String: JSONValue], store s: ProjectStore, defaultAs: String) throws -> [String] {
         var fields: [String: JSONValue] = ["src": .string(asset)]
         for k in Self.placeFields { if let v = a[k], v != .null { fields[k] = v } }
-        let candidate = (try? JSONValue.object(fields).decoded(as: AudioRef.self)) ?? AudioRef(src: asset)
+        if let at = a["at"]?.double, at != 0 { fields["offset"] = .number(at) }
+        var candidate = try JSONValue.object(fields).decoded(as: AudioRef.self)
+        candidate.gain = 1
         let played = SceneAudio.url(candidate, assets: s.assetsURL)
-        let measured = try? AudioDescriptors.measure(played)
-        let head = measured.map { ["measured: " + $0.line] } ?? []
         guard let sid = a["scene"]?.string else {
+            let head = (try? AudioDescriptors.measure(played)).map { ["measured: " + $0.line] } ?? []
             return head + [
                 "not placed: add it with scene_apply {\"op\":\"sound\",\"src\":\"\(asset)\",\"offset\":t} or {\"op\":\"scene\",\"audio\":{\"src\":\"\(asset)\"}}"
             ]
         }
         let scene = try s.scene(sid)
         let at = a["at"]?.double ?? 0
-        if at != 0 { fields["offset"] = .number(at) }
+        let file = try Stereo.read(played)
+        let slice = SceneMix.stem(candidate, file: file, duration: scene.duration)
+        let measured = slice.map { AudioDescriptors.measure($0.audio) }
+        let head =
+            measured.map { ["Audible slice at unity, before ducking, measured: " + $0.line] }
+            ?? ["Warning: this clip falls outside the audible range. Check at, trim and length."]
         let mode = a["as"]?.string ?? (scene.audio != nil && defaultAs == "audio" ? "sound" : defaultAs)
         let refLufs: Double? =
             mode == "audio"
             ? nil
             : scene.audio.flatMap { r in
-                guard r.mute != true, let l = Loudness.integrated(file: SceneAudio.url(r, assets: s.assetsURL)),
-                    l > -100
+                guard r.mute != true, let reference = try? Stereo.read(SceneAudio.url(r, assets: s.assetsURL)),
+                    let stem = SceneMix.stem(r, file: reference, duration: scene.duration, isRef: true)
                 else { return nil }
-                return l + 20 * log10(max(r.gain ?? 1, 1e-6))
+                let l = Loudness.integrated(Loudness.kWeighted(stem.audio))
+                return l > -100 ? l : nil
             }
-        if let lv = a["level"]?.double, let m = measured, mode != "audio" {
+        if let lv = a["level"]?.double, let m = measured, m.momentaryMax > -100, mode != "audio" {
             let g = pow(10, ((refLufs ?? -16) + lv - m.momentaryMax) / 20)
             fields["gain"] = .number(min(4, max(0, g)).rounded(places: 3))
         }
@@ -126,8 +133,8 @@ extension MCPServer {
         if let m = measured, mode != "audio" {
             let g = fields["gain"]?.double ?? 1
             let lvl = (m.momentaryMax + 20 * log10(max(g, 1e-6))).rounded(places: 1)
-            var l = "level in the mix \(Format.number(lvl)) LUFS at gain \(Format.number(g))"
-            if let r = refLufs {
+            var l = "level in the mix before ducking \(Format.number(lvl)) LUFS at gain \(Format.number(g))"
+            if let r = refLufs, scene.audio?.role == nil || scene.audio?.role == "voice" {
                 let d = (lvl - r).rounded(places: 1)
                 l +=
                     d >= 0
@@ -137,16 +144,15 @@ extension MCPServer {
             if g >= 3.99 { l += " (gain is at its limit of 4)" }
             lines.append(l + ". Run mix_check when the sound edits are done.")
         }
-        if let info = SceneAudio.info(played),
-            at + info.duration > saved.duration + 0.05,
-            mode == "audio"
-        {
+        if let clip = slice?.clip, clip.end > saved.duration + 0.05, mode == "audio" {
             lines.append(
-                "note: the audio runs \(Format.number(info.duration.rounded(places: 1)))s, the scene \(Format.number(saved.duration))s — it is cut at the scene end (fadeOut softens it), or lengthen the scene"
+                "note: the audio ends at \(Format.number(clip.end.rounded(places: 1)))s, the scene \(Format.number(saved.duration))s — it is cut at the scene end (fadeOut softens it), or lengthen the scene"
             )
         }
         if let m = measured {
-            let sug = SoundAudit.suggestions(m, fields: fields, refLufs: refLufs, isMusic: m.duration > 30)
+            let sug = SoundAudit.suggestions(
+                m, fields: fields, refLufs: scene.audio?.role == nil || scene.audio?.role == "voice" ? refLufs : nil,
+                isMusic: a["role"]?.string == "music")
             if !sug.isEmpty { lines.append("suggestions (not applied): " + sug.joined(separator: "; ")) }
         }
         return lines
@@ -189,33 +195,46 @@ extension MCPServer {
         Tool(
             name: "sound_search",
             description:
-                "Search free CC sounds/music (Openverse, no key). Prefer sound_synth for basic motion SFX (whoosh, pop, click, impact). Credits write to assets/CREDITS.md.",
+                "Find recordings by action or material. Empty query lists local Foley with contact times. Auto tries local before Openverse (remote query). Music searches online.",
             schema: schema(
                 [
-                    "query": prop("string"),
+                    "query": prop("string", "English keywords or empty for offline catalog"),
+                    "source": prop("string", nil, extra: ["enum": ["auto", "local", "online"]]),
                     "kind": prop("string", nil, extra: ["enum": ["sfx", "music", "any"]]),
                     "max_seconds": prop("number"),
                     "min_seconds": prop("number"),
-                    "limit": prop("integer", "1–20"),
+                    "limit": prop("integer", "1–50"),
                     "any_license": prop("boolean", "Include NC/ND"),
                     "measure": prop("boolean", "Measure top 5"),
                 ], required: ["query"]),
             readOnly: true
         ) { [unowned self] a in
-            let q = try a.str("query")
+            let q = a["query"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard let source = SoundLibrary.Source(rawValue: a["source"]?.string ?? "auto") else {
+                throw ToolError("Invalid sound source")
+            }
             let kind = SoundLibrary.Kind(rawValue: a["kind"]?.string ?? "any") ?? .any
-            let limit = try SafeNumber.int(a["limit"]?.double ?? 8, "limit", in: 1...20)
+            let limit = try SafeNumber.int(a["limit"]?.double ?? (q.isEmpty ? 50 : 8), "limit", in: 1...50)
             let lib = soundLibrary
             let maxS = a["max_seconds"]?.double, minS = a["min_seconds"]?.double
             let commercial = a["any_license"]?.bool != true
             let items = try blocking {
                 try await lib.search(
-                    q, kind: kind, limit: limit, minSeconds: minS, maxSeconds: maxS, commercial: commercial)
+                    q, kind: kind, limit: limit, minSeconds: minS, maxSeconds: maxS, commercial: commercial,
+                    source: source)
             }
             guard !items.isEmpty else {
                 return text(
-                    "nothing found for “\(q)”. Try other plain English words, drop the length limits, or make it: sound_synth (motion effects) or sound_generate (anything, fal.ai)."
+                    "nothing found for “\(q)”. Try a shorter action or material, list local recordings with an empty query, or leave space."
                 )
+            }
+            if q.isEmpty, a["measure"]?.bool != true {
+                return text(
+                    items.map { item in
+                        let point = item.contact.map { ", contact +\(Format.number($0))s" } ?? ""
+                        return "\(item.id) (\(Format.number(item.duration ?? 0))s\(point)) \(item.title)"
+                    }.joined(separator: "\n")
+                        + "\nLocal CC0 recordings. sound_import takes at (start) or contact_at (marked contact).")
             }
             var measures: [String: String] = [:]
             if a["measure"]?.bool == true {
@@ -234,10 +253,11 @@ extension MCPServer {
         Tool(
             name: "sound_import",
             description:
-                "Download a sound from sound_search into assets/ (logs credits to assets/CREDITS.md) and optionally place it in scene at 'at'.",
+                "Import a local or online recording by id, log credits and optionally place. at = file start. For local Foley use contact_at instead to sync its marked action.",
             schema: schema(
                 MCPServer.with(place: [
                     "sound": prop("string", "Id from sound_search"),
+                    "contact_at": prop("number", "Scene seconds of local contact. Use instead of at, without reverse."),
                     "name": prop("string"),
                     "trim": prop("number", "Skip s"),
                     "length": prop("number", "s"),
@@ -248,17 +268,38 @@ extension MCPServer {
             guard id.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }) else {
                 throw ToolError("'\(id)' isn't a sound id from sound_search")
             }
-            if let sid = a["scene"]?.string { _ = try s.scene(sid) }
+            if let sid = a["scene"]?.string {
+                let scene = try s.scene(sid)
+                if let point = a["contact_at"]?.double, !(0..<scene.duration).contains(point) {
+                    throw ToolError("The marked contact must fall inside the scene.")
+                }
+            }
             let lib = soundLibrary
             let name = a["name"]?.string
+            var placement = a
+            if let when = a["contact_at"]?.double {
+                guard a["scene"]?.string != nil, a["at"] == nil, a["reverse"]?.bool != true,
+                    let point = Foley.recordings.first(where: { $0.id == id })?.contact
+                else {
+                    throw ToolError("contact_at requires scene and a marked local recording without at or reverse.")
+                }
+                let rate = a["rate"]?.double ?? 1
+                guard (0.25...4).contains(rate) else { throw ToolError("Invalid rate") }
+                let preRoll = point / rate - (a["trim"]?.double ?? 0)
+                guard preRoll >= 0, preRoll < (a["length"]?.double ?? .infinity) else {
+                    throw ToolError("The selected range excludes the contact.")
+                }
+                placement["at"] = .number(when - preRoll)
+            }
             let r = try blocking { try await lib.importSound(id, name: name, store: s) }
             var lines = [
                 "asset \(info(r.asset, store: s)) — “\(r.item.title)” from \(r.item.source), \(r.item.licenseName)"
                     + (r.item.needsCredit
                         ? "; credit needed: \(r.item.credit) (saved in assets/CREDITS.md)" : "; no credit needed")
             ]
-            let music = (r.item.duration ?? 0) > 30
-            lines += try place(r.asset, a, store: s, defaultAs: music ? "audio" : "sound")
+            if let events = r.item.events { lines.append("Take notes before trim and speed changes: " + events) }
+            lines += try place(
+                r.asset, placement, store: s, defaultAs: a["role"]?.string == "music" ? "audio" : "sound")
             return text(lines.joined(separator: "\n"))
         }
     }
@@ -267,7 +308,7 @@ extension MCPServer {
         Tool(
             name: "sound_synth",
             description:
-                "Synthesize a free on-device motion/UI sound effect (no key/credit) and optionally place it in scene at 'at' with level (dB). See guide(\"sound\") for preset details.",
+                "Electronic tones and test signals on device. Use for an explicitly synthetic aesthetic. For physical actions use sound_search recordings.",
             schema: schema(
                 MCPServer.with(place: [
                     "preset": prop(
@@ -304,7 +345,7 @@ extension MCPServer {
         Tool(
             name: "sound_generate",
             description:
-                "Generate AI SFX or music (fal.ai, paid; prefer sound_search/sound_synth when free works) and optionally place in scene.",
+                "Generate AI SFX or music (fal.ai, paid; prefer supplied assets and sound_search recordings) and optionally place in scene.",
             schema: schema(
                 MCPServer.with(place: [
                     "kind": prop("string", nil, extra: ["enum": ["sfx", "music"]]),
@@ -337,7 +378,9 @@ extension MCPServer {
                 "asset \(info(res.asset, store: s)) by \(AudioCatalog.entry(res.model)?.label ?? res.model) (fal.ai, paid)"
             ]
             if !res.failed.isEmpty { lines.append("tried first: " + res.failed.joined(separator: "; ")) }
-            lines += try place(res.asset, a, store: s, defaultAs: kind == .music ? "audio" : "sound")
+            var placement = a
+            if placement["role"] == nil { placement["role"] = kind == .music ? "music" : "sfx" }
+            lines += try place(res.asset, placement, store: s, defaultAs: kind == .music ? "audio" : "sound")
             return text(lines.joined(separator: "\n"))
         }
     }
@@ -390,7 +433,9 @@ extension MCPServer {
                     "asset \(info(asset, store: s)) — system voice \(r.voice) (free; engine fal for a natural read)"
                 ]
             }
-            lines += try place(asset, a, store: s, defaultAs: "audio")
+            var placement = a
+            if placement["role"] == nil { placement["role"] = "voice" }
+            lines += try place(asset, placement, store: s, defaultAs: "audio")
             lines.append(
                 "To time pictures and sounds to its words: audio_transcribe (the time of every word) or audio_analyze {markers:\"phrases\"} (free: sentence starts)."
             )

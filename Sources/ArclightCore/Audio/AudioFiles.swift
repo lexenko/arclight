@@ -51,14 +51,21 @@ public enum AudioFiles {
         try file.write(from: buf)
     }
 
-    public static func readAll(_ f: AVAudioFile) throws -> AVAudioPCMBuffer? {
+    public static func readAll(_ input: AVAudioFile) throws -> AVAudioPCMBuffer? {
+        // Even seeking to zero can raise an ObjC exception on a short FLAC.
+        let f: AVAudioFile
+        if input.fileFormat.streamDescription.pointee.mFormatID == kAudioFormatFLAC {
+            f = try AVAudioFile(forReading: input.url)
+        } else {
+            f = input
+            f.framePosition = 0
+        }
         let fmt = f.processingFormat
         guard let total = AVAudioFrameCount(exactly: f.length) else { return nil }
         guard total > 0, let out = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: total),
             let chunk = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: min(total, 1 << 16)),
             let dst = out.floatChannelData
         else { return nil }
-        f.framePosition = 0
         var done: AVAudioFrameCount = 0
         while done < total {
             try f.read(into: chunk, frameCount: min(chunk.frameCapacity, total - done))

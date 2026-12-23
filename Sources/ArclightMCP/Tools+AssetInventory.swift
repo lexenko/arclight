@@ -42,9 +42,15 @@ extension MCPServer {
             let requested = args["name"]?.string
             let start = try SafeNumber.int(args["offset"]?.double ?? 0, "offset", in: 0...Int(Int32.max))
             let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey]
-            let files = try FileManager.default.contentsOfDirectory(
-                at: directory, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles]
-            ).filter { url in
+            let entries: [URL]
+            do {
+                entries = try FileManager.default.contentsOfDirectory(
+                    at: directory, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles])
+            } catch CocoaError.fileReadNoSuchFile {
+                // A new project has no assets directory until its first import.
+                entries = []
+            }
+            let files = entries.filter { url in
                 guard requested == nil || requested == url.lastPathComponent,
                     let info = try? url.resourceValues(forKeys: keys)
                 else { return false }

@@ -42,29 +42,42 @@ public enum SceneMix {
             let url = SceneAudio.url(ref, assets: assets)
             if files[url] == nil { files[url] = try? Stereo.read(url) }
             guard let file = files[url], file.count > 0 else { missing.append(ref.src); continue }
-            let clip = AudioClip(
-                ref, fileDuration: file.duration, sceneDuration: scene.duration, speech: isRef ? [] : speech)
-            let pan = clip.panGains
-            let a = Int((clip.audibleStart * Stereo.rate).rounded())
-            let b = min(total, Int((clip.audibleEnd * Stereo.rate).rounded()))
-            guard b > a else { continue }
-            var out = Stereo(count: b - a)
-            let filePos = Int((clip.filePosition(at: clip.audibleStart) * Stereo.rate).rounded())
-            for i in 0..<(b - a) {
-                let j = filePos + i
-                guard j >= 0, j < file.count else { continue }
-                let g = Float(clip.envelope(at: Double(a + i) / Stereo.rate))
-                out.l[i] = file.l[j] * g * Float(pan.l)
-                out.r[i] = file.r[j] * g * Float(pan.r)
-                mix.l[a + i] += out.l[i]
-                mix.r[a + i] += out.r[i]
+            guard let stem = stem(ref, file: file, duration: scene.duration, isRef: isRef, speech: speech) else {
+                continue
             }
-            stems.append(
-                Stem(
-                    id: isRef ? "audio" : (ref.id ?? ref.src), ref: ref, clip: clip, start: a, audio: out,
-                    isReference: isRef))
+            for i in 0..<stem.audio.count {
+                mix.l[stem.start + i] += stem.audio.l[i]
+                mix.r[stem.start + i] += stem.audio.r[i]
+            }
+            stems.append(stem)
         }
         return Rendered(stems: stems, mix: mix, missing: missing, speech: speech)
+    }
+
+    /// Placement uses this same slice before ducking so attenuation under speech is never made up by auto gain.
+    public static func stem(
+        _ ref: AudioRef, file: Stereo, duration: Double, isRef: Bool = false,
+        speech: [ClosedRange<Double>] = []
+    ) -> Stem? {
+        let total = Int((duration * Stereo.rate).rounded())
+        let clip = AudioClip(
+            ref, fileDuration: file.duration, sceneDuration: duration, speech: isRef ? [] : speech)
+        let pan = clip.panGains
+        let a = Int((clip.audibleStart * Stereo.rate).rounded())
+        let b = min(total, Int((clip.audibleEnd * Stereo.rate).rounded()))
+        guard b > a else { return nil }
+        var out = Stereo(count: b - a)
+        let filePos = Int((clip.filePosition(at: clip.audibleStart) * Stereo.rate).rounded())
+        for i in 0..<(b - a) {
+            let j = filePos + i
+            guard j >= 0, j < file.count else { continue }
+            let g = Float(clip.envelope(at: Double(a + i) / Stereo.rate))
+            out.l[i] = file.l[j] * g * Float(pan.l)
+            out.r[i] = file.r[j] * g * Float(pan.r)
+        }
+        return Stem(
+            id: isRef ? "audio" : (ref.id ?? ref.src), ref: ref, clip: clip, start: a, audio: out,
+            isReference: isRef)
     }
 }
 
@@ -234,6 +247,15 @@ public struct MixReport: Sendable {
             refK = k
             refLufs = Loudness.integrated(k)
         }
+        // Individually quiet layers can add up under narration. Compare the actual post-duck
+        // sum against the reference in the same voiced windows, excluding pauses.
+        if let refK, scene.audio?.role == "voice", r.stems.count > 2, !r.speech.isEmpty,
+            let worst = SoundAudit.backgroundCompetition(mix: kMix, voice: refK, speech: r.speech, from: from, to: to)
+        {
+            warnings.append(
+                "Combined background reaches \(Format.number(worst.delta)) LU vs narration near \(Format.number(worst.time))s. Check intelligibility there and thin competing layers."
+            )
+        }
         let win = Int(0.4 * Stereo.rate)
         var rows: [Row] = []
         for stem in r.stems {
@@ -246,17 +268,7 @@ public struct MixReport: Sendable {
                 ? SoundAudit.Overlap(seconds: 0, overVoice: nil)
                 : SoundAudit.overlap(
                     start: stem.start, range: stem.range, k: k, speech: r.speech, voiceK: refK)
-            var best = 0, bestLevel = -200.0
-            if k.count <= win {
-                bestLevel = Loudness.level(k)
-            } else {
-                var i = 0
-                while i + win <= k.count {
-                    let v = Loudness.level(k, i..<(i + win))
-                    if v > bestLevel { bestLevel = v; best = i }
-                    i += win / 8
-                }
-            }
+            let (best, bestLevel) = Loudness.loudestMoment(k)
             let n = min(win, k.count)
             let scene0 = stem.start + best
             var rest = Stereo(count: n)
@@ -306,7 +318,7 @@ public struct MixReport: Sendable {
                 if let v = row.reference, let rl = refLufs, bestLevel > max(v, rl - 6) - 3 {
                     competes = true
                     warnings.append(
-                        "\(name) at \(Format.number(row.peakAt))s competes with the scene audio: clip \(Format.number(row.level)) LUFS, scene audio \(Format.number(v)) there — effects usually sit 6–12 dB under a voice"
+                        "\(name) at \(Format.number(row.peakAt))s competes with the scene audio: clip \(Format.number(row.level)) LUFS, scene audio \(Format.number(v)) there — check the intended foreground"
                     )
                 } else if row.reference == nil, let rl = refLufs, bestLevel > rl + 6 {
                     competes = true

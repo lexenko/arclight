@@ -1,3 +1,4 @@
+import ArclightPrompts
 import Foundation
 
 public struct SoundLibrary: Sendable {
@@ -21,6 +22,8 @@ public struct SoundLibrary: Sendable {
         public var fileType: String?
         public var tags: [String]
         public var attribution: String?
+        public var contact: Double? = nil
+        public var events: String? = nil
 
         public var licenseName: String {
             let l = license.lowercased()
@@ -34,10 +37,12 @@ public struct SoundLibrary: Sendable {
         public var line: String {
             var s = "\(id) — \(title)"
             if let d = duration { s += ", \(Format.number(d.rounded(places: 1)))s" }
+            if let contact { s += ", contact +\(Format.number(contact))s" }
             if let c = creator { s += " by \(c)" }
             s += " (\(source), \(licenseName)\(needsCredit ? ", credit needed" : ""))"
             let t = tags.prefix(6)
             if !t.isEmpty { s += " [" + t.joined(separator: ", ") + "]" }
+            if let events { s += " — take notes (raw seconds): " + events }
             return s
         }
 
@@ -56,8 +61,19 @@ public struct SoundLibrary: Sendable {
 
     public func search(
         _ query: String, kind: Kind = .any, limit: Int = 8, minSeconds: Double? = nil, maxSeconds: Double? = nil,
-        commercial: Bool = true
+        commercial: Bool = true, source: Source = .auto
     ) async throws -> [Item] {
+        guard limit > 0 else { return [] }
+        func fits(_ item: Item) -> Bool {
+            guard let d = item.duration else { return true }
+            return d >= (minSeconds ?? 0) && d <= (maxSeconds ?? .infinity)
+        }
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if source != .online, kind != .music {
+            let local = Self.ranked(Foley.recordings.map(Self.localItem).filter(fits), query: term, requireAll: true)
+            if !local.isEmpty { return Array(local.prefix(limit)) }
+        }
+        guard source != .local, !term.isEmpty else { return [] }
         var c = URLComponents(url: api.appendingPathComponent("audio/"), resolvingAgainstBaseURL: false)!
         var q = [URLQueryItem(name: "q", value: query), URLQueryItem(name: "page_size", value: "20")]
         if commercial { q.append(URLQueryItem(name: "license_type", value: "commercial,modification")) }
@@ -72,14 +88,10 @@ public struct SoundLibrary: Sendable {
         var out: [Item] = []
         for r in results {
             guard let item = Self.item(r) else { continue }
-            if let d = item.duration {
-                if let m = maxSeconds, d > m { continue }
-                if let m = minSeconds, d < m { continue }
-            }
-            out.append(item)
-            if out.count >= limit { break }
+            if commercial && !["cc0", "pdm", "by", "by-sa"].contains(item.license.lowercased()) { continue }
+            if fits(item), !item.id.hasPrefix("foley-") { out.append(item) }
         }
-        return out
+        return Array(Self.ranked(out, query: term, requireAll: false).prefix(limit))
     }
 
     static func item(_ r: JSONValue) -> Item? {
@@ -107,6 +119,7 @@ public struct SoundLibrary: Sendable {
     }
 
     public func get(_ id: String) async throws -> Item {
+        if id.hasPrefix("foley-") { return Self.localItem(try Self.recording(id)) }
         let v = try await json(
             api.appendingPathComponent("audio").appendingPathComponent(id).appendingPathComponent(""))
         guard let item = Self.item(v) else { throw ImageAIError.failed("sound '\(id)' has no file Arclight can play") }
@@ -119,6 +132,13 @@ public struct SoundLibrary: Sendable {
         item: Item, asset: String
     ) {
         let item = try await get(id)
+        if id.hasPrefix("foley-") {
+            let row = try Self.recording(id)
+            let asset = try AudioFiles.write(
+                Data(contentsOf: row.asset), base: AudioFiles.slug(name ?? id), store: store)
+            AudioFiles.credit(store, asset: asset, line: item.credit)
+            return (item, asset)
+        }
         guard let u = URL(string: item.fileURL), u.scheme == "https" || u.scheme == "http" else {
             throw ImageAIError.failed("sound library: bad file URL")
         }
@@ -132,6 +152,7 @@ public struct SoundLibrary: Sendable {
     }
 
     public func measure(_ item: Item) async throws -> AudioDescriptors {
+        if item.id.hasPrefix("foley-") { return try AudioDescriptors.measure(Self.recording(item.id).asset) }
         guard let u = URL(string: item.fileURL), u.scheme == "https" || u.scheme == "http" else {
             throw ImageAIError.failed("sound library: bad file URL")
         }
@@ -149,7 +170,9 @@ public struct SoundLibrary: Sendable {
         try await LibraryHTTP.get(url, session: session) { code in
             code == 404
                 ? "sound library: not found (check the id with sound_search)"
-                : code == 429 ? "sound library: too many searches — wait a minute" : "sound library: HTTP \(code)"
+                : code == 429
+                    ? "sound library: online search quota reached. Use sound_search with source local and an empty query for included recordings."
+                    : "sound library: HTTP \(code)"
         }
     }
 

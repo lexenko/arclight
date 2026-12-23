@@ -231,7 +231,8 @@ func offPool<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async thro
         let fake = FakeAudio(wav: wav)
         server.audioProviderOverride = fake
 
-        let found = try run(server, "sound_search", ["query": "whoosh", "kind": "sfx", "max_seconds": 10])
+        let found = try run(
+            server, "sound_search", ["query": "whoosh", "kind": "sfx", "max_seconds": 10, "source": "online"])
         #expect(found.contains("abc-123 — Big Whoosh") && found.contains("credit needed"))
         #expect(!found.contains("ogg-1") && !found.contains("long-1"))
         #expect(OpenverseMock.requests.first?.contains("source=freesound") == true)

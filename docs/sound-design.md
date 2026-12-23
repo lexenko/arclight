@@ -15,11 +15,20 @@ Use recordings you own or have permission to use. Keep each sound on a separate 
 | Around 4 s | The carriages fill the bridge | Let the rhythm peak. Mute the rumble briefly to hear what it contributes. |
 | 4–8 s | The train clears the right edge | Fade the wheels into the distance. Leave the ambience audible after the last carriage disappears. |
 
-With built-in chat or an [MCP agent](../README.md#connect-an-ai-agent), try this short brief for a first pass using only local synthesis.
+With built-in chat or an [MCP agent](../README.md#connect-an-ai-agent), try a first pass without network search.
 
-> Watch the train in Alpes. Use quiet, paired ticks for the wheels and a low swell under the crossing. Keep the first and last half-second quiet. Use only on-device synthesis. Leave the picture untouched and keep each cue editable. Skip music and narration.
+> Watch the train in Alpes. Make the distance change as it crosses. Use only the project's own sounds and the bundled recordings. Leave the picture untouched and each cue editable. Skip music and narration.
 
-For a subtler version, remove every other pair of ticks. Listen again before adding another sound.
+Try removing one layer. Does the train still feel close to the viewer at the crossing?
+
+## Finding a recording
+
+`guide("sound")` routes to [Foley](../Prompts/Practice/Knowledge/foley.md), [spotting](../Prompts/Practice/Knowledge/spotting.md), [meaning](../Prompts/Practice/Knowledge/sound_meaning.md) and [mixing](../Prompts/Practice/Knowledge/mixing.md). The local collection has [per-take credits and editing notes](../Prompts/Practice/Library/Foley/README.md).
+
+- `sound_search {"query":"","source":"local"}` browses included recordings. Use short English action or material terms to narrow it. Local search never contacts Openverse. The chat model itself can still require a network connection.
+- `source:"auto"` checks local matches first and sends the query to Openverse on a miss. Use `source:"online"` to look beyond the included recordings. Verify licensing for your use. Music searches skip the Foley library.
+- `sound_import {"sound":"foley-leaf","scene":"main","contact_at":1.7,"level":-9}` places a page turn with its marked contact at 1.7 seconds. The lead-in starts earlier. Use `at` instead for an unmarked clip or when placing by file start. A negative start clips the lead-in at time zero.
+- On an effect `level` sets the loudest short window of the processed slice relative to the integrated scene reference before ducking. Without a reference the baseline is −16 LUFS. That number is a gain reference, independent of the export loudness target. Check the resulting gain and the sum in context.
 
 ## Check the mix
 

@@ -87,6 +87,21 @@ public enum Loudness {
         return Double(m)
     }
 
+    /// Evaluate the last partial hop too, so a contact right before a cut is not missed.
+    static func loudestMoment(_ k: Stereo) -> (start: Int, level: Double) {
+        let width = Int(0.4 * Stereo.rate)
+        guard k.count > width else { return (0, level(k)) }
+        let last = k.count - width
+        var best = (start: 0, level: -Double.infinity)
+        var i = 0
+        while true {
+            let v = level(k, i..<(i + width))
+            if v > best.level { best = (i, v) }
+            if i == last { return best }
+            i = min(i + width / 8, last)
+        }
+    }
+
     public static func windows(_ k: Stereo, window: Double) -> [Double] {
         let w = Int(window * Stereo.rate), hop = Int(0.1 * Stereo.rate)
         guard k.count > w else { return k.count > 0 ? [level(k)] : [] }

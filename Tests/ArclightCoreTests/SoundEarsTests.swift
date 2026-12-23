@@ -400,7 +400,7 @@ import Testing
         for must in ["You cannot hear", "mix_check", "ask_choice stage \"sound\"", "sound_notes", "guide(\"sound\")"] {
             #expect(prompt.contains(must), "prompt lacks \(must)")
         }
-        for must in ["bloop", "velvety", "level", "duck", "audio_transcribe", "never before its event"] {
+        for must in ["foley", "spotting", "mixing", "contact_at", "level", "mix_check", "sound_notes"] {
             #expect(Guide.sound.contains(must), "guide lacks \(must)")
         }
     }

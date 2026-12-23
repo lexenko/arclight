@@ -29,6 +29,6 @@ Follow `<visual_style>` and the brief. Choose techniques per element and keep wh
 
 ## Free library, sound & verification loop
 Free 3D/textures (Poly Haven): library_search {query, kind:"model"|"texture"} → library_import {id, kind:"model"|"texture", scene?, size?} (kind MUST match!).
-Free SFX/music: sound_synth {preset, scene, at, level:-10} or sound_search → sound_import; always run mix_check {scene}.
+Sound: guide("sound") → sound_search (local recordings first) → sound_import → mix_check {scene}.
 Updating camera/post/fog via scene_apply uses {"op":"scene","camera":...,"post":...,"fog":...} (NOT "set" on node id "post").
 Build ALL layers in one scene_create call. Fix any critic errors returned in checks immediately via scene_apply (ops: add, set, key, remove, move, duplicate, shift, scene, sound). Check render_frames across beats including the opening and final pose. Use around in seconds for adjacent frames at a risky contact and values:true to inspect value structure. For uncertain details inspect a 1:1 crop with time and focus (node id) or region ([x,y,w,h]). Export only if requested.
