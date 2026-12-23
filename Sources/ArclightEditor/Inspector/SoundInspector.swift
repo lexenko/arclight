@@ -5,6 +5,7 @@ import SwiftUI
 struct SoundInspector: View {
     let doc: EditorDocument
     let id: String
+    @Environment(\.notePresenter) private var notes
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -25,7 +26,8 @@ struct SoundInspector: View {
         let slot = doc.slot(.scene, "sounds", field: list)
         return Group {
             InspectorHeader(
-                icon: "waveform", title: id, subtitle: "Sound",
+                icon: "waveform", title: id,
+                subtitle: doc.scene.includesSound(r) ? "Sound" : "Excluded at this intensity",
                 doc:
                     "\((r.src as NSString).lastPathComponent) at \(fmt(r.offset ?? 0)) s. Drag it in the timeline to move it."
             ) {
@@ -56,6 +58,11 @@ struct SoundInspector: View {
 
     private var actions: some View {
         HStack(spacing: 0) {
+            if Pref.chatEnabled {
+                IconButton(symbol: "text.bubble.fill", help: "Add a note to AI Chat") {
+                    notes?.begin(doc.chat, doc.soundNoteReferences(id))
+                }
+            }
             IconButton(symbol: "trash", help: "Remove (⌫)") { doc.deleteSelection() }
             IconButton(symbol: "xmark", help: "Back to the scene") { doc.selectedSound = nil }
         }

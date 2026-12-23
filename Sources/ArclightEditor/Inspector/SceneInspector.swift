@@ -8,6 +8,13 @@ struct SceneInspector: View {
     private var fields: [Field] {
         let (w, h) = doc.project.size(for: Scene(id: "_"))
         return Schema.sceneFields.compactMap { f in
+            if f.name == "soundIntensity",
+                doc.isThumbnail
+                    || (doc.scene.soundIntensity == nil
+                        && !(doc.scene.sounds ?? []).contains(where: { $0.minimumIntensity != nil }))
+            {
+                return nil
+            }
             if doc.isThumbnail, ["duration", "fps", "audio", "sounds", "loudness", "markers"].contains(f.name) {
                 return nil
             }

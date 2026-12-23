@@ -147,7 +147,13 @@ extension Schema {
     private static let sound = ObjectSchema(
         "sound",
         "A sound clip (whoosh, pop, stinger, extra voice line) mixed over the reference audio at its own time.",
-        [Field("id", .string(), "Unique name, e.g. \"whoosh-1\".")] + audio.fields)
+        [
+            Field("id", .string(), "Unique name, e.g. \"whoosh-1\"."),
+            Field(
+                "minimumIntensity", .choice(SoundIntensity.allCases.map(\.rawValue)),
+                "Sparse for essential parts, balanced for support, full for optional details. Speech always plays unless muted.",
+                label: "Play from", default: "sparse"),
+        ] + audio.fields)
 
     public static let sceneFields: [Field] = [
         Field(
@@ -163,6 +169,10 @@ extension Schema {
         Field(
             "markers", .list(marker), "Named times (scene_apply {\"op\":\"marker\",\"name\":\"lock\",\"t\":3.4}).",
             animatable: false),
+        Field(
+            "soundIntensity", .choice(SoundIntensity.allCases.map(\.rawValue)),
+            "Choose which supporting layers play. Full restores the whole arrangement. Independent of mute and gain.",
+            label: "Intensity", default: "full", animatable: false),
         Field("audio", .object(audio), "Reference audio track.", animatable: false),
         Field(
             "loudness", .number(min: -40, max: -6, step: 1, unit: "LUFS"),

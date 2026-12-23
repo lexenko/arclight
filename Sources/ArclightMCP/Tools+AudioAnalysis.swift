@@ -329,12 +329,29 @@ extension MCPServer {
                     ])
                 }
             }
+            let hidden = (scene.sounds ?? []).filter { !scene.includesSound($0) }.compactMap(\.id)
+            let arrangement = hidden.isEmpty ? "" : "Excluded by sound intensity: \(hidden.joined(separator:", "))\n"
             let scope = whole ? "" : "Scene-wide levels and whole clips overlapping this range.\n"
             return blocks
                 + text(
                     "\(context)\(scene.id) rev \(scene.rev), \(Format.number(from))–\(Format.number(to))s\n"
-                        + scope + report.text)
+                        + arrangement + scope + report.text + listeningStatus(scene, project: s.url))
         }
+    }
+
+    private func listeningStatus(_ scene: Scene, project: URL) -> String {
+        guard tools.contains(where: { $0.name == "audio_listen" }) else {
+            return "\nMeasurements only. This connection cannot audition audio."
+        }
+        if let last = lastMixAudition, last.project == project, last.scene == scene.id {
+            if last.rev == scene.rev {
+                return "\nLatest scene mix returned to this client at rev \(last.rev): \(last.ranges)."
+            }
+            return
+                "\nLast scene mix returned at rev \(last.rev), before this edit. Recheck changed moments with scope mix if permitted."
+        }
+        return
+            "\nMeasurements only. No complete-mix excerpt returned for this scene here. If permitted use audio_listen scope mix. Foley solo excludes printed parts."
     }
 
     private func batchScenes(_ list: [String], store s: ProjectStore) throws -> [Scene] {

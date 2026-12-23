@@ -66,6 +66,7 @@ public struct Scene: Codable, Equatable, Sendable {
     public var audio: AudioRef?
     public var sounds: [AudioRef]?
     public var loudness: Double?
+    public var soundIntensity: SoundIntensity?
     public var nodes: [Node]
     public var draft: Bool?
     public var theme: [String: JSONValue]?
@@ -76,7 +77,8 @@ public struct Scene: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, duration, size, fps, background, camera, fog, post, markers, audio, sounds, loudness, nodes,
+        case id, name, duration, size, fps, background, camera, fog, post, markers, audio, sounds, loudness,
+            soundIntensity, nodes,
             draft, theme,
             rev
     }
@@ -95,6 +97,7 @@ public struct Scene: Codable, Equatable, Sendable {
         markers = try c.decodeIfPresent([Marker].self, forKey: .markers)
         audio = try c.decodeIfPresent(AudioRef.self, forKey: .audio)
         sounds = try c.decodeIfPresent([AudioRef].self, forKey: .sounds)
+        soundIntensity = try c.decodeIfPresent(SoundIntensity.self, forKey: .soundIntensity)
         loudness = try c.decodeIfPresent(Double.self, forKey: .loudness)
         nodes = try c.decodeIfPresent([Node].self, forKey: .nodes) ?? []
         draft = try c.decodeIfPresent(Bool.self, forKey: .draft)
@@ -113,8 +116,19 @@ public struct Scene: Codable, Equatable, Sendable {
 
     public func marker(_ name: String) -> Marker? { markers?.first { $0.name == name } }
 
+    public func includesSound(_ ref: AudioRef) -> Bool {
+        if ref.role == "voice" { return true }
+        switch soundIntensity ?? .full {
+        case .full: return true
+        case .balanced: return ref.minimumIntensity != .full
+        case .sparse: return (ref.minimumIntensity ?? .sparse) == .sparse
+        }
+    }
+
+    public var arrangedSounds: [AudioRef] { (sounds ?? []).filter(includesSound) }
+
     public var audibleClips: [AudioRef] {
-        ([audio].compactMap { $0 } + (sounds ?? [])).filter { $0.mute != true && !$0.src.isEmpty }
+        ([audio].compactMap { $0 } + arrangedSounds).filter { $0.mute != true && !$0.src.isEmpty }
     }
 
     public func sound(_ id: String) -> AudioRef? { sounds?.first { $0.id == id } }
@@ -127,8 +141,15 @@ public struct Marker: Codable, Equatable, Sendable {
     public init(name: String, t: Double, color: String? = nil) { self.name = name; self.t = t; self.color = color }
 }
 
+/// Each denser arrangement adds whole parts without changing any saved mute,
+/// gain, timing or source. Untagged clips are present in all arrangements.
+public enum SoundIntensity: String, Codable, Sendable, CaseIterable {
+    case sparse, balanced, full
+}
+
 public struct AudioRef: Codable, Equatable, Sendable {
     public var phrase: SoundPhrase?
+    public var minimumIntensity: SoundIntensity?
     public var id: String?
     public var src: String
     public var offset: Double?

@@ -10,6 +10,23 @@ struct ChatView: View {
     @State private var dropping = false
     @State private var pendingJump = 0
 
+    private func selectionBar(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        HStack {
+            Label(title, systemImage: icon)
+                .lineLimit(1).truncationMode(.middle)
+            Spacer()
+            Button("Add note", action: action).buttonStyle(
+                PillButtonStyle(compact: true))
+            Button {
+                doc.selectedSound = nil
+                doc.selection = nil
+            } label: {
+                Image(systemName: "xmark")
+            }
+            .buttonStyle(.plain).help("Clear selection")
+        }.font(UI.small).foregroundStyle(UI.label2).padding(.horizontal, 14).padding(.vertical, 5)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             ChatProgress(chat: chat).animation(UI.fade, value: chat.transcript.plan == nil && chat.activity == nil)
@@ -37,20 +54,14 @@ struct ChatView: View {
                     HarnessMenu(selected: chat.kind)
                 }.padding(6)
             }
-            if !doc.selectedLayerIds.isEmpty {
-                HStack {
-                    Label(doc.selectedLayerIds.sorted().joined(separator: ", "), systemImage: "scope")
-                        .lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    Button("Add note") { notes.begin(chat, doc.layerNoteReferences()) }.buttonStyle(
-                        PillButtonStyle(compact: true))
-                    Button {
-                        doc.selection = nil
-                    } label: {
-                        Image(systemName: "xmark")
-                    }
-                    .buttonStyle(.plain).help("Clear selection")
-                }.font(UI.small).foregroundStyle(UI.label2).padding(.horizontal, 14).padding(.vertical, 5)
+            if let id = doc.selectedSound {
+                selectionBar(id == EditorDocument.sceneAudioId ? "Scene audio" : id, icon: "waveform") {
+                    notes.begin(chat, doc.soundNoteReferences(id))
+                }
+            } else if !doc.selectedLayerIds.isEmpty {
+                selectionBar(doc.selectedLayerIds.sorted().joined(separator: ", "), icon: "scope") {
+                    notes.begin(chat, doc.layerNoteReferences())
+                }
             }
             waitingBanner
             ChatInput(chat: chat)

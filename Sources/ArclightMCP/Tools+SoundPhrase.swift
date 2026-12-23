@@ -9,6 +9,16 @@ extension MCPServer {
             "MIDI: bass, bassoon, bell, bloom, breath, bubble, cello, clarinet, flute, harp, keys, marimba, piano, pizz, pluck, pulse. Relative semitones: thud, snap, wood, log, kick, snare, shaker or a local foley- id"
         ),
         "bpm": prop("number", "If set, note times and gates are beats. at stays in seconds."),
+        "texture": schema(
+            [
+                "grain": prop("number", "Seconds per fragment, 0.006–0.18"),
+                "density": prop("number", "Fragments per second at full pressure, 12–400. grain × density ≤10"),
+                "peak": prop("number", "Peak dBFS −60…−1"),
+                "curve": prop(
+                    "array",
+                    "Instead of notes and bpm. Continuous motion from a foley- voice or sample slice. 2–48 [seconds from 0, pressure 0–1, optional semitones −24…12, optional pan ±1] up to 30s.",
+                    extra: ["items": ["type": "array", "items": ["type": "number"]]]),
+            ], required: ["grain", "density", "peak", "curve"]),
         "notes": prop(
             "array",
             "[time from at, MIDI pitch or relative semitones for percussion/Foley/sample, peak dBFS −60…−1, gate (0 natural), pan]. Last two optional. Up to \(SoundPhrase.maximumNotes). Simultaneous notes form chords.",
@@ -17,6 +27,16 @@ extension MCPServer {
                 "items": ["type": "array", "minItems": 3, "maxItems": 5, "items": ["type": "number"]],
             ]),
     ]
+
+    static func performance(_ fields: [String: JSONValue]) throws -> SoundPhrase {
+        var score = fields
+        if score["texture"] != nil {
+            guard score["notes"] == nil else { throw ToolError("Use either notes or texture.") }
+            score["notes"] = .array([])
+        }
+        guard score["notes"] != nil else { throw ToolError("Supply notes or texture.") }
+        return try JSONValue.object(score).decoded(as: SoundPhrase.self)
+    }
 
     func soundPhraseTool() -> Tool {
         let fields = Self.placeProps.filter { Self.placeFields.contains($0.key) || ["id", "at"].contains($0.key) }
@@ -59,16 +79,15 @@ extension MCPServer {
                     throw ToolError("Choose a fresh id or set replace:true for an existing phrase (\(id)).")
                 }
                 let phrase: SoundPhrase
-                if let saved = old?.phrase, part["notes"] == nil {
+                if let saved = old?.phrase, part["notes"] == nil, part["texture"] == nil {
                     guard case .string(let voice) = part["voice"], part["sample"] == nil,
                         part["slice"] == nil, part["bpm"] == nil
                     else {
                         throw ToolError("To change instrumentation give voice only, otherwise supply the full notes.")
                     }
-                    phrase = SoundPhrase(voice: voice, bpm: saved.bpm, notes: saved.notes)
+                    phrase = SoundPhrase(voice: voice, bpm: saved.bpm, notes: saved.notes, texture: saved.texture)
                 } else {
-                    guard part["notes"] != nil else { throw ToolError("A new part needs notes.") }
-                    phrase = try value.decoded(as: SoundPhrase.self)
+                    phrase = try Self.performance(part)
                 }
                 var op = part.filter { Self.placeFields.contains($0.key) }
                 op["op"] = "sound"
@@ -108,8 +127,10 @@ extension MCPServer {
             let saved = try saveValidated(
                 next, store: s, expectedRev: scene.rev, summary: "score \(parts.count) sound parts")
             return text(
-                (["\(scene.id) rev \(saved.rev)"] + result + ["Check mix_check with picture and audition if available."])
-                    .joined(separator: "\n"))
+                (["\(scene.id) rev \(saved.rev)"] + result + [
+                    "Check mix_check with picture. If audio_listen is available and permitted, hear these parts via scope mix after the last edit. Foley solo excludes them."
+                ])
+                .joined(separator: "\n"))
         }
     }
 }

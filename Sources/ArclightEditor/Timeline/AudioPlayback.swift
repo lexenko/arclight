@@ -10,6 +10,11 @@ final class AudioPlayback {
         players.setObject(AudioPlayback(doc: doc), forKey: doc)
     }
 
+    private struct PlaybackState: Equatable {
+        let clips: [AudioRef]
+        let duration: Double
+    }
+
     private final class Voice {
         let player = AVAudioPlayerNode()
         var file: AVAudioFile?
@@ -42,7 +47,8 @@ final class AudioPlayback {
         watches = [
             Watch({ [weak doc] in doc?.playing }) { [weak self] in self?.sync(restart: false) },
             Watch({ [weak doc] in doc?.rate }) { [weak self] in self?.sync(restart: true) },
-            Watch({ [weak doc] in doc.map { ["\($0.scene.audibleClips)", "\($0.scene.duration)"] } }) {
+            Watch({ [weak doc] in doc.map { PlaybackState(clips: $0.scene.audibleClips, duration: $0.scene.duration) } }
+            ) {
                 [weak self] in self?.sync(restart: true)
             },
             Watch({ [weak doc] in doc?.workArea }) { [weak self] in self?.sync(restart: true) },
@@ -126,7 +132,7 @@ final class AudioPlayback {
             guard let f = v.file, let c = clip(v), let seg = c.segment(from: t, until: until),
                 let fr = AudioClip.frames(seg, sampleRate: f.processingFormat.sampleRate, fileFrames: f.length)
             else { continue }
-            v.player.volume = Float(c.envelope(at: t + seg.delay))
+            v.player.volume = Self.scheduledGain(c, at: t)
             v.player.pan = Float(c.pan)
             v.player.scheduleSegment(f, startingFrame: fr.start, frameCount: AVAudioFrameCount(fr.count), at: nil)
             let when = now + AVAudioTime.hostTime(forSeconds: seg.delay)
@@ -147,6 +153,12 @@ final class AudioPlayback {
         timer = t
     }
 
+    // The player is already scheduled on the audio clock. Silencing it before
+    // its start can erase a short transient until the next display tick.
+    static func scheduledGain(_ clip: AudioClip, at t: Double) -> Float {
+        Float(clip.envelope(at: max(clip.audibleStart, t)))
+    }
+
     private func update() {
         guard running, let doc else { return }
         if doc.playing { _ = doc.tick() }
@@ -154,7 +166,7 @@ final class AudioPlayback {
         let expected = anchorT + (CACurrentMediaTime() - anchorHost)
         if abs(doc.playTime - expected) > 0.06 { start(); return }
         for v in voices {
-            if let c = clip(v) { v.player.volume = Float(c.envelope(at: doc.playTime)) }
+            if let c = clip(v) { v.player.volume = Self.scheduledGain(c, at: doc.playTime) }
         }
     }
 }

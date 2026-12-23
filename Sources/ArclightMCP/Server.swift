@@ -18,6 +18,9 @@ public final class MCPServer {
     var audioProviderOverride: AudioProvider?
     var transcriptProviderOverride: TranscriptProvider?
     var soundBriefed = false
+    // Only full-scene-mix excerpts returned in this connection. The client
+    // may still be unable to play them. Never treat this as a quality verdict.
+    var lastMixAudition: (project: URL, scene: String, rev: Int, ranges: String)?
     var draftReviews: [String: DraftReview] = [:]
     var tools: [Tool] = []
     let out = FileHandle.standardOutput

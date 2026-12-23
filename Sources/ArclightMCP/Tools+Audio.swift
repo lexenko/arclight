@@ -54,6 +54,10 @@ extension MCPServer {
         "duck": prop("number", "0…40 dB under speech"),
         "mute": prop("boolean", "Place silent"),
         "trim": prop("number", "Source trim s"), "length": prop("number", "Playback length s"),
+        "minimumIntensity": prop(
+            "string",
+            "Scene sounds only. Keep anchors sparse (default), support balanced and optional fills full. Independent of gain.",
+            extra: ["enum": ["sparse", "balanced", "full"]]),
         "role": prop("string", "voice/music/ambience/sfx"), "width": prop("number", "Stereo 0…2"),
         "eq": prop("array", "[low,mid,high] dB", extra: ["items": ["type": "number"]]),
         "automation": prop(
@@ -67,7 +71,7 @@ extension MCPServer {
 
     static let placeFields = [
         "gain", "fadeIn", "fadeOut", "length", "trim", "pitch", "rate", "lowpass", "highpass", "reverb", "space",
-        "reverse", "pan", "duck", "mute", "eq", "automation", "role", "width",
+        "reverse", "pan", "duck", "mute", "eq", "automation", "role", "width", "minimumIntensity",
     ]
 
     func place(_ asset: String, _ a: [String: JSONValue], store s: ProjectStore, defaultAs: String) throws -> [String] {

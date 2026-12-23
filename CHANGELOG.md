@@ -8,6 +8,14 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
+### Sound design
+
+- Add a chat note to a sound clip or the scene audio from the timeline, inspector or chat selection. Notes keep the clip and scene time.
+- Adjust sound intensity locally by switching between sparse, balanced and full arrangements. Mark optional clips in the inspector. Existing scenes play as before.
+- Shape recorded textures with pressure, pitch and pan curves. Four additional sounds cover fine grains, brittle scatter, viscous flow and foam.
+- Review up to four moments in one permission request with matching picture frames. Listening tools flag excluded parts and report which revision was returned.
+- Keep short, scheduled sounds audible at their onset during editor playback.
+
 ## [0.2.0-beta.2] - 2026-12-24
 
 ### Sound design

@@ -10,7 +10,21 @@ Play it twice. First listen for what seems to move and how heavy it feels. Then 
 
 For different surfaces, search for `soft`, `creamy`, `wet`, `squeeze`, `cap` or `mechanism`. Listen to the release as well as the attack. Liquid pouring into a bottle has a different weight from lotion rubbed into skin.
 
+## Direct the sound from the timeline
+
+Right-click the waveform at the problem and choose **Add note…**. For a selected clip use the speech bubble in its inspector or **Add note** above the composer. Each note captures a scene, clip, file and time range. A point inside the clip identifies the exact moment. Add several notes to one message. The comment attaches text only.
+
+For a lighter arrangement, set **Play from** on individual supporting sounds. **Sparse** keeps the essential sounds. **Balanced** adds supporting lines. **Full** includes optional flourishes. Use the sliders menu beside **Sounds** to switch the whole scene. Changes are local and undoable. Untagged sounds, the reference track and voice clips remain in every arrangement. Manual mute still applies. The switch appears once there are optional parts. Older builds ignore the arrangement and can drop these settings when saving.
+
 ## Play a gesture
+
+For a surface that changes as it moves, try this argument to `sound_phrase`. It reads different fragments of the same recording, changing pressure, pitch and pan along a curve. Each point gives seconds relative to the part, pressure from zero to one, optional semitones and optional pan. The last point ends the gesture. Use a local Foley voice or an asset and slice. The same curve produces the same performance.
+
+```json
+{"scene":"main","parts":[{"id":"glide","at":0,"voice":"foley-cloth","texture":{"grain":0.06,"density":100,"peak":-18,"curve":[[0,0,-4,-0.4],[0.42,1,2,0],[0.9,0,-6,0.4]]}}]}
+```
+
+Keep distinct contacts in a separate part if they need to survive a change in texture.
 
 > Score this motion from scratch. Let the main gesture shape both the music and the sound effects. Keep the picture intact. Use only the built-in recordings and leave the parts editable.
 
@@ -50,8 +64,10 @@ Start each test in a separate copy of the silent scene with a fresh chat. Remove
 The built-in Codex connection checks the selected model’s declared input modalities. When audio is listed, `audio_listen` can send a mono WAV excerpt of up to 15 seconds to that chat. Other MCP clients with audio support can opt in at server launch with `arclight mcp --audio-input`. Only enable it if the client forwards MCP audio blocks and the model can consume them.
 
 - `audio_listen {"take":"foley-cream"}` auditions a bundled recording.
-- `audio_listen {"scene":"main","scope":"foley"}` solos tracks matching the bundled originals by content. Other tracks and any ducking they trigger are excluded.
+- `audio_listen {"scene":"main","scope":"foley"}` solos tracks matching the bundled originals by content. It reports excluded tracks, including printed phrases. Their ducking is also excluded.
 - `audio_listen {"scene":"main","start":0,"duration":3}` auditions the scene. Sending any custom recording requires approval for each request. This is a scene render, excluding project-level soundtrack and tails. Judge stereo and the full joined mix in playback.
+
+To check several edits together, use `audio_listen {"scene":"main","picture":true,"windows":[[0,2.5],[6,3]]}`. Each pair gives the start and duration in seconds. Two to four excerpts share one scene master and one approval decision when required. The 15-second budget includes 0.15 seconds of silence between excerpts. Frame labels show WAV and scene times. A mix report can identify the last revision returned in this connection. Only the receiving client can confirm that it actually heard the audio.
 
 For local-only processing, skip chat auditions. Without confirmed audio input the tool is hidden. The agent still has timing, source descriptions, `audio_analyze`, `mix_check` and `audio_audit`. These cannot establish what the result feels like. A listening note flags a quiet short accent against speech for comparison. It never changes the gain. The separate `audio_review` service requires its own setup and approval.
 

@@ -97,7 +97,7 @@ public enum SoundAudit {
         var uses: [String: [Use]] = [:]
         var out: [String] = []
         for sc in scenes {
-            for ref in sc.sounds ?? [] where ref.mute != true && !ref.src.isEmpty {
+            for ref in sc.arrangedSounds where ref.mute != true && !ref.src.isEmpty {
                 let id = ref.id ?? ref.src
                 if let p = ref.pitch, abs(p) >= extremePitch {
                     out.append(

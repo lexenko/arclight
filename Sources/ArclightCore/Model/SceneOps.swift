@@ -78,7 +78,8 @@ public enum SceneOps {
         guard var obj = try JSONValue(encoding: r).object else { return r }
         for k in [
             "src", "offset", "trim", "length", "gain", "fadeIn", "fadeOut", "mute", "pitch", "rate", "lowpass",
-            "highpass", "reverb", "space", "reverse", "pan", "duck", "role", "eq", "width", "automation",
+            "highpass", "reverb", "space", "reverse", "pan", "duck", "role", "minimumIntensity", "eq", "width",
+            "automation",
         ] {
             guard let v = o[k] else { continue }
             if k == "src", v == .null { continue }
@@ -250,6 +251,9 @@ public enum SceneOps {
             if let f = o["fog"] { s.fog = f == .null ? nil : try Prop(json: f) }
             if let p = o["post"] { s.post = p == .null ? nil : try Prop(json: p) }
             if let a = o["audio"] { s.audio = a == .null ? nil : try a.decoded(as: AudioRef.self).checkingEffects() }
+            if let level = o["soundIntensity"] {
+                s.soundIntensity = level == .null ? nil : try level.decoded(as: SoundIntensity.self)
+            }
             if let l = o["loudness"] {
                 if let v = l.double, !(-40 ... -6).contains(v) {
                     throw ModelError.invalid("loudness must be −40…−6 LUFS")

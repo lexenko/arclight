@@ -173,6 +173,11 @@ enum AudioReviewPreparer {
     }
 
     static func renderScene(_ scene: Scene, assets: URL, start: Double, duration: Double) throws -> AudioReviewClip {
+        let mix = try sceneMaster(scene, assets: assets)
+        return try excerpt(mix, label: "scene \"\(scene.id)\" mix", start: start, duration: duration)
+    }
+
+    static func sceneMaster(_ scene: Scene, assets: URL) throws -> Stereo {
         let rendered = SceneMix.render(scene, assets: assets)
         guard rendered.missing.isEmpty else {
             throw ToolError(
@@ -182,8 +187,7 @@ enum AudioReviewPreparer {
         guard !rendered.stems.isEmpty else {
             throw ToolError("scene '\(scene.id)' has no audible audio to review")
         }
-        let mix = SceneMix.master(rendered.mix, loudness: scene.loudness)
-        return try excerpt(mix, label: "scene \"\(scene.id)\" mix", start: start, duration: duration)
+        return SceneMix.master(rendered.mix, loudness: scene.loudness)
     }
 
     static func excerpt(_ mix: Stereo, label: String, start: Double, duration: Double) throws -> AudioReviewClip {
@@ -201,9 +205,8 @@ enum AudioReviewPreparer {
             window: window, sourceLabel: label, sourceDuration: mix.duration, samples: resampled)
     }
 
-    private static func validateSceneSources(_ scene: Scene, store s: ProjectStore) throws {
-        let refs = ([scene.audio].compactMap { $0 } + (scene.sounds ?? []))
-            .filter { $0.mute != true && !$0.src.isEmpty }
+    static func validateSceneSources(_ scene: Scene, store s: ProjectStore) throws {
+        let refs = scene.audibleClips
         for ref in refs {
             let src = ref.src
             guard !src.contains("://"), !src.hasPrefix("/"), !src.hasPrefix("~") else {

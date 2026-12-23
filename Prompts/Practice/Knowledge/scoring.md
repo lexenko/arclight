@@ -27,6 +27,14 @@ Use sound_phrase for short scored lines, repeated gestures or transforming an ex
 - Relative semitones (0 = original) for thud (tight low drum), snap (woody backbeat), wood, log, kick, snare, shaker or a local foley- id. To play a selected fragment from an existing project asset use sample instead of voice with slice [start,contact,end] in original seconds. Tune by ear against the score. Each note resamples the take, changing speed and pitch together.
 - Peak dBFS sets the level of one event before mixing. More negative is softer. Set foreground and background deliberately. Leave headroom when stacking. Check at listening level, including the quiet details. The mix can be clean yet musically empty.
 
+## Play a surface
+
+For a moving texture use texture instead of notes and bpm, with a foley- voice or sample and slice. Each curve point is [seconds since at, pressure 0–1, semitones, pan]. The last two default to zero. Start at zero seconds. The last point ends the print. Pressure changes fragment level and spacing. Set peak in dBFS for the whole gesture. Short grains separate fine particles, longer overlapping grains carry a sustained body. Density is fragments per second at full pressure. Keep grain × density ≤10. Listen for the original action leaking through. Try a different source if it still suggests the wrong object. Reuse the curve with a new Foley voice using replace:true.
+
 ## Review in context
 
 Replay the approach, payoff and exit together. Reconsider the lead once the effects and rhythm are in. What sounded charming alone can double every tap, or a beautiful sustained line can cover the physical detail. For an open score, test one contrasting articulation **in the assembled passage**. Keep timing and pitches fixed to isolate the difference. On a phrase you authored, sound_phrase with id, replace:true and a different voice makes this a small edit. Keep the original voice name so you can restore it. Respect approved material and user tracks. Compare the same seconds via audio_listen when permitted. Which performance makes the character clearer, which leaves the key gesture audible? Keep the stronger reading. If the same music fits a different order of shots just as well, make the phrasing respond to something specific. If every edit shouts, let one idea carry through. Without audio access report the timing, level and remaining uncertainty.
+
+## Leave room to direct
+
+When supporting lines exist, put answers, fills and doubles in separate named parts. Use minimumIntensity "balanced" on supporting parts and "full" on dispensable ornament. Leave anchors, approved parts and speech untagged. Preview a lighter arrangement with omit. Scene soundIntensity "sparse" keeps anchors, "balanced" adds support, "full" restores the whole arrangement. The editor can switch locally. Keep the chosen setting and manual mutes. Never add filler to populate a level.

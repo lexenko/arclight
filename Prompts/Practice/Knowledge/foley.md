@@ -15,3 +15,7 @@ sound_search {source:"local",query:""} lists the library. Use one keyword to wid
 Read adjectives as hypotheses about contact. For soft, try a padded attack and a fast return to quiet. For creamy, listen for smooth resistance through a stroke with a rounded release. For wet, seek adhesion, a separating film or a little escaping air. Distinguish a thick pull from a thin pour. Check whether bright splats or conspicuous suction suggest a different material. Audition the section where contact changes. Describe what remains uncertain.
 
 Use sound_search with short English terms like soft, creamy, wet, squeeze, friction or mechanism. For an uncertain material, compare one or two shortlisted takes once with audio_listen {take:id} if permitted. The sound of the assembled scene matters more than a beautiful solo take.
+
+## Continuous movement
+
+Trace the acceleration, hesitation and stop from frames or keyframes. When a recording imposes its own wrong rhythm, try playing its material continuously. Use sound_phrase with a local foley- voice or a clean sample slice and texture instead of notes. Change pressure, pitch and stereo position at the turns. Compare against one unprocessed take. Reject unintended flutter, a conspicuous loop or a new layer of hiss. Reserve a distinct attack for a real change of state.

@@ -13,15 +13,18 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
     public let slice: [Double]?
     public let bpm: Double?
     public let notes: [[Double]]
+    public let texture: SoundTexture?
 
     public init(
-        voice: String? = nil, sample: String? = nil, slice: [Double]? = nil, bpm: Double? = nil, notes: [[Double]]
+        voice: String? = nil, sample: String? = nil, slice: [Double]? = nil, bpm: Double? = nil, notes: [[Double]],
+        texture: SoundTexture? = nil
     ) {
         self.voice = voice
         self.sample = sample
         self.slice = slice
         self.bpm = bpm
         self.notes = notes
+        self.texture = texture
     }
 
     private struct Take {
@@ -78,6 +81,15 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
     }
 
     public func render(resolvedSample: URL? = nil, available: Double) throws -> Stereo {
+        if let texture {
+            guard available.isFinite, available > 0, bpm == nil, notes.isEmpty,
+                sample != nil || voice?.hasPrefix("foley-") == true,
+                let take = try takes(resolvedSample: resolvedSample).first
+            else {
+                throw ModelError.invalid("Use texture with a Foley voice or sample and slice, without notes or bpm.")
+            }
+            return try texture.render(load(take.url), available: available)
+        }
         guard available.isFinite, available > 0, (1...Self.maximumNotes).contains(notes.count),
             bpm.map({ (25...320).contains($0) }) ?? true
         else {

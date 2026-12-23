@@ -241,6 +241,46 @@ extension EditorDocumentTests {
         #expect(ChoiceVisual.aspect(doc, scene: portrait) == 9.0 / 16)
     }
 
+    @Test func scheduledTransientIsArmedBetweenDisplayTicks() {
+        var ref = AudioRef(src: "tick.wav")
+        ref.offset = 1.003
+        ref.gain = 0.6
+        let clip = AudioClip(ref, fileDuration: 0.008, sceneDuration: 3)
+        #expect(clip.envelope(at: 1) == 0)
+        #expect(AudioPlayback.scheduledGain(clip, at: 1) == 0.6)
+        #expect(AudioPlayback.scheduledGain(clip, at: 1.02) == 0)
+        ref.fadeIn = 0.004
+        let fading = AudioClip(ref, fileDuration: 0.008, sceneDuration: 3)
+        #expect(AudioPlayback.scheduledGain(fading, at: 1) == 0)
+        #expect(AudioPlayback.scheduledGain(fading, at: 1.006) > 0)
+    }
+
+    @Test func soundNotesKeepTheClickedClipAndTimeInOneDraft() throws {
+        var scene = Self.scene
+        var sound = AudioRef(src: "shared.wav")
+        sound.id = "title"
+        sound.offset = 1
+        sound.length = 0.5
+        scene.sounds = [sound]
+        scene.audio = AudioRef(src: "shared.wav")
+        let (doc, folder) = try makeDoc(scene: scene)
+        defer { folder.remove() }
+        let notes = NotePresenter()
+        doc.time = 3
+        #expect(doc.soundNoteReferences("missing").isEmpty)
+        #expect(doc.soundNoteReferences("title").first?.contains("at 3") == false)
+        notes.begin(doc.chat, doc.soundNoteReferences("title", at: 1.125))
+        notes.request?.entries[0].note = "Softer"
+        doc.selectedSound = EditorDocument.sceneAudioId
+        notes.dismiss(save: true)
+        doc.pinSelectionToChat()
+        let text = doc.chat.composedText
+        #expect(text.contains("s · Sound title · 1.000s–1.500s · at 1.125s · shared.wav] — Softer"))
+        #expect(text.contains("Scene audio"))
+        #expect(!text.contains("@title"))
+        #expect(doc.chatNote().text.contains("Selected audio: [s · Scene audio"))
+    }
+
     @Test func notesArePerLayerAndPersistInOneDraft() throws {
         let (doc, folder) = try makeDoc(scene: Self.scene)
         defer { folder.remove() }
@@ -274,4 +314,24 @@ extension EditorDocumentTests {
     #expect(origin("read_file", #"{"path":"skills/arclight/SKILL.md"}"#) == .skill)
     #expect(origin("skill_view", #"{"name":"arclight"}"#) == .skill)
     #expect(origin("read_file", #"{"path":"notes.md"}"#) == .other)
+}
+
+extension EditorDocumentTests {
+    @Test func intensityCanBeUndoneWithoutLosingManualMute() throws {
+        var scene = Self.scene
+        var part = AudioRef(src: "pad.wav")
+        part.id = "pad"
+        part.minimumIntensity = .full
+        scene.sounds = [part]
+        let (doc, folder) = try makeDoc(scene: scene)
+        defer { folder.remove() }
+        doc.edit(grow: false) { $0.setProp(.scene, "soundIntensity", .value("sparse")) }
+        #expect(doc.scene.audibleClips.isEmpty)
+        #expect(doc.scene.prop(.scene, "soundIntensity") == .value("sparse"))
+        doc.undo()
+        #expect(doc.scene.audibleClips == [part])
+        doc.redo()
+        #expect(doc.scene.audibleClips.isEmpty)
+        #expect(doc.scene.sound("pad")?.mute == nil)
+    }
 }

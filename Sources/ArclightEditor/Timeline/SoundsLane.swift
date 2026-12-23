@@ -8,6 +8,7 @@ struct SoundsLaneHeader: View {
     var body: some View {
         let sounds = doc.scene.sounds ?? []
         let missing = sounds.count - doc.soundRows().count
+        let layered = sounds.contains { $0.minimumIntensity == .balanced || $0.minimumIntensity == .full }
         let allMuted = !sounds.isEmpty && sounds.allSatisfy { $0.mute == true }
         let rows = doc.soundRowCount
         HStack(spacing: 6) {
@@ -15,7 +16,9 @@ struct SoundsLaneHeader: View {
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(missing > 0 ? UI.warning : UI.dim).frame(width: 16)
             VStack(alignment: .leading, spacing: 1) {
-                Text("Sounds").font(UI.small).foregroundStyle(UI.text)
+                Text(layered ? "Sounds · " + (doc.scene.soundIntensity ?? .full).rawValue.capitalized : "Sounds").font(
+                    UI.small
+                ).foregroundStyle(UI.text).lineLimit(1)
                 Text(
                     missing > 0
                         ? "\(missing) file\(missing == 1 ? "" : "s") not found"
@@ -24,6 +27,25 @@ struct SoundsLaneHeader: View {
                 .font(UI.monoSmall).foregroundStyle(UI.faint).lineLimit(1)
             }
             Spacer(minLength: 2)
+            if layered {
+                Menu {
+                    ForEach(SoundIntensity.allCases, id: \.self) { level in
+                        Button {
+                            doc.edit(grow: false) { $0.soundIntensity = level }
+                        } label: {
+                            if level == (doc.scene.soundIntensity ?? .full) {
+                                Label(level.rawValue.capitalized, systemImage: "checkmark")
+                            } else {
+                                Text(level.rawValue.capitalized)
+                            }
+                        }
+                    }
+                } label: {
+                    Image(systemName: "slider.horizontal.3")
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .help("Sound intensity · \((doc.scene.soundIntensity ?? .full).rawValue.capitalized)")
+            }
             IconButton(
                 symbol: allMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
                 help: allMuted ? "All sounds muted. Click to unmute." : "Mute all sounds (editor playback and export)",
@@ -46,6 +68,8 @@ struct SoundsLaneHeader: View {
 struct SoundsLane: View {
     let doc: EditorDocument
     let width: CGFloat
+    @Environment(\.notePresenter) private var notes
+    @State private var noteTime: Double?
 
     @State private var dragId: String?
     @State private var baseOffset = 0.0
@@ -91,12 +115,23 @@ struct SoundsLane: View {
         .contentShape(Rectangle())
         .onContinuousHover { phase in
             guard dragId == nil else { return }
-            if case .active(let p) = phase { hoverId = hit(p, items, rows, map)?.id } else { hoverId = nil }
+            if case .active(let p) = phase {
+                hoverId = hit(p, items, rows, map)?.id
+                noteTime = map.t(p.x)
+            } else {
+                hoverId = nil
+            }
         }
         .cursor(dragId != nil && press.dragging ? .closedHand : hoverId != nil ? .pointingHand : .arrow)
         .contextMenu {
             if let id = hoverId, let r = doc.scene.sound(id) {
                 Text("\(id) — \((r.src as NSString).lastPathComponent)")
+                if Pref.chatEnabled {
+                    let time = noteTime
+                    Button("Add note…") { notes?.begin(doc.chat, doc.soundNoteReferences(id, at: time)) }
+                    Divider()
+                }
+                if !doc.scene.includesSound(r) { Text("Excluded at this intensity") }
                 Button(r.mute == true ? "Unmute" : "Mute") {
                     doc.apply([["op": "sound", "id": .string(id), "mute": r.mute == true ? .null : true]])
                 }
@@ -117,7 +152,7 @@ struct SoundsLane: View {
             }
         }
         .help(
-            "Sound clips: click to select (Delete removes it) · drag to move · right-click for volume, mute and remove · click empty space to move the playhead"
+            "Sound clips: click to select (Delete removes it) · drag to move · right-click for notes, volume, mute and remove · click empty space to move the playhead"
         )
         .gesture(
             DragGesture(minimumDistance: 0)
@@ -178,7 +213,7 @@ struct SoundsLane: View {
         _ ctx: GraphicsContext, _ ref: AudioRef, _ c: AudioClip, _ peaks: [Float]?, _ box: CGRect, selected: Bool,
         picked: Bool = false
     ) {
-        let muted = ref.mute == true
+        let muted = ref.mute == true || !doc.scene.includesSound(ref)
         ctx.fill(
             Path(roundedRect: box, cornerRadius: 3),
             with: .color(picked ? UI.accent.opacity(0.28) : (muted ? UI.field : UI.raised)))

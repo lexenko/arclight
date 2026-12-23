@@ -22,6 +22,7 @@ extension Scene {
             case "duration": return .value(.number(duration))
             case "fps": return fps.map { .value(.number($0)) }
             case "size": return size.map { .value(.array($0.map { .number(Double($0)) })) }
+            case "soundIntensity": return soundIntensity.map { .value(.string($0.rawValue)) }
             case "loudness": return loudness.map { .value(.number($0)) }
             case "audio": return audio.flatMap(Self.json).map { .value($0) }
             case "sounds": return sounds.flatMap(Self.json).map { .value($0) }
@@ -50,6 +51,7 @@ extension Scene {
                 } else if p == nil {
                     size = nil
                 }
+            case "soundIntensity": soundIntensity = v?.string.flatMap(SoundIntensity.init(rawValue:))
             case "loudness": loudness = v?.double.map { min(-6, max(-40, $0)) }
             case "audio":
                 if let v, let a = try? v.decoded(as: AudioRef.self), !a.src.isEmpty {

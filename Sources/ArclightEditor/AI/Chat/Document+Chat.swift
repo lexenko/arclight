@@ -46,8 +46,9 @@ extension EditorDocument {
             time: workspace == .motion ? time : nil)
         let language =
             project.language.map { ["Preview and export language: " + $0 + ". Keep original layers shared."] } ?? []
+        let sound = selectedSound.map { soundNoteReferences($0).map { "Selected audio: " + $0 } } ?? []
         let text =
-            ([editor] + language + details
+            ([editor] + language + details + sound
             + [ProjectScript.orientation(store, scene: scene.id, includeScript: Pref.scriptEnabled)]).joined(
                 separator: "\n")
         let hasArtwork = store.orderedScenes.contains { scene in scene.nodes.contains { $0.type != "group" } }
@@ -58,7 +59,30 @@ extension EditorDocument {
 
     func pinSelectionToChat(_ layers: [String]? = nil) {
         guard Pref.chatEnabled else { return }
+        if layers == nil, let selectedSound {
+            soundNoteReferences(selectedSound).forEach { chat.annotate($0) }
+            return
+        }
         layerNoteReferences(layers).forEach { chat.annotate($0) }
+    }
+
+    // Snapshot the clip when the user opens the note. The playhead and selection may
+    // have changed by the time the draft is sent. Never attach audio to a text note.
+    func soundNoteReferences(_ id: String, at cursor: Double? = nil) -> [String] {
+        let primary = id == Self.sceneAudioId
+        guard let ref = primary ? scene.audio : scene.sound(id) else { return [] }
+        let name = (ref.src as NSString).lastPathComponent
+        let target = primary ? "Scene audio" : "Sound \(id)"
+        let clip = soundClip(ref)?.0
+        let start = ref.offset ?? 0
+        let end = clip?.audibleEnd ?? ref.length.map { min(scene.duration, start + $0) }
+        func seconds(_ t: Double) -> String { String(format: "%.3fs", locale: Locale(identifier: "en_US_POSIX"), t) }
+        let range = seconds(start) + (end.map { "–" + seconds($0) } ?? "")
+        let t = cursor ?? viewTime
+        let point =
+            t >= max(0, start) && t < (end ?? (cursor == nil ? start : scene.duration))
+            ? " · at \(seconds(t))" : ""
+        return ["[\(scene.id) · \(target) · \(range)\(point) · \(name)]"]
     }
 
     func layerNoteReferences(_ layers: [String]? = nil) -> [String] {

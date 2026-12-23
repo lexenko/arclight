@@ -37,7 +37,7 @@ public enum SceneMix {
         let speech = SoundAudit.speechPhrases(scene, assets: assets)
         var clips: [(AudioRef, Bool)] = []
         if let a = scene.audio { clips.append((a, true)) }
-        clips += (scene.sounds ?? []).map { ($0, false) }
+        clips += scene.arrangedSounds.map { ($0, false) }
         for (ref, isRef) in clips where ref.mute != true && !ref.src.isEmpty {
             let url = SceneAudio.url(ref, assets: assets)
             if files[url] == nil { files[url] = try? Stereo.read(url) }

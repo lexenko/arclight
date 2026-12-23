@@ -36,6 +36,8 @@ struct FoleyTests {
 
     @Test func localSearchAndCuePlacement() async throws {
         let lib = SoundLibrary()
+        let sand = try await lib.search("sand", source: .local)
+        #expect(sand.contains { $0.id == "foley-sift" })
         let surf = try #require(try await lib.search("surf", source: .local).first)
         #expect(surf.events != nil && surf.line.contains("take notes"))
         let whoosh = try await lib.search("whoosh", source: .local)

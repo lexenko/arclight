@@ -46,6 +46,8 @@ struct AudioLaneHeader: View {
 struct AudioLane: View {
     let doc: EditorDocument
     let width: CGFloat
+    @Environment(\.notePresenter) private var notes
+    @State private var noteTime: Double?
 
     private enum Hit: Equatable { case none, body, trimIn, end, gain, fadeIn, fadeOut }
     @State private var drag: Hit?
@@ -89,7 +91,9 @@ struct AudioLane: View {
         .onContinuousHover { phase in
             guard drag == nil else { return }
             var cur = NSCursor.arrow
+            noteTime = nil
             if case .active(let p) = phase, let c {
+                if Self.box(c.clip, map, height: TL.audioH).contains(p) { noteTime = map.t(p.x) }
                 switch hit(p, c.clip, map) {
                 case .body: cur = .pointingHand
                 case .trimIn, .end, .fadeIn, .fadeOut: cur = .resizeLeftRight
@@ -100,8 +104,15 @@ struct AudioLane: View {
             if cur != hoverCursor { hoverCursor = cur }
         }
         .cursor(hoverCursor)
+        .contextMenu {
+            if Pref.chatEnabled, let time = noteTime {
+                Button("Add note…") {
+                    notes?.begin(doc.chat, doc.soundNoteReferences(EditorDocument.sceneAudioId, at: time))
+                }
+            }
+        }
         .help(
-            "Audio clip: drag to move · drag the left edge to trim · drag the line up/down for volume · drag the round knobs for fades · click empty space to move the playhead"
+            "Audio clip: right-click for a note · drag to move · drag the left edge to trim · drag the line up/down for volume · drag the round knobs for fades · click empty space to move the playhead"
         )
         .gesture(
             DragGesture(minimumDistance: 0)
