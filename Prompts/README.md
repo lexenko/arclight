@@ -35,6 +35,12 @@ The `direction`, `art_direction` and `critique` topics include the same short se
 
 See the [evidence and evaluation notes](../docs/perception.md) for the studies, professional texts and test cases.
 
+### Composition across a shot
+
+The [composition skill](Practice/Skills/composition.md) connects staging and critique. It opens six optional topics covering [hierarchy](Practice/Knowledge/hierarchy.md), [grouping](Practice/Knowledge/grouping.md), [balance](Practice/Knowledge/balance.md), [framing](Practice/Knowledge/framing.md), [silhouette](Practice/Knowledge/silhouette.md) and [depth](Practice/Knowledge/depth.md). See [research, professional practice and evaluation cases](../docs/composition.md).
+
+To add a chapter, add the Markdown file under Practice/Knowledge, register the topic under its index in `Guide.knowledgeSections` and name it in that index. Cite the observation, describe where it applies and put the proposed exercise under “Try it”.
+
 ## Runtime
 
 [System](Runtime/system.md) places the constitution before project and editor instructions. Runtime implements the mechanics around the three creative layers.
@@ -61,6 +67,7 @@ swift run arclight prompts codex
 swift run arclight prompts mcp
 swift run arclight prompts art_direction,timing,typography
 swift run arclight prompts critique,continuity
+swift run arclight prompts composition,framing
 swift test --filter PromptLibraryTests
 ```
 

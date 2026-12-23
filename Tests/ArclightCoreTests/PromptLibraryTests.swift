@@ -65,17 +65,28 @@ import Testing
                 #expect(!intro.contains(body))
             }
         }
-        for key in Guide.knowledge {
-            let chapter = try #require(Guide.topic(key))
-            #expect(index.contains("\"\(key)\""))
-            #expect(chapter.contains("](https://"))
-            #expect(chapter.contains("## Try it"))
-            #expect(all.components(separatedBy: chapter).count == 2)
-            let combined = try #require(Guide.topic("critique,\(key),\(key)"))
-            #expect(combined.components(separatedBy: chapter).count == 2)
-        }
         #expect(Guide.topic("perception,../attention") == nil)
         #expect(Guide.topic("attention,unknown") == nil)
+    }
+
+    @Test func knowledgeIndexesRouteToDistinctChapters() throws {
+        let all = Guide.all
+        for (name, chapters) in Guide.knowledgeSections {
+            let index = try #require(Guide.topic(name))
+            for key in chapters {
+                let chapter = try #require(Guide.topic(key))
+                #expect(index.contains("\"\(key)\""))
+                #expect(!index.contains(chapter))
+                #expect(chapter.contains("](https://"))
+                #expect(chapter.contains("## Try it"))
+                #expect(all.components(separatedBy: chapter).count == 2)
+                let combined = try #require(Guide.topic("critique,\(name),\(key),\(key)"))
+                #expect(combined.components(separatedBy: chapter).count == 2)
+                #expect(combined.components(separatedBy: index).count == 2)
+            }
+        }
+        #expect(Guide.topic("composition,../framing") == nil)
+        #expect(Guide.topic("composition,unknown") == nil)
     }
 
     @Test func projectDataCannotInsertAdditionalTemplateSlots() {

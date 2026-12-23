@@ -25,7 +25,11 @@ enum Guide {
         ChatPrompt.constitution, ArtDirection.standard, ChatPrompt.workflowSummary, instructions,
     ].joined(separator: "\n\n")
 
-    static let knowledge = ["attention", "continuity", "causality", "cognitive_load", "anticipation", "emotion"]
+    static let knowledgeSections: [(index: String, chapters: [String])] = [
+        ("perception", ["attention", "continuity", "causality", "cognitive_load", "anticipation", "emotion"]),
+        ("composition", ["hierarchy", "grouping", "balance", "framing", "silhouette", "depth"]),
+    ]
+    static let knowledge = knowledgeSections.flatMap(\.chapters)
 
     static let skills = [
         "references", "composition", "colour", "timing", "editing", "typography", "data", "product", "critique",
