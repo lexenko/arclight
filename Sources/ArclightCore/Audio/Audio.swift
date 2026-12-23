@@ -25,30 +25,9 @@ public enum SceneAudio {
         DispatchQueue.global(qos: .utility).async { _ = speech(scene, assets: assets) }
     }
 
-    private static var speechCache: [String: [ClosedRange<Double>]] = [:]
-
     public static func speech(_ scene: Scene, assets: URL?) -> [ClosedRange<Double>] {
-        guard let a = scene.audio, a.mute != true,
-            (scene.sounds ?? []).contains(where: { ($0.duck ?? 0) > 0 && $0.mute != true })
-        else { return [] }
-        let u = url(a, assets: assets)
-        let stamp = FileStamp.of(u.path)
-        let key = "\(u.path)|\(stamp)"
-        lock.lock()
-        var phrases = speechCache[key]
-        lock.unlock()
-        if phrases == nil {
-            guard let r = try? AudioAnalysis.analyze(u) else { return [] }
-            phrases = r.phrases
-            lock.lock(); speechCache[key] = r.phrases; lock.unlock()
-        }
-        guard let dur = info(u)?.duration else { return [] }
-        let clip = AudioClip(a, fileDuration: dur, sceneDuration: scene.duration)
-        let shift = clip.offset - clip.trim
-        return (phrases ?? []).compactMap { p in
-            let lo = max(clip.audibleStart, p.lowerBound + shift), hi = min(clip.audibleEnd, p.upperBound + shift)
-            return hi > lo ? lo...hi : nil
-        }
+        guard (scene.sounds ?? []).contains(where: { ($0.duck ?? 0) > 0 && $0.mute != true }) else { return [] }
+        return SoundAudit.speechPhrases(scene, assets: assets)
     }
 
     private static var peakCache: [String: [Float]] = [:]

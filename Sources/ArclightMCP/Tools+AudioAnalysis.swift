@@ -243,7 +243,7 @@ extension MCPServer {
                     "from": prop("number", "s"),
                     "to": prop("number", "s"),
                     "joined": prop(
-                        "boolean", "Requires project soundtrack or soundTail. Measures joined export. Use alone."),
+                        "boolean", "Measure the exported timeline including any soundtrack and tails. Use alone."),
                     "full": prop("boolean", "Batch: full report per scene (default false)"),
                     "image": prop("boolean", "Lane image (default false)"),
                 ]),
@@ -253,13 +253,13 @@ extension MCPServer {
             if a["joined"]?.bool == true {
                 guard a.count == 1 else { throw ToolError("Use joined alone for the full timeline") }
                 let scenes = s.orderedScenes
-                guard let first = scenes.first, ProjectSound.plan(s.project).enabled else {
-                    throw ToolError("Joined analysis requires scenes and a project soundtrack or soundTail")
+                guard let first = scenes.first else {
+                    throw ToolError("Joined analysis requires at least one scene")
                 }
                 let fps = first.fps ?? s.project.fps
                 let counts = scenes.map { max(1, Int(($0.duration * fps).rounded(.up))) }
                 guard
-                    let mix = try ProjectSound.checkedMix(
+                    let mix = try ProjectSound.exportMix(
                         scenes: scenes, counts: counts, fps: fps, project: s.project, assets: s.assetsURL)
                 else { return text("Joined mix has no audible clips") }
                 let level = Loudness.integrated(Loudness.kWeighted(mix))

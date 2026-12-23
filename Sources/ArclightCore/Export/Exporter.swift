@@ -228,32 +228,11 @@ public final class Exporter {
         done.wait()
         guard writer.status == .completed else { throw writer.error ?? RenderError.setup("export failed") }
         if isCancelled() { throw CancellationError() }
-        let plan = ProjectSound.plan(project)
-        if plan.enabled {
-            if let mix = try ProjectSound.checkedMix(
-                scenes: scenes, counts: counts, fps: fps, project: project, assets: assets)
-            {
-                try muxAudio(mix, to: url, options: o, assets: assets, seconds: mix.duration)
-            }
-        } else if scenes.contains(where: { !$0.audibleClips.isEmpty }) {
-            var mix = Stereo(count: 0)
-            var any = false
-            for (n, sc) in scenes.enumerated() {
-                let len = Int((Double(counts[n]) / fps * Stereo.rate).rounded())
-                var part = Stereo(count: len)
-                if !sc.audibleClips.isEmpty {
-                    let rendered = try SceneMix.checkedRender(sc, assets: assets)
-                    if !rendered.stems.isEmpty {
-                        any = true
-                        let m = SceneMix.master(rendered.mix, loudness: sc.loudness)
-                        let k = min(len, m.count)
-                        part.l.replaceSubrange(0..<k, with: m.l[..<k])
-                        part.r.replaceSubrange(0..<k, with: m.r[..<k])
-                    }
-                }
-                mix.l += part.l; mix.r += part.r
-            }
-            if any { try muxAudio(mix, to: url, options: o, assets: assets, seconds: Double(frames) / fps) }
+        if let mix = try ProjectSound.exportMix(
+            scenes: scenes, counts: counts, fps: fps, project: project, assets: assets)
+        {
+            let seconds = ProjectSound.plan(project).enabled ? mix.duration : Double(frames) / fps
+            try muxAudio(mix, to: url, options: o, assets: assets, seconds: seconds)
         }
         return ExportResult(
             url: url, frames: frames, width: w, height: h, fps: fps, seconds: Date().timeIntervalSince(start))

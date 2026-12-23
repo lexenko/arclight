@@ -32,6 +32,36 @@ public enum ProjectSound {
 
     public static let boundaryFade = 0.03
 
+    /// Shared by movie export and the agent's joined measurement. Projects without
+    /// a soundtrack or tails keep their original per-scene mastering and frame padding.
+    public static func exportMix(
+        scenes: [Scene], counts: [Int], fps: Double, project: Project, assets: URL?
+    ) throws -> Stereo? {
+        guard counts.count == scenes.count, fps > 0 else { return nil }
+        if plan(project).enabled {
+            return try checkedMix(scenes: scenes, counts: counts, fps: fps, project: project, assets: assets)
+        }
+        guard scenes.contains(where: { !$0.audibleClips.isEmpty }) else { return nil }
+        var mix = Stereo(count: 0)
+        var any = false
+        for (n, sc) in scenes.enumerated() {
+            let len = Int((Double(counts[n]) / fps * Stereo.rate).rounded())
+            var part = Stereo(count: len)
+            if !sc.audibleClips.isEmpty {
+                let rendered = try SceneMix.checkedRender(sc, assets: assets)
+                if !rendered.stems.isEmpty {
+                    any = true
+                    let m = SceneMix.master(rendered.mix, loudness: sc.loudness)
+                    let k = min(len, m.count)
+                    part.l.replaceSubrange(0..<k, with: m.l[..<k])
+                    part.r.replaceSubrange(0..<k, with: m.r[..<k])
+                }
+            }
+            mix.l += part.l; mix.r += part.r
+        }
+        return any ? mix : nil
+    }
+
     // Builds the mastered joined mix on the absolute timeline, or nil when nothing is audible.
     // `counts` are the per-scene video frame counts; `fps` the joined frame rate. The mix runs
     // tail seconds past the last video frame so the final scene can ring out.

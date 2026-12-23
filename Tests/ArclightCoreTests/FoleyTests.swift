@@ -60,6 +60,16 @@ struct FoleyTests {
             #expect(credits.contains(landing))
             let rendered = SceneMix.render(scene, assets: project.store.assetsURL)
             #expect(rendered.mix.peak > 0.01)
+            let check = try #require(server.tools.first { $0.name == "mix_check" })
+            let response = try check.run(["joined": true])
+            #expect(response.first?["text"]?.string?.contains("Joined master 4.00s") == true)
+            let twoScenes = try #require(
+                try ProjectSound.exportMix(
+                    scenes: [Scene(id: "quiet", duration: 1), scene], counts: [30, 120], fps: 30,
+                    project: project.store.project, assets: project.store.assetsURL))
+            #expect(twoScenes.duration == 5)
+            #expect(twoScenes.l.prefix(48000).allSatisfy { $0 == 0 })
+            #expect(Array(twoScenes.l.dropFirst(48000)) == SceneMix.master(rendered.mix).l)
             _ = try tool.run([
                 "sound": "foley-catch", "scene": "s", "contact_at": 0.05,
                 "trim": 0.04, "rate": 0.5, "id": "early",
@@ -139,7 +149,9 @@ extension FoleyTests {
             #expect(SoundAudit.crossScene([scene], assets: store.assetsURL).isEmpty)
             another.role = "music"
             scene.audio = another
+            scene.sounds?[0].duck = 10
             #expect(SoundAudit.speechPhrases(scene, assets: store.assetsURL).isEmpty)
+            #expect(SceneAudio.speech(scene, assets: store.assetsURL).isEmpty)
         }
     }
 }
