@@ -10,6 +10,18 @@ final class AudioPlayback {
         players.setObject(AudioPlayback(doc: doc), forKey: doc)
     }
 
+    static func audition(_ doc: EditorDocument) {
+        guard doc.scrubAudio, !doc.playing, doc.monitorVolume > 0,
+            let output = players.object(forKey: doc), !doc.monitoredClips.isEmpty
+        else { return }
+        let now = CACurrentMediaTime()
+        guard now - output.lastScrub > 0.055 else { return }
+        output.lastScrub = now
+        output.stop()
+        output.start(scrubAt: doc.time)
+    }
+    private var lastScrub = 0.0
+
     private struct PlaybackState: Equatable {
         let clips: [AudioRef]
         let duration: Double
@@ -100,7 +112,7 @@ final class AudioPlayback {
             speech: isReference ? [] : speech)
     }
 
-    private func start() {
+    private func start(scrubAt: Double? = nil) {
         guard let doc else { stop(); return }
         let clips = doc.monitoredClips
         guard !clips.isEmpty else { stop(); return }
@@ -123,17 +135,22 @@ final class AudioPlayback {
             do { try engine.start() } catch { running = false; return }
         }
         engine.mainMixerNode.outputVolume = doc.monitorVolume
-        let t = doc.playTime
-        let until = doc.workArea.map { min($0.upperBound, doc.scene.duration) } ?? doc.scene.duration
-        anchorT = t; anchorHost = CACurrentMediaTime()
-        running = true
-        startTimer()
+        let t = scrubAt ?? doc.playTime
+        let until: Double
+        if scrubAt != nil {
+            until = min(doc.scene.duration, t + 0.085)
+        } else {
+            until = doc.workArea.map { min($0.upperBound, doc.scene.duration) } ?? doc.scene.duration
+            anchorT = t; anchorHost = CACurrentMediaTime()
+            running = true
+            startTimer()
+        }
         let now = mach_absolute_time()
         for v in voices {
             guard let f = v.file, let c = clip(v), let seg = c.segment(from: t, until: until),
                 let fr = AudioClip.frames(seg, sampleRate: f.processingFormat.sampleRate, fileFrames: f.length)
             else { continue }
-            v.player.volume = Self.scheduledGain(c, at: t)
+            v.player.volume = Self.scheduledGain(c, at: t) * (scrubAt == nil ? 1 : 0.65)
             v.player.pan = Float(c.pan)
             v.player.scheduleSegment(f, startingFrame: fr.start, frameCount: AVAudioFrameCount(fr.count), at: nil)
             let when = now + AVAudioTime.hostTime(forSeconds: seg.delay)

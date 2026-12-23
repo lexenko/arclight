@@ -42,7 +42,7 @@ struct AIStatusText: View {
 }
 
 struct AIPanelMoreMenu: View {
-    private enum Page { case menu, notes, style }
+    private enum Page { case menu, notes, style, sound }
 
     let doc: EditorDocument
     let floating: Bool
@@ -60,7 +60,7 @@ struct AIPanelMoreMenu: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
             IconButton(
-                symbol: "ellipsis", help: "Pane options, project notes & visual style", active: menuPopover
+                symbol: "ellipsis", help: "Pane options, notes, visual style and sound direction", active: menuPopover
             ) {
                 hasNotes = ProjectNotes.read(doc.url) != nil
                 activeStyleName = StyleLibrary.readProject(doc.url).map {
@@ -84,6 +84,8 @@ struct AIPanelMoreMenu: View {
                     ProjectNotesEditor(project: doc.url, text: $notesText, onSave: { hasNotes = $0 }) {
                         menuPopover = false
                     }
+                } else if page == .sound {
+                    SoundDirectionEditor(doc: doc) { menuPopover = false }
                 } else if page == .style {
                     VisualStyleEditor(doc: doc, onSave: { activeStyleName = $0 }) {
                         menuPopover = false
@@ -97,6 +99,12 @@ struct AIPanelMoreMenu: View {
                         ) {
                             notesText = ProjectNotes.read(doc.url) ?? ""
                             page = .notes
+                        }
+                        if !doc.isThumbnail {
+                            PopoverMenuRow(
+                                title: "Sound direction…", symbol: "waveform",
+                                trailing: doc.project.audioDirection == nil ? nil : "Active"
+                            ) { page = .sound }
                         }
                         PopoverMenuRow(
                             title: "Visual style…",

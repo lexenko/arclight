@@ -2,6 +2,16 @@ import Foundation
 
 public struct AudioDirection: Codable, Equatable, Sendable {
     public enum Mode: String, Codable, Sendable { case spots, soundscape }
+    public enum Music: String, Codable, Sendable, CaseIterable { case effects, pulse, score }
+    public enum Character: String, Codable, Sendable, CaseIterable { case natural, tactile, stylized }
+    public enum Space: String, Codable, Sendable, CaseIterable { case close, room, wide }
+    public var music: Music?
+    public var character: Character?
+    public var space: Space?
+    public var intensity: SoundIntensity?
+
+    public init() {}
+
     public var mode: Mode?
     public var externalMusic: Bool?
     public var externalVoice: Bool?

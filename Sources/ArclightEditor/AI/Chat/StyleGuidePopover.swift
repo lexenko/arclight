@@ -3,35 +3,6 @@ import ArclightCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-struct VisualStyleButton: View {
-    let doc: EditorDocument
-    @State private var popover = false
-    @State private var activeName: String?
-
-    var body: some View {
-        Button {
-            refresh(); popover.toggle()
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "paintpalette")
-                Text("Visual style…").lineLimit(1)
-            }
-        }.buttonStyle(PillButtonStyle(compact: true)).help(
-            activeName ?? "References, colors, fonts and motion for every scene"
-        )
-        .onReceive(NotificationCenter.default.publisher(for: .styleSaved)) { _ in refresh() }
-        .onAppear { refresh() }
-        .onChange(of: Pref.chatEnabled && doc.chat.running) { _, running in if !running { refresh() } }
-        .fastPopover(isPresented: $popover, edge: .bottom, align: .trailing) {
-            VisualStyleEditor(doc: doc, onSave: { activeName = $0 }) { popover = false }
-        }
-    }
-
-    private func refresh() {
-        activeName = StyleLibrary.readProject(doc.url).map { $0.name.isEmpty ? "Active" : $0.name }
-    }
-}
-
 struct VisualStyleEditor: View {
     let doc: EditorDocument
     var onSave: (String?) -> Void = { _ in }

@@ -383,3 +383,21 @@ private func scene(_ json: String) throws -> ArclightCore.Scene {
     }
 
 }
+
+extension RenderRegressionTests {
+    @Test func textureBudgetEvictsLeastRecentlyUsedIncludingUpdatedSources() throws {
+        let device = try #require(MTLCreateSystemDefaultDevice())
+        let desc = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba8Unorm, width: 128, height: 128, mipmapped: false)
+        let t = try #require(device.makeTexture(descriptor: desc))
+        let cache = PictureCache(budget: 2 * t.allocatedSize)
+        cache.insert(t, key: "a#1", source: "a#")
+        cache.insert(t, key: "b#1", source: "b#")
+        _ = cache.read("a#1")
+        cache.insert(t, key: "c#1", source: "c#")
+        #expect(cache.contains("a#1") && !cache.contains("b#1"))
+        cache.insert(t, key: "a#2", source: "a#")
+        #expect(!cache.contains("a#1") && cache.contains("c#1") && cache.contains("a#2"))
+        #expect(cache.bytes == 2 * t.allocatedSize)
+    }
+}

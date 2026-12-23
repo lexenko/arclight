@@ -105,6 +105,8 @@ struct MonitorButton: View {
         .fastPopover(isPresented: $shown, edge: .top, align: .trailing) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Monitor · \(Int(doc.monitorVolume * 100))%").font(UI.font)
+                Toggle("Audio scrubbing", isOn: $doc.scrubAudio).font(UI.small).help(
+                    "Hear a short preview when dragging the playhead or stepping through frames.")
                 Slider(value: $doc.monitorVolume, in: 0...1).accessibilityLabel("Monitor volume")
                 HStack {
                     Button("Mute") { doc.monitorVolume = 0 }

@@ -7,6 +7,7 @@ extension Renderer {
         scene: Scene, project: Project, assets: URL?, time T: Double, scale: Double, transparent: Bool,
         commandBuffer cb: MTLCommandBuffer, targets t: RenderTargets, output: MTLTexture
     ) {
+        missingMovie = nil
         evaluator.variant = project.activeVariant
         evaluator.theme = scene.theme(over: project.theme)
         currentAssets = assets

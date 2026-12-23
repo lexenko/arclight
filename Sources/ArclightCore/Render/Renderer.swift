@@ -51,7 +51,8 @@ public final class Renderer {
     let textureLoader: MTKTextureLoader
     let upcomingImages = UpcomingImages()
     var lastLookahead: Double?
-    var images: [String: MTLTexture] = [:]
+    let images = PictureCache()
+    var missingMovie: String?
     var movies: [String: MovieFrames] = [:]
     var missingImages: Set<String> = []
     var layouts: [TextLayoutInput: TextLayout] = [:]
@@ -216,6 +217,7 @@ public final class Renderer {
         encode(
             scene: scene, project: project, assets: assets, time: T, scale: scale, transparent: transparent,
             commandBuffer: cb, targets: t, output: out)
+        if let missingMovie { throw RenderError.setup("Cannot decode movie \(missingMovie) at \(T)s") }
         cb.commit()
         cb.waitUntilCompleted()
         if let e = cb.error { throw RenderError.setup("\(e)") }

@@ -110,3 +110,33 @@ extension TimelineSettingsTests {
         }
     }
 }
+
+extension TimelineSettingsTests {
+    @Test func directionIsAProjectPreferenceAndDoesNotRemixClips() throws {
+        var scene = Scene(id: "spot", duration: 4)
+        scene.sounds = [AudioRef(src: "room.wav")]
+        scene.soundIntensity = .balanced
+        let p = try TempProject("sound-direction", scenes: [scene])
+        defer { p.remove() }
+        let server = MCPServer(projectPath: p.url.path)
+        let tool = try #require(server.tools.first { $0.name == "project_update" })
+        let old = try p.store.scene("spot")
+        _ = try tool.run([
+            "audioDirection": [
+                "music": "effects", "character": "tactile", "space": "close", "intensity": "sparse",
+                "externalMusic": false,
+            ]
+        ])
+        let disk = try ProjectStore(url: p.url)
+        let preference = try #require(disk.project.audioDirection)
+        #expect(preference.music == .effects && preference.character == .tactile)
+        #expect(preference.intensity == .sparse && preference.space == .close)
+        #expect(preference.externalMusic == false)
+        #expect(try disk.scene("spot") == old)
+        #expect(server.soundBrief().contains("tactile"))
+        #expect(ProjectScript.orientation(disk, scene: "spot").contains("sparse"))
+        #expect(throws: (any Error).self) { _ = try tool.run(["audioDirection": ["music": "wrong"]]) }
+        _ = try tool.run(["audioDirection": [:]])
+        #expect(try ProjectStore(url: p.url).project.audioDirection == nil)
+    }
+}

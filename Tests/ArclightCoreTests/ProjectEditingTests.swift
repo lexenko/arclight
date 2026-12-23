@@ -190,3 +190,69 @@ extension ProjectEditingTests {
         #expect(missing.peaks.isEmpty)
     }
 }
+
+extension ProjectEditingTests {
+    @Test(.requiresMetal) func missingMovieFailsInsteadOfPublishingBlankFrames() async throws {
+        try await offPool {
+            let p = try TempProject("missing-movie")
+            defer { p.remove() }
+            let video = MovieAsset.Imported(video: "gone.mov", audio: nil, duration: 0.2, size: [160, 90], fps: 30)
+            let scene = video.scene(id: "one", name: "Missing")
+            let output = p.url.appendingPathComponent("movie.mp4")
+            let renderer = try Renderer()
+            #expect(throws: ModelError.self) {
+                _ = try Exporter(renderer: renderer).export(
+                    scene: scene, project: p.store.project, assets: p.store.assetsURL, to: output,
+                    options: ExportOptions())
+            }
+            #expect(!FileManager.default.fileExists(atPath: output.path))
+            try FileManager.default.createDirectory(at: p.store.assetsURL, withIntermediateDirectories: true)
+            try Data("corrupt".utf8).write(to: p.store.assetsURL.appendingPathComponent("gone.mov"))
+            #expect(throws: RenderError.self) {
+                _ = try Exporter(renderer: renderer).export(
+                    scene: scene, project: p.store.project, assets: p.store.assetsURL, to: output,
+                    options: ExportOptions())
+            }
+            #expect(!FileManager.default.fileExists(atPath: output.path))
+        }
+    }
+
+    @Test(.requiresMetal) func placeMovieInEmptyAndNonemptyProjects() throws {
+        let p = try TempProject("blank-movie")
+        defer { p.remove() }
+        let doc = try EditorDocument(url: p.url)
+        let video = MovieAsset.Imported(video: "video.mov", audio: nil, duration: 4, size: [160, 90], fps: 25)
+        doc.placeMovie(video, name: "New")
+        let first = doc.scene
+        #expect(doc.scenes.count == 1)
+        #expect(first.nodes.first?.props["src"] == .value("video.mov"))
+        doc.placeMovie(video, name: "Other")
+        #expect(doc.scenes.count == 2)
+        #expect(doc.scenes.first == first)
+    }
+
+    @Test(.requiresMetal, arguments: [24.0, 25, 30, 60]) func decodedContactAcrossCut(fps: Double) async throws {
+        try await offPool {
+            let p = try TempProject("contact")
+            defer { p.remove() }
+            try FileManager.default.createDirectory(at: p.store.assetsURL, withIntermediateDirectories: true)
+            let source = p.store.assetsURL.appendingPathComponent("contact.wav")
+            let samples = (0..<6000).map { Float(0.45 * sin(0.11 * Double($0))) }
+            try AudioFiles.writeWAV(samples, sampleRate: 48000, to: source)
+            let a = Scene(id: "lead", duration: 0.327)
+            var b = Scene(id: "hit", duration: 0.7)
+            var hit = AudioRef(src: "contact.wav")
+            hit.id = "contact"; hit.offset = 6 / fps
+            b.sounds = [hit]
+            var project = Project(name: "test", size: [160, 90], fps: fps)
+            project.soundTail = 0.12
+            let out = p.url.appendingPathComponent("contact.mp4")
+            _ = try Exporter(renderer: Renderer()).export(
+                scenes: [a, b], project: project, assets: p.store.assetsURL, to: out, options: ExportOptions())
+            let result = try Stereo.read(out)
+            let first = try #require(result.l.firstIndex { abs($0) > 0.04 })
+            let expected = ((a.duration * fps).rounded(.up) + 6) / fps
+            #expect(abs(Double(first) / Stereo.rate - expected) < 1 / fps)
+        }
+    }
+}

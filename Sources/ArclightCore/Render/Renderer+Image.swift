@@ -3,6 +3,37 @@ import Foundation
 import MetalKit
 import simd
 
+/// Owned by a renderer on its encoding thread. The command buffer retains any
+/// texture already in flight. Never keep a whole image sequence on the GPU.
+final class PictureCache {
+    private struct Entry { let texture: MTLTexture; var access: UInt64 }
+    private let budget: Int
+    private var entries: [String: Entry] = [:]
+    private var clock: UInt64 = 0
+    private(set) var bytes = 0
+    var isEmpty: Bool { entries.isEmpty }
+    init(budget: Int = 192 * 1024 * 1024) { self.budget = budget }
+    func contains(_ key: String) -> Bool { entries[key] != nil }
+    func read(_ key: String) -> MTLTexture? {
+        guard let entry = entries[key] else { return nil }
+        clock &+= 1
+        entries[key]?.access = clock
+        return entry.texture
+    }
+    func insert(_ texture: MTLTexture, key: String, source: String) {
+        for old in entries.keys.filter({ $0.hasPrefix(source) }) { remove(old) }
+        // Keep at least one texture even for a very large still.
+        while bytes + texture.allocatedSize > budget || entries.count >= 1024 {
+            guard let oldest = entries.min(by: { $0.value.access < $1.value.access })?.key else { break }
+            remove(oldest)
+        }
+        clock &+= 1
+        entries[key] = Entry(texture: texture, access: clock)
+        bytes += texture.allocatedSize
+    }
+    private func remove(_ key: String) { bytes -= entries.removeValue(forKey: key)?.texture.allocatedSize ?? 0 }
+}
+
 extension TexU {
     static let noClip = SIMD4<Float>(-1e7, -1e7, 1e7, 1e7)
 }
@@ -67,7 +98,7 @@ extension Renderer {
             let url = AssetPath.url(src, assets: assets)
             if MovieAsset.supports(url) { continue }
             let key = url.path + "#srgb#" + String(FileStamp.of(url.path))
-            guard images[key] == nil, !missingImages.contains(key), keys.insert(key).inserted else { continue }
+            guard !images.contains(key), !missingImages.contains(key), keys.insert(key).inserted else { continue }
             upcomingImages.request(key, url: url, loader: textureLoader)
             if keys.count == 4 { break }
         }
@@ -79,13 +110,13 @@ extension Renderer {
         let stamp = FileStamp.of(url.path)
         let prefix = url.path + (linear ? "#linear#" : "#srgb#")
         let key = prefix + "\(stamp)"
-        if let t = images[key] { return t }
+        if let t = images.read(key) { return t }
         if missingImages.contains(key) { return nil }
         let t =
             upcomingImages.take(key)
             ?? Self.loadImageTexture(url, loader: textureLoader, linear: linear)
         if let t {
-            images = images.filter { !$0.key.hasPrefix(prefix) }; images[key] = t
+            images.insert(t, key: key, source: prefix)
         } else {
             if missingImages.count > 512 { missingImages.removeAll() }
             missingImages.insert(key)

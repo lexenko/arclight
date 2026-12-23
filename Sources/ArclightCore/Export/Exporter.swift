@@ -207,6 +207,9 @@ public final class Exporter {
                 renderer.encode(
                     scene: scene, project: project, assets: assets, time: Double(local) / fps, scale: scale,
                     transparent: transparent, commandBuffer: cb, targets: targets, output: tex)
+                if let movie = renderer.missingMovie {
+                    throw RenderError.setup("Cannot decode movie \(movie) in \(scene.id) at frame \(local)")
+                }
                 cb.commit()
                 inFlight.append((cb, pb, cvTex, i))
             }

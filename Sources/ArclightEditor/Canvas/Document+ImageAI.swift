@@ -41,12 +41,12 @@ extension EditorDocument {
 
     /// The worker may finish writing an asset after navigation. Only its original inputs can receive the edit.
     func runAssetJob<Value: Sendable>(
-        _ label: String,
+        _ label: String, allowEmpty: Bool = false,
         work: @escaping @Sendable (Scene, Project, ProjectStore) async throws -> (String, Value),
         apply: @escaping @MainActor @Sendable (EditorDocument, Value) -> Void
     ) {
         guard assetTask == nil, busy == nil else { flash("Still working on the last one…"); return }
-        guard target != .none, !inGesture, saveNow().succeeded else { return }
+        guard allowEmpty || target != .none, !inGesture, saveNow().succeeded else { return }
         let s = scene, p = project, st = store, origin = target, layer = selection
         let source = ImageSource(layer: layer, scene: s, assets: assets)
         busy = label

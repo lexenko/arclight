@@ -134,7 +134,13 @@ public final class Evaluator {
     }
 
     public func evaluate(_ scene: Scene, T: Double) -> [EvalNode] {
-        let byId = Dictionary(scene.nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        // Frame sequences tend to have one active layer among hundreds of stills.
+        // Filter before building lookup tables or allocating per-layer evaluation state.
+        let active = scene.nodes.filter { node in
+            let end = node.end ?? scene.duration
+            return T >= (node.start ?? 0) && (T < end || end >= scene.duration)
+        }
+        let byId = Dictionary(active.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var memo: [String: EvalNode?] = [:]
         var plainWorlds: [String: simd_float4x4] = [:]
         var camCtxs: [String: CamCtx?] = [:]
@@ -145,8 +151,7 @@ public final class Evaluator {
             // A parent cycle can exhaust a worker's stack before the depth limit.
             // Mark the node absent while resolving it, then replace it on success.
             memo[n.id] = .some(nil)
-            let start = n.start ?? 0, end = n.end ?? scene.duration
-            guard T >= start, T < end || (end >= scene.duration && T >= end) else { return nil }
+            let start = n.start ?? 0
             var parentPlain = matrix_identity_float4x4, parentOpacity = 1.0, parent3D = false
             var inheritedT = T
             var camCtx: CamCtx?
@@ -208,7 +213,7 @@ public final class Evaluator {
             stats[id] = s
             return s
         }
-        return scene.nodes.compactMap { eval($0, depth: 0) }
+        return active.compactMap { eval($0, depth: 0) }
     }
 
     static func localMatrix(_ p: [String: JSONValue]) -> simd_float4x4 {

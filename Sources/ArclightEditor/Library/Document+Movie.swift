@@ -13,7 +13,7 @@ extension EditorDocument {
 
     func importMovie(_ source: URL, includeAudio: Bool) {
         guard workspace == .motion else { flash("Switch to Motion to score a video"); return }
-        runAssetJob("Importing video…") { _, _, store in
+        runAssetJob("Importing video…", allowEmpty: true) { _, _, store in
             let movie = try await MovieAsset.load(source, assets: store.assetsURL, includeAudio: includeAudio)
             return (movie.video, movie)
         } apply: { doc, movie in
@@ -26,7 +26,7 @@ extension EditorDocument {
         let replace =
             scene.nodes.isEmpty && scene.audio == nil && (scene.sounds ?? []).isEmpty && !scene.isDraft
             && (scene.markers ?? []).isEmpty
-        if replace {
+        if replace && !isEmptyWorkspace {
             let picture = movie.scene(id: scene.id, name: name)
             edit(grow: false) { s in
                 s.name = name

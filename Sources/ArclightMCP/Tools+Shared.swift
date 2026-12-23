@@ -74,6 +74,15 @@ extension MCPServer {
         }
         if s.orderedScenes.isEmpty { lines.append("no scenes yet") }
         for sc in s.orderedScenes {
+            let movies = sc.nodes.filter { node in
+                guard node.type == "image", case .value(.string(let source)) = node.props["src"] else { return false }
+                return MovieAsset.supports(URL(fileURLWithPath: source))
+            }
+            if !movies.isEmpty {
+                lines.append(
+                    "Movie layers in \(sc.id) · " + movies.map(\.id).joined(separator: ", ")
+                        + ". Inspect frames over time. Preserve picture on sound-only edits.")
+            }
             lines.append(
                 "scene \(sc.id)  \(String(format: "%g", sc.duration))s  \(sc.nodes.count) nodes  rev \(sc.rev)  audio=\(sc.audio == nil ? 0 : 1)+\(sc.sounds?.count ?? 0) clips"
             )

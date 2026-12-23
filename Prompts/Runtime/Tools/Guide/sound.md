@@ -4,6 +4,12 @@ Watch in silence. Then close your eyes. What moves, what has weight, what is abo
 
 Read audioDirection, sound_notes, the edit and existing tracks. Respect silence, spots, effects-only requests and protected music or speech. A request to sound design a silent film with open direction gives you the whole soundtrack. Take responsibility for its musical shape as well as its physical world. You may score it with the built-in instruments. Narration and external music need their own mandate.
 
+## Read the room
+
+Treat unset preferences as open. Effects means no added music. Pulse lets the action carry rhythm. Score invites a musical line. Natural keeps a believable source, tactile brings out touch, stylized allows a new instrument. Close keeps detail near, room gives reflections a place, wide lets a gesture travel. Intensity sets the initial arrangement via scene.soundIntensity and optional parts via minimumIntensity. Keep the central action clear even at sparse. The brief and protected tracks take precedence. These choices never authorize paid work.
+
+For an imported movie inspect the existing picture at several times. Preserve the original track unless asked. For a sound-only pass leave picture, edit and original levels locked. In an editable scene use follow on a sound clip for an action tied to a layer start. Preserve the lead or lag at contact. Keep continuous beds and speech independent. After a timing change check the actual contact since a changed internal keyframe may move independently of the layer.
+
 ## Find the performance
 
 Follow attention from the first frame through the biggest change to the last release. Inspect frames closely where timing is uncertain. Identify the effort, the turn and its consequence in scene seconds. Where should the ear lead, coincide, fall behind or fall silent? If the cut is open, the rhythm can inform the edit.

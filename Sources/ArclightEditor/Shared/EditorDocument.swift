@@ -54,6 +54,7 @@ import QuartzCore
     var viewerOnly = false
     var busy: String?
     @ObservationIgnored var assetTask: Task<Void, Never>?
+    var scrubAudio = false
     var monitorVolume: Float = 1
     var soloSound: String?
     var selectedSound: String? {

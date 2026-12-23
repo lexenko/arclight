@@ -177,6 +177,10 @@ extension Renderer {
             if movies.count >= 4 { movies.removeAll() }
             movies[key] = MovieFrames(url)
         }
-        return movies[key]?.texture(n.t, loader: textureLoader)
+        guard let texture = movies[key]?.texture(n.t, loader: textureLoader) else {
+            missingMovie = url.lastPathComponent
+            return nil
+        }
+        return texture
     }
 }

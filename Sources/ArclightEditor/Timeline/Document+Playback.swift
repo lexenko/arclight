@@ -44,6 +44,7 @@ extension EditorDocument {
         time = clampedTime(snapTime(t, tolerance: tolerance))
         ticking = false
         redrawViewer()
+        AudioPlayback.audition(self)
         scrubPublish?.cancel()
         if CACurrentMediaTime() - lastScrubPublish >= Self.scrubCatchUp {
             publishTime()
@@ -67,6 +68,7 @@ extension EditorDocument {
     func step(_ frames: Int) {
         if playing { playing = false }
         time = max(0, min(maxTime, ((time * fps).rounded() + Double(frames)) / fps))
+        AudioPlayback.audition(self)
         followPlayhead()
     }
 }

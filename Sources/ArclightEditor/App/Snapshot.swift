@@ -85,6 +85,7 @@ public enum EditorSnapshot {
         case "shortcuts": return AnyView(ShortcutsSheet(isPresented: .constant(true)))
         case "inspector": return AnyView(InspectorView(doc: doc).frame(width: CGFloat(o.width)))
         case "themepopover": return AnyView(ThemePopoverSnapshot(doc: doc))
+        case "sound-direction": return AnyView(SoundDirectionEditor(doc: doc, close: {}))
         case "timeline": return AnyView(TimelineView(doc: doc))
         case "newproject": return AnyView(NewProjectView(create: { _ in }, cancel: {}))
         case "welcome": return AnyView(WelcomeView(open: {}, new: {}, openURL: { _ in }))

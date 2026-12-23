@@ -128,7 +128,7 @@ extension MCPServer {
                 "soundTail": prop("number", "Carry clip tails across cuts (0…10 seconds)"),
                 "audioDirection": prop(
                     "object",
-                    "Replace confirmed preferences {mode: spots|soundscape, externalMusic:bool, externalVoice:bool, notes:string}. {} clears."
+                    "Replace confirmed preferences {mode: spots|soundscape, music: effects|pulse|score, character: natural|tactile|stylized, space: close|room|wide, intensity: sparse|balanced|full, externalMusic:bool, externalVoice:bool, notes:string}. Preserve unrelated choices. {} clears."
                 ),
                 "name": prop("string"),
                 "size": prop("array", "[w,h]", extra: ["items": ["type": "integer"]]),
@@ -148,9 +148,11 @@ extension MCPServer {
             if let tail = a["soundTail"] { p.soundTail = try tail.decoded(as: Double.self) }
             if let direction = a["audioDirection"] {
                 guard let fields = direction.object,
-                    Set(fields.keys).isSubset(of: ["mode", "notes", "externalVoice", "externalMusic"])
+                    Set(fields.keys).isSubset(of: [
+                        "mode", "music", "character", "space", "intensity", "notes", "externalVoice", "externalMusic",
+                    ])
                 else {
-                    throw ToolError("Expected audioDirection fields mode, notes, externalVoice or externalMusic")
+                    throw ToolError("Unknown audioDirection preference")
                 }
                 p.audioDirection =
                     fields.values.allSatisfy { $0 == .null } ? nil : try direction.decoded(as: AudioDirection.self)

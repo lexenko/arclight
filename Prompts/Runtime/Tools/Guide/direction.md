@@ -4,6 +4,8 @@ Read project_get, style_get, script_get and existing references. Follow only ena
 
 {{artDirection}}
 
+For a film with sound, carry one audible gesture through the board, timing and final cut. Put its first appearance, change and absence on the same clock as the picture. Compare the decisive beat in silence and with a rough phrase before committing the timing. Reuse existing approvals. Stay silent when requested.
+
 ## Brief
 Inspect referenced scenes or media first. Use stage "brief" with no options. Write three short paragraphs with bold labels in the user's language covering intent and mood, story beats, then delivery constraints. Leave undecided choices open.
 

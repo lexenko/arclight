@@ -19,20 +19,40 @@ extension AudioRef {
 struct SoundOverview: View {
     let doc: EditorDocument
     let width: CGFloat
+    @State private var loads = 0
     var body: some View {
         let map = TimeMap(doc: doc, width: width)
+        let _ = loads
         let items = doc.soundRows()
         Canvas { ctx, size in
-            for item in items {
-                let x = map.x(item.clip.start)
-                let box = CGRect(
-                    x: x, y: size.height * 0.35, width: max(2, map.x(item.clip.end) - x), height: size.height * 0.3)
-                let on = doc.scene.includesSound(item.ref) && item.ref.mute != true
-                ctx.fill(
-                    Path(roundedRect: box, cornerRadius: 2),
-                    with: .color(on ? UI.accent.opacity(0.22) : UI.faint.opacity(0.1)))
+            // A peak overview for navigation. Take the maximum at each pixel so a
+            // long stack of overlapping clips never piles up into an opaque block.
+            var bins = [CGFloat](repeating: 0, count: max(1, Int(size.width.rounded(.up))))
+            for item in items where doc.scene.includesSound(item.ref) && item.ref.mute != true {
+                let c = item.clip
+                let lo = max(0, Int(map.x(c.start).rounded(.down)))
+                let hi = min(bins.count, Int(map.x(c.end).rounded(.up)))
+                guard hi > lo, c.fileDuration > 0 else { continue }
+                for i in lo..<hi {
+                    let t = map.t(CGFloat(i))
+                    guard let peaks = item.peaks, !peaks.isEmpty else { bins[i] = max(0.1, bins[i]); continue }
+                    let k = Double(peaks.count) / c.fileDuration
+                    let a = max(0, Int(c.filePosition(at: t) * k))
+                    let b = min(peaks.count, max(a + 1, Int(c.filePosition(at: map.t(CGFloat(i + 1))) * k)))
+                    guard a < b else { continue }
+                    let amp = CGFloat(peaks[a..<b].max() ?? 0) * c.envelope(at: max(t, c.start))
+                    bins[i] = max(bins[i], min(1, amp))
+                }
             }
+            var wave = Path()
+            for (i, v) in bins.enumerated() where v > 0 {
+                let h = max(1, v.squareRoot() * size.height * 0.38)
+                wave.move(to: CGPoint(x: CGFloat(i) + 0.5, y: size.height / 2 - h))
+                wave.addLine(to: CGPoint(x: CGFloat(i) + 0.5, y: size.height / 2 + h))
+            }
+            ctx.stroke(wave, with: .color(UI.dim), lineWidth: 1)
         }.frame(width: width, height: TL.soundsRowH + (doc.timelineUI.soundsCollapsed ? 4 : 0))
+            .onReceive(NotificationCenter.default.publisher(for: AudioFileCache.loaded)) { _ in loads += 1 }
             .overlay(TimelineInk.Playhead(clock: doc.clock, map: map)).clipped()
             .contentShape(Rectangle())
             .gesture(
