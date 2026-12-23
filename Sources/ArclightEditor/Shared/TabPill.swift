@@ -46,6 +46,7 @@ struct AnimatedTabs<Value: Hashable>: View {
     @Binding var selection: Value
     var fill = false
     let title: (Value) -> String
+    @Environment(\.layoutDirection) private var direction
     @Namespace private var ns
 
     var body: some View {
@@ -59,12 +60,31 @@ struct AnimatedTabs<Value: Hashable>: View {
                     Text(title(option)).font(.system(size: 12, weight: on ? .semibold : .regular))
                         .lineLimit(1).minimumScaleFactor(0.85)
                         .frame(maxWidth: fill ? .infinity : nil)
-                        .tabPill(
-                            selected: on, padding: 7, height: 24, cornerRadius: 6, gap: 1,
-                            hitHeight: 26, id: "selection", in: ns)
+                        .padding(.horizontal, fill ? 0 : 8)
+                        .frame(height: 26)
+                        .foregroundStyle(on ? UI.text : UI.dim)
+                        .background {
+                            if !fill && on {
+                                RoundedRectangle(cornerRadius: 6).fill(UI.selected)
+                                    .matchedGeometryEffect(id: "selection", in: ns).padding(1)
+                            }
+                        }.contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).cursor(.pointingHand)
                 .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .background {
+            // One persistent indicator. Moving a background between separate native buttons
+            // can tear it down before the next button receives the selection.
+            if fill, let index = options.firstIndex(of: selection) {
+                GeometryReader { proxy in
+                    let width = proxy.size.width / CGFloat(options.count)
+                    let slot = direction == .rightToLeft ? options.count - 1 - index : index
+                    RoundedRectangle(cornerRadius: 6).fill(UI.selected).padding(1)
+                        .frame(width: width, height: proxy.size.height)
+                        .position(x: (CGFloat(slot) + 0.5) * width, y: proxy.size.height / 2)
+                }.allowsHitTesting(false)
             }
         }
         .padding(2)

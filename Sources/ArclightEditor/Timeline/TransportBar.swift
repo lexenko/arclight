@@ -27,6 +27,17 @@ struct TransportBar: View {
 
     private func bar(_ d: Density) -> some View {
         HStack(spacing: 4) {
+            if !doc.scene.isDraft {
+                Button {
+                    doc.showProject()
+                } label: {
+                    if d == .tight {
+                        Image(systemName: "film.stack")
+                    } else {
+                        Label("Project", systemImage: "film.stack").fixedSize()
+                    }
+                }.buttonStyle(PillButtonStyle(compact: true)).help("Play the whole project with its joined sound mix")
+            }
             IconButton(symbol: "backward.end.fill", help: "Start (Home)") {
                 doc.playing = false; doc.time = 0
             }
@@ -47,6 +58,9 @@ struct TransportBar: View {
                 info(duration: false, frame: false, chips: false)
             }
             Spacer(minLength: 4)
+            if d != .tight || doc.monitorVolume != 1 || doc.soloSound != nil {
+                MonitorButton(doc: doc)
+            }
             Button {
                 doc.snapping.toggle()
             } label: {
@@ -119,7 +133,7 @@ struct TransportBar: View {
 
     private func timecode(_ t: Double) -> String { Self.timecode(t) }
 
-    private static func timecode(_ t: Double) -> String {
+    static func timecode(_ t: Double) -> String {
         let centiseconds = Int((t * 100).rounded())
         let s = centiseconds / 100, cs = centiseconds % 100
         return String(format: "%02d:%02d.%02d", s / 60, s % 60, cs)

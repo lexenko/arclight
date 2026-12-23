@@ -5,6 +5,7 @@ import SwiftUI
 struct MetalCanvas: NSViewRepresentable {
     let doc: EditorDocument
     var pixelSize: CGSize = .zero
+    var overview: ProjectPlayback?
 
     private static let maxPixels: CGFloat = 8192
 
@@ -45,17 +46,21 @@ struct MetalCanvas: NSViewRepresentable {
     func updateNSView(_ v: MTKView, context: Context) {
         _ = (doc.scene, doc.project, doc.time, doc.soloIds)
         context.coordinator.doc = doc
+        context.coordinator.overview = overview
+        let playing = overview?.playing ?? doc.playing
+        if !playing { _ = overview?.time }
         v.clearColor = Self.clearColor
         if pixelSize.width > 1, v.drawableSize != pixelSize { v.drawableSize = pixelSize; v.needsDisplay = true }
-        let fps = min(60, max(12, Int(doc.fps.rounded())))
+        let fps = min(60, max(12, Int((overview?.timeline.fps ?? doc.fps).rounded())))
         if v.preferredFramesPerSecond != fps { v.preferredFramesPerSecond = fps }
-        v.isPaused = !doc.playing
-        v.enableSetNeedsDisplay = !doc.playing
-        if !doc.playing { v.needsDisplay = true }
+        v.isPaused = !playing
+        v.enableSetNeedsDisplay = !playing
+        if !playing { v.needsDisplay = true }
     }
 
     final class Coordinator: NSObject, MTKViewDelegate {
         var doc: EditorDocument
+        var overview: ProjectPlayback?
         private var themeToken: NSObjectProtocol?
         init(doc: EditorDocument) { self.doc = doc }
         deinit { if let t = themeToken { NotificationCenter.default.removeObserver(t) } }
@@ -72,13 +77,18 @@ struct MetalCanvas: NSViewRepresentable {
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { view.needsDisplay = true }
 
         func draw(in view: MTKView) {
-            let t = doc.playing ? doc.tick() : doc.viewTime
+            overview?.advance()
+            let scene = overview?.active ?? doc.scene
+            let t =
+                overview.map { Double($0.shot.local) / $0.timeline.fps } ?? (doc.playing ? doc.tick() : doc.viewTime)
             guard let drawable = view.currentDrawable, let cb = doc.renderer.queue.makeCommandBuffer() else { return }
-            if doc.playing { doc.renderer.prepareUpcomingImages(scene: doc.scene, assets: doc.assets, time: t) }
+            if overview?.playing ?? doc.playing {
+                doc.renderer.prepareUpcomingImages(scene: scene, assets: doc.assets, time: t)
+            }
             doc.renderer.draft = true
-            doc.renderer.only = doc.soloIds.isEmpty ? nil : doc.soloIds
+            doc.renderer.only = overview != nil || doc.soloIds.isEmpty ? nil : doc.soloIds
             doc.renderer.encodePreview(
-                scene: doc.scene, project: doc.project, assets: doc.assets, time: t,
+                scene: scene, project: overview?.project ?? doc.project, assets: doc.assets, time: t,
                 drawable: drawable.texture, resolution: 1, commandBuffer: cb)
             cb.present(drawable)
             cb.commit()

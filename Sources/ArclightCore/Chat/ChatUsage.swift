@@ -93,6 +93,7 @@ public struct ChatTurn: Codable, Equatable, Identifiable, Sendable {
     public var requests = 0
     public var tools = 0
     public var codexCustomCalls: Int?
+    public var codexCompacted: Bool?
     public var reasoningTokens: Int?
     public var modelTime: Double?
     public var context: Int?
@@ -145,7 +146,8 @@ public struct ChatTurn: Codable, Equatable, Identifiable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, item, backend, model, started, finished, outcome, tokens, authorTokens, webSearches, cost, requests,
             tools
-        case estimatedSpeed, modelTime, context, contextWindow, sessionCost, codexCustomCalls, reasoningTokens
+        case estimatedSpeed, modelTime, context, contextWindow, sessionCost, codexCustomCalls, codexCompacted,
+            reasoningTokens
     }
 
     public init(from decoder: Decoder) throws {
@@ -163,6 +165,7 @@ public struct ChatTurn: Codable, Equatable, Identifiable, Sendable {
         cost = try c.decodeIfPresent(Double.self, forKey: .cost)
         requests = try c.decodeIfPresent(Int.self, forKey: .requests) ?? 0
         tools = try c.decodeIfPresent(Int.self, forKey: .tools) ?? 0
+        codexCompacted = try c.decodeIfPresent(Bool.self, forKey: .codexCompacted)
         codexCustomCalls = try c.decodeIfPresent(Int.self, forKey: .codexCustomCalls)
         reasoningTokens = try c.decodeIfPresent(Int.self, forKey: .reasoningTokens)
         estimatedSpeed = try c.decodeIfPresent(Double.self, forKey: .estimatedSpeed)

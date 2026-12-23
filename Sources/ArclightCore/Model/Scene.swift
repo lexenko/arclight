@@ -149,6 +149,7 @@ public enum SoundIntensity: String, Codable, Sendable, CaseIterable {
 
 public struct AudioRef: Codable, Equatable, Sendable {
     public var phrase: SoundPhrase?
+    public var follow: String?
     public var minimumIntensity: SoundIntensity?
     public var id: String?
     public var src: String

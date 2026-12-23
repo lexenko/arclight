@@ -8,6 +8,7 @@ public struct CodexTurnMetrics: Sendable {
     public var requests = 0
     public var reasoning = 0
     public var customCalls = 0
+    public var compacted = false
 
     public static func read(session: String, project: URL, turn: ChatTurn) -> Self? {
         read(session: session, project: project, turn: turn, environment: ProcessInfo.processInfo.environment)
@@ -47,10 +48,17 @@ public struct CodexTurnMetrics: Sendable {
         var result = Self()
         var matching = false
         func consume(_ line: Data) -> Self? {
-            guard line.count < 65536 else { return nil }
+            // A compacted record can include an entire replacement history. Inspect
+            // only its envelope, never retain or decode the summary itself.
             let prefix = String(decoding: line.prefix(200), as: UTF8.self)
+            if matching, prefix.contains(#""type":"compacted""#),
+                prefix.components(separatedBy: #""payload""#).first?.contains(#""type":"compacted""#) == true
+            {
+                result.compacted = true
+            }
+            guard line.count < 65536 else { return nil }
             guard
-                ["task_started", "task_complete", "token_count", "custom_tool_call\""].contains(
+                ["context_compacted", "task_started", "task_complete", "token_count", "custom_tool_call\""].contains(
                     where: prefix.contains),
                 let event = try? JSONDecoder().decode(JSONValue.self, from: line), let p = event["payload"]
             else { return nil }
@@ -60,6 +68,8 @@ public struct CodexTurnMetrics: Sendable {
                 let start = p["started_at"]?.double ?? 0
                 matching =
                     start >= turn.started.timeIntervalSince1970 - 2 && start <= finished.timeIntervalSince1970 + 1
+            case "context_compacted" where matching:
+                result.compacted = true
             case "custom_tool_call" where matching:
                 result.customCalls += 1
             case "token_count" where matching:
@@ -97,6 +107,7 @@ public struct CodexTurnMetrics: Sendable {
             if !overflow {
                 line.append(contentsOf: chunk[start...])
                 if line.count >= 65536 {
+                    _ = consume(line)
                     overflow = true
                     line.removeAll(keepingCapacity: true)
                 }

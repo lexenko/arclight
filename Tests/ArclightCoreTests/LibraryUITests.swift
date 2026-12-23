@@ -98,7 +98,8 @@ import Testing
         #expect(k("pack.json") == .symbols)
         #expect(k("pack.json", #"{"pack":"x","symbols":[]}"#) == .symbols)
         #expect(k("t.json", #"{"id":"t","name":"T","params":[],"scene":{"duration":1,"nodes":[]}}"#) == .template)
-        #expect(k("notes.txt") == nil && k("movie.mov") == nil)
+        #expect(k("notes.txt") == nil && k("movie.mkv") == nil)
+        #expect(k("movie.mov") == .video && k("A.MP4") == .video && k("x.m4v") == .video)
         #expect(LibraryModel.AssetKind.font.folder == "fonts" && LibraryModel.AssetKind.audio.folder == "assets")
     }
 

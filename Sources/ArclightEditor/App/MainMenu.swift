@@ -41,6 +41,7 @@ enum MainMenu {
             item("New Scene", #selector(W.newScene(_:)), "n", [.command, .shift]),
             item("New Scene from Template…", #selector(W.newSceneFromTemplate(_:)), "n", [.command, .option]),
             item("Save Scene as Template…", #selector(W.saveSceneAsTemplate(_:)), "s", [.command, .option, .shift]),
+            item("Score a Video…", #selector(W.scoreVideo(_:)), ""),
             item("Import Assets…", #selector(W.importAssets(_:)), "i", [.command, .shift]),
             item("Rename Project…", #selector(W.renameProject(_:)), ""),
             item("Save", #selector(W.saveDocument(_:)), "s"),

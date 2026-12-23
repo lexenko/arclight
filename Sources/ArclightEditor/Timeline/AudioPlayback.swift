@@ -47,7 +47,7 @@ final class AudioPlayback {
         watches = [
             Watch({ [weak doc] in doc?.playing }) { [weak self] in self?.sync(restart: false) },
             Watch({ [weak doc] in doc?.rate }) { [weak self] in self?.sync(restart: true) },
-            Watch({ [weak doc] in doc.map { PlaybackState(clips: $0.scene.audibleClips, duration: $0.scene.duration) } }
+            Watch({ [weak doc] in doc.map { PlaybackState(clips: $0.monitoredClips, duration: $0.scene.duration) } }
             ) {
                 [weak self] in self?.sync(restart: true)
             },
@@ -62,7 +62,7 @@ final class AudioPlayback {
     }
 
     private var shouldPlay: Bool {
-        guard let doc, doc.playing, doc.rate == 1, !doc.scene.audibleClips.isEmpty else { return false }
+        guard let doc, doc.playing, doc.rate == 1, !doc.monitoredClips.isEmpty else { return false }
         return true
     }
 
@@ -102,7 +102,7 @@ final class AudioPlayback {
 
     private func start() {
         guard let doc else { stop(); return }
-        let clips = doc.scene.audibleClips
+        let clips = doc.monitoredClips
         guard !clips.isEmpty else { stop(); return }
         for v in voices { v.player.stop() }
         while voices.count < clips.count {
@@ -122,6 +122,7 @@ final class AudioPlayback {
             engine.prepare()
             do { try engine.start() } catch { running = false; return }
         }
+        engine.mainMixerNode.outputVolume = doc.monitorVolume
         let t = doc.playTime
         let until = doc.workArea.map { min($0.upperBound, doc.scene.duration) } ?? doc.scene.duration
         anchorT = t; anchorHost = CACurrentMediaTime()
@@ -163,6 +164,9 @@ final class AudioPlayback {
         guard running, let doc else { return }
         if doc.playing { _ = doc.tick() }
         guard doc.playing else { return }
+        if engine.mainMixerNode.outputVolume != doc.monitorVolume {
+            engine.mainMixerNode.outputVolume = doc.monitorVolume
+        }
         let expected = anchorT + (CACurrentMediaTime() - anchorHost)
         if abs(doc.playTime - expected) > 0.06 { start(); return }
         for v in voices {

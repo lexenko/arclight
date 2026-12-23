@@ -55,6 +55,32 @@ import Testing
         try Data(text.utf8).write(to: file)
     }
 
+    @Test func largeCompactionRecordIsScopedToMatchingTurn() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let project = home.appendingPathComponent("project")
+        let (session, file) = try makeRollout(home: home, project: project)
+        let compact = #"{"type":"compacted","payload":{"message":""# + String(repeating: "x", count: 600000) + #""}}"#
+        for included in [false, true] {
+            var lines = [header(session, cwd: project.path), compact, taskStarted(started)]
+            if included { lines.append(compact) }
+            try write(lines + [tokenCount(total: 5000, reasoning: 0), taskComplete(finished)], to: file)
+            let m = CodexTurnMetrics.read(
+                session: session, project: project, turn: turn(), environment: ["CODEX_HOME": home.path])
+            #expect(m?.compacted == included)
+        }
+    }
+
+    @Test func earlyCompactionIsOptionalAndScopedToTheChatProcess() {
+        let b = CodexChatBackend(
+            executable: URL(fileURLWithPath: "/tmp/codex"), projectPath: "/tmp", serverCommand: "test", session: nil)
+        #expect(!b.arguments(resume: nil).contains { $0.contains("auto_compact") })
+        b.earlyCompactionWindow = 258400
+        #expect(b.arguments(resume: "resume").contains("model_auto_compact_token_limit=206720"))
+        b.earlyCompactionWindow = -1
+        #expect(!b.arguments(resume: "resume").contains { $0.contains("auto_compact") })
+    }
+
     @Test func metricsSurviveRolloutsLargerThanTheOldTailWindow() throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("codex-metrics-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: home) }

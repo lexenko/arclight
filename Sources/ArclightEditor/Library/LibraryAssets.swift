@@ -4,11 +4,11 @@ import Foundation
 extension LibraryModel {
 
     enum AssetKind: String, CaseIterable, Sendable {
-        case image, audio, font, symbols, template
+        case image, video, audio, font, symbols, template
 
         var folder: String {
             switch self {
-            case .image, .audio: return "assets"
+            case .image, .video, .audio: return "assets"
             case .font: return "fonts"
             case .symbols: return "symbols"
             case .template: return "templates"
@@ -21,6 +21,7 @@ extension LibraryModel {
 
         static func classify(_ url: URL, contents: Data? = nil) -> AssetKind? {
             let ext = url.pathExtension.lowercased()
+            if MovieAsset.supports(url) { return .video }
             if imageExts.contains(ext) { return .image }
             if audioExts.contains(ext) { return .audio }
             if fontExts.contains(ext) { return .font }

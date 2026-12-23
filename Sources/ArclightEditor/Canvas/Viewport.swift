@@ -165,7 +165,7 @@ private struct DropTargetHint: View {
         ZStack {
             Rectangle().fill(UI.accent.opacity(0.06))
             Rectangle().strokeBorder(UI.accent, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
-            Text("Drop to add images, audio or fonts").font(UI.small).foregroundStyle(UI.onAccent)
+            Text("Drop to add video, images, audio or fonts").font(UI.small).foregroundStyle(UI.onAccent)
                 .padding(.horizontal, 10).padding(.vertical, 5).background(Capsule().fill(UI.accent))
         }
         .padding(6)

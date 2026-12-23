@@ -5,7 +5,6 @@ import UniformTypeIdentifiers
 
 struct VisualStyleButton: View {
     let doc: EditorDocument
-    var compact = false
     @State private var popover = false
     @State private var activeName: String?
 
@@ -15,10 +14,10 @@ struct VisualStyleButton: View {
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: "paintpalette")
-                if !compact { Text(activeName ?? "Set style").lineLimit(1).frame(maxWidth: 94) }
+                Text("Visual style…").lineLimit(1)
             }
         }.buttonStyle(PillButtonStyle(compact: true)).help(
-            "Visual Style · references, colors, fonts and motion for every scene"
+            activeName ?? "References, colors, fonts and motion for every scene"
         )
         .onReceive(NotificationCenter.default.publisher(for: .styleSaved)) { _ in refresh() }
         .onAppear { refresh() }

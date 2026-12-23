@@ -14,6 +14,10 @@ enum Shortcuts {
                 (["⇧←", "⇧→"], "Back / forward one second"),
                 (["↑", "↓"], "Previous / next keyframe or edit"),
                 (["Home", "End"], "Start / end"),
+                (["↑", "↓"], "Project view · previous / next cut"),
+                (["I", "O"], "Project view · loop range (⌥X clears)"),
+                (["↩", "Esc"], "Project view · edit here / go back"),
+                (["⌥←", "⌥→"], "Selected sound · shift 1 frame (⇧ for 6)"),
             ]
         ),
         (

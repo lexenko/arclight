@@ -65,6 +65,7 @@ extension Renderer {
                 case .value(.string(let src)) = node.props["src"], !src.isEmpty
             else { continue }
             let url = AssetPath.url(src, assets: assets)
+            if MovieAsset.supports(url) { continue }
             let key = url.path + "#srgb#" + String(FileStamp.of(url.path))
             guard images[key] == nil, !missingImages.contains(key), keys.insert(key).inserted else { continue }
             upcomingImages.request(key, url: url, loader: textureLoader)
@@ -93,7 +94,7 @@ extension Renderer {
     }
 
     func drawImage(_ n: EvalNode, mvp: simd_float4x4, assets: URL?, enc: MTLRenderCommandEncoder) {
-        guard let tex = texture(src: n.str("src", ""), assets: assets) else { return }
+        guard let tex = pictureTexture(n, assets: assets) else { return }
         let q = Renderer.imageQuad(n, box: imageSize(n, texture: tex), texture: (tex.width, tex.height))
         var u = TexU(
             mvp: mvp, unit: matrix_identity_float4x4, rect: q.rect,

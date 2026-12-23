@@ -50,7 +50,7 @@ struct SceneInspector: View {
                     .help("Revision: goes up every time this is saved (by you or an AI agent)")
             }
             Hairline()
-            if matches("theme colours colors fonts palette preset") {
+            if matches("visual style theme colours colors fonts palette preset") {
                 HStack {
                     VisualStyleButton(doc: doc)
                     if Pref.scriptEnabled { ProjectScriptButton(doc: doc) }

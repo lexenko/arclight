@@ -52,6 +52,7 @@ public final class Renderer {
     let upcomingImages = UpcomingImages()
     var lastLookahead: Double?
     var images: [String: MTLTexture] = [:]
+    var movies: [String: MovieFrames] = [:]
     var missingImages: Set<String> = []
     var layouts: [TextLayoutInput: TextLayout] = [:]
     var atlases: [String: SpriteAtlas] = [:]

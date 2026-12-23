@@ -74,6 +74,7 @@ struct UsageRing: View {
 }
 
 private struct ChatUsagePopover: View {
+    @AppStorage("chat.codexEarlyCompaction") private var early = false
     let chat: ChatController
     let limits: ChatLimits?
 
@@ -106,8 +107,16 @@ private struct ChatUsagePopover: View {
                         row("Reported calls", "\(max(turn.tools, turn.codexCustomCalls ?? 0))")
                     }
                     if let n = turn.reasoningTokens { row("Reasoning tokens", "\(n)") }
-                    Text("Only reasoning summaries shared by Codex can appear in chat.")
-                        .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
+                    if let compacted = turn.codexCompacted {
+                        row("Compaction", compacted ? "Confirmed" : "None reported")
+                    }
+                    Toggle("Ask Codex to compact at 80%", isOn: $early).font(UI.small)
+                    Text(
+                        early
+                            ? "For Arclight chats, starting next turn with a measured window. Codex may summarize older details."
+                            : "Codex controls when to summarize. Context shows the last reported size."
+                    )
+                    .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
                 }
             }
             let t = chat.transcript.totalTokens

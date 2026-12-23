@@ -55,5 +55,6 @@ struct SheetFooter<Info: View>: View {
 extension EditorWindowController {
     @objc func newSceneFromTemplate(_ sender: Any?) { LibrarySheets.templates(doc, mode: .newScene) }
     @objc func saveSceneAsTemplate(_ sender: Any?) { LibrarySheets.saveTemplate(doc) }
+    @objc func scoreVideo(_ sender: Any?) { doc.importMoviePanel() }
     @objc func importAssets(_ sender: Any?) { doc.importAssetsWithPanel() }
 }

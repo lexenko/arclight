@@ -19,6 +19,7 @@ struct AssetsPanel: View {
         let searching = !term.isEmpty
         let matches: (String) -> Bool = { !searching || $0.localizedCaseInsensitiveContains(term) }
         let images = index.images.filter { visible($0, used) && matches($0.lastPathComponent) }
+        let videos = index.videos.filter { visible($0, used) && matches($0.lastPathComponent) }
         let audio = index.audio.filter { visible($0, used) && matches($0.lastPathComponent) }
         let fonts = index.fonts.filter { matches($0.lastPathComponent) }
         let symbols = index.symbols.filter { matches($0.id) || matches($0.name) || matches($0.pack) }
@@ -39,15 +40,31 @@ struct AssetsPanel: View {
             EditorSearchField(placeholder: "Search assets", query: $query)
                 .padding(.horizontal, 7).padding(.top, 7)
             AnimatedTabs(options: ["In use", "Unused", "All"], selection: $filter, fill: true) { $0 }
-                .padding(6).help("Filter images and audio. Unused files stay in your project.")
+                .padding(6).help("Filter video, images and audio. Unused files stay in your project.")
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    if searching && images.isEmpty && audio.isEmpty && fonts.isEmpty && symbols.isEmpty
+                    if searching && videos.isEmpty && images.isEmpty && audio.isEmpty && fonts.isEmpty
+                        && symbols.isEmpty
                         && templates.isEmpty
                     {
                         Text("No matches in this filter. Try All or another name.").font(UI.small).foregroundStyle(
                             UI.dim
                         ).padding(12)
+                    }
+                    if !videos.isEmpty {
+                        section("Video", count: videos.count) {
+                            ForEach(videos, id: \.self) { file in
+                                Menu {
+                                    Button("Score with original audio") { doc.importMovie(file, includeAudio: true) }
+                                    Button("Score without original audio") {
+                                        doc.importMovie(file, includeAudio: false)
+                                    }
+                                } label: {
+                                    Label(file.lastPathComponent, systemImage: "film").lineLimit(1)
+                                }
+                                .help("Open in an empty scene or add a scene for this video")
+                            }
+                        }
                     }
                     section("Images", count: images.count) { ImagesSection(doc: doc, files: images) }
                     section("Audio", count: audio.count) { AudioSection(doc: doc, files: audio, preview: preview) }
@@ -135,6 +152,7 @@ private struct UsageKey: Equatable {
 
 private struct AssetIndex {
     var images: [URL] = []
+    var videos: [URL] = []
     var audio: [URL] = []
     var fonts: [URL] = []
     var symbols: [Symbols.Info] = []
@@ -151,6 +169,7 @@ private struct AssetIndex {
         }) {
             switch LibraryModel.AssetKind.classify(file) {
             case .image: images.append(file)
+            case .video: videos.append(file)
             case .audio: audio.append(file)
             default: break
             }

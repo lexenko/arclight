@@ -10,6 +10,8 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
     let effort: ChatEffort
     let projectPath: String
     let serverCommand: String
+    /// Set before a serialized chat turn. Leave all other Codex clients and reviews alone.
+    public var earlyCompactionWindow: Int?
     private var sessionTokens: ChatTokens
     private let catalog: CodexModelCatalog.Snapshot
     private var process: Process?
@@ -77,6 +79,9 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
             "-c", "mcp_servers.arclight.enabled=true",
             "-c", "mcp_servers.arclight.required=true",
         ]
+        if let window = earlyCompactionWindow, (32000...100000000).contains(window) {
+            a += ["-c", "model_auto_compact_token_limit=\(window * 4 / 5)"]
+        }
         if approveMCP {
             a += ["-c", "mcp_servers.arclight.default_tools_approval_mode=\"approve\""]
         }

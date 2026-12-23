@@ -55,6 +55,8 @@ extension MCPServer {
         "duck": prop("number", "0…40 dB under speech"),
         "mute": prop("boolean", "Place silent"),
         "trim": prop("number", "Source trim s"), "length": prop("number", "Playback length s"),
+        "follow": prop(
+            "string", "Scene sound only. Follow this layer id when its start moves, preserving the timing offset."),
         "minimumIntensity": prop(
             "string",
             "Scene sounds only. Keep anchors sparse (default), support balanced and optional fills full. Independent of gain.",
@@ -72,7 +74,7 @@ extension MCPServer {
 
     static let placeFields = [
         "gain", "fadeIn", "fadeOut", "length", "trim", "pitch", "rate", "lowpass", "highpass", "reverb", "space",
-        "reverse", "pan", "duck", "mute", "eq", "automation", "role", "width", "minimumIntensity",
+        "reverse", "pan", "duck", "mute", "eq", "automation", "role", "width", "minimumIntensity", "follow",
     ]
 
     func place(_ asset: String, _ a: [String: JSONValue], store s: ProjectStore, defaultAs: String) throws -> [String] {
@@ -114,6 +116,7 @@ extension MCPServer {
         let op: JSONValue
         let label: String
         if mode == "audio" {
+            guard fields["follow"] == nil else { throw ModelError.invalid("Use follow on sound clips only") }
             op = .object(["op": "scene", "audio": .object(fields)])
             label = scene.audio.map { "scene audio (replaced \($0.src))" } ?? "scene audio"
         } else {

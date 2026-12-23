@@ -106,7 +106,8 @@ extension EditorDocument {
 
     func importAssetsWithPanel() {
         let urls = FilePicker.files(
-            multiple: true, message: "Images and audio go to assets/, fonts to fonts/, symbol packs (.json) to symbols/"
+            multiple: true,
+            message: "Video, images and audio go to assets/, fonts to fonts/, symbol packs (.json) to symbols/"
         )
         if !urls.isEmpty { importAssets(urls) }
     }

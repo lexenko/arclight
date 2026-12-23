@@ -48,11 +48,17 @@ import QuartzCore
     var snapping = Pref.storedSnapping()
     var loopEnabled = true
     var workArea: ClosedRange<Double>?
+    @ObservationIgnored let playbackCache = PlaybackCache()
+    var overview: ProjectPlayback?
     var cinema = false
     var viewerOnly = false
     var busy: String?
     @ObservationIgnored var assetTask: Task<Void, Never>?
-    var selectedSound: String?
+    var monitorVolume: Float = 1
+    var soloSound: String?
+    var selectedSound: String? {
+        didSet { if selectedSound != soloSound { soloSound = nil } }
+    }
     static let sceneAudioId = "@audio"
     let exportJob = ExportJob()
     @ObservationIgnored var onCinemaChange: ((Bool) -> Void)?
@@ -159,6 +165,7 @@ import QuartzCore
         guard target != .none else { return }
         var s = scene
         change(&s)
+        s.followLayerEdits(from: scene)
         if grow, let d = SceneExtent.grownDuration(before: scene, after: s, fps: fps) {
             s.duration = d
             flash("Scene extended to \(fmt((d * 100).rounded() / 100)) s to include it — drag END to change")

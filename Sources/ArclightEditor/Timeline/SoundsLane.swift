@@ -11,55 +11,74 @@ struct SoundsLaneHeader: View {
         let layered = sounds.contains { $0.minimumIntensity == .balanced || $0.minimumIntensity == .full }
         let allMuted = !sounds.isEmpty && sounds.allSatisfy { $0.mute == true }
         let rows = doc.soundRowCount
-        HStack(spacing: 6) {
-            Image(systemName: missing > 0 ? "exclamationmark.triangle" : "speaker.badge.exclamationmark")
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(missing > 0 ? UI.warning : UI.dim).frame(width: 16)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(layered ? "Sounds · " + (doc.scene.soundIntensity ?? .full).rawValue.capitalized : "Sounds").font(
-                    UI.small
-                ).foregroundStyle(UI.text).lineLimit(1)
-                Text(
-                    missing > 0
-                        ? "\(missing) file\(missing == 1 ? "" : "s") not found"
-                        : "\(sounds.count) clip\(sounds.count == 1 ? "" : "s")" + (rows > 1 ? " · \(rows) rows" : "")
-                )
-                .font(UI.monoSmall).foregroundStyle(UI.faint).lineLimit(1)
-            }
-            Spacer(minLength: 2)
-            if layered {
-                Menu {
-                    ForEach(SoundIntensity.allCases, id: \.self) { level in
-                        Button {
-                            doc.edit(grow: false) { $0.soundIntensity = level }
-                        } label: {
-                            if level == (doc.scene.soundIntensity ?? .full) {
-                                Label(level.rawValue.capitalized, systemImage: "checkmark")
-                            } else {
-                                Text(level.rawValue.capitalized)
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                IconButton(
+                    symbol: doc.timelineUI.soundsCollapsed ? "chevron.right" : "chevron.down",
+                    help: "Show or hide sound clips"
+                ) {
+                    doc.timelineUI.soundsCollapsed.toggle()
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(layered ? "Sounds · " + (doc.scene.soundIntensity ?? .full).rawValue.capitalized : "Sounds")
+                        .font(
+                            UI.small
+                        ).foregroundStyle(UI.text).lineLimit(1)
+                    Text(
+                        missing > 0
+                            ? "\(missing) file\(missing == 1 ? "" : "s") not found"
+                            : "\(sounds.count) clip\(sounds.count == 1 ? "" : "s")"
+                                + (rows > 1 ? " · \(rows) rows" : "")
+                    )
+                    .font(UI.monoSmall).foregroundStyle(UI.faint).lineLimit(1)
+                }
+                Spacer(minLength: 2)
+                if layered {
+                    Menu {
+                        ForEach(SoundIntensity.allCases, id: \.self) { level in
+                            Button {
+                                doc.edit(grow: false) { $0.soundIntensity = level }
+                            } label: {
+                                if level == (doc.scene.soundIntensity ?? .full) {
+                                    Label(level.rawValue.capitalized, systemImage: "checkmark")
+                                } else {
+                                    Text(level.rawValue.capitalized)
+                                }
                             }
                         }
+                    } label: {
+                        Image(systemName: "slider.horizontal.3")
+                    }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .help("Sound intensity · \((doc.scene.soundIntensity ?? .full).rawValue.capitalized)")
+                }
+                IconButton(
+                    symbol: allMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                    help: allMuted
+                        ? "All sounds muted. Click to unmute." : "Mute all sounds (editor playback and export)",
+                    active: allMuted
+                ) {
+                    doc.editSounds { list in for i in list.indices { list[i].mute = allMuted ? nil : true } }
+                }
+                Menu {
+                    Button("Remove all sounds", role: .destructive) {
+                        doc.apply([["op": "scene", "sounds": .array([])]])
                     }
                 } label: {
-                    Image(systemName: "slider.horizontal.3")
-                }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .help("Sound intensity · \((doc.scene.soundIntensity ?? .full).rawValue.capitalized)")
+                    Image(systemName: "ellipsis")
+                }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             }
-            IconButton(
-                symbol: allMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                help: allMuted ? "All sounds muted. Click to unmute." : "Mute all sounds (editor playback and export)",
-                active: allMuted
-            ) {
-                doc.editSounds { list in for i in list.indices { list[i].mute = allMuted ? nil : true } }
-            }
-            IconButton(symbol: "xmark", help: "Remove every sound clip from the scene (the files stay in assets)") {
-                doc.apply([["op": "scene", "sounds": .array([])]])
+            .padding(.leading, 12).padding(.trailing, 6)
+            .frame(height: TL.soundsRowH + (doc.timelineUI.soundsCollapsed ? 4 : 0))
+            if !doc.timelineUI.soundsCollapsed {
+                let grouped = Dictionary(grouping: doc.soundRows(), by: \.row)
+                VStack(spacing: 0) {
+                    ForEach(0..<rows, id: \.self) { row in
+                        SoundRowLabel(doc: doc, clips: grouped[row]?.map(\.ref) ?? [])
+                    }
+                }.padding(.vertical, 2)
             }
         }
-        .padding(.leading, 12).padding(.trailing, 6)
-        .frame(height: TL.soundsRowH + 4)
-        .frame(height: TL.soundsH(rows: rows), alignment: .top)
         .background(UI.raised.opacity(0.5))
         .help("Sound effects and extra clips mixed over the scene audio. Drag a clip to move it; right-click for more.")
     }
@@ -73,6 +92,8 @@ struct SoundsLane: View {
 
     @State private var dragId: String?
     @State private var baseOffset = 0.0
+    @State private var trim: AudioClip?
+    @State private var leading = false
     @State private var press = PressTracker()
     @State private var scrubbing = false
     @State private var hoverId: String?
@@ -95,6 +116,7 @@ struct SoundsLane: View {
             ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(UI.raised.opacity(0.35)))
             for it in items {
                 let b = Self.box(it.clip, row: it.row, map)
+                guard b.maxX > 0, b.minX < width else { continue }
                 draw(
                     ctx, it.ref, it.clip, it.peaks, b, selected: it.ref.id == dragId || it.ref.id == hoverId,
                     picked: it.ref.id != nil && it.ref.id == doc.selectedSound)
@@ -142,6 +164,7 @@ struct SoundsLane: View {
                         }
                     }
                 }
+                Button("Duplicate at Playhead") { doc.duplicateSound(id) }
                 Button("Move to Playhead") {
                     doc.apply([["op": "sound", "id": .string(id), "offset": .number(doc.time)]])
                 }
@@ -152,7 +175,7 @@ struct SoundsLane: View {
             }
         }
         .help(
-            "Sound clips: click to select (Delete removes it) · drag to move · right-click for notes, volume, mute and remove · click empty space to move the playhead"
+            "Drag to move · drag either end to trim · hold ⌥ to bypass snapping · right-click for more"
         )
         .gesture(
             DragGesture(minimumDistance: 0)
@@ -170,7 +193,18 @@ struct SoundsLane: View {
             press.begin()
             if let r = hit(g.startLocation, items, rows, map), let id = r.id {
                 dragId = id
+                doc.selection = nil
+                doc.multiSelection = []
+                doc.selectedSound = id
                 baseOffset = r.offset ?? 0
+                if let item = items.first(where: { $0.ref.id == id }) {
+                    let box = Self.box(item.clip, row: item.row, map)
+                    let x = g.startLocation.x
+                    leading = x < box.midX
+                    if box.width >= 28, abs(x - (leading ? box.minX : box.maxX)) <= 6 {
+                        trim = item.clip
+                    }
+                }
                 doc.beginGesture()
             } else {
                 scrubbing = true
@@ -186,10 +220,17 @@ struct SoundsLane: View {
         }
         guard press.dragging, let id = dragId else { return }
         let dt = Double(g.translation.width / map.pps)
-        let s = doc.snapTime(baseOffset + dt, tolerance: tol, exclude: [baseOffset])
-        let v = (s * 1000).rounded() / 1000
+        let anchor = trim.map { leading ? $0.start : $0.end } ?? baseOffset
+        let s =
+            NSEvent.modifierFlags.contains(.option)
+            ? anchor + dt : doc.snapTime(anchor + dt, tolerance: tol, exclude: [anchor])
         doc.editSounds { list in
-            if let i = list.firstIndex(where: { $0.id == id }) { list[i].offset = abs(v) < 1e-9 ? nil : v }
+            guard let i = list.firstIndex(where: { $0.id == id }) else { return }
+            if let trim {
+                list[i].trimEdge(of: trim, leading: leading, to: s, fps: doc.fps)
+            } else {
+                list[i].offset = abs(s) < 1e-9 ? nil : s
+            }
         }
     }
 
@@ -206,7 +247,7 @@ struct SoundsLane: View {
                 doc.selectedSound = id
             }
         }
-        dragId = nil; scrubbing = false
+        dragId = nil; trim = nil; scrubbing = false
     }
 
     private func draw(
@@ -223,7 +264,7 @@ struct SoundsLane: View {
             var x = floor(max(0, box.minX))
             let n = Double(peaks.count)
             let map = TimeMap.Linear(x0: box.minX, t0: c.start, pps: box.width / max(1e-6, c.end - c.start))
-            while x < box.maxX {
+            while x < min(width, box.maxX) {
                 let fa = c.filePosition(at: map.t(x)), fb = c.filePosition(at: map.t(x + 1))
                 let ia = max(0, Int(fa / c.fileDuration * n)), ib = min(peaks.count - 1, Int(fb / c.fileDuration * n))
                 if ia <= ib, ia < peaks.count {
@@ -241,7 +282,14 @@ struct SoundsLane: View {
             Path(roundedRect: box, cornerRadius: 3),
             with: .color(picked ? UI.accent : (selected ? UI.text.opacity(0.8) : UI.fieldBorder)),
             lineWidth: picked ? 1.5 : 1)
+        if (picked || selected) && box.width >= 28 {
+            for x in [box.minX + 2, box.maxX - 4] {
+                ctx.fill(Path(CGRect(x: x, y: box.midY - 5, width: 2, height: 10)), with: .color(UI.text))
+            }
+        }
         if box.width > 24 {
+            var ctx = ctx
+            ctx.clip(to: Path(box.insetBy(dx: 3, dy: 1)))
             ctx.draw(
                 Text(ref.id ?? (ref.src as NSString).lastPathComponent).font(.system(size: 9, weight: .medium))
                     .foregroundColor(UI.label2),

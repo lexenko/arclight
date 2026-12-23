@@ -21,7 +21,9 @@ struct EditorView: View {
 
     var body: some View {
         Group {
-            if doc.cinema {
+            if let playback = doc.overview {
+                ProjectPlayerView(doc: doc, playback: playback, export: { showExport = true })
+            } else if doc.cinema {
                 ViewportView(doc: doc)
             } else if doc.viewerOnly {
                 VStack(spacing: 0) {

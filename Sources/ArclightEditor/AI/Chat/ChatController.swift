@@ -87,7 +87,7 @@ import Foundation
 
     @MainActor func loadCodexMetrics() async {
         guard let turn = transcript.turns.last, turn.backend == .codex, turn.outcome == .done,
-            turn.codexCustomCalls == nil, let session = transcript.cliSession
+            turn.codexCompacted == nil, let session = transcript.cliSession
         else { return }
         let url = project
         let metrics = await Task.detached(priority: .utility) {
@@ -104,6 +104,7 @@ import Foundation
             updated.reasoningTokens = metrics.reasoning
         }
         updated.codexCustomCalls = metrics.customCalls
+        updated.codexCompacted = metrics.compacted
         transcript.turns[i] = updated
         revision += 1
     }

@@ -107,15 +107,11 @@ public final class Exporter {
             }
         }
         let fps = o.fps ?? first.fps ?? project.fps
-        let counts = scenes.map { max(1, Int(($0.duration * fps).rounded(.up))) }
-        let frames = counts.reduce(0, +)
+        let timeline = ProjectTimeline(scenes: scenes, fps: fps)
+        let counts = timeline.counts, frames = timeline.frames
         func segment(_ i: Int) -> (scene: Scene, local: Int) {
-            var k = i
-            for (n, c) in counts.enumerated() {
-                if k < c { return (scenes[n], k) }
-                k -= c
-            }
-            return (scenes[scenes.count - 1], counts[counts.count - 1] - 1)
+            guard let shot = timeline.locate(frame: i) else { return (first, 0) }
+            return (scenes[shot.index], shot.local)
         }
         if o.format == .png {
             return try exportPNGSequence(

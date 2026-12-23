@@ -164,6 +164,13 @@ extension ChatController {
                 let emit: @Sendable (ChatEvent) -> Void = { [weak self] e in
                     if inbox.post(e) { DispatchQueue.main.asyncAfter(deadline: .now() + 1 / 30) { self?.drain() } }
                 }
+                if let codex = b as? CodexChatBackend {
+                    let window = transcript.turns.last {
+                        $0.backend == .codex && $0.model == turnModel && $0.codexCompacted != nil
+                    }?.contextWindow
+                    codex.earlyCompactionWindow =
+                        UserDefaults.standard.bool(forKey: "chat.codexEarlyCompaction") ? window : nil
+                }
                 if let codex = b as? CodexChatBackend, ChatSettings.independentReview {
                     try await codex.send(
                         text, attachments: attachments, context: context,

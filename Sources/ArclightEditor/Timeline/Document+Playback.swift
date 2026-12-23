@@ -22,6 +22,7 @@ extension EditorDocument {
     }
 
     func togglePlay() {
+        if let overview { overview.toggle(); return }
         if playing { playing = false; time = (playTime * fps).rounded() / fps } else { rate = 1; playing = true }
     }
 

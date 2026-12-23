@@ -34,6 +34,7 @@ struct SoundInspector: View {
                 actions
             }
             Hairline()
+            ClipControls(doc: doc, id: id, clip: r)
             CollapsibleSection(title: "Sound") {
                 FieldList(doc: doc, fields: schema.fields.filter { $0.name != "id" }) { f in
                     doc.child(slot, ["\(i)", f.name], f)
@@ -51,6 +52,7 @@ struct SoundInspector: View {
                 actions
             }
             Hairline()
+            ClipControls(doc: doc, id: id, clip: a)
             ObjectSection(
                 doc: doc, slot: doc.slot(.scene, "audio", field: f), schema: schema, asSection: true, title: "Audio")
         }

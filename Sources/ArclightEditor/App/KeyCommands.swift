@@ -35,6 +35,33 @@ enum KeyCommands {
     static func routeEditorKey(_ e: NSEvent, doc: EditorDocument, setCinema: (Bool) -> Void) -> NSEvent? {
         let mods = e.modifierFlags.intersection([.command, .option, .control, .shift])
         let chars = (e.charactersIgnoringModifiers ?? "").lowercased()
+        if let p = doc.overview {
+            if mods == .command, chars == "l" { p.loop.toggle(); return nil }
+            if mods == .command, chars == "e" {
+                doc.exportJob.which = .joined; NotificationCenter.default.post(name: .showExport, object: doc);
+                return nil
+            }
+            guard !mods.contains(.command) else { return e }
+            switch e.keyCode {
+            case 49: p.toggle()
+            case 36, 76: doc.closeProject(edit: true)
+            case 53: doc.closeProject(edit: false)
+            case 123, 124:
+                p.seek(p.time + (e.keyCode == 123 ? -1 : 1) * (mods.contains(.shift) ? 1 : 1 / p.timeline.fps))
+            case 126, 125: p.cut(e.keyCode == 125)
+            case 115: p.seek(0)
+            case 119: p.seek(p.duration)
+            default:
+                switch chars {
+                case "i", "o": p.mark(chars == "i")
+                case "x" where mods.contains(.option): p.range = nil
+                case "k": p.pause()
+                case "l": if !p.playing { p.toggle() }
+                default: return e
+                }
+            }
+            return nil
+        }
         if mods.subtracting(.shift) == .command, (123...126).contains(e.keyCode) {
             let k: Double = mods.contains(.shift) ? 10 : 1
             let d: (Double, Double) =
@@ -142,8 +169,12 @@ enum KeyCommands {
         let shift = mods.contains(.shift), opt = mods.contains(.option)
         switch e.keyCode {
         case 49: doc.togglePlay(); return nil
-        case 123: if opt, doc.nudgeSelectedKeys(-1) { return nil }; doc.step(shift ? -Int(doc.fps) : -1); return nil
-        case 124: if opt, doc.nudgeSelectedKeys(1) { return nil }; doc.step(shift ? Int(doc.fps) : 1); return nil
+        case 123:
+            if opt, doc.nudgeSound(shift ? -6 : -1) { return nil }; if opt, doc.nudgeSelectedKeys(-1) { return nil };
+            doc.step(shift ? -Int(doc.fps) : -1); return nil
+        case 124:
+            if opt, doc.nudgeSound(shift ? 6 : 1) { return nil }; if opt, doc.nudgeSelectedKeys(1) { return nil };
+            doc.step(shift ? Int(doc.fps) : 1); return nil
         case 126:
             if opt { doc.moveSelection(1) } else { doc.jumpKey(forward: false, node: doc.selection) }; return nil
         case 125:

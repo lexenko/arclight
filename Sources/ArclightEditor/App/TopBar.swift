@@ -95,7 +95,6 @@ struct TopBar: View {
                     Label(language, systemImage: "globe").lineLimit(1).frame(maxWidth: 94)
                 }.buttonStyle(PillButtonStyle(compact: true)).help("Preview and export language · " + language)
             }
-            VisualStyleButton(doc: doc, compact: density == .compact)
             if Pref.scriptEnabled { ProjectScriptButton(doc: doc, compact: density == .compact) }
             if !doc.isThumbnail {
                 CanvasMenu(doc: doc, showFPS: density > .compact)

@@ -80,7 +80,8 @@ struct TimelineView: View {
 
     var body: some View {
         let rows = doc.layerRows()
-        let soundsH = TL.soundsH(rows: doc.soundRowCount)
+        let expanded = !doc.timelineUI.soundsCollapsed
+        let soundsH = TL.soundsH(rows: expanded ? doc.soundRowCount + 1 : 1)
         VStack(spacing: 0) {
             TransportBar(doc: doc)
             Hairline()
@@ -115,7 +116,10 @@ struct TimelineView: View {
                                 HStack(spacing: 0) {
                                     SoundsLaneHeader(doc: doc).frame(width: TL.nameW)
                                     Hairline(vertical: true)
-                                    SoundsLane(doc: doc, width: trackW)
+                                    VStack(spacing: 0) {
+                                        SoundOverview(doc: doc, width: trackW)
+                                        if expanded { SoundsLane(doc: doc, width: trackW) }
+                                    }
                                 }
                                 .frame(height: soundsH)
                                 .reportsLane(Pref.soundsLaneHeight, to: scroll)

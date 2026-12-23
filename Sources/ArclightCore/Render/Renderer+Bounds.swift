@@ -22,7 +22,7 @@ extension Renderer {
             let top = l.lines.first?.top ?? 0, bottom = l.lines.last?.bottom ?? 0
             return CGRect(x: x, y: top, width: l.width, height: bottom - top)
         case "image":
-            guard let tex = texture(src: n.str("src", ""), assets: currentAssets) else { return nil }
+            guard let tex = pictureTexture(n, assets: currentAssets) else { return nil }
             let size = imageSize(n, texture: tex)
             return CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height)
         case "symbol":

@@ -3,6 +3,7 @@ import ArclightCore
 import SwiftUI
 
 @Observable final class TimelineUIState {
+    var soundsCollapsed = false
     var selectedKeys: Set<KeyRef> = []
     @ObservationIgnored var clipboard: KeyEdit.Clip?
     @ObservationIgnored var focused = false

@@ -166,6 +166,10 @@ extension EditorDocument {
     }
 
     func dropFiles(_ urls: [URL], at c: CGPoint) {
+        if urls.count == 1, let source = urls.first, MovieAsset.supports(source), !isThumbnail {
+            importMovie(source, includeAudio: true)
+            return
+        }
         var notes: [String] = []
         var audio: [String] = []
         var k = 0

@@ -29,6 +29,7 @@ public enum EditorSnapshot {
             return 1
         }
         if let t = o.time { doc.time = t }
+        if o.tab == "project" { doc.showProject(); if let t = o.time { doc.overview?.seek(t) } }
         if let s = o.select {
             if s.hasPrefix("sound:") { doc.selectedSound = String(s.dropFirst(6)) } else { doc.selection = s }
         }
