@@ -252,7 +252,9 @@ import Testing
         #expect(throws: (any Error).self) { try run([:]) }
 
         #expect(throws: (any Error).self) { try run(["scenes": ["*"], "from": 5]) }
-        #expect(throws: (any Error).self) { try run(["joined": true]) }
+        let withoutTail = try run(["joined": true])
+        #expect(withoutTail.contains("12.00s") && withoutTail.contains("LUFS") && withoutTail.contains("dBTP"))
+        #expect(throws: (any Error).self) { try run(["joined": true, "scene": "bad"]) }
         let update = try #require(server.tools.first { $0.name == "project_update" })
         _ = try update.run(["soundtrack": [["src": "hit.wav", "role": "sfx"]], "soundTail": 0.5])
         let result = try run(["joined": true])
