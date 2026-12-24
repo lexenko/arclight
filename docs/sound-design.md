@@ -26,9 +26,11 @@ For a surface that changes as it moves, try this argument to `sound_phrase`. It 
 
 Keep distinct contacts in a separate part if they need to survive a change in texture.
 
-The offline library includes three finished instrumental tracks generated with Sound. Try
+For a typing shot, use `sound_fit {"scene":"main","gesture":"keys","node":"message"}` with a forward character reveal. For irregular typing, supply `times` in scene seconds instead of a node. For a continuous drawn stroke, try `sound_fit {"scene":"main","gesture":"trace","at":1,"duration":0.8}`. Each places a single WAV clip edited from recordings generated with Sound. Listen to the underlying material with `audio_listen` and take `keys` or `trace`. Refit if the internal timing changes. The response to a graphic can also be silence.
+
+The offline library includes four finished instrumental tracks generated with Sound. Try
 `sound_search {"kind":"music","source":"local","query":""}` for the recordings and timing notes.
-**Fold** has spacious plucked phrases, **Distance** has a low pulse and **Stride** has a lively groove.
+**Fold** has spacious plucked phrases, **Distance** has a low pulse, **Stride** has a lively groove and **Relay** pairs short bass calls with a dry beat.
 Use `sound_import` with a scene and the returned ID to add an editable music clip. The voice track stays intact.
 These are existing recordings that work without a subscription or a plug-in in the editor.
 

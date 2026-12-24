@@ -17,6 +17,7 @@ public final class MCPServer {
     var soundLibraryOverride: SoundLibrary?
     var audioProviderOverride: AudioProvider?
     var transcriptProviderOverride: TranscriptProvider?
+    var pageAppearance: (project: URL, summary: String)?
     var soundBriefed = false
     var lastBed: (url: URL, stamp: Double, ref: AudioRef, duration: Double, span: Range<Int>, level: Double)?
     let listeningConnection = UUID()

@@ -87,6 +87,7 @@ extension MCPServer {
         case "symbol_save": return "save symbol " + (a["pack"]?.string ?? "") + "/" + (a["id"]?.string ?? "")
         case "font_list": return "list fonts" + (a["query"]?.string.map { " “\($0)”" } ?? "")
         case "sound_search": return "search sounds “\(a["query"]?.string ?? "")”"
+        case "sound_fit": return "fit sound to movement"
         case "sound_import": return "import sound \(a["sound"]?.string ?? "")"
         case "sound_sketch": return "compare two sound sketches"
         case "sound_phrase": return "score the movement"

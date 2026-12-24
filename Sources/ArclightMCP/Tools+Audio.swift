@@ -16,7 +16,7 @@ extension MCPServer {
     }
 
     static let soundTools: Set<String> = [
-        "sound_synth", "sound_sketch", "sound_phrase", "sound_search", "sound_import", "sound_generate",
+        "sound_fit", "sound_synth", "sound_sketch", "sound_phrase", "sound_search", "sound_import", "sound_generate",
         "voice_generate",
     ]
 
@@ -200,6 +200,9 @@ extension MCPServer {
                 isMusic: a["role"]?.string == "music")
             if !sug.isEmpty { lines.append("suggestions (not applied): " + sug.joined(separator: "; ")) }
         }
+        if mode == "sound" {
+            lines += Self.repetitionNotes(saved.audibleClips)
+        }
         return lines
     }
 
@@ -223,7 +226,7 @@ extension MCPServer {
 
     func audioTools() -> [Tool] {
         [
-            soundSearchTool(),
+            soundFitTool(), soundSearchTool(),
             soundImportTool(),
             soundSketchTool(), soundPhraseTool(),
             soundSynthTool(),

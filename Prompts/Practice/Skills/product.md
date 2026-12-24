@@ -1,5 +1,9 @@
 # Product direction
 
+Carry the product's identity through the story. Inspect supplied design evidence. What would someone recognize with the logo covered? A playful premise can happen entirely inside the brand’s typography, texture and shapes. Preserve these choices across media unless the maker directs a change.
+
+Stage the mechanism at the moment of need. What can't happen yet? Let the audience see the constraint. Follow the same object through the operation and its consequence. Do a silent count before, during and after. Could a fragment be mistaken for another whole? Keep its cut edges, position or internal pattern traceable and give the eye time to see the transfer. Remove labels and numbering that imply the wrong relationship.
+
 What would someone want to do five minutes after seeing this? Find the moment that earns that desire. Check the product and the brief before claiming anything. A logo identifies the maker. If a shape could fly into the mark in any campaign, look for the ending inside this story first. What would still prove the promise if the end card went missing?
 
 ## When the film is yours to direct

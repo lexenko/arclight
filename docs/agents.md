@@ -58,7 +58,7 @@ Chat keeps both versions of a revised movie in the default exports folder. The c
 when the latest recognised scene or project movie predates edits. Custom file names are outside this check.
 
 For a landing page, paste a public HTTPS link in your request. The `read_page` tool asks before downloading
-that address and sending the static page text to the model. It does not run scripts, sign in or follow redirects.
+that address and sending static text and inline design hints to the model. It does not run scripts, sign in or follow redirects.
 Use the final address or supply a screenshot for pages that require JavaScript.
 The `review_cut` tool samples the edit in order, flags recurring effects and reports the latest audition.
 It cannot hear audio. Models with audio input can request a separate `audio_listen` review of the assembled mix.

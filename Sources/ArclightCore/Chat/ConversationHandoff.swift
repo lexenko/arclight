@@ -7,7 +7,7 @@ extension ChatTranscript {
         var remaining = 4300
         let mutations: Set<String> = [
             "scene_create", "scene_apply", "scene_delete", "image_generate", "asset_import", "asset_write",
-            "style_set", "style_apply", "sound_generate", "sound_import", "sound_synth", "sound_phrase",
+            "style_set", "style_apply", "sound_generate", "sound_fit", "sound_import", "sound_synth", "sound_phrase",
             "voice_generate",
         ]
         var toolBudget = 1000

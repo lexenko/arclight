@@ -48,6 +48,7 @@ enum ChatToolNames {
         "audio_transcribe": ("Transcribing the voice", "Transcribed the voice"),
         "mix_check": ("Checking the mix", "Checked the mix"),
         "sound_search": ("Looking for sounds", "Looked for sounds"),
+        "sound_fit": ("Fitting sound to motion", "Fitted sound to motion"),
         "sound_import": ("Importing a sound", "Imported a sound"),
         "sound_sketch": ("Comparing sound sketches", "Compared sound sketches"),
         "sound_phrase": ("Scoring the movement", "Scored the movement"),

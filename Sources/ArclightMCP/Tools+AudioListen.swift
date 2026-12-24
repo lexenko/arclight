@@ -108,7 +108,10 @@ extension MCPServer {
                 clip = try AudioReviewPreparer.excerpt(audio, label: label, start: start, duration: duration)
             case (let id?, nil, nil):
                 guard args["omit"] == nil else { throw ToolError("omit requires a scene.") }
-                guard let take = Music.find(id)?.asset ?? Foley.recordings.first(where: { $0.id == id })?.asset else {
+                guard
+                    let take = Music.find(id)?.asset ?? GestureRecording(rawValue: id)?.asset
+                        ?? Foley.recordings.first(where: { $0.id == id })?.asset
+                else {
                     throw ToolError("Use a local id from sound_search.")
                 }
                 clip = try AudioReviewPreparer.prepareAsset(url: take, src: id, start: start, duration: duration)

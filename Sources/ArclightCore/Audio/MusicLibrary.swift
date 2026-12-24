@@ -5,6 +5,10 @@ extension SoundLibrary {
     static func musicItem(_ track: Music) -> Item {
         let tags: [String], events: String, duration: Double
         switch track {
+        case .relay:
+            duration = 28
+            tags = ["precise", "tech", "digital", "bass", "rhythmic", "playful", "minimal"]
+            events = "Short bass calls and responses, dry groove enters at 8.5s, opens up at 21s and resolves at 26s."
         case .fold:
             duration = 32
             tags = ["warm", "curious", "playful", "sparse", "soft", "plucked"]
