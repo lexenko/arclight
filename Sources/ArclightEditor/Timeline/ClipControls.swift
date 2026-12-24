@@ -74,14 +74,19 @@ struct ClipControls: View {
             if id != EditorDocument.sceneAudioId {
                 HStack {
                     Text("Follow").font(UI.small).foregroundStyle(UI.dim)
-                    Menu {
-                        Button("Independent") { link(nil) }
-                        Divider()
-                        ForEach(doc.scene.nodes, id: \.id) { node in
-                            Button(node.name ?? node.id) { link(node.id) }
+                    TimelineMenu(
+                        title: clip.follow.flatMap { doc.scene.node($0)?.name ?? $0 } ?? "Independent", stretch: true,
+                        align: .trailing
+                    ) { dismiss in
+                        PopoverMenuRow(title: "Independent", checked: clip.follow == nil) {
+                            dismiss(); link(nil)
                         }
-                    } label: {
-                        Text(clip.follow.flatMap { doc.scene.node($0)?.name ?? $0 } ?? "Independent").lineLimit(1)
+                        PopoverMenuDivider()
+                        ForEach(doc.scene.nodes, id: \.id) { node in
+                            PopoverMenuRow(title: node.name ?? node.id, checked: clip.follow == node.id) {
+                                dismiss(); link(node.id)
+                            }
+                        }
                     }
                     .help("Keep this sound’s timing relative to the layer when its start moves.")
                 }

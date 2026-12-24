@@ -47,7 +47,6 @@ struct AudioLane: View {
     let doc: EditorDocument
     let width: CGFloat
     @Environment(\.notePresenter) private var notes
-    @State private var noteTime: Double?
 
     private enum Hit: Equatable { case none, body, trimIn, end, gain, fadeIn, fadeOut }
     @State private var drag: Hit?
@@ -91,9 +90,7 @@ struct AudioLane: View {
         .onContinuousHover { phase in
             guard drag == nil else { return }
             var cur = NSCursor.arrow
-            noteTime = nil
             if case .active(let p) = phase, let c {
-                if Self.box(c.clip, map, height: TL.audioH).contains(p) { noteTime = map.t(p.x) }
                 switch hit(p, c.clip, map) {
                 case .body: cur = .pointingHand
                 case .trimIn, .end, .fadeIn, .fadeOut: cur = .resizeLeftRight
@@ -104,11 +101,20 @@ struct AudioLane: View {
             if cur != hoverCursor { hoverCursor = cur }
         }
         .cursor(hoverCursor)
-        .contextMenu {
-            if Pref.chatEnabled, let time = noteTime {
-                Button("Add note…") {
+        .timelineContext(at: { point -> Double? in
+            guard let c, Self.box(c.clip, map, height: TL.audioH).contains(point) else { return nil }
+            return map.t(point.x)
+        }) { time, dismiss in
+            if Pref.chatEnabled {
+                PopoverMenuRow(title: "Add note…", symbol: "bubble.left") {
+                    dismiss()
                     notes?.begin(doc.chat, doc.soundNoteReferences(EditorDocument.sceneAudioId, at: time))
                 }
+            }
+            let muted = doc.scene.audio?.mute == true
+            PopoverMenuRow(title: muted ? "Unmute" : "Mute", symbol: muted ? "speaker.wave.2" : "speaker.slash") {
+                dismiss()
+                doc.setAudio { $0.mute = muted ? nil : true }
             }
         }
         .help(

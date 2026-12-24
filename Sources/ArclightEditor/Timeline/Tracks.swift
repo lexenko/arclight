@@ -29,7 +29,6 @@ struct Tracks: View {
     private var moved: Bool { press.dragging }
     @State private var box: CGRect?
     @State private var hoverCursor = NSCursor.arrow
-    @State private var hoverKeys: Set<KeyRef> = []
 
     @State private var visibleTop: CGFloat = 0
 
@@ -70,16 +69,17 @@ struct Tracks: View {
         .contentShape(Rectangle())
         .onContinuousHover { phase in hover(phase, map: map, d: d) }
         .cursor(hoverCursor)
-        .contextMenu { KeyMenu(doc: doc, keys: menuKeys) }
+        .timelineContext(at: { p -> Set<KeyRef>? in
+            guard case .key(let i, let k) = hit(p, map: map, d: d) else { return [] }
+            let keys = refs(i, k)
+            return keys.isSubset(of: ui.selectedKeys) ? ui.selectedKeys : keys
+        }) { keys, dismiss in
+            KeyMenu(doc: doc, keys: keys, dismiss: dismiss)
+        }
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { g in changed(g, map: map, d: d) }
                 .onEnded { _ in ended() })
-    }
-
-    private var menuKeys: Set<KeyRef> {
-        guard !hoverKeys.isEmpty else { return [] }
-        return hoverKeys.isSubset(of: ui.selectedKeys) ? ui.selectedKeys : hoverKeys
     }
 
     private func hit(_ p: CGPoint, map: TimeMap, d: Double) -> Hit {
@@ -109,17 +109,15 @@ struct Tracks: View {
     private func hover(_ phase: HoverPhase, map: TimeMap, d: Double) {
         guard drag == nil else { return }
         var cursor = NSCursor.arrow
-        var keys: Set<KeyRef> = []
         if case .active(let p) = phase {
             switch hit(p, map: map, d: d) {
-            case .key(let i, let k): cursor = .pointingHand; keys = refs(i, k)
+            case .key: cursor = .pointingHand
             case .edgeIn, .edgeOut: cursor = .resizeLeftRight
             case .bar: cursor = .openHand
             case .none: cursor = NSEvent.modifierFlags.contains(.option) ? .crosshair : .arrow
             }
         }
         if cursor != hoverCursor { hoverCursor = cursor }
-        if keys != hoverKeys { hoverKeys = keys }
     }
 
     private func begin(_ g: DragGesture.Value, map: TimeMap, d: Double, tol: Double) {

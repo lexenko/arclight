@@ -128,6 +128,16 @@ struct TimelineView: View {
                             HStack(alignment: .top, spacing: 0) {
                                 NamesColumn(doc: doc, rows: rows).frame(width: TL.nameW, alignment: .top)
                                     .frame(minHeight: rowsH, alignment: .top)
+                                    .overlay(alignment: .bottom) {
+                                        let room = rowsH - CGFloat(rows.count) * TL.rowH
+                                        if room >= 56,
+                                            doc.scene.nodes.isEmpty
+                                                || (!doc.layerUI.filter.isEmpty
+                                                    && rows.allSatisfy({ LayerTree.isPinned($0.node.id) }))
+                                        {
+                                            EmptyTimelineNote(doc: doc).frame(height: room).allowsHitTesting(false)
+                                        }
+                                    }
                                 Hairline(vertical: true)
                                 Tracks(doc: doc, rows: rows, width: trackW, minHeight: rowsH, viewportHeight: viewH)
                             }
@@ -135,7 +145,6 @@ struct TimelineView: View {
                         }
                     }
                     .scrollIndicators(.never)
-                    .overlay(alignment: .center) { EmptyTimelineNote(doc: doc).allowsHitTesting(false) }
                 }
                 .onAppear { scroll.attach(doc) }
                 .onChange(of: doc.scene) { _, s in
@@ -170,16 +179,11 @@ private struct EmptyTimelineNote: View {
     let doc: EditorDocument
 
     var body: some View {
-        let filter = doc.layerUI.filter
-        if doc.scene.nodes.isEmpty {
-            VStack(spacing: 4) {
-                Text("No layers yet").font(UI.font.weight(.medium)).foregroundStyle(UI.label2)
-                Text("Click + Layer (top right of the timeline), drag images or audio onto the viewer, or ask the AI.")
-                    .font(UI.small).foregroundStyle(UI.dim).multilineTextAlignment(.center)
-            }
-            .padding(.horizontal, 24).padding(.top, 70)
-        } else if !filter.isEmpty, !doc.scene.nodes.contains(where: { LayerTree.matches($0, filter) }) {
-            Text("No layers match “\(filter)”").font(UI.small).foregroundStyle(UI.dim).padding(.top, 70)
-        }
+        VStack(spacing: 3) {
+            Text(doc.scene.nodes.isEmpty ? "No layers yet" : "No matching layers")
+                .font(UI.small.weight(.medium)).foregroundStyle(UI.label2)
+            Text(doc.scene.nodes.isEmpty ? "Add a layer or drop media on the canvas." : "Try another filter.")
+                .font(UI.small).foregroundStyle(UI.dim)
+        }.multilineTextAlignment(.center).lineLimit(2).padding(.horizontal, 12)
     }
 }

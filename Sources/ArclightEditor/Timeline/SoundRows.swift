@@ -51,6 +51,9 @@ struct SoundOverview: View {
                 wave.addLine(to: CGPoint(x: CGFloat(i) + 0.5, y: size.height / 2 + h))
             }
             ctx.stroke(wave, with: .color(UI.dim), lineWidth: 1)
+            let end = map.x(doc.scene.duration)
+            TimelineInk.drawPastEnd(ctx, size, endX: end)
+            TimelineInk.drawEndLine(ctx, size, endX: end)
         }.frame(width: width, height: TL.soundsRowH + (doc.timelineUI.soundsCollapsed ? 4 : 0))
             .onReceive(NotificationCenter.default.publisher(for: AudioFileCache.loaded)) { _ in loads += 1 }
             .overlay(TimelineInk.Playhead(clock: doc.clock, map: map)).clipped()
@@ -89,14 +92,22 @@ struct SoundRowLabel: View {
                     doc.apply([["op": "sound", "id": .string(id), "mute": ref.mute == true ? .null : true]])
                 }
             } else if !clips.isEmpty {
-                Menu("\(clips.count) clips") {
-                    ForEach(clips.indices, id: \.self) { i in
-                        Button(clips[i].id ?? clips[i].src) {
-                            select(clips[i]); doc.playing = false; doc.time = max(0, clips[i].offset ?? 0);
+                let active = clips.first { $0.id != nil && $0.id == doc.selectedSound }
+                TimelineMenu(title: active?.id ?? "\(clips.count) clips", stretch: true) { dismiss in
+                    PopoverMenuSection("\(clips.count) clips")
+                    ForEach(clips.sorted { ($0.offset ?? 0) < ($1.offset ?? 0) }, id: \.id) { ref in
+                        PopoverMenuRow(
+                            title: ref.id ?? ref.src, trailing: TransportBar.timecode(max(0, ref.offset ?? 0)),
+                            checked: ref.id != nil && ref.id == doc.selectedSound
+                        ) {
+                            dismiss()
+                            select(ref)
+                            doc.playing = false
+                            doc.time = doc.clampedTime(max(0, ref.offset ?? 0))
                             doc.followPlayhead()
                         }
                     }
-                }.menuStyle(.borderlessButton)
+                }
             }
         }.padding(.leading, 24).padding(.trailing, 6).frame(height: TL.soundsRowH)
             .background(clips.contains { $0.id != nil && $0.id == doc.selectedSound } ? UI.selected : .clear)

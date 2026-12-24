@@ -34,22 +34,17 @@ struct SoundsLaneHeader: View {
                 }
                 Spacer(minLength: 2)
                 if layered {
-                    Menu {
+                    TimelineMenu(title: "Sound intensity", symbol: "slider.horizontal.3") { dismiss in
+                        PopoverMenuSection("Sound intensity")
                         ForEach(SoundIntensity.allCases, id: \.self) { level in
-                            Button {
+                            PopoverMenuRow(
+                                title: level.rawValue.capitalized, checked: level == (doc.scene.soundIntensity ?? .full)
+                            ) {
+                                dismiss()
                                 doc.edit(grow: false) { $0.soundIntensity = level }
-                            } label: {
-                                if level == (doc.scene.soundIntensity ?? .full) {
-                                    Label(level.rawValue.capitalized, systemImage: "checkmark")
-                                } else {
-                                    Text(level.rawValue.capitalized)
-                                }
                             }
                         }
-                    } label: {
-                        Image(systemName: "slider.horizontal.3")
                     }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                     .help("Sound intensity · \((doc.scene.soundIntensity ?? .full).rawValue.capitalized)")
                 }
                 IconButton(
@@ -60,13 +55,12 @@ struct SoundsLaneHeader: View {
                 ) {
                     doc.editSounds { list in for i in list.indices { list[i].mute = allMuted ? nil : true } }
                 }
-                Menu {
-                    Button("Remove all sounds", role: .destructive) {
+                TimelineMenu(title: "Sound actions", symbol: "ellipsis") { dismiss in
+                    PopoverMenuRow(title: "Remove all sounds", symbol: "trash", destructive: true) {
+                        dismiss()
                         doc.apply([["op": "scene", "sounds": .array([])]])
                     }
-                } label: {
-                    Image(systemName: "ellipsis")
-                }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                }
             }
             .padding(.leading, 12).padding(.trailing, 6)
             .frame(height: TL.soundsRowH + (doc.timelineUI.soundsCollapsed ? 4 : 0))
@@ -88,7 +82,6 @@ struct SoundsLane: View {
     let doc: EditorDocument
     let width: CGFloat
     @Environment(\.notePresenter) private var notes
-    @State private var noteTime: Double?
 
     @State private var dragId: String?
     @State private var baseOffset = 0.0
@@ -139,39 +132,17 @@ struct SoundsLane: View {
             guard dragId == nil else { return }
             if case .active(let p) = phase {
                 hoverId = hit(p, items, rows, map)?.id
-                noteTime = map.t(p.x)
             } else {
                 hoverId = nil
             }
         }
         .cursor(dragId != nil && press.dragging ? .closedHand : hoverId != nil ? .pointingHand : .arrow)
-        .contextMenu {
-            if let id = hoverId, let r = doc.scene.sound(id) {
-                Text("\(id) — \((r.src as NSString).lastPathComponent)")
-                if Pref.chatEnabled {
-                    let time = noteTime
-                    Button("Add note…") { notes?.begin(doc.chat, doc.soundNoteReferences(id, at: time)) }
-                    Divider()
-                }
-                if !doc.scene.includesSound(r) { Text("Excluded at this intensity") }
-                Button(r.mute == true ? "Unmute" : "Mute") {
-                    doc.apply([["op": "sound", "id": .string(id), "mute": r.mute == true ? .null : true]])
-                }
-                Menu("Volume") {
-                    ForEach([2.0, 1.4, 1, 0.7, 0.5, 0.25], id: \.self) { g in
-                        Button(AudioClip.dB(g)) {
-                            doc.apply([["op": "sound", "id": .string(id), "gain": g == 1 ? .null : .number(g)]])
-                        }
-                    }
-                }
-                Button("Duplicate at Playhead") { doc.duplicateSound(id) }
-                Button("Move to Playhead") {
-                    doc.apply([["op": "sound", "id": .string(id), "offset": .number(doc.time)]])
-                }
-                Divider()
-                Button("Remove") { doc.apply([["op": "sound", "id": .string(id), "remove": true]]) }
-            } else {
-                Text("Right-click a clip for options")
+        .timelineContext(at: { point in
+            hit(point, items, rows, map)?.id.map { ($0, map.t(point.x)) }
+        }) { selection, dismiss in
+            let (id, time) = selection
+            if let ref = doc.scene.sound(id) {
+                SoundActions(doc: doc, id: id, ref: ref, time: time, notes: notes, dismiss: dismiss)
             }
         }
         .help(
@@ -371,5 +342,58 @@ extension EditorDocument {
             }
             addSound(name)
         } catch { flash("Could not import the sound: \(error.localizedDescription)") }
+    }
+}
+
+private struct SoundActions: View {
+    let doc: EditorDocument
+    let id: String
+    let ref: AudioRef
+    let time: Double
+    let notes: NotePresenter?
+    let dismiss: () -> Void
+    @State private var volume = false
+    var body: some View {
+        PopoverMenuSection(id)
+        if volume {
+            PopoverMenuRow(title: "Back", symbol: "chevron.left") { volume = false }
+            ForEach([2.0, 1.4, 1, 0.7, 0.5, 0.25], id: \.self) { g in
+                PopoverMenuRow(title: AudioClip.dB(g), checked: (ref.gain ?? 1) == g) {
+                    dismiss()
+                    doc.apply([["op": "sound", "id": .string(id), "gain": g == 1 ? .null : .number(g)]])
+                }
+            }
+        } else {
+            if !doc.scene.includesSound(ref) { PopoverMenuSection("Excluded at this intensity") }
+            if Pref.chatEnabled {
+                PopoverMenuRow(title: "Add note…", symbol: "bubble.left") {
+                    dismiss()
+                    notes?.begin(doc.chat, doc.soundNoteReferences(id, at: time))
+                }
+                PopoverMenuDivider()
+            }
+            PopoverMenuRow(
+                title: ref.mute == true ? "Unmute" : "Mute",
+                symbol: ref.mute == true ? "speaker.wave.2" : "speaker.slash"
+            ) {
+                dismiss()
+                doc.apply([["op": "sound", "id": .string(id), "mute": ref.mute == true ? .null : true]])
+            }
+            PopoverMenuRow(
+                title: "Volume", symbol: "slider.horizontal.3", trailing: AudioClip.dB(ref.gain ?? 1), hasSubmenu: true
+            ) { volume = true }
+            PopoverMenuRow(title: "Duplicate at Playhead", symbol: "plus.square.on.square") {
+                dismiss(); doc.duplicateSound(id)
+            }
+            PopoverMenuRow(title: "Move to Playhead", symbol: "arrow.right.to.line") {
+                dismiss()
+                doc.apply([["op": "sound", "id": .string(id), "offset": .number(doc.time)]])
+            }
+            PopoverMenuDivider()
+            PopoverMenuRow(title: "Remove", symbol: "trash", destructive: true) {
+                dismiss()
+                doc.apply([["op": "sound", "id": .string(id), "remove": true]])
+            }
+        }
     }
 }

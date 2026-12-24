@@ -43,7 +43,9 @@ struct Ruler: View {
         }
         .cursor(hoverMarker != nil ? .openHand : .resizeLeftRight)
         .help(help(d))
-        .contextMenu { menu() }
+        .timelineContext(at: { point in Optional(point) }) { point, dismiss in
+            menu(markerHit(point, map), dismiss)
+        }
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { g in changed(g, map, d) }
@@ -172,28 +174,49 @@ struct Ruler: View {
         }
     }
 
-    @ViewBuilder private func menu() -> some View {
-        if let name = hoverMarker, let m = doc.scene.marker(name) {
-            Button("Rename…") { startRename(name) }
-            Menu("Colour") {
-                ForEach(MarkerEdit.colors, id: \.hex) { c in
-                    Button(c.name) { doc.updateMarker(name, color: .some(c.hex)) }
-                }
-                Divider()
-                Button("Default") { doc.updateMarker(name, color: .some(nil)) }.disabled(m.color == nil)
+    @ViewBuilder private func menu(_ marker: String?, _ dismiss: @escaping () -> Void) -> some View {
+        if let name = marker, let m = doc.scene.marker(name) {
+            PopoverMenuRow(title: "Rename…", symbol: "pencil") {
+                dismiss(); startRename(name)
             }
-            Button("Copy \(MarkerEdit.expression(name))") {
+            HStack(spacing: 5) {
+                ForEach(MarkerEdit.colors, id: \.hex) { c in
+                    Button {
+                        dismiss(); doc.updateMarker(name, color: .some(c.hex))
+                    } label: {
+                        Circle().fill(Color(arclight: .string(c.hex)) ?? UI.text).frame(width: 16, height: 16)
+                            .overlay { if c.hex == m.color { Circle().strokeBorder(UI.text, lineWidth: 2) } }
+                    }.buttonStyle(.plain).help(c.name).accessibilityLabel(c.name)
+                }
+                Button("Default") {
+                    dismiss(); doc.updateMarker(name, color: .some(nil))
+                }
+                .font(UI.small).buttonStyle(.plain).disabled(m.color == nil)
+            }.padding(8)
+            PopoverMenuRow(title: "Copy \(MarkerEdit.expression(name))", symbol: "doc.on.doc") {
+                dismiss()
                 NSPasteboard.general.copyText(MarkerEdit.expression(name))
                 doc.flash("Copied \(MarkerEdit.expression(name))")
             }
-            Button("Move Playhead Here") { doc.time = doc.clampedTime(m.t) }
-            Divider()
-            Button("Delete Marker") { doc.removeMarker(name) }
+            PopoverMenuRow(title: "Move Playhead Here", symbol: "arrow.right.to.line") {
+                dismiss(); doc.time = doc.clampedTime(m.t)
+            }
+            PopoverMenuDivider()
+            PopoverMenuRow(title: "Delete Marker", symbol: "trash", destructive: true) {
+                dismiss(); doc.removeMarker(name)
+            }
         } else {
-            Button("Add Marker at Playhead (M)") { doc.addMarkerAtPlayhead() }
-            Divider()
-            Button(doc.loopEnabled ? "Turn Loop Off (⌘L)" : "Turn Loop On (⌘L)") { doc.toggleLoop() }
-            Button("Clear Work Area") { doc.workArea = nil }.disabled(doc.workArea == nil)
+            PopoverMenuRow(title: "Add Marker at Playhead", symbol: "bookmark", trailing: "M") {
+                dismiss(); doc.addMarkerAtPlayhead()
+            }
+            PopoverMenuDivider()
+            PopoverMenuRow(title: doc.loopEnabled ? "Turn Loop Off" : "Turn Loop On", symbol: "repeat", trailing: "⌘L")
+            {
+                dismiss(); doc.toggleLoop()
+            }
+            PopoverMenuRow(title: "Clear Work Area", symbol: "xmark", disabled: doc.workArea == nil) {
+                dismiss(); doc.workArea = nil
+            }
         }
     }
 }

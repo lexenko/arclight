@@ -46,9 +46,10 @@ struct ProjectPlayerView: View {
                 if let error = playback.error {
                     Text("Audio unavailable · " + error).lineLimit(1).foregroundStyle(UI.warning).help(error)
                 }
-                Menu(String(format: "%g×", playback.speed)) {
+                TimelineMenu(title: String(format: "%g×", playback.speed), align: .trailing) { dismiss in
                     ForEach([0.5, 0.75, 1, 1.25, 1.5, 2], id: \.self) { rate in
-                        Button(String(format: "%g×", rate)) {
+                        PopoverMenuRow(title: String(format: "%g×", rate), checked: Float(rate) == playback.speed) {
+                            dismiss()
                             let running = playback.playing
                             playback.pause(); playback.speed = Float(rate)
                             if running { playback.toggle() }
