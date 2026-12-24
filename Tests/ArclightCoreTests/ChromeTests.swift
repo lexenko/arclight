@@ -374,3 +374,34 @@ extension ChromeTests {
         #expect(doc.existingChats != nil)
     }
 }
+
+extension ChromeTests {
+    @MainActor @Test func secondaryClickAddressesOnlyTheVisibleLane() throws {
+        let w = Offscreen.window(NSSize(width: 300, height: 140))
+        defer { w.orderOut(nil) }
+        var hits = [Int]()
+        let stack = VStack(spacing: 0) {
+            ForEach(0..<2) { i in
+                Color.clear.frame(height: 70)
+                    .timelineContext(at: { _ in
+                        hits.append(i); return i
+                    }) { lane, _ in Text("Lane \(lane)") }
+            }
+        }
+        Offscreen.host(ScrollView { stack }, in: w)
+        w.orderFrontRegardless()
+        Offscreen.pump(0.2)
+        for (y, lane) in [(25, 1), (110, 0)] {
+            let event = try #require(
+                NSEvent.mouseEvent(
+                    with: .rightMouseDown, location: NSPoint(x: 90, y: y),
+                    modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            NSApp.sendEvent(event)
+            Offscreen.pump(0.25)
+            #expect(hits == [lane])
+            #expect(w.childWindows?.filter(\.isVisible).count == 1)
+            hits.removeAll()
+        }
+    }
+}

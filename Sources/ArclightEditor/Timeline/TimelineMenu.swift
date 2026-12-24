@@ -38,8 +38,8 @@ struct TimelinePanel<Content: View>: View {
     var body: some View {
         ViewThatFits(in: .vertical) {
             VStack(alignment: .leading, spacing: 1, content: content).fixedSize(horizontal: false, vertical: true)
-            ScrollView { VStack(alignment: .leading, spacing: 1, content: content) }.frame(height: 300)
-        }.frame(maxHeight: 300).fixedSize(horizontal: false, vertical: true).padding(6).frame(width: 238)
+            ScrollView { VStack(alignment: .leading, spacing: 1, content: content) }.frame(height: 440)
+        }.frame(maxHeight: 440).fixedSize(horizontal: false, vertical: true).padding(6).frame(width: 238)
     }
 }
 
@@ -89,7 +89,8 @@ private struct SecondaryClick: NSViewRepresentable {
                 !self.isHiddenOrHasHiddenAncestor, !FloatingRegions.contains(event)
             else { return event }
             let p = self.convert(event.locationInWindow, from: nil)
-            guard self.visibleRect.contains(p) else { return event }
+            guard self.bounds.contains(p), self.visibleRect.contains(p) else { return event }
+            window.dismissFastPopovers()
             self.click?(p, window.convertPoint(toScreen: event.locationInWindow))
             return nil
         }

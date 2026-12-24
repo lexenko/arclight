@@ -1,49 +1,86 @@
 import ArclightCore
 import SwiftUI
 
-extension NameRow {
-    @ViewBuilder func menu(_ n: Node, hidden: Bool, locked: Bool, soloed: Bool, isGroup: Bool) -> some View {
+struct LayerRowActions: View {
+    let doc: EditorDocument
+    let node: Node
+    let notes: NotePresenter?
+    let rename: () -> Void
+    let dismiss: () -> Void
+
+    var body: some View {
+        let id = node.id
         let ids = doc.targets(id)
         let many = ids.count > 1
+        let hidden = node.props["visible"] == .value(false)
+        let locked = doc.isLockedDirect(id)
+        let solo = doc.soloIds.contains(id)
         if Pref.chatEnabled {
-            Button(many ? "Add notes to layers…" : "Add note…") {
+            PopoverMenuRow(title: many ? "Add notes to layers…" : "Add note…", symbol: "bubble.left") {
+                dismiss()
                 notes?.begin(doc.chat, doc.layerNoteReferences(ids.sorted()))
             }
         }
-        Button("Rename") { beginRename() }.disabled(many)
-        Button("Duplicate") {
+        PopoverMenuRow(title: "Rename", symbol: "pencil", disabled: many) {
+            dismiss(); rename()
+        }
+        PopoverMenuRow(title: "Duplicate", symbol: "plus.square.on.square") {
+            dismiss()
             doc.selection = id; doc.duplicateSelection()
         }
-        Button("Copy") {
+        PopoverMenuRow(title: "Copy", symbol: "doc.on.doc") {
+            dismiss()
             doc.selection = id; doc.copySelection()
         }
-        Divider()
-        Button(many ? "Group \(ids.count) Layers" : "Group") { doc.groupSelection(ids) }
-        if ids.contains(where: { doc.scene.node($0)?.type == "group" }) {
-            Button("Ungroup") { doc.ungroupSelection(ids) }
+        PopoverMenuDivider()
+        PopoverMenuRow(title: many ? "Group \(ids.count) Layers" : "Group", symbol: "square.stack") {
+            dismiss()
+            doc.groupSelection(ids)
         }
-        Divider()
-        Button("Bring Forward") { doc.reorderLayer(id, forward: true) }
-        Button("Send Backward") { doc.reorderLayer(id, forward: false) }
-        Divider()
-        Button(locked ? "Unlock" : "Lock") { doc.setLocked(ids, !locked) }
-        Button(soloed ? "Unsolo" : "Solo") { doc.toggleSolo(ids) }
-        Button(hidden ? "Show" : "Hide") { doc.setHidden(ids, !hidden) }
-        Menu("Label") {
+        if ids.contains(where: { doc.scene.node($0)?.type == "group" }) {
+            PopoverMenuRow(title: "Ungroup", symbol: "square.on.square") {
+                dismiss(); doc.ungroupSelection(ids)
+            }
+        }
+        PopoverMenuRow(title: "Bring Forward", symbol: "arrow.up") {
+            dismiss(); doc.reorderLayer(id, forward: true)
+        }
+        PopoverMenuRow(title: "Send Backward", symbol: "arrow.down") {
+            dismiss(); doc.reorderLayer(id, forward: false)
+        }
+        PopoverMenuDivider()
+        PopoverMenuRow(title: locked ? "Unlock" : "Lock", symbol: locked ? "lock.open" : "lock") {
+            dismiss(); doc.setLocked(ids, !locked)
+        }
+        PopoverMenuRow(title: solo ? "Unsolo" : "Solo", symbol: "scope") {
+            dismiss(); doc.toggleSolo(ids)
+        }
+        PopoverMenuRow(title: hidden ? "Show" : "Hide", symbol: hidden ? "eye" : "eye.slash") {
+            dismiss(); doc.setHidden(ids, !hidden)
+        }
+        HStack(spacing: 7) {
             ForEach(LayerLabel.names, id: \.self) { name in
                 Button {
-                    doc.setLabel(ids, name)
+                    dismiss(); doc.setLabel(ids, name)
                 } label: {
-                    Label(
-                        name.capitalized,
-                        systemImage: LayerLabel.name(n) == name ? "checkmark.circle.fill" : "circle.fill")
-                }
+                    Circle().fill(LayerLabel.color(name) ?? UI.dim).frame(width: 16, height: 16)
+                        .overlay { if LayerLabel.name(node) == name { Circle().strokeBorder(UI.text, lineWidth: 2) } }
+                }.buttonStyle(.plain).help(name.capitalized).accessibilityLabel("Label \(name)")
             }
-            Divider()
-            Button("None") { doc.setLabel(ids, nil) }
+            Button {
+                dismiss(); doc.setLabel(ids, nil)
+            } label: {
+                Image(systemName: "circle.slash").foregroundStyle(UI.dim)
+            }
+            .buttonStyle(.plain).help("Clear label").accessibilityLabel("Clear label")
+        }.padding(8)
+        PopoverMenuDivider()
+        PopoverMenuRow(title: "Clear Keyframes", symbol: "diamond", destructive: true) {
+            dismiss()
+            for i in ids { doc.clearAllAnimation(i) }
         }
-        Divider()
-        Button("Clear Keyframes") { for i in ids { doc.clearAllAnimation(i) } }
-        Button("Delete") { doc.deleteLayers(ids) }
+        PopoverMenuRow(title: "Delete", symbol: "trash", destructive: true) {
+            dismiss(); doc.deleteLayers(ids)
+        }
     }
 }

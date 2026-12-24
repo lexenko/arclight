@@ -21,7 +21,18 @@ extension View {
     }
 }
 
+extension NSWindow {
+    /// A handled secondary press never reaches the outside-click monitors.
+    /// Close the previous panel before presenting the next one at the cursor.
+    func dismissFastPopovers() {
+        for case let panel as FastPopoverPanel in childWindows ?? [] {
+            panel.dismissImmediately?()
+        }
+    }
+}
+
 private final class FastPopoverPanel: NSPanel {
+    var dismissImmediately: (() -> Void)?
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 }
@@ -115,6 +126,11 @@ private struct FastPopoverAnchor: NSViewRepresentable {
                     backing: .buffered,
                     defer: false
                 )
+                p.dismissImmediately = { [weak self] in
+                    guard let self else { return }
+                    self.teardownImmediate()
+                    self.parent.isPresented = false
+                }
                 p.isOpaque = false
                 p.backgroundColor = .clear
                 p.hasShadow = true

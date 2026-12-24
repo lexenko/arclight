@@ -12,6 +12,7 @@ struct NameRow: View {
     let order: [String]
     let thumbTime: Double
     let detailed: Bool
+    @Binding var renameID: String?
     var dropAt: (CGFloat) -> LayerTree.Drop? = { _ in nil }
 
     @State private var hover = false
@@ -107,6 +108,9 @@ struct NameRow: View {
         .animation(Motion.animation(.easeOut(duration: flashing ? 0.15 : 0.9)), value: flashing)
         .hitArea()
         .onHover { hover = $0 }
+        .onChange(of: renameID) { _, target in
+            if target == id { beginRename(); renameID = nil }
+        }
         .gesture(rowGesture, including: renaming ? .subviews : .all)
         .help(
             pinned
@@ -116,7 +120,7 @@ struct NameRow: View {
                 : (n.name != nil ? "\(n.name!) — id “\(id)”" : "id “\(id)”") + (locked ? " · locked" : "")
                     + " · drag to reorder, double-click to rename"
         )
-        .contextMenu { if !pinned { menu(n, hidden: hidden, locked: locked, soloed: soloed, isGroup: isGroup) } }
+
     }
 
     private var rowGesture: some Gesture {

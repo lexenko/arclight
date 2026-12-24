@@ -7,6 +7,15 @@ struct NamesColumn: View {
     let rows: [TLRow]
     @Preference(Pref.layerDensity) private var density = LayerDensity.detailed.rawValue
     static let space = "layerNames"
+    @State private var renameID: String?
+    @Environment(\.notePresenter) private var notes
+
+    static func layer(at y: CGFloat, in rows: [TLRow], height: CGFloat) -> String? {
+        guard y >= 0, height > 0, y < CGFloat(rows.count) * height else { return nil }
+        let row = rows[Int(y / height)]
+        guard row.prop == nil, !LayerTree.isPinned(row.node.id) else { return nil }
+        return row.node.id
+    }
 
     var body: some View {
         let ui = doc.layerUI
@@ -23,12 +32,16 @@ struct NamesColumn: View {
                 NameRow(
                     doc: doc, ui: ui, row: r, childCount: kids[r.node.id]?.count ?? 0,
                     collapsed: collapsed.contains(r.node.id), order: order, thumbTime: ui.thumbTime,
-                    detailed: density != LayerDensity.compact.rawValue, dropAt: dropAt
-                )
-                .transition(.opacity)
+                    detailed: density != LayerDensity.compact.rawValue, renameID: $renameID, dropAt: dropAt
+                ).transition(.opacity)
             }
         }
         .coordinateSpace(name: Self.space)
+        .timelineContext(at: { Self.layer(at: $0.y, in: rows, height: TL.rowH) }) { id, dismiss in
+            if let node = doc.scene.node(id) {
+                LayerRowActions(doc: doc, node: node, notes: notes, rename: { renameID = id }, dismiss: dismiss)
+            }
+        }
         .animation(doc.playing ? nil : Motion.animation(UI.fade), value: rows.map(\.id))
         .onChange(of: doc.selection) { _, s in if s == nil, !doc.multiSelection.isEmpty { doc.multiSelection = [] } }
     }

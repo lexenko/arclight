@@ -112,3 +112,21 @@ import Testing
         #expect(LayerTree.groupOps(s, ids: ["missing"], groupId: "new").isEmpty)
     }
 }
+
+extension LayerTreeCharacterizationTests {
+    @Test func contextTargetsUseVisibleOrderAndSkipPropertyRows() {
+        let art = Node(id: "art", type: "shape")
+        let rows = [
+            TLRow(node: Node(id: LayerTree.cameraId, type: "group"), prop: nil, depth: 0),
+            TLRow(node: art, prop: nil, depth: 0),
+            TLRow(node: art, prop: "x", depth: 1),
+            TLRow(node: Node(id: "next", type: "shape"), prop: nil, depth: 0),
+        ]
+        #expect(NamesColumn.layer(at: 25, in: rows, height: 26) == nil)
+        #expect(NamesColumn.layer(at: 26, in: rows, height: 26) == "art")
+        #expect(NamesColumn.layer(at: 54, in: rows, height: 26) == nil)
+        #expect(NamesColumn.layer(at: 78, in: rows, height: 26) == "next")
+        #expect(NamesColumn.layer(at: 104, in: rows, height: 26) == nil)
+        #expect(NamesColumn.layer(at: 0, in: Array(rows.suffix(1)), height: 44) == "next")
+    }
+}
