@@ -92,4 +92,27 @@ import Testing
         #expect(!MCPServer.repetitionNotes(copies.map { AudioRef(src: $0) }).isEmpty)
         #expect(MCPServer.repetitionNotes((1...5).map { AudioRef(src: "sample-\($0).wav") }).isEmpty)
     }
+
+    @Test func comparisonTargetsARealPassageAndRespectsSilentClips() {
+        var scene = Scene(id: "compare", duration: 15)
+        var bed = AudioRef(src: "music.mp3")
+        bed.id = "bed"
+        bed.role = "music"
+        scene.sounds =
+            [bed]
+            + ["pad", "veil", "switch", "switch-2", "wind"].enumerated().map { i, name in
+                var clip = AudioRef(src: "foley-" + name + ".wav")
+                clip.id = name
+                clip.offset = 10 + Double(i)
+                return clip
+            }
+        let result = MCPServer.materialComparison(scene)
+        #expect(result?.contains("4 distinct") == true)
+        #expect(result?.contains("switch-2") == true)
+        scene.sounds?[5].mute = true
+        #expect(MCPServer.materialComparison(scene) == nil)
+        scene.sounds?[5].mute = false
+        scene.sounds?[1].offset = 0
+        #expect(MCPServer.materialComparison(scene) == nil)
+    }
 }

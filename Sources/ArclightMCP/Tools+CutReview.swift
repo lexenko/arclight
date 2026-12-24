@@ -48,6 +48,7 @@ extension MCPServer {
                 notes += report.warnings.prefix(5)
                 notes += Self.repetitionNotes(render.stems.map(\.ref))
                 notes += Self.gestureNotes(scene, stems: render.stems)
+                if let contrast = Self.materialComparison(scene) { notes.append(contrast) }
                 notes.append(listeningStatus(scene, project: store.url))
             }
             if store.project.soundtrack?.isEmpty == false {
@@ -104,16 +105,58 @@ extension MCPServer {
         return notes
     }
 
+    private static let bundled = Set(Foley.recordings.map(\.id))
+
+    private static func recording(_ clip: AudioRef) -> String {
+        let stem = (clip.src as NSString).deletingPathExtension
+        guard !bundled.contains(stem), let dash = stem.lastIndex(of: "-"),
+            let suffix = Int(stem[stem.index(after: dash)...]), suffix > 1,
+            bundled.contains(String(stem[..<dash]))
+        else { return stem }
+        return String(stem[..<dash])
+    }
+
+    /// Offer a matched A/B on the busiest passage. Different source names
+    /// suggest what to audition, never a veto or a limit on layered design.
+    static func materialComparison(_ scene: Scene) -> String? {
+        let tracks = scene.arrangedSounds.filter { $0.mute != true && ($0.gain ?? 1) > 0 }
+        guard scene.duration >= 0.5, tracks.contains(where: { $0.role == "music" }) else { return nil }
+        let cues = tracks.filter {
+            ($0.role ?? "sfx") == "sfx" && $0.id != nil && bundled.contains(recording($0))
+                && (0..<scene.duration).contains($0.offset ?? 0)
+        }.sorted { ($0.offset ?? 0) < ($1.offset ?? 0) }
+        let duration = min(6, scene.duration)
+        var best = 3, start = 0.0, omit = [String]()
+        var counts = [String: Int]()
+        var low = 0
+        for (i, cue) in cues.enumerated() {
+            let now = cue.offset ?? 0
+            counts[recording(cue), default: 0] += 1
+            while low < i && (cues[low].offset ?? 0) < now - duration + 0.5 {
+                let key = recording(cues[low])
+                counts[key, default: 0] -= 1
+                if counts[key] == 0 { counts[key] = nil }
+                low += 1
+            }
+            if counts.count > best {
+                best = counts.count
+                start = max(0, min(scene.duration - duration, (cues[low].offset ?? 0) - 0.25))
+                omit = cues[low...i].compactMap(\.id)
+            }
+        }
+        guard !omit.isEmpty else { return nil }
+        let args: JSONValue = [
+            "scene": .string(scene.id), "start": .number(start), "duration": .number(duration),
+            "compare": true, "picture": true, "omit": .array(omit.map(JSONValue.string)),
+        ]
+        return
+            "\(best) distinct Foley recordings enter within \(duration)s over music. Test audio_listen \(compactJSON(args)) if permitted. Which causes would a viewer hear? Keep the layers that make those actions legible. Lose any incidental objects the sounds introduce."
+    }
+
     static func repetitionNotes(_ clips: [AudioRef]) -> [String] {
         let effects = clips.filter { !["voice", "music", "ambience"].contains($0.role ?? "") && $0.mute != true }
-        let bundled = Set(Foley.recordings.map(\.id))
-        let groups = Dictionary(grouping: effects) { clip -> String in
-            let stem = (clip.src as NSString).deletingPathExtension
-            guard !bundled.contains(stem), let dash = stem.lastIndex(of: "-"),
-                let suffix = Int(stem[stem.index(after: dash)...]), suffix > 1,
-                bundled.contains(String(stem[..<dash]))
-            else { return clip.src }
-            return String(stem[..<dash]) + ".wav"
+        let groups = Dictionary(grouping: effects) { clip in
+            bundled.contains(recording(clip)) ? recording(clip) : clip.src
         }
         guard let most = groups.values.max(by: { $0.count < $1.count }), let source = most.first?.src,
             most.count >= 5, most.count * 3 >= effects.count
