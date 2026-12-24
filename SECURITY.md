@@ -6,7 +6,7 @@ Only the latest published build receives fixes.
 
 | Version | Supported |
 |---|---|
-| 0.2.0 release candidate | Yes, latest candidate only |
+| Latest stable release | Yes |
 | Older builds and pre-release snapshots | No |
 
 ## Reporting a vulnerability

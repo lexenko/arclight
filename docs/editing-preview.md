@@ -1,6 +1,6 @@
 # Editing a film with sound
 
-Arclight 0.2.0 includes project playback, movie import, linked effects, sound direction and audio scrubbing. The picture cache has a memory limit.
+Arclight 0.2.1 includes project playback, movie import, linked effects, sound direction and audio scrubbing. The picture cache has a memory limit.
 
 ## Watch the cut
 

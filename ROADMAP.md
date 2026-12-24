@@ -2,15 +2,15 @@
 
 Arclight is a motion design and sound editor. Our longer-term goal is a creative harness. An artist can delegate a creative problem, see a proposed solution in motion and keep editing the result as models and tools change.
 
-## Now · 0.2.0
+## Now · 0.2.1
 
-[Arclight 0.2.0](https://github.com/xndrpr/arclight/releases/tag/v0.2.0) brings together [movie editing](docs/editing-preview.md), [sound design](docs/sound-design.md), [first cuts and reusable series styles](docs/agents.md#let-the-agent-direct-a-first-cut). Thumbnails remains a separate preview workspace.
+[Arclight 0.2.1](https://github.com/xndrpr/arclight/releases/tag/v0.2.1) includes [movie editing](docs/editing-preview.md), [sound design](docs/sound-design.md), [first cuts and reusable series styles](docs/agents.md#let-the-agent-direct-a-first-cut). This update adds a prepared audio mix for short scenes, timing checks for effects and typography, and clearer controls for creative decisions.
 
 ### Next reliability check
 
 Repeat the [first-cut exercise](docs/0.2.0-plan.md) with unseen briefs. Compare repeated generations of the same brief and a series across different episodes. Track the changes people actually request, elapsed time and model usage. Keep the first attempts and count failures. Investigate where composition, type, timing or sound drift. A single accepted film leaves those questions open.
 
-## After 0.2.0 · experiments in order
+## After 0.2.1 · experiments in order
 
 These are proposals. Each experiment should answer a question before we expand it.
 
