@@ -1,20 +1,33 @@
 <p align="center"><img src="docs/assets/logo.png" width="120" alt="Arclight logo"></p>
 
-<h1 align="center">Arclight — Open-source AI creative editor for macOS</h1>
+<h1 align="center">Arclight</h1>
 
-<p align="center"><b>Create illustrations, animations and 3D scenes by hand or with AI.</b></p>
+<p align="center"><b>Motion design and sound in one native macOS editor.</b></p>
+
+<p align="center"><a href="https://github.com/xndrpr/arclight/releases/tag/v0.2.0-rc.1">Download 0.2.0-rc.1</a> · <a href="#install">Install</a> · <a href="#examples">Examples</a> · <a href="#connect-an-ai-agent">Connect an AI agent</a> · <a href="ROADMAP.md">Roadmap</a></p>
 
 <p align="center"><img src="docs/assets/hero.jpg" alt="Night Watch in Arclight with the lighthouse beam selected, its rotation in the inspector and the scene layers on the timeline"></p>
 
-[Install](#install) · [Examples](#examples) · [Connect an AI agent](#connect-an-ai-agent) · [Roadmap](ROADMAP.md) · [Contribute](CONTRIBUTING.md)
+Animate an illustration, build a title sequence or design sound for a movie you already have.
+Work by hand, ask the in-app assistant or connect an agent over MCP. You can move an effect by a frame,
+change a keyframe or mute a layer without regenerating the rest of the shot.
 
-Start with a sketch, a prompt or a 3D model. Turn a poster into an animation, build motion graphics
-for a video or export a single frame. Ask the built-in chat or an AI agent connected through the
-Model Context Protocol (MCP) to make a change, then fine-tune the layers and keyframes yourself.
+> **0.2.0-rc.1 is a release candidate.** Keep a backup before saving an older project.
+> Earlier builds can drop newer sound settings when they save. The optional Thumbnails workspace remains in preview.
+> [Release notes](CHANGELOG.md) · [What remains before 0.2.0](docs/0.2.0-plan.md)
 
-> **Arclight 0.2.0 is in beta.** The optional **Thumbnails (Preview)** workspace is at an earlier stage.
-> Some features are incomplete, and the project format may change. Keep backups of important projects.
-> See the [changelog](CHANGELOG.md).
+## Try the sound editor
+
+1. Choose **File → Score a Video…** and open a short local MP4, MOV or M4V. Arclight copies the picture into the project and extracts the first audio track, if present. You can mute the original while you work.
+2. Drag in a recording or try this in chat with a model that can use tools.
+
+   > Keep the picture and dialogue intact. Use the bundled recordings to give the main movement a sense of weight. Leave some room before it lands. Keep each sound editable.
+
+3. Select a cue and use **⌥← / ⌥→** to move it one frame. Right-click its waveform to leave a timed note. Use **Follow** to keep its offset from the start of a layer.
+4. Click **Project** to play across cuts with the soundtrack and tails. Set **I** and **O** to rehearse a cut. Press **Return** to edit the shot under the playhead.
+
+The picture and extracted sound are separate layers. Check sync after retiming. For a project with several
+shots, use compatible aspect ratios and a joined export. [Editing guide](docs/editing-preview.md) · [Sound design guide](docs/sound-design.md)
 
 ## Who it's for
 
@@ -74,9 +87,10 @@ from [Camera 01 by Rajil Jose Macatangay](https://polyhaven.com/a/Camera_01) und
   overlapping other text, low contrast, objects sinking through the floor or floating above it, a camera inside a
   wall, layers the camera never sees, grain that turns dark 3D rooms into noise. Problems come back to the agent with
   the exact fix (`set y=1090`), so cheaper models correct themselves. Also on the command line: `arclight critique`.
-- **Free asset library**: CC0 3D models and PBR textures from Poly Haven, CC sounds and music from Openverse, and
-  motion sound effects synthesised on the device, with a `mix_check` for levels. No key, no cost.
-- **Chat in the editor**: talk to the AI inside the app, through the Anthropic API, Vercel AI Gateway, OpenAI Codex CLI (`codex exec`), Hermes Agent, Antigravity, OpenCode, Gemini CLI, or Claude CLI; it settles the brief, look, storyboard and motion with you before building a scene.
+- **Asset library** includes local Foley and instrument samples. Online search covers Poly Haven models and
+  textures and Openverse audio. Check the licence of each asset you use.
+- **Chat in the editor** supports hosted models, local servers and CLI agents. Choose when to review a
+  brief, a look, a storyboard or timing in **Settings → Chat & AI → Ask first**.
 - **YouTube thumbnails (Preview)** — Enable **Thumbnails (Preview)** in Quick Start or **Settings → Appearance**,
   then press **⌘2**. Try artboards, layer effects (blend modes, clipping, masks,
   outline, shadow, glow, blur, colour adjustments), templates, A/B variants, frames pulled from your video and
@@ -93,15 +107,18 @@ from [Camera 01 by Rajil Jose Macatangay](https://polyhaven.com/a/Camera_01) und
   motion blur and fades.
 - **Animation**: keyframes with easing, JavaScript expressions (`wiggle`, `smoothstep`, live repeater statistics),
   markers, and reference audio with a waveform that is mixed into exports.
-- **Audio** — Import recordings, time effects to movement and mix clips. Sound design support is incomplete.
-  Try the [Alpes audio exercise](docs/sound-design.md).
+- **Audio** supports waveform editing, scrubbing, clip solo, adjustable arrangements and sound direction.
+  Compare takes against the picture or audition a change with a layer temporarily muted.
+  [Try a product reveal](docs/sound-design.md).
 - **Design system**: theme tokens (`$fg`, `$accent`, `$display`, …), reusable Visual Style profiles, templates with
   parameters, and symbol packs made of SVG paths.
 - **No third-party packages**: Swift, Metal, AVFoundation and JavaScriptCore.
 
 ## Benchmarks: with vs. without Arclight
 
-This benchmark compares AI agents using Arclight with agents writing their own renderers. Across **14 runs**,
+This earlier benchmark measures successful delivery of a playable file. The [release exercise](docs/0.2.0-plan.md) evaluates creative quality separately.
+
+The benchmark compares AI agents using Arclight with agents writing their own renderers. Across **14 runs**,
 each pair used the same prompt and model, free tools and assets, and a 15-minute time limit. The task was to
 deliver a playable **1920×1080 H.264 MP4 with audible sound**. The models were `qwen3.8-flash`,
 `deepseek-v4.1-flash` and `qwen4-max` via Hermes Agent ACP.
@@ -169,12 +186,12 @@ you select **Include in Scenes**. Keep the original project folder until you hav
 
 ## Install
 
-The beta ZIP targets Apple Silicon running macOS 14 or later. Building from source requires a Mac with Metal and Xcode.
+The release candidate ZIP targets Apple Silicon running macOS 14 or later. Building from source requires a Mac with Metal and Xcode.
 
 ### Download the release
 
-1. Get the beta ZIP and matching SHA-256 file from [GitHub Releases](https://github.com/xndrpr/arclight/releases).
-2. [Verify the download and open the app](docs/install.md#download-the-release). The beta is ad-hoc signed and has no Apple notarization.
+1. Download the ZIP and matching SHA-256 file from [0.2.0-rc.1](https://github.com/xndrpr/arclight/releases/tag/v0.2.0-rc.1).
+2. [Verify the download and open the app](docs/install.md#download-the-release). The app is ad-hoc signed and has no Apple notarization.
 3. Open a copy of [Night Watch](Examples/night-watch.arclight) and play the timeline. Try changing the colour of the moon, then render a frame. No AI account is required.
 
 ### Or build and install it yourself
@@ -205,6 +222,8 @@ Click **MCP** in the chat header to check the local project tools and see the la
 A local check does not contact the model. The neighboring usage control separates context occupancy
 from cumulative processing, including repeated cached input. For Codex, Arclight reads usage and tool
 counts from the matching local session when available. It does not send that log to the provider.
+**Ask Codex to compact at 80%** requests earlier compaction on later turns when the window size is known.
+Codex decides when to summarize.
 
 Choose a connection in **Settings ▸ Chat & AI**.
 
@@ -297,7 +316,7 @@ it being built. To start the server on a particular project, pass `--project <pa
 - **Welcome window**: create a project, open one, or pick a recent one. New projects go to `~/Movies/Arclight` by
   default.
 - **Left sidebar**: *Scenes* (a video can have several), *History* (every saved revision of the current scene, yours
-  and the agent's; compare or restore any of them) and *Assets* (images, audio and fonts in the project).
+  and the agent's; compare or restore any of them) and *Assets* (images, video, audio and fonts in the project).
 - **Viewport**: the Metal preview, with move/scale/rotate handles, alignment tools and guides. Press **P** for the
   cinema viewer.
 - **Timeline**: layers with their keyframes, markers, the work area and the audio waveform. Space plays,

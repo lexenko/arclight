@@ -2,11 +2,11 @@
 
 ## Supported versions
 
-Arclight is beta software. Only the latest release receives fixes.
+Only the latest published build receives fixes.
 
 | Version | Supported |
 |---|---|
-| 0.1.x (beta) | Yes, latest release only |
+| 0.2.0 release candidate | Yes, latest candidate only |
 | Older builds and pre-release snapshots | No |
 
 ## Reporting a vulnerability

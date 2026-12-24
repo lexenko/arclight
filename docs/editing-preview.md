@@ -1,6 +1,6 @@
 # Editing a film with sound
 
-Local previews from 0.2.0-beta.4 include project playback, video import and linked effects. Beta.5 adds sound direction, audio scrubbing and a bounded picture cache.
+Arclight 0.2.0-rc.1 includes project playback, movie import, linked effects, sound direction and audio scrubbing. The picture cache has a memory limit.
 
 ## Watch the cut
 

@@ -19,6 +19,9 @@ import Testing
         #expect(beta.number == "0.2.0")
         #expect(beta.stage == "beta.2")
         #expect(ArclightVersion.Build(info: ["ArclightRelease": "0.2.0"]).display == "0.2.0")
+        let candidate = ArclightVersion.Build(info: ["ArclightRelease": "0.2.0-rc.1"])
+        #expect(candidate.stage == "rc.1")
+        #expect(candidate.display == "0.2.0 (rc.1)")
         #expect(ArclightVersion.Build(info: [:]).preview == nil)
     }
 }

@@ -8,6 +8,24 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
+## [0.2.0-rc.1] - 2026-12-24
+
+The first release candidate brings the picture and sound workflow together. Open an existing movie, build an editable sound pass, then watch the cut across scenes. See [Editing a film with sound](docs/editing-preview.md) and the [sound design guide](docs/sound-design.md).
+
+### New since beta.3
+
+- **Score a Video** copies a local movie into the project and extracts its first audio track as an editable WAV. A populated scene stays intact.
+- **Project playback** follows the joined cut with the project soundtrack and audio tails. Rehearse a range, jump between cuts and open a shot for editing.
+- **Sound editing** adds frame nudges, trimming, solo, looping, optional audio scrubbing and effects that follow a layer’s start.
+- **Sound direction** guides the next creative pass. Set the role of music, the character of the sounds and their perceived distance. Visual style remains available under Direction.
+- The editor bounds the picture cache, improves timeline menus and empty states, and can ask Codex for earlier context compaction.
+
+### Before you update
+
+Back up projects before editing. Older builds may drop arrangement settings on save. Start with short SDR movies supported by macOS. Picture and extracted audio remain separate. Joined export requires compatible aspect ratios and re-encodes the picture.
+
+This is a candidate for testing. The [final release exercise](docs/0.2.0-plan.md) is still open. Please report the model, project settings and exact time of any playback or export mismatch.
+
 ## [0.2.0-beta.3] - 2026-12-24
 
 Try asking Arclight to add sound design to a silent scene. It can explore two musical ideas, play them against the same movement and develop the chosen one into editable tracks. See the [sound design guide](docs/sound-design.md).
@@ -538,7 +556,8 @@ Found while preparing the release and fixed before it:
 - Requires macOS 14 or later on a Mac with Metal.
 - The project format may still change before 1.0. Old projects will keep loading.
 
-[Unreleased]: https://github.com/xndrpr/arclight/compare/v0.2.0-beta.3...HEAD
+[Unreleased]: https://github.com/xndrpr/arclight/compare/v0.2.0-rc.1...HEAD
+[0.2.0-rc.1]: https://github.com/xndrpr/arclight/compare/v0.2.0-beta.3...v0.2.0-rc.1
 [0.2.0-beta.3]: https://github.com/xndrpr/arclight/compare/v0.2.0-beta.2...v0.2.0-beta.3
 [0.2.0-beta.2]: https://github.com/xndrpr/arclight/compare/v0.2.0-beta.1...v0.2.0-beta.2
 [0.2.0-beta.1]: https://github.com/xndrpr/arclight/compare/v0.1.11-beta...v0.2.0-beta.1

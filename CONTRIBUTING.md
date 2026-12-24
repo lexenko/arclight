@@ -10,7 +10,7 @@ For a new workspace or a change to startup preferences, read the [roadmap](ROADM
 
 ## Setup
 
-You need macOS 14 or later and full Xcode for the editor’s SwiftUI macros. CI uses Xcode 16.4 with Swift 6.1. This beta was also built locally with Xcode 27.2.
+You need macOS 14 or later and full Xcode for the editor’s SwiftUI macros. CI uses Xcode 16.4 with Swift 6.1. The release candidate was also built locally with Xcode 27.2.
 
 ```bash
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer  # Adjust to your Xcode installation
