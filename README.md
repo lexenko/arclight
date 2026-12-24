@@ -3,9 +3,9 @@
 <p align="center">Motion design and sound in one native Mac editor. Work by hand or with an AI agent.</p>
 <p align="center"><a href="https://github.com/xndrpr/arclight/releases/tag/v0.2.0-rc.1">Download for Mac</a> · <a href="#try-the-edit">Try the edit</a> · <a href="docs/agents.md">Connect an agent</a></p>
 
-[![A flock of birds crosses the red sky between rooftop antennas. Download Is Anybody There?](docs/film/rooftops.jpg)](https://github.com/xndrpr/arclight/raw/refs/heads/main/docs/film/is-anybody-there.mp4)
+[![A flock of birds crosses the red sky between rooftop antennas. Download Is Anybody There?](docs/film/rooftops.jpg)](https://raw.githubusercontent.com/xndrpr/arclight/main/docs/film/is-anybody-there.mp4)
 
-<p align="center"><strong>Is Anybody There?</strong> &nbsp;·&nbsp; <a href="https://github.com/xndrpr/arclight/raw/refs/heads/main/docs/film/is-anybody-there.mp4">Download the film with sound</a> &nbsp;·&nbsp; 1:38 &nbsp;·&nbsp; MP4, 16 MB</p>
+<p align="center"><strong>Is Anybody There?</strong> &nbsp;·&nbsp; <a href="https://raw.githubusercontent.com/xndrpr/arclight/main/docs/film/is-anybody-there.mp4">Download the film with sound</a> &nbsp;·&nbsp; 1:38 &nbsp;·&nbsp; MP4, 16 MB</p>
 
 > can you make a city feel lonely without showing anyone?
 
