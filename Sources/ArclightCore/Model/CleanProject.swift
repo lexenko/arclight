@@ -10,12 +10,21 @@ public struct CleanProject: Equatable, Sendable {
         let inode: UInt64
     }
     private let source: URL
+    private let previewScene: String?
     private var records: [String: Data] = [:]
     private var media: [Media] = []
     private var audio = Set<String>()
+    package var mediaBytes: Int { media.reduce(0) { $0 + $1.size } }
     public var files: [String] { (Array(records.keys) + media.map(\.path)).sorted() }
 
     public init(project: URL) throws {
+        try self.init(project: project, previewScene: nil)
+    }
+
+    /// For offscreen rendering only. A draft can be the sole scene in the temporary
+    /// project, while normal clean copies always exclude drafts.
+    package init(project: URL, previewScene: String?) throws {
+        self.previewScene = previewScene
         source = project.resolvingSymlinksInPath()
         try ProjectStore.coordinated(at: source, reading: true) { try collect() }
     }
@@ -38,11 +47,16 @@ public struct CleanProject: Equatable, Sendable {
         }
         var project: Project = try read("project.json")
         project.workspace = nil
+        if let previewScene {
+            project.scenes = [previewScene]
+            project.thumbnails = []
+        }
         var inventory = MediaInventory()
         inventory.add(project)
         let evaluator = Evaluator(theme: project.theme)
         var scenes: [String] = [], thumbnails: [String] = []
         for folder in ["scenes", "thumbnails"] {
+            if previewScene != nil && folder != "scenes" { continue }
             let dir = source.appendingPathComponent(folder)
             guard fm.fileExists(atPath: dir.path) else { continue }
             _ = try attributes(dir, .typeDirectory)
@@ -50,10 +64,12 @@ public struct CleanProject: Equatable, Sendable {
             where !file.hasPrefix(".") && file.hasSuffix(".json") {
                 let path = folder + "/" + file
                 let id = String(file.dropLast(5))
+                if let previewScene, id != previewScene { continue }
                 try SafeName.component(id)
                 if folder == "scenes" {
                     var scene: Scene = try read(path)
                     guard scene.id == id else { throw ModelError.invalid("Scene ID mismatch in \(file)") }
+                    if previewScene != nil { scene.draft = nil }
                     if scene.isDraft { project.scenes.removeAll { $0 == id }; continue }
                     evaluator.theme = scene.theme(over: project.theme)
                     inventory.add(scene, evaluator: evaluator)

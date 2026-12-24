@@ -144,6 +144,53 @@ struct FrameQueueTests {
         #expect(chat.allowedListening == nil)
     }
 
+    @Test @MainActor func firstCutConsentIsSeparateVolatileAndScoped() throws {
+        let box = try TempProject()
+        defer { box.remove() }
+        let chat = ChatSettings.withOverrideURL(box.url.appendingPathComponent("chat-settings.json")) {
+            ChatSettings.backend = .codex
+            return ChatController(project: box.url)
+        }
+        chat.firstCut = true
+        chat.running = true
+        chat.transcript.cliSession = "current"
+        let result = LockedBox<Bool?>(nil)
+        func asks(_ session: String? = nil, _ audio: ChatApproval.ListeningScope? = nil) -> Bool {
+            var card = ChatApproval(id: UUID().uuidString, tool: "Request", detail: "", options: [])
+            card.imageSession = session
+            card.listeningScope = audio
+            result.set(nil)
+            chat.presentEditorApproval(card) { result.set($0) }
+            if let pending = chat.transcript.pendingApproval {
+                chat.resolve(pending, option: nil)
+                return true
+            }
+            #expect(result.get() == true)
+            return false
+        }
+        let scope = ChatApproval.ListeningScope(connection: UUID(), scene: "main")
+        #expect(asks("current"))
+        #expect(asks(nil, scope))
+        chat.firstCutPermissions.generatedImages = true
+        #expect(!asks("current"))
+        #expect(asks("other"))
+        #expect(asks())
+        #expect(asks(nil, scope))
+        chat.firstCutPermissions.audioReview = true
+        #expect(!asks(nil, scope))
+        #expect(asks(nil, .init(connection: scope.connection, scene: "other")))
+        for _ in 1..<ChatController.listeningLimit { #expect(!asks(nil, scope)) }
+        #expect(asks(nil, scope))
+        let saved = try JSONEncoder().encode(chat.transcript)
+        let restored = ChatController(
+            project: box.url, transcript: try JSONDecoder().decode(ChatTranscript.self, from: saved))
+        #expect(restored.firstCut)
+        #expect(!restored.firstCutPermissions.generatedImages && !restored.firstCutPermissions.audioReview)
+        chat.stop()
+        #expect(!chat.firstCutPermissions.generatedImages)
+        #expect(chat.allowedListening == nil)
+    }
+
     @Test @MainActor func imagePermissionRequiresAnExplicitChoiceAndMatchingLiveChat() throws {
         let box = try TempProject()
         defer { box.remove() }

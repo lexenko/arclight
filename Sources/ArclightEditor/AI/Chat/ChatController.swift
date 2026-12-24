@@ -49,6 +49,12 @@ import Foundation
         let chat: String
         let session: String
     }
+    // Volatile consent for one request. Never read permissions from a transcript or project.
+    struct FirstCutPermissions {
+        var generatedImages = false
+        var audioReview = false
+    }
+    var firstCutPermissions = FirstCutPermissions()
     @ObservationIgnored var allowedImages: ImageScope?
     @ObservationIgnored var allowedListening: (scope: ChatApproval.ListeningScope, remaining: Int)?
     @ObservationIgnored var approvalReply:
@@ -110,6 +116,7 @@ import Foundation
     }
 
     func settingsChanged() {
+        if kind != ChatSettings.backend { firstCutPermissions = FirstCutPermissions() }
         kind = ChatSettings.backend
         switch kind {
         case .openAI, .openRouter, .ollama, .lmStudio, .llamaCpp, .compatible:

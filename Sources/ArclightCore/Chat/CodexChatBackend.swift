@@ -16,6 +16,9 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
     private let catalog: CodexModelCatalog.Snapshot
     private var process: Process?
     private let lock = NSLock()
+    // The first turn can import several images before we commit a resumable session.
+    private var authorSession: String?
+    public var runningAuthorSession: String? { lock.withLock { authorSession } }
 
     nonisolated(unsafe) static var noApprovalModeConfig = false
 
@@ -407,7 +410,12 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         let exitWaiter = ProcessExitWaiter(p)
         lock.withLock { process = p }
         signal(SIGPIPE, SIG_IGN)
-        defer { lock.withLock { process = nil } }
+        defer {
+            lock.withLock {
+                process = nil
+                authorSession = nil
+            }
+        }
         try p.run()
         let timeout: Task<Void, Never>? =
             reviewing
@@ -430,7 +438,12 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
             model: effectiveModel, contextWindow: ctx, priorSessionTokens: reviewing ? ChatTokens() : sessionTokens)
         try await withTaskCancellationHandler {
             for try await line in output.fileHandleForReading.bytes.lines {
-                for e in parser.feed(Data(line.utf8)) { delivery.receive(e, reviewing: reviewing, emit: onEvent) }
+                let priorID = parser.sessionId
+                let events = parser.feed(Data(line.utf8))
+                if !reviewing, parser.sessionId != priorID {
+                    lock.withLock { authorSession = parser.sessionId }
+                }
+                for e in events { delivery.receive(e, reviewing: reviewing, emit: onEvent) }
             }
         } onCancel: { [weak p] in
             p?.terminate()

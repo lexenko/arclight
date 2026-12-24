@@ -2,12 +2,25 @@ import ArclightCore
 import Foundation
 
 extension ChatController {
+    var firstCut: Bool {
+        get { transcript.firstCut == true }
+        set {
+            if !newValue { firstCutPermissions = FirstCutPermissions() }
+            transcript.firstCut = newValue ? true : nil
+            persist()
+        }
+    }
+
     static let allowImages = ChatApproval.Option(
         id: "allow_chat_images", name: "Allow images for this chat", kind: "allow_session")
 
     static let listeningLimit = 10
     static let allowListening = ChatApproval.Option(
         id: "allow_scene_listening", name: "Allow for this reply", kind: "allow_turn")
+
+    private var imageSession: String? {
+        (backend as? CodexChatBackend)?.runningAuthorSession ?? transcript.cliSession
+    }
 
     func presentEditorApproval(_ request: ChatApproval, reply: @escaping EditorApproval.Reply) {
         guard running, !stopping, transcript.pendingApproval == nil, approvalReply == nil else {
@@ -18,11 +31,20 @@ extension ChatController {
         card.imageSession = nil
         card.listeningScope = nil
         var scope: ImageScope?
-        if kind == .codex, let session = request.imageSession, session == transcript.cliSession {
+        if kind == .codex, let session = request.imageSession, session == imageSession {
             scope = ImageScope(chat: id, session: session)
-            if allowedImages == scope { reply(true); return }
+            if allowedImages == scope || firstCutPermissions.generatedImages {
+                reply(true)
+                return
+            }
             card.options.append(Self.allowImages)
         } else if let listening = request.listeningScope {
+            if kind == .codex, firstCutPermissions.audioReview {
+                firstCutPermissions.audioReview = false
+                allowedListening = (listening, Self.listeningLimit - 1)
+                reply(true)
+                return
+            }
             if let grant = allowedListening, grant.scope == listening, grant.remaining > 0 {
                 allowedListening = (listening, grant.remaining - 1)
                 reply(true)
@@ -40,7 +62,7 @@ extension ChatController {
         if let pending = approvalReply, pending.id == approval.id {
             approvalReply = nil
             if option == Self.allowImages, let scope = pending.images, scope.chat == id,
-                scope.session == transcript.cliSession, kind == .codex
+                scope.session == imageSession, kind == .codex
             {
                 allowedImages = scope
                 pending.reply(true)
@@ -103,6 +125,9 @@ extension ChatController {
         _ text: String, attachments: [ChatAttachment] = [], answering item: String?, connection: BackendConnection
     ) {
         guard Pref.chatEnabled else { return }
+        if !firstCut || kind != .codex || !transcript.turns.isEmpty || transcript.cliSession != nil {
+            firstCutPermissions = FirstCutPermissions()
+        }
         allowedListening = nil
         running = true
         liveTokensPerSecond = nil
@@ -125,9 +150,9 @@ extension ChatController {
             ? backend : nil
         let editor = note()
         let established = editor?.hasEstablishedLook(style) == true
-        let stages = ChatSettings.directionStages
+        let stages = firstCut ? [] : ChatSettings.directionStages
         let direction =
-            established && !ChatSettings.hasExplicitDirection
+            established && !firstCut && !ChatSettings.hasExplicitDirection
             ? "<direction>Continue the established style. Ask once at storyboard for a new batch, unless the user requests direct work or a new look.</direction>"
             : ChatPrompt.directionNote(stages)
         let current = TurnContext(
@@ -191,6 +216,7 @@ extension ChatController {
     func stop() {
         guard running else { return }
         stopping = true
+        firstCutPermissions = FirstCutPermissions()
         allowedListening = nil
         liveTokensPerSecond = nil
         approvalReply?.reply(false)
@@ -250,6 +276,7 @@ extension ChatController {
             approvalReply?.reply(false)
             approvalReply = nil
             editorApproval = nil
+            firstCutPermissions = FirstCutPermissions()
             allowedListening = nil
             transcript.endThinking()
             if let i = transcript.turns.indices.last, transcript.turns[i].measuredSpeed == nil {

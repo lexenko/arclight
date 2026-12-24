@@ -56,10 +56,13 @@ private struct ImageCell: View {
             Button("Add to scene") { doc.addImageLayer(url.lastPathComponent) }
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         }
-        .task(id: url) { image = await Self.load(url) }
+        .task(id: url) { image = await LibraryThumbs.asset(url) }
     }
 
-    private static func load(_ url: URL) async -> CGImage? {
+}
+
+extension LibraryThumbs {
+    static func asset(_ url: URL) async -> CGImage? {
         await Task.detached(priority: .utility) {
             guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
                 let cg = CGImageSourceCreateThumbnailAtIndex(
@@ -67,6 +70,7 @@ private struct ImageCell: View {
                     [
                         kCGImageSourceCreateThumbnailFromImageAlways: true,
                         kCGImageSourceThumbnailMaxPixelSize: 220,
+                        kCGImageSourceCreateThumbnailWithTransform: true,
                     ] as CFDictionary)
             else { return nil }
             return cg

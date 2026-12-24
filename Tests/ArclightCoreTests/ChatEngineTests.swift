@@ -468,6 +468,15 @@ private final class Events: @unchecked Sendable {
         }
     }
 
+    @Test func firstCutIsLocalToOneConversationAndOlderChatsKeepTheirSettings() throws {
+        var chat = try JSONDecoder().decode(ChatTranscript.self, from: Data("{}".utf8))
+        #expect(chat.firstCut == nil)
+        chat.firstCut = true
+        let reopened = try JSONDecoder().decode(ChatTranscript.self, from: JSONEncoder().encode(chat))
+        #expect(reopened.firstCut == true)
+        #expect(ChatTranscript().firstCut == nil)
+    }
+
     @Test func transcriptKeepsChoicesAndKnowsWhatIsWaiting() throws {
         var t = ChatTranscript()
         t.items.append(ChatItem(kind: .user, text: "intro"))

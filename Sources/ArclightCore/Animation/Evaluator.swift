@@ -155,8 +155,9 @@ public final class Evaluator {
             var parentPlain = matrix_identity_float4x4, parentOpacity = 1.0, parent3D = false
             var inheritedT = T
             var camCtx: CamCtx?
-            if let pid = n.parent, let p = byId[pid] {
-                guard let pe = eval(p, depth: depth + 1) else { return nil }
+            if let pid = n.parent {
+                // A trimmed parent hides its subtree. Its children must not jump to canvas coordinates.
+                guard let p = byId[pid], let pe = eval(p, depth: depth + 1) else { return nil }
                 parentPlain = plainWorlds[p.id] ?? pe.world
                 parentOpacity = pe.opacity; parent3D = pe.is3D
                 inheritedT = pe.t + Double(p.start ?? 0)

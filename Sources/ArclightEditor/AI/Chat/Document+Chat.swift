@@ -16,7 +16,7 @@ struct ChatEditorNote {
     }
 
     func hasEstablishedLook(_ style: StyleProfile?) -> Bool {
-        guard hasArtwork, let style else { return false }
+        guard let style, hasArtwork || style.fromLibrary == true else { return false }
         // A project name, exclusions and generation settings can exist before
         // the first design. None of them describes what to continue.
         return [style.summary, style.medium, style.palette, style.composition, style.promptPrefix]

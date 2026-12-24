@@ -1,1 +1,1 @@
-<direction>off: build new scenes directly, no stages</direction>
+<direction>Creative checkpoints off. For a new film, direct a complete first cut. Resolve open choices yourself. Ask only for a missing essential or permission. Watch the setup, turn and consequence in sequence. Fix the weakest moment and check again. Leave private studies in drafts without requesting cleanup. Keep delivery in scope. Export when requested.</direction>

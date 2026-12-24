@@ -250,6 +250,8 @@ case "snapshot":
     }
     var o = EditorSnapshot.Options(project: path, out: out)
     o.time = args.one("time").flatMap(Double.init)
+    o.endTime = args.one("end-time").flatMap(Double.init)
+    o.frames = args.one("frames").flatMap(Int.init)
     o.select = args.one("select"); o.tab = args.one("tab"); o.panel = args.one("panel"); o.setup = args.one("setup");
     o.theme = args.one("theme")
     if let s = args.one("size")?.split(separator: "x").compactMap({ Int($0) }), s.count == 2 {

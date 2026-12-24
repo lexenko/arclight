@@ -8,6 +8,19 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
+Start with a blank canvas or [bring in a movie](docs/editing-preview.md). Watch the whole project across cuts, edit sound on the timeline and export the joined film. [Sound design](docs/sound-design.md) includes local recordings, spotting, editable effects, mix comparisons and optional listening for supported models.
+
+### Since the release candidate
+
+- **Direct a first cut** in a new chat. Skip routine creative checkpoints for that conversation. Optional first-reply Codex permissions cover importing images generated in this chat and reviewing up to ten audio excerpts from one scene.
+- **Series styles.** Save a frame with its typography, project theme and optional direction. Pick it when starting a new episode. Each project keeps its own copy. Existing assets with matching names are preserved.
+- **Editor captures.** Agents can render a scene's viewer and timeline into a still or short silent clip, including reverse scrubs. The capture excludes the desktop and chat.
+- **Fixes.** A trimmed parent's children stay hidden. Revised movie exports from chat keep the earlier file. The saved-style picker distinguishes missing references from unrelated project images.
+
+The Mac download targets Apple Silicon and macOS 14 or later. It is ad hoc signed and has no Apple notarization. [Verify the ZIP and install](docs/install.md). Back up existing projects before saving them with the new version.
+
 ## [0.2.0-rc.1] - 2026-12-24
 
 The first release candidate brings the picture and sound workflow together. Open an existing movie, build an editable sound pass, then watch the cut across scenes. See [Editing a film with sound](docs/editing-preview.md) and the [sound design guide](docs/sound-design.md).
@@ -556,7 +569,8 @@ Found while preparing the release and fixed before it:
 - Requires macOS 14 or later on a Mac with Metal.
 - The project format may still change before 1.0. Old projects will keep loading.
 
-[Unreleased]: https://github.com/xndrpr/arclight/compare/v0.2.0-rc.1...HEAD
+[Unreleased]: https://github.com/xndrpr/arclight/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/xndrpr/arclight/compare/v0.2.0-rc.1...v0.2.0
 [0.2.0-rc.1]: https://github.com/xndrpr/arclight/compare/v0.2.0-beta.3...v0.2.0-rc.1
 [0.2.0-beta.3]: https://github.com/xndrpr/arclight/compare/v0.2.0-beta.2...v0.2.0-beta.3
 [0.2.0-beta.2]: https://github.com/xndrpr/arclight/compare/v0.2.0-beta.1...v0.2.0-beta.2

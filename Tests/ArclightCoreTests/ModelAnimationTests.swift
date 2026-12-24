@@ -71,6 +71,26 @@ struct GLTFBuilder {
 }
 
 @Suite struct ModelAnimationTests {
+    @Test func childrenStayInsideTheirParentTimeRange() throws {
+        var scene = Scene(id: "timed", duration: 4)
+        var card = Node(id: "card", type: "group", props: ["x": .value(300)])
+        card.start = 1
+        card.end = 2
+        scene.nodes = [
+            Node(id: "background", type: "shape"),
+            Node(id: "icon", type: "shape", parent: "button", props: ["x": .value(5)]),
+            Node(id: "button", type: "group", parent: "card", props: ["x": .value(20)]),
+            card,
+        ]
+        let evaluator = Evaluator()
+        for t in [0.0, 2.0, 3.5] {
+            #expect(evaluator.evaluate(scene, T: t).map { $0.node.id } == ["background"])
+        }
+        let visible = evaluator.evaluate(scene, T: 1)
+        let icon = try #require(visible.first { $0.node.id == "icon" })
+        #expect(icon.world.columns.3.x == 325)
+    }
+
     func arc(_ x: Float, _ y: Float, _ z: Float) -> SIMD3<Float> { SIMD3(x, -y, -z) }
     func near(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Bool { simd_distance(a, b) < 1e-4 }
 

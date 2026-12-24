@@ -1,3 +1,4 @@
+import ArclightCore
 import SwiftUI
 
 extension View {
@@ -77,6 +78,7 @@ struct OptionRow: View {
     let title: String
     var detail: String = ""
     let on: Bool
+    var swatch: StyleProfile? = nil
     let action: () -> Void
     @State private var hover = false
 
@@ -85,6 +87,7 @@ struct OptionRow: View {
             HStack(spacing: 8) {
                 Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 12))
                     .foregroundStyle(on ? UI.accent : UI.faint)
+                if let swatch { StyleSwatch(style: swatch) }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(UI.font.weight(on ? .semibold : .regular)).foregroundStyle(UI.text)
                         .lineLimit(1).truncationMode(.tail)

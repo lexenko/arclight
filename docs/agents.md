@@ -42,8 +42,34 @@ and the **motion feel**. Each look shows the same key moment at the level of fin
 The agent explores decisions that are still open and keeps approved elements consistent. For example, with a
 palette already chosen, you might compare different compositions. Use **View large** to compare the options
 and comment on individual storyboard frames. Drafts stay out of the scene list and exports and are deleted
-after the build. Choose which steps you want under **Settings ▸ Chat & AI ▸
-Ask first**, or say "just build it". Outside agents get the same steps from `guide("direction")`.
+after the build. Select checkpoints in **Settings → Chat & AI**, or say “just build it” for one request.
+Outside agents get the same steps from `guide("direction")`.
+
+### Let the agent direct a first cut
+
+Choose **Direct the first cut in this chat** when starting a conversation. You can change it later
+under **… → Direct the first cut**. This skips creative checkpoints for that conversation. The agent
+can still ask for essential missing information. In a new Codex chat you can optionally allow imports
+of images generated in that chat and send up to ten audio excerpts from one scene to Codex.
+These two permissions start off, expire after the first reply and are never saved. Other file access
+and paid generation keep their normal permission checks. Ask explicitly for an export if you want a movie file.
+Chat keeps both versions of a revised movie in the default exports folder.
+
+For a tutorial or product film, `editor_frame` saves the viewer and timeline of a saved scene as a
+PNG in project assets. To play or scrub through the edit, give it an MP4 name, the first and last
+scene times in `time` and `end_time`, and a `duration` of 0.1 to 4 seconds. The result is a silent
+30 fps clip. Set the last time earlier than the first to rewind. The tool renders a temporary copy
+of just the selected scene, including a draft, with up to 512 MiB of referenced media. It never captures the desktop or chat. Layer and sound names appear on the timeline.
+Check them before sharing. Capture again after revising a scene to show the new version.
+
+### Carry a look across episodes
+
+1. In a finished project, pause on a frame that shows the look you want. A title frame is useful for a recurring show.
+2. Open **Chat → … → Visual style… → Save as style…**. Name the series. You can note what should stay consistent, such as a slow camera or restrained cuts. The preview shows the frame being saved. Include the existing project guide only if its notes and images belong in future episodes.
+3. Choose **Series style** when creating the next project. For an existing project, use **Visual style → Library**. Applying a style can change layers that use theme tokens. Independent artwork stays as drawn.
+4. Describe the new episode. The agent can inspect the reference and use its type settings. Check the result, especially with a different canvas or missing fonts. A reference guides the model and cannot guarantee an exact match.
+
+Arclight saves the style locally. It copies the theme and selected references into each new project. The frame includes anything visible on the canvas, including text. Eligible text layers also supply font names, sizes, tracking and colours. Font files, timelines, chat history and audio are excluded. Your connected model may receive the reference when you work with it. Leave **Series style** at **None** for an unrelated project.
 
 ## Experimental Claude Code chat
 

@@ -264,7 +264,11 @@ import os
             catalog: .init())
 
         let c1 = Collector()
-        try await backend.send("First prompt", attachments: [], context: "<editor>s1</editor>") { c1.add($0) }
+        try await backend.send("First prompt", attachments: [], context: "<editor>s1</editor>") { event in
+            if case .text = event { #expect(backend.runningAuthorSession == "th-mock-1") }
+            c1.add(event)
+        }
+        #expect(backend.runningAuthorSession == nil)
         #expect(backend.cliSession == "th-mock-1")
         #expect(CodexChatBackend.noApprovalModeConfig)
         #expect(c1.events.contains(.text("Mock reply")))

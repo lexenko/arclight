@@ -2,15 +2,13 @@
 
 Arclight is a motion design and sound editor. Our longer-term goal is a creative harness. An artist can delegate a creative problem, see a proposed solution in motion and keep editing the result as models and tools change.
 
-## Now · 0.2.0-rc.1
+## Now · 0.2.0
 
-The [release candidate](https://github.com/xndrpr/arclight/releases/tag/v0.2.0-rc.1) brings movie import, project playback and sound editing together. [Try a cut](docs/editing-preview.md) or [build a sound pass](docs/sound-design.md). Thumbnails remains a separate preview workspace.
+[Arclight 0.2.0](https://github.com/xndrpr/arclight/releases/tag/v0.2.0) brings together [movie editing](docs/editing-preview.md), [sound design](docs/sound-design.md), [first cuts and reusable series styles](docs/agents.md#let-the-agent-direct-a-first-cut). Thumbnails remains a separate preview workspace.
 
-## Before 0.2.0 · prove the workflow
+### Next reliability check
 
-Can the agent in the packaged app make a short promo we would actually publish? Start from a blank project with an ordinary request. Watch the result without an explanation, ask for one change, then reopen and export it. Keep the first cut, cost and interventions visible. The [release exercise](docs/0.2.0-plan.md) defines the comparison and what counts as outside help.
-
-Use the candidate period to fix concrete blockers found in that exercise, regressions, sync issues, lost edits and performance problems. If the exercise needs a major new capability, record the gap and revisit scope before adding it. The final tag requires a separate decision.
+Repeat the [first-cut exercise](docs/0.2.0-plan.md) with unseen briefs. Compare repeated generations of the same brief and a series across different episodes. Track the changes people actually request, elapsed time and model usage. Keep the first attempts and count failures. Investigate where composition, type, timing or sound drift. A single accepted film leaves those questions open.
 
 ## After 0.2.0 · experiments in order
 

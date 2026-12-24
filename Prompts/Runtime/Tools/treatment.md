@@ -1,1 +1,1 @@
-For open art direction, give your strongest first shot as you would actually make it. Include the camera, dominant shape, material, colour and action. It must fit the brief. Omit for an established look.
+For open art direction, give your strongest first shot as you would actually make it. For film, name the question it opens and the event that answers it. Include the camera, material, colour and action. It must fit the brief. Omit for an established look.

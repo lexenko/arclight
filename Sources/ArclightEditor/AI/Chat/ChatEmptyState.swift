@@ -2,7 +2,7 @@ import ArclightCore
 import SwiftUI
 
 struct ChatEmptyState: View {
-    let chat: ChatController
+    @Bindable var chat: ChatController
     @Preference(Pref.thumbnails) private var thumbnails = false
     @State private var missing: ChatBackendKind?
     static let examples = [
@@ -39,6 +39,21 @@ struct ChatEmptyState: View {
                 .font(UI.small).foregroundStyle(UI.warning).fixedSize(horizontal: false, vertical: true)
             }
             if chat.hasCredentials {
+                VStack(alignment: .leading, spacing: 8) {
+                    ThemedCheckbox("Direct the first cut in this chat", isOn: $chat.firstCut)
+                        .help("Skip creative checkpoints for this conversation.")
+                    if chat.firstCut && chat.kind == .codex {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Optional for the first reply only").font(UI.small).foregroundStyle(UI.dim)
+                            ThemedCheckbox(
+                                "Import images generated in this chat", isOn: $chat.firstCutPermissions.generatedImages)
+                            ThemedCheckbox(
+                                "Send up to \(ChatController.listeningLimit) audio clips from one scene to Codex",
+                                isOn: $chat.firstCutPermissions.audioReview)
+                        }.padding(.leading, 18)
+                    }
+                }
+                .frame(maxWidth: 360, alignment: .leading)
                 VStack(spacing: 7) {
                     ForEach(Array(Self.examples.prefix(thumbnails ? 3 : 2).enumerated()), id: \.offset) { i, s in
                         EmptyPromptCard(symbol: Self.icons[i], prompt: s) { chat.insert(s) }

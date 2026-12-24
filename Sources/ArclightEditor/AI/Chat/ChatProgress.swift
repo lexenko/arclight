@@ -62,6 +62,7 @@ enum ChatToolNames {
         "template_save": ("Saving a template", "Saved a template"),
         "symbol_list": ("Looking at symbols", "Looked at symbols"),
         "symbol_save": ("Saving a symbol", "Saved a symbol"),
+        "editor_frame": ("Framing the editor", "Captured the editor"),
         "asset_write": ("Writing an asset", "Wrote an asset"),
         "font_list": ("Looking at fonts", "Looked at fonts"),
         "reference_add": ("Adding a reference", "Added a reference"),

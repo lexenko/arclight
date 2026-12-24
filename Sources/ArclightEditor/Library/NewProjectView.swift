@@ -13,6 +13,7 @@ struct NewProjectView: View {
     @State private var error: String?
     @State private var presetPopover = false
     @State private var fpsPopover = false
+    @State private var style: StyleProfile?
 
     var body: some View {
         let p = EditorDocument.presets[preset]
@@ -40,7 +41,7 @@ struct NewProjectView: View {
     }
 
     @ViewBuilder private func form(templates: [Template]) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             Spacer().frame(height: 8)
             HStack(spacing: 8) {
                 LogoMark(height: 15)
@@ -90,6 +91,9 @@ struct NewProjectView: View {
                     .frame(width: 170)
                 }
             }
+            LabeledField("Series style") {
+                SeriesStylePicker(style: $style)
+            }
             LabeledField("Starts with") {
                 Text(templates.first { $0.id == start }?.name ?? "Blank scene").font(UI.font).foregroundStyle(UI.text)
             }
@@ -118,7 +122,9 @@ struct NewProjectView: View {
         let p = EditorDocument.presets[preset]
         let t = start.flatMap { Templates.get($0, project: nil) }
         do {
-            create(try LibraryModel.createProject(in: location, name: name, size: (p.w, p.h), fps: fps, template: t))
+            create(
+                try LibraryModel.createProject(
+                    in: location, name: name, size: (p.w, p.h), fps: fps, template: t, styleID: style?.id))
         } catch { self.error = "\(error)" }
     }
 }

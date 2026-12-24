@@ -4,10 +4,11 @@ import Foundation
 enum LibraryModel {
 
     static func createProject(
-        in dir: URL, name: String, size: (Int, Int), fps: Double, template: Template?
+        in dir: URL, name: String, size: (Int, Int), fps: Double, template: Template?, styleID: String? = nil
     ) throws -> URL {
         let clean =
             name.trimmingCharacters(in: .whitespaces).isEmpty ? "Untitled" : name.trimmingCharacters(in: .whitespaces)
+        try SafeName.component(clean, what: "project name")
         let url = dir.appendingPathComponent(
             clean.hasSuffix(".arclight") ? clean : clean + ".arclight")
         let fm = FileManager.default
@@ -15,7 +16,9 @@ enum LibraryModel {
             throw ModelError.invalid("\(url.lastPathComponent) already exists in \(dir.path)")
         }
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        let store = try ProjectStore.create(at: url, name: (clean as NSString).deletingPathExtension)
+        let stage = dir.appendingPathComponent(".new-\(UUID().uuidString).arclight")
+        defer { try? fm.removeItem(at: stage) }
+        let store = try ProjectStore.create(at: stage, name: (clean as NSString).deletingPathExtension)
         var p = store.project
         p.size = [size.0, size.1]
         p.fps = fps
@@ -31,6 +34,8 @@ enum LibraryModel {
             scene.name = "Scene 1"; scene.background = .value("$bg")
         }
         try store.save(scene: scene, summary: template.map { "template \($0.id)" } ?? "create", source: .editor)
+        if let styleID { try StyleLibrary.applyToProject(styleID, store: store) }
+        try fm.moveItem(at: stage, to: url)
         return url
     }
 

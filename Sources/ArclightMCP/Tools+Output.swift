@@ -357,7 +357,8 @@ extension MCPServer {
             let dir =
                 try a["out_dir"]?.string.map { try outputURL($0, in: s) }
                 ?? outputURL(s.url.appendingPathComponent(ProjectLayout.exports).path, in: s)
-            let exporter = Exporter(renderer: try renderer())
+            let exporter = Exporter(
+                renderer: try renderer(), collisionPolicy: chat && a["out_dir"] == nil ? .keepBoth : .fail)
             var lines: [String] = []
             if let t = a["frame"]?.double {
                 for id in ids {

@@ -5,6 +5,7 @@ extension MCPServer {
     func editorTools() -> [Tool] {
         [
             editorStateTool(),
+            editorFrameTool(),
             noteListTool(),
             noteResolveTool(),
             historyTool(),

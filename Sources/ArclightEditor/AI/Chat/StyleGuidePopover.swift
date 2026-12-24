@@ -16,22 +16,33 @@ struct VisualStyleEditor: View {
     @State private var avoidText = ""
     @State private var presets: [StyleProfile] = []
     @State private var statusMessage: String?
+    @State private var saving = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            AnimatedTabs(options: Page.allCases, selection: $page, fill: true) { $0.rawValue }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    switch page {
-                    case .style: overview
-                    case .library: library
-                    case .details: details
-                    }
-                }.padding(.vertical, 2).frame(maxWidth: .infinity, alignment: .leading)
-            }.id(page)
-            if let statusMessage { Text(statusMessage).font(UI.small).foregroundStyle(UI.label2) }
-            Hairline()
-            footer
+            if saving {
+                SeriesStyleForm(doc: doc, style: currentDraft()) { saved in
+                    saving = false
+                    guard let saved else { return }
+                    presets = StyleLibrary.all()
+                    page = .library
+                    statusMessage = "Saved “\(saved.name)” for new projects."
+                }
+            } else {
+                AnimatedTabs(options: Page.allCases, selection: $page, fill: true) { $0.rawValue }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        switch page {
+                        case .style: overview
+                        case .library: library
+                        case .details: details
+                        }
+                    }.padding(.vertical, 2).frame(maxWidth: .infinity, alignment: .leading)
+                }.id(page)
+                if let statusMessage { Text(statusMessage).font(UI.small).foregroundStyle(UI.label2).lineLimit(2) }
+                Hairline()
+                footer
+            }
         }
         // Keep the tab strip anchored even when the popover opens above its button.
         .frame(height: 308, alignment: .top)
@@ -73,7 +84,9 @@ struct VisualStyleEditor: View {
             if !presets.isEmpty {
                 Text("Saved styles").font(UI.font.weight(.medium)).foregroundStyle(UI.text)
                 ForEach(presets) { p in
-                    OptionRow(title: p.name, detail: p.summary.isEmpty ? p.medium : p.summary, on: p.id == style.id) {
+                    OptionRow(
+                        title: p.name, detail: p.summary.isEmpty ? p.medium : p.summary, on: p.id == style.id, swatch: p
+                    ) {
                         applyPreset(p)
                     }
                 }
@@ -96,13 +109,13 @@ struct VisualStyleEditor: View {
     private var details: some View {
         VStack(alignment: .leading, spacing: 12) {
             ThemeEditor(doc: doc)
-            field("Name", placeholder: "Woodcut", text: $style.name)
-            field("Medium & texture", placeholder: "Ink on rough paper", text: $style.medium)
-            field("Palette", placeholder: "Ivory, black and burnt orange", text: $style.palette)
-            field("Composition & light", placeholder: "Wide shots, soft side light", text: $style.composition)
-            field("Motion", placeholder: "Slow pans and soft transitions", text: $style.motion)
-            field("Image prompt prefix", placeholder: "Start every image prompt with…", text: $style.promptPrefix)
-            field("Avoid", placeholder: "Neon, gradients, glossy surfaces", text: $avoidText)
+            styleField("Name", placeholder: "Woodcut", text: $style.name)
+            styleField("Medium & texture", placeholder: "Ink on rough paper", text: $style.medium)
+            styleField("Palette", placeholder: "Ivory, black and burnt orange", text: $style.palette)
+            styleField("Composition & light", placeholder: "Wide shots, soft side light", text: $style.composition)
+            styleField("Motion", placeholder: "Slow pans and soft transitions", text: $style.motion)
+            styleField("Image prompt prefix", placeholder: "Start every image prompt with…", text: $style.promptPrefix)
+            styleField("Avoid", placeholder: "Neon, gradients, glossy surfaces", text: $avoidText)
         }
     }
 
@@ -130,6 +143,7 @@ struct VisualStyleEditor: View {
             }
             Text(ref).font(.system(size: 10.5)).foregroundStyle(UI.label2).lineLimit(1).frame(maxWidth: 110)
             Button {
+                if style.references.first == ref { style.referenceType = nil }
                 style.references.removeAll { $0 == ref }
             } label: {
                 Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(UI.dim)
@@ -155,15 +169,11 @@ struct VisualStyleEditor: View {
                     Label("Ask AI", systemImage: "sparkles")
                 }.buttonStyle(PillButtonStyle()).help("Prepare a message in chat without sending it")
             }
-            if page == .library {
-                Button("Save to library") { saveToLibrary() }
-                    .buttonStyle(PillButtonStyle())
-                    .disabled(
-                        currentDraft().isEmpty
-                            || currentDraft().name.trimmingCharacters(in: .whitespaces).isEmpty && style.summary.isEmpty
-                    )
-                    .help("Save this style (and its reference images & theme) for use in new projects")
+            Button("Save as style…") {
+                statusMessage = nil; saving = true
             }
+            .buttonStyle(PillButtonStyle())
+            .help("Reuse the current frame, theme and style in other projects")
             if page == .details && !currentDraft().isEmpty {
                 Button("Clear") {
                     style = StyleProfile()
@@ -177,13 +187,6 @@ struct VisualStyleEditor: View {
                 if saveProjectStyle() { close() }
             }
             .buttonStyle(PillButtonStyle(primary: true)).keyboardShortcut(.defaultAction)
-        }
-    }
-
-    private func field(_ label: String, placeholder: String, text: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(label).font(UI.small.weight(.medium)).foregroundStyle(UI.label2)
-            ThemedTextField(placeholder: placeholder, text: text)
         }
     }
 
@@ -228,26 +231,11 @@ struct VisualStyleEditor: View {
         return true
     }
 
-    private func saveToLibrary() {
-        var draft = currentDraft()
-        if draft.name.isEmpty { draft.name = String(draft.summary.prefix(40)) }
-        if !doc.project.theme.isEmpty {
-            draft.themeTokens = doc.project.theme
-        }
-        guard let saved = try? StyleLibrary.saveToLibrary(draft, fromProject: doc.url) else { return }
-        style = saved
-        try? StyleLibrary.writeProject(saved, project: doc.url)
-        loaded = StyleLibrary.readProject(doc.url) ?? saved
-        style = loaded
-        NotificationCenter.default.post(name: .styleSaved, object: nil)
-        presets = StyleLibrary.all()
-        onSave(saved.name)
-        statusMessage = "Saved “\(saved.name)” to library"
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { statusMessage = nil }
-    }
-
     private func applyPreset(_ p: StyleProfile) {
-        guard let applied = try? StyleLibrary.applyToProject(p.id, store: doc.store, mergeTheme: false) else { return }
+        let applied: (style: StyleProfile, importedRefs: [String])
+        do { applied = try StyleLibrary.applyToProject(p.id, store: doc.store, mergeTheme: false) } catch {
+            statusMessage = "\(error)"; return
+        }
         loaded = StyleLibrary.readProject(doc.url) ?? applied.style
         style = loaded
         NotificationCenter.default.post(name: .styleSaved, object: nil)
@@ -277,4 +265,89 @@ struct VisualStyleEditor: View {
         doc.notedProjectWrite()
         saveProjectStyle()
     }
+}
+
+private func styleField(_ label: String, placeholder: String, text: Binding<String>) -> some View {
+    VStack(alignment: .leading, spacing: 3) {
+        Text(label).font(UI.small.weight(.medium)).foregroundStyle(UI.label2)
+        ThemedTextField(placeholder: placeholder, text: text)
+    }
+}
+
+struct SeriesStyleForm: View {
+    let doc: EditorDocument
+    let style: StyleProfile
+    let finish: (StyleProfile?) -> Void
+    @State private var statusMessage: String?
+    @State private var styleName = ""
+    @State private var seriesNotes = ""
+    @State private var still: CGImage?
+    @State private var typeSample: String?
+    @State private var includeStill = false
+    @State private var includeGuide = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ScrollView { saveForm.padding(.vertical, 2) }
+            if let statusMessage { Text(statusMessage).font(UI.small).foregroundStyle(UI.warning).lineLimit(2) }
+            Hairline()
+            saveActions
+        }.onAppear(perform: beginSaving)
+    }
+
+    private func beginSaving() {
+        styleName = style.name.isEmpty ? doc.project.name : style.name
+        seriesNotes = ""
+        still = doc.scene.nodes.isEmpty ? nil : doc.preview(doc.scene, time: doc.viewTime, width: 1280)
+        typeSample = StyleProfile.typography(
+            doc.evaluate(), evaluator: doc.renderer.evaluator, canvas: doc.project.size(for: doc.scene))
+        includeStill = still != nil
+        includeGuide = !style.isEmpty && still == nil
+    }
+
+    private var saveForm: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Save a series style").font(UI.font.weight(.semibold)).foregroundStyle(UI.text)
+            HStack(spacing: 12) {
+                if let still {
+                    Image(decorative: still, scale: 1).resizable().scaledToFit()
+                        .frame(width: 116, height: 66).background(UI.bg).clipShape(RoundedRectangle(cornerRadius: 5))
+                        .opacity(includeStill ? 1 : 0.4)
+                }
+                styleField("Name", placeholder: "Series name", text: $styleName)
+            }
+            styleField(
+                "What should stay consistent?", placeholder: "Optional · type, colours, pacing…", text: $seriesNotes)
+            if still != nil { ThemedCheckbox("Include this frame and its typography", isOn: $includeStill) }
+            if !style.isEmpty { ThemedCheckbox("Include project style notes and references", isOn: $includeGuide) }
+            Text("Saved locally with this project’s theme. Choose it under Series style when creating a project.")
+                .font(UI.small).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private var saveActions: some View {
+        HStack {
+            Button("Cancel") { finish(nil) }.buttonStyle(PillButtonStyle())
+            Spacer()
+            Button("Save style") {
+                var profile = includeGuide ? style : StyleProfile()
+                profile.summary = [seriesNotes, profile.summary].filter { !$0.isEmpty }.joined(separator: "\n")
+                do {
+                    let saved = try StyleLibrary.saveSeries(
+                        profile, named: styleName, from: doc.store,
+                        frame: includeStill ? still : nil, typography: typeSample)
+                    finish(saved)
+                } catch { statusMessage = "\(error)" }
+            }
+            .buttonStyle(PillButtonStyle(primary: true)).keyboardShortcut(.defaultAction)
+            .disabled(
+                styleName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    || (!includeStill && !includeGuide
+                        && seriesNotes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        && doc.project.theme == Project.defaultTheme)
+            )
+        }
+    }
+
 }

@@ -6,6 +6,8 @@ public struct ChatTranscript: Codable, Equatable, Sendable {
     public var historyDestination: String?
     public var cliSession: String?
     public var plan: ChatPlan?
+    /// Opt into direct work for this conversation without changing other chats' checkpoints.
+    public var firstCut: Bool?
     public var id: String = UUID().uuidString
     public var created: Date = Date()
     public var updated: Date?
@@ -15,7 +17,7 @@ public struct ChatTranscript: Codable, Equatable, Sendable {
     public init() {}
 
     enum CodingKeys: String, CodingKey {
-        case items, history, historyDestination, cliSession, plan, id, created, updated, name, turns
+        case items, history, historyDestination, cliSession, plan, id, created, updated, name, turns, firstCut
     }
 
     public init(from decoder: Decoder) throws {
@@ -24,6 +26,7 @@ public struct ChatTranscript: Codable, Equatable, Sendable {
         historyDestination = try c.decodeIfPresent(String.self, forKey: .historyDestination)
         history = try c.decodeIfPresent([JSONValue].self, forKey: .history) ?? []
         cliSession = try c.decodeIfPresent(String.self, forKey: .cliSession)
+        firstCut = try c.decodeIfPresent(Bool.self, forKey: .firstCut)
         plan = try? c.decodeIfPresent(ChatPlan.self, forKey: .plan)
         id = try c.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString
         created = try c.decodeIfPresent(Date.self, forKey: .created) ?? Date()
@@ -70,6 +73,7 @@ public struct ChatTranscript: Codable, Equatable, Sendable {
         try c.encodeIfPresent(t.historyDestination, forKey: .historyDestination)
         try c.encodeIfPresent(t.cliSession, forKey: .cliSession)
         try c.encodeIfPresent(t.plan, forKey: .plan)
+        try c.encodeIfPresent(t.firstCut, forKey: .firstCut)
         try c.encode(t.id, forKey: .id)
         try c.encode(t.created, forKey: .created)
         try c.encodeIfPresent(t.updated, forKey: .updated)

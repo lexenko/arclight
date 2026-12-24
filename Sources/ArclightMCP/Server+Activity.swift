@@ -82,6 +82,7 @@ extension MCPServer {
             if let images = a["preview"]?.array { return "preview \(images.count) project images" }
             return "list project assets"
         case "asset_import": return "import " + URL(fileURLWithPath: a["path"]?.string ?? "").lastPathComponent
+        case "editor_frame": return "render editor frame"
         case "asset_write": return "write asset " + (a["name"]?.string ?? "")
         case "symbol_save": return "save symbol " + (a["pack"]?.string ?? "") + "/" + (a["id"]?.string ?? "")
         case "font_list": return "list fonts" + (a["query"]?.string.map { " “\($0)”" } ?? "")

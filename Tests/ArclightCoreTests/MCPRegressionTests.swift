@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Testing
 
@@ -307,6 +308,92 @@ private enum MCPChild {
         #expect(entries.count == 1)
         #expect(entries.first?.tool == c.tool && entries.first?.write == false && entries.first?.ok == true)
         #expect(files() == before, "a read changes no other project file")
+    }
+
+    @Test func editorFrameRequiresAnExistingSceneAndContainedPNG() throws {
+        let box = try Sandbox(scene: sampleScene())
+        defer { box.remove() }
+        let server = MCPServer(projectPath: box.project.path, chat: true)
+        let capture = try #require(server.tools.first { $0.name == "editor_frame" })
+        for args: [String: JSONValue] in [
+            ["scene": "missing", "time": 0, "name": "cut.png"],
+            ["scene": "a", "time": 1, "name": "cut.png"],
+            ["scene": "a", "time": -1, "name": "cut.png"],
+            ["scene": "a", "time": 0, "name": "../cut.png"],
+            ["scene": "a", "time": 0, "name": "cut.mov"],
+            ["scene": "a", "time": 0, "name": "cut.mp4"],
+            ["scene": "a", "time": 0, "name": "cut.mp4", "end_time": 1, "duration": 1],
+            ["scene": "a", "time": 0, "name": "cut.mp4", "end_time": 0.5, "duration": 20],
+            ["scene": "a", "time": 0, "name": "cut.png", "end_time": 0.5, "duration": 1],
+        ] {
+            #expect(throws: (any Error).self) { try capture.run(args) }
+        }
+        #expect(box.outsideProject().isEmpty)
+    }
+
+    @Test func previewCanIsolateOneDraftWithoutPublishingIt() throws {
+        let box = try Sandbox(scene: sampleScene())
+        defer { box.remove() }
+        var study = sampleScene("study")
+        study.draft = true
+        try box.store.save(scene: study)
+        let before = try CleanProject(project: box.project)
+        let preview = try CleanProject(project: box.project, previewScene: study.id)
+        let target = box.parent.appendingPathComponent("frame.arclight")
+        try preview.write(to: target)
+        let opened = try ProjectStore(url: target)
+        #expect(opened.orderedScenes.map(\.id) == ["study"])
+        #expect(!before.files.contains("scenes/study.json"))
+        #expect(try CleanProject(project: box.project) == before)
+        #expect(try box.store.scene("study").isDraft)
+        #expect(throws: (any Error).self) { try CleanProject(project: box.project, previewScene: "missing") }
+    }
+
+    @Test(.requiresMetal) func editorFrameRendersAnIsolatedCopy() throws {
+        let box = try Sandbox(scene: sampleScene())
+        defer { box.remove() }
+        let before = try CleanProject(project: box.project)
+        let result = try MCPChild.call(
+            project: box.project, tool: "editor_frame",
+            arguments: #"{"scene":"a","time":0.25,"name":"cut.png"}"#)
+        #expect(result.status == 0)
+        #expect(result.stdout.contains("src: cut.png"))
+        #expect(try CleanProject(project: box.project) == before)
+        #expect(box.outsideProject().isEmpty)
+    }
+
+    @Test(.requiresMetal) func editorScrubCanPlayBackwardsWithoutAnAudioTrack() async throws {
+        let box = try Sandbox(scene: sampleScene())
+        defer { box.remove() }
+        let result = try MCPChild.call(
+            project: box.project, tool: "editor_frame",
+            arguments: #"{"scene":"a","time":0.9,"end_time":0.1,"duration":0.3,"name":"rewind.mp4"}"#)
+        #expect(result.status == 0)
+        #expect(result.stdout.contains("src: rewind.mp4"))
+        let movie = AVURLAsset(url: box.store.assetsURL.appendingPathComponent("rewind.mp4"))
+        let duration = try await movie.load(.duration).seconds
+        let video = try await movie.loadTracks(withMediaType: .video)
+        let audio = try await movie.loadTracks(withMediaType: .audio)
+        #expect(abs(duration - 0.3) < 0.001)
+        #expect(video.count == 1 && audio.isEmpty)
+        #expect(box.outsideProject().isEmpty)
+    }
+
+    @Test(.requiresMetal) func defaultChatExportKeepsBothRevisions() throws {
+        let box = try Sandbox(scene: sampleScene())
+        defer { box.remove() }
+        let chat = MCPServer(projectPath: box.project.path, chat: true)
+        let export = try #require(chat.tools.first { $0.name == "export" })
+        let args: [String: JSONValue] = ["frame": 0.1, "scale": 0.1]
+        let first = try export.run(args)
+        let second = try export.run(args)
+        #expect(first != second)
+        let folder = box.project.appendingPathComponent(ProjectLayout.exports)
+        let entries = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        #expect(entries.filter { $0.hasSuffix(".png") }.count == 2)
+        var explicit = args
+        explicit["out_dir"] = .string(folder.path)
+        #expect(throws: (any Error).self) { try export.run(explicit) }
     }
 
     @Test func chatModeDropsProjectSwitchingTools() throws {

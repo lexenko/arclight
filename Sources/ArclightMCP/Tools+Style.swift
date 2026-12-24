@@ -118,13 +118,16 @@ extension MCPServer {
             }
 
             if let refs = a["references"]?.array {
+                let previous = cur.references.first
                 cur.references = try refs.compactMap(\.string).map { try resolveStyleRef($0, store: s) }
+                if previous != cur.references.first { cur.referenceType = nil }
             }
             if let addRef = a["add_reference"]?.string {
                 let name = try resolveStyleRef(addRef, store: s)
                 cur.references = Self.appendUnique(cur.references, [name])
             }
             if let remRef = a["remove_reference"]?.string {
+                if cur.references.first == remRef { cur.referenceType = nil }
                 cur.references.removeAll { $0 == remRef }
             }
 
@@ -240,7 +243,7 @@ extension MCPServer {
         if trimmed.contains("/") {
             return try s.importAsset(from: authorization.externalFile(URL(expandingPath: trimmed), in: s))
         }
-        let name = try SafeName.fileName(trimmed, what: "reference asset")
+        let name = try SafeName.component(trimmed, what: "reference asset")
         let asset = s.assetsURL.appendingPathComponent(name)
         guard FileManager.default.fileExists(atPath: asset.path) else {
             throw ToolError("no asset '\(name)' in project assets/")

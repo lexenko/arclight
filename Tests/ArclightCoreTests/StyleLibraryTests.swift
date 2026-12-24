@@ -136,4 +136,96 @@ import Testing
             #expect(StyleLibrary.all().isEmpty)
         }
     }
+
+    @Test func seriesTypographyUsesLayerOverridesWithoutCopyingScripts() throws {
+        let evaluator = Evaluator()
+        var scene = Scene(id: "test", duration: 2)
+        scene.nodes = [
+            Node(
+                id: "private", type: "text",
+                props: [
+                    "text": .value("confidential"), "font": .value("Avenir-Black"),
+                    "size": .value(96), "tracking": .value(2), "color": .value("#FFBB55"),
+                ]),
+            Node(id: "hidden", type: "text", props: ["opacity": .value(0), "font": .value("HiddenFont")]),
+        ]
+        let sample = try #require(
+            StyleProfile.typography(
+                evaluator.evaluate(scene, T: 0),
+                evaluator: evaluator, canvas: (1920, 1080)))
+        #expect(sample.contains("Avenir-Black") && sample.contains("96.0") && sample.contains("2.0"))
+        #expect(!sample.contains("confidential") && !sample.contains("private") && !sample.contains("HiddenFont"))
+    }
+
+    @Test func seriesFrameTravelsWithoutOriginalProjectOrLibrary() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try StyleLibrary.withOverrideLibraryDir(root.appendingPathComponent("library")) {
+            let source = try ProjectStore.create(at: root.appendingPathComponent("source.arclight"), name: "Original")
+            var project = source.project
+            project.theme["accent"] = "#A43C25"
+            try source.update(project: project)
+            let frame = try #require(ImageData.context(16, 16)?.makeImage())
+            let style = try StyleLibrary.saveSeries(
+                StyleProfile(motion: "Held frames"), named: "Мой канал",
+                from: source, frame: frame)
+            #expect(StyleLibrary.readProject(source.url) == nil)
+            #expect(throws: ModelError.self) {
+                try StyleLibrary.saveSeries(StyleProfile(), named: "мой канал", from: source, frame: nil)
+            }
+            #expect(StyleLibrary.all().count == 1)
+            try FileManager.default.removeItem(at: source.url)
+            let copy = try LibraryModel.createProject(
+                in: root, name: "Ep 2", size: (1080, 1920), fps: 24,
+                template: nil, styleID: style.id)
+            try StyleLibrary.deleteFromLibrary(style.id)
+            let store = try ProjectStore(url: copy)
+            #expect(store.project.theme["accent"] == "#A43C25")
+            #expect(store.project.size == [1080, 1920])
+            #expect(store.project.fps == 24)
+            #expect(store.orderedScenes.count == 1)
+            #expect(store.orderedScenes[0].nodes.isEmpty)
+            let applied = try #require(StyleLibrary.readProject(copy))
+            let name = try #require(applied.references.first)
+            #expect(try Data(contentsOf: store.assetsURL.appendingPathComponent(name)).count > 0)
+            let note = try #require(ChatPrompt.styleNote(applied, project: copy))
+            #expect(note.contains(name) && note.contains("Held frames") && !note.contains("source.arclight"))
+            #expect(ChatEditorNote(text: "", hasArtwork: false, blankMotionProject: true).hasEstablishedLook(applied))
+            let blank = try LibraryModel.createProject(
+                in: root, name: "Other", size: (720, 720), fps: 25, template: nil)
+            #expect(StyleLibrary.readProject(blank) == nil)
+            #expect(try ProjectStore(url: blank).project.theme == Project.defaultTheme)
+        }
+    }
+
+    @Test func applyingStyleProtectsExistingAssetsAndRejectsMissingReferences() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try StyleLibrary.withOverrideLibraryDir(root.appendingPathComponent("library")) {
+            let a = try ProjectStore.create(at: root.appendingPathComponent("A.arclight"), name: "A")
+            let b = try ProjectStore.create(at: root.appendingPathComponent("B.arclight"), name: "B")
+            let style = StyleProfile(references: ["Свет и тень.png"])
+            #expect(throws: ModelError.self) { try StyleLibrary.saveSeries(style, named: "ABC", from: a, frame: nil) }
+            #expect(StyleLibrary.all().isEmpty)
+            let image = samplePNGBytes()
+            try image.write(to: a.assetsURL.appendingPathComponent("Свет и тень.png"))
+            let existing = b.assetsURL.appendingPathComponent("Свет и тень.png")
+            try Data([42]).write(to: existing)
+            let saved = try StyleLibrary.saveSeries(style, named: "ABC", from: a, frame: nil)
+            let copy = try StyleLibrary.applyToProject(saved.id, store: b)
+            let file = try #require(copy.style.references.first)
+            #expect(try Data(contentsOf: existing) == Data([42]))
+            #expect(try Data(contentsOf: b.assetsURL.appendingPathComponent(file)) == image)
+            let repeated = try StyleLibrary.applyToProject(saved.id, store: b)
+            #expect(repeated.style.references == [file])
+            #expect(repeated.style.promptBlock(projectAssetsURL: b.assetsURL).contains(file))
+            try FileManager.default.removeItem(at: StyleLibrary.referenceDir(for: saved.id))
+            #expect(throws: ModelError.self) {
+                try LibraryModel.createProject(
+                    in: root, name: "Missing", size: (720, 720), fps: 25,
+                    template: nil, styleID: saved.id)
+            }
+            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("Missing.arclight").path))
+        }
+    }
 }

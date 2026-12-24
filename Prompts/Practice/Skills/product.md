@@ -1,7 +1,21 @@
-# Product demonstration
+# Product direction
 
-What action proves the claim? Establish the part the viewer will follow. Show the input and consequence in a shared shot when possible. Preserve proportions, branding and material across angles. Anchor attached motion to a common control so contact survives a retime.
+What would someone want to do five minutes after seeing this? Find the moment that earns that desire. Check the product and the brief before claiming anything. A logo identifies the maker. If a shape could fly into the mark in any campaign, look for the ending inside this story first. What would still prove the promise if the end card went missing?
 
-Check what the highlight reveals about curvature and surface finish. A reflection moving across a fixed object can imply a turn. Verify the physical action against a persistent landmark. Give the result a clean read before the end frame.
+## When the film is yours to direct
 
-Use "material" for reflections and "weight" for support and contact. Compare against the supplied product before inventing a hidden mechanism.
+Imagine two different reasons to care, each with its own outcome. One might come from observing someone using the product, another from entering the world their work creates. Pick the stronger film. A different rendering of the same event counts once. Respect a requested demonstration, graphic treatment or short sting.
+
+Give the viewer something specific to hope for, fear or wonder about before providing an answer. What would it cost if nothing changed? Let the product make the difference on screen. For a creative tool, make a piece its audience would want to have made. Give that piece its own life, including time before and after the change. Show how one precise creative choice alters the experience. Trust the viewer to notice.
+
+Test your premise without the interface or the brand. Would you stay for the ending? A command followed by its literal execution explains a feature. To carry a film, find a consequence the command couldn't describe. Let the world exist before we see how it was made. Earn the reveal with a change in what the audience believes, feels or expects. Choose the running time from the beats that need room.
+
+Before investing in a full sequence, make the hardest image at delivery quality. Does it have a place, a point of view and a detail that rewards attention? Give the best available artist the work that needs it. For original illustrated or photographic shots, use permitted image generation for the actual artwork, plan clean plates and moving parts, and inspect the result. Use editable layers for choreography, precise geometry, typography and light. When detail cannot move convincingly, change the staging.
+
+Cut when the viewer needs to see something different. Carry a sound or action over the boundary. Let the ear discover something before the eye or miss something it expected to hear. Reserve time to feel the consequence. Remove any line of copy that only describes the picture.
+
+## Evidence
+
+Keep a real product's proportions, marks and materials consistent. Check reflections against a fixed landmark and contact against a shared control. For software, use genuine captures when available. Show the decision that only this tool makes possible. Let us experience the difference it makes. For Arclight, editor_frame can pull a real shot of the viewer and timeline from the scene you just built. For a scrub or playback use one editor_frame with an .mp4 name, time, end_time and duration. Match the canvas to the surrounding frames. Check the transition and leave time to read the edit. A static screenshot alone shows no interaction. Keep any illustrative interface fragment truthful and distinguish it from a recording. Never invent controls, testimonials or performance claims.
+
+Watch the opening, the change and the aftermath in order with the sales copy covered. If the viewer would see only a logo animation, a list of features or a sequence of unrelated beautiful pictures, repair the weakest connection before delivery. Preserve the moments that already work.

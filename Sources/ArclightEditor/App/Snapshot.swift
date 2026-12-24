@@ -7,6 +7,8 @@ public enum EditorSnapshot {
         public var project: String
         public var out: String
         public var time: Double?
+        public var endTime: Double?
+        public var frames: Int?
         public var select: String?
         public var tab: String?
         public var panel: String?
@@ -28,6 +30,7 @@ public enum EditorSnapshot {
             FileHandle.standardError.write("cannot open project: \(error)\n".data(using: .utf8)!)
             return 1
         }
+        if o.panel == "cut" { doc.renderer.draft = false }
         if let t = o.time { doc.time = t }
         if o.tab == "project" { doc.showProject(); if let t = o.time { doc.overview?.seek(t) } }
         if let s = o.select {
@@ -45,6 +48,20 @@ public enum EditorSnapshot {
         AppTheme.style(w)
         w.orderFrontRegardless()
         Offscreen.pump(1.2, step: 0.05) { host.layoutSubtreeIfNeeded() }
+        if o.panel == "cut", let end = o.endTime {
+            guard let frames = o.frames, (2...120).contains(frames), let start = o.time,
+                start >= 0, start < doc.scene.duration, end >= 0, end < doc.scene.duration
+            else { return 1 }
+            defer { w.orderOut(nil) }
+            do {
+                try EditorClip.write(to: URL(fileURLWithPath: o.out), frames: frames, start: start, end: end) { time in
+                    doc.time = time
+                    Offscreen.pump(0.024) { host.layoutSubtreeIfNeeded() }
+                    return Offscreen.capture(host, in: w, size: size, doc: doc, time: time)
+                }
+                return 0
+            } catch { return 1 }
+        }
         let drawing = Offscreen.settledDrawing(host)
 
         guard let image = Offscreen.capture(host, in: w, size: size, doc: doc, time: doc.viewTime, drawing: drawing)
@@ -86,6 +103,13 @@ public enum EditorSnapshot {
         case "inspector": return AnyView(InspectorView(doc: doc).frame(width: CGFloat(o.width)))
         case "themepopover": return AnyView(ThemePopoverSnapshot(doc: doc))
         case "sound-direction": return AnyView(SoundDirectionEditor(doc: doc, close: {}))
+        case "cut":
+            return AnyView(
+                VStack(spacing: 0) {
+                    ViewportView(doc: doc)
+                    Hairline()
+                    TimelineView(doc: doc).frame(height: 252)
+                })
         case "timeline": return AnyView(TimelineView(doc: doc))
         case "newproject": return AnyView(NewProjectView(create: { _ in }, cancel: {}))
         case "welcome": return AnyView(WelcomeView(open: {}, new: {}, openURL: { _ in }))

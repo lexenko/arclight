@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/assets/logo.png" width="72" alt=""></p>
 <h1 align="center">Arclight</h1>
 <p align="center">Motion design and sound in one native Mac editor. Work by hand or with an AI agent.</p>
-<p align="center"><a href="https://github.com/xndrpr/arclight/releases/tag/v0.2.0-rc.1">Download for Mac</a> · <a href="#try-the-edit">Try the edit</a> · <a href="docs/agents.md">Connect an agent</a></p>
+<p align="center"><a href="https://github.com/xndrpr/arclight/releases/tag/v0.2.0">Download for Mac</a> · <a href="#try-the-edit">Try the edit</a> · <a href="docs/agents.md">Connect an agent</a></p>
 
 <a href="https://cdn.jsdelivr.net/gh/xndrpr/arclight@7ab07f6d625123657daa417f8c1cf1e7bdb4afad/docs/film/is-anybody-there.mp4">
   <picture>
@@ -28,8 +28,8 @@ to tell the story of the edit.
 
 ## Try the edit
 
-[Download Arclight 0.2.0-rc.1](https://github.com/xndrpr/arclight/releases/tag/v0.2.0-rc.1) for Apple Silicon and macOS 14 or later.
-The release candidate is ad hoc signed and has no Apple notarization. [Verify and install it](docs/install.md)
+[Download Arclight 0.2.0](https://github.com/xndrpr/arclight/releases/tag/v0.2.0) for Apple Silicon and macOS 14 or later.
+The release is ad hoc signed and has no Apple notarization. [Verify and install it](docs/install.md)
 or [build from source](docs/install.md#build-and-install-it-yourself). Back up older projects before saving.
 
 [![The Reply in Arclight. The selected window lights up over the courtyard, with two groups of three clicks on the timeline.](docs/assets/reply-editor.jpg)](Examples/README.md#the-reply)
@@ -40,6 +40,13 @@ or [build from source](docs/install.md#build-and-install-it-yourself). Back up o
 
 The project works offline. You can also ask the [in-app assistant](docs/agents.md) or an [MCP agent](docs/agents.md#connect-an-ai-agent)
 to make the edit. You can change every keyframe and sound cue afterwards.
+
+## Direct a first cut
+
+Open a new chat, choose **Direct the first cut in this chat** and describe the film. Ask for an export if you want a movie file. The agent can plan, animate, check the result and revise it while you keep the individual layers and sound cues. [See permissions and model requirements](docs/agents.md#let-the-agent-direct-a-first-cut).
+
+Making a series? Pause on a representative frame and choose **Chat → … → Visual style → Save as style…**.
+Select it under **Series style** in the next project's creation window. Each episode gets its own copy of the look.
 
 ## Start with your own footage
 
@@ -61,4 +68,4 @@ can also script a batch of renders or inspect a change in Git.
 
 ## Project
 
-[Roadmap](ROADMAP.md) · [Release notes](CHANGELOG.md) · [What remains before 0.2.0](docs/0.2.0-plan.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [GPL v3](LICENSE) · [Support Arclight](https://ko-fi.com/ourodax)
+[Roadmap](ROADMAP.md) · [Release notes](CHANGELOG.md) · [How we test a first cut](docs/0.2.0-plan.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [GPL v3](LICENSE) · [Support Arclight](https://ko-fi.com/ourodax)
