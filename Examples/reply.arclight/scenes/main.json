@@ -1,0 +1,302 @@
+{
+  "id": "main",
+  "name": "The Reply",
+  "duration": 6.5,
+  "background": "$bg",
+  "nodes": [
+    {
+      "id": "courtyard",
+      "name": "Courtyard",
+      "type": "image",
+      "src": "courtyard.mp4",
+      "width": 1536,
+      "x": 768,
+      "y": 328
+    },
+    {
+      "id": "call-track",
+      "type": "group",
+      "name": "Near facade",
+      "x": {
+        "k": [
+          [0.0, 509],
+          [0.5, 496],
+          [1.0, 478],
+          [1.5, 458],
+          [2.0, 435],
+          [2.5, 411],
+          [3.0, 388],
+          [3.5, 367],
+          [4.0, 348],
+          [4.5, 335],
+          [5.0, 328],
+          [5.5, 327],
+          [6.0, 328],
+          [6.5, 330]
+        ]
+      },
+      "y": {
+        "k": [
+          [0.0, 365],
+          [0.5, 366],
+          [1.0, 368],
+          [1.5, 370],
+          [2.0, 372],
+          [2.5, 375],
+          [3.0, 377],
+          [3.5, 379],
+          [4.0, 381],
+          [4.5, 382],
+          [5.0, 383],
+          [5.5, 383],
+          [6.0, 382],
+          [6.5, 382]
+        ]
+      }
+    },
+    {
+      "id": "call",
+      "name": "Call",
+      "type": "shape",
+      "parent": "call-track",
+      "in": 0.375,
+      "out": 2.5,
+      "width": 51,
+      "height": 40,
+      "rotation": -1,
+      "fill": {
+        "linear": [-25.5, 0, 25.5, 0],
+        "stops": [
+          [0, "#ffb34f"],
+          [0.3, "#ffcb6a"],
+          [0.326, "#943614"],
+          [0.37, "#ffb559"]
+        ]
+      },
+      "blend": "screen",
+      "effects": {
+        "glow": {
+          "radius": 91.8,
+          "color": "#ff8532",
+          "intensity": 3.1
+        }
+      },
+      "opacity": {
+        "k": [
+          [0, 0],
+          [0.042, 1],
+          [0.284, 0.96],
+          [0.35, 0],
+          [0.54, 0],
+          [0.584, 1],
+          [0.83, 0.97],
+          [0.9, 0],
+          [1.084, 0],
+          [1.126, 1],
+          [1.21, 0.95],
+          [1.93, 1],
+          [2.0, 0]
+        ]
+      }
+    },
+    {
+      "id": "reply-track",
+      "type": "group",
+      "name": "Far facade",
+      "x": {
+        "k": [
+          [0.0, 971],
+          [0.5, 965],
+          [1.0, 956],
+          [1.5, 946],
+          [2.0, 934],
+          [2.5, 921],
+          [3.0, 910],
+          [3.5, 899],
+          [4.0, 891],
+          [4.5, 886],
+          [5.0, 885],
+          [5.5, 889],
+          [6.0, 893],
+          [6.5, 897]
+        ]
+      },
+      "y": {
+        "k": [
+          [0.0, 293],
+          [0.5, 293],
+          [1.0, 294],
+          [1.5, 295],
+          [2.0, 295],
+          [2.5, 296],
+          [3.0, 297],
+          [3.5, 298],
+          [4.0, 298],
+          [4.5, 299],
+          [5.0, 299],
+          [5.5, 298],
+          [6.0, 298],
+          [6.5, 297]
+        ]
+      }
+    },
+    {
+      "id": "reply",
+      "name": "Reply",
+      "type": "shape",
+      "parent": "reply-track",
+      "in": 3.875,
+      "out": 6.0,
+      "width": 19,
+      "height": 17,
+      "rotation": -0.6,
+      "fill": {
+        "linear": [-9.5, 0, 9.5, 0],
+        "stops": [
+          [0, "#ffb34f"],
+          [0.3, "#ffcb6a"],
+          [0.326, "#943614"],
+          [0.37, "#ffb559"]
+        ]
+      },
+      "blend": "screen",
+      "effects": {
+        "glow": {
+          "radius": 34.2,
+          "color": "#ff8532",
+          "intensity": 3.1
+        }
+      },
+      "opacity": {
+        "k": [
+          [0, 0],
+          [0.042, 1],
+          [0.284, 0.96],
+          [0.35, 0],
+          [0.54, 0],
+          [0.584, 1],
+          [0.83, 0.97],
+          [0.9, 0],
+          [1.084, 0],
+          [1.126, 1],
+          [1.21, 0.95],
+          [1.93, 1],
+          [2.0, 0]
+        ]
+      }
+    }
+  ],
+  "sounds": [
+    {
+      "id": "last-train",
+      "src": "rail.wav",
+      "role": "ambience",
+      "offset": 0,
+      "trim": 0.35,
+      "length": 6.5,
+      "gain": 0.59,
+      "fadeIn": 0.57,
+      "fadeOut": 1.9,
+      "lowpass": 1650,
+      "pan": 0.13,
+      "automation": [
+        [0, 0.7],
+        [2, 1.25],
+        [3.5, 0.91],
+        [4, 0.51],
+        [6.5, 0.25]
+      ]
+    },
+    {
+      "id": "call-1",
+      "src": "switch.wav",
+      "follow": "call",
+      "offset": 0.33,
+      "length": 0.28,
+      "gain": 2.08,
+      "fadeIn": 0.06,
+      "fadeOut": 0.08,
+      "pan": -0.36,
+      "lowpass": 5400,
+      "space": "hall",
+      "reverb": 0.14
+    },
+    {
+      "id": "call-2",
+      "src": "switch.wav",
+      "follow": "call",
+      "offset": 0.872,
+      "length": 0.28,
+      "gain": 1.726,
+      "fadeIn": 0.06,
+      "fadeOut": 0.08,
+      "pan": -0.36,
+      "lowpass": 5400,
+      "space": "hall",
+      "reverb": 0.14
+    },
+    {
+      "id": "call-3",
+      "src": "switch.wav",
+      "follow": "call",
+      "offset": 1.414,
+      "length": 0.28,
+      "gain": 2.413,
+      "fadeIn": 0.06,
+      "fadeOut": 0.08,
+      "pan": -0.36,
+      "lowpass": 5400,
+      "space": "hall",
+      "reverb": 0.14
+    },
+    {
+      "id": "reply-1",
+      "src": "switch.wav",
+      "follow": "reply",
+      "offset": 3.83,
+      "length": 0.28,
+      "gain": 2.05,
+      "fadeIn": 0.06,
+      "fadeOut": 0.08,
+      "pan": 0.35,
+      "lowpass": 3850,
+      "space": "hall",
+      "reverb": 0.28
+    },
+    {
+      "id": "reply-2",
+      "src": "switch.wav",
+      "follow": "reply",
+      "offset": 4.372,
+      "length": 0.28,
+      "gain": 1.701,
+      "fadeIn": 0.06,
+      "fadeOut": 0.08,
+      "pan": 0.35,
+      "lowpass": 3850,
+      "space": "hall",
+      "reverb": 0.28
+    },
+    {
+      "id": "reply-3",
+      "src": "switch.wav",
+      "follow": "reply",
+      "offset": 4.914,
+      "length": 0.28,
+      "gain": 2.378,
+      "fadeIn": 0.06,
+      "fadeOut": 0.08,
+      "pan": 0.35,
+      "lowpass": 3850,
+      "space": "hall",
+      "reverb": 0.28
+    }
+  ],
+  "post": {
+    "bloom": {
+      "intensity": 0.52,
+      "threshold": 0.78,
+      "levels": 6
+    }
+  }
+}

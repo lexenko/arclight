@@ -1,0 +1,16 @@
+{
+  "name": "The Reply",
+  "size": [
+    1536,
+    656
+  ],
+  "fps": 24,
+  "scenes": [
+    "main"
+  ],
+  "theme": {
+    "bg": "#151522",
+    "fg": "#f8f5ee",
+    "accent": "#ffa053"
+  }
+}

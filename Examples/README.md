@@ -1,49 +1,55 @@
-# Arclight examples for illustration, motion graphics and 3D animation
+# Editable examples
 
-Eleven editable Arclight projects. Each folder contains a project file and scene JSON. Some also include vector symbol packs or local media. Copy the whole folder to keep those assets together.
+## The Reply
 
-## Start with the artwork
+[![Two windows exchange flashes across a snowy courtyard](../docs/assets/demo.gif)](reply.arclight)
 
-| Project | Try this edit |
+What changes if the other window answers almost immediately?
+
+1. [Download the repository ZIP](https://github.com/xndrpr/arclight/archive/refs/heads/main.zip) and unzip it, or use your local checkout.
+   Copy [`Examples/reply.arclight`](reply.arclight) to your Movies folder. Keep the whole folder together.
+2. In Arclight, choose **File → Open** and select the copy. Press **Space**. Listen for the distant train and two sets of clicks.
+3. Expand **Far facade** in the timeline. Drag the middle of the **Reply** layer 30 frames to the left.
+   At 24 fps, that moves the start from 3.875 to 2.625 seconds. Play it again.
+
+The shot uses 6.5 seconds of moving footage from [*Is Anybody There?*](../docs/film/is-anybody-there.mp4).
+The window lights and sound cues were rebuilt for this exercise. **Near facade** and **Far facade** hold the motion
+of the two buildings. **Call** and **Reply** animate the lights. The three **Reply** clicks use [Follow](../docs/editing-preview.md#tune-a-cue)
+so they move with the layer. Moving an individual opacity keyframe leaves the clicks in place.
+
+The train and switch are CC0 recordings by [Oneirophile](https://freesound.org/people/Oneirophile/sounds/141835/) and
+[Crinkem](https://freesound.org/people/Crinkem/sounds/496330/) from [Arclight’s Foley collection](../Prompts/Practice/Library/Foley/README.md).
+
+## Technique studies
+
+Each project works offline. Open a copy and try one change.
+
+| Project | Try this |
 | --- | --- |
-| [Night Watch](night-watch.arclight) · [Frame](../docs/assets/example-night-watch.jpg) | Move the `cutter` group to reposition the whole sailboat. The beam, birds, sky and reflections have independent keyframes. |
-| [Alpes](social-vertical.arclight) · [Frame](../docs/assets/example-social-vertical.jpg) | Scrub to 3.8 seconds for the train crossing. Change `alpineRed`, `pine` or `snow` in the theme to recolour the poster. |
-| [Still Life](still-life.arclight) · [Frame](../docs/assets/example-still-life.jpg) | Rotate the 3D rangefinder, change its light direction, or edit the two title layers. |
+| [Kinetic type](kinetic-type.arclight) | Change a word reveal to a character reveal and adjust the easing. |
+| [Data bars](data-bars.arclight) | Scrub the ridership chart and compare the counter with the growing bars. |
+| [Spotlight crowd](spotlight-crowd.arclight) | Follow the counter as lights sweep through the crowd. Change the camera move. |
+| [Logo sting](logo-sting.arclight) | Retime the camera push and light flashes separately. |
+| [Lower third](lower-third.arclight) | Hide the backdrop and export a transparent ProRes overlay. |
+| [Quote card](quote-card.arclight) | Adjust a line mask to change when the text appears. |
+| [Three steps](three-steps-light.arclight) | Retime the connectors between cards. |
+| [Studio room](studio-room.arclight) | Move the spotlight and change the depth of field. |
+| [Night Watch](night-watch.arclight) | Move the `cutter` group to reposition the sailboat. |
+| [Alpes](social-vertical.arclight) | Change a theme colour or [add sound to the train crossing](../docs/sound-design.md). |
+| [Still Life](still-life.arclight) | Rotate the rangefinder model and adjust its lighting. |
 
-The camera in Still Life is [Camera 01](https://polyhaven.com/a/Camera_01) by Rajil Jose Macatangay, from [Poly Haven’s CC0 collection](https://polyhaven.com/license). The 1K glTF and textures are bundled as a single GLB. The loose strap and the transmissive glass surface are omitted from the visible model so you can see the lens assembly. The model needs no network connection.
-
-## Sound design exercise
-
-[Add sound to the Alpes railway poster](../docs/sound-design.md). Start with the silent animation and build a train pass with separate layers for distance, rhythm and ambience.
-
-## More techniques
-
-| Example | What it shows |
-| --- | --- |
-| [kinetic-type](kinetic-type.arclight) · [Frame](../docs/assets/example-kinetic-type.jpg) | A red, black and white type manifesto: char, word and line reveals, full-frame slab wipes, spring and bezier easing (Brutalist). |
-| [data-bars](data-bars.arclight) · [Frame](../docs/assets/example-data-bars.png) | A ridership report: a counting headline, a percentage delta and six bars growing from a baseline with counting labels (Midnight). |
-| [spotlight-crowd](spotlight-crowd.arclight) · [Frame](../docs/assets/example-spotlight-crowd.jpg) | A 3D crowd where exactly 38% light up in a cascade, with fog, depth of field, a camera dolly and a counter that follows the lights (Ember). |
-| `quote-card` | A magazine-style quote card with masked line reveals, hairline rules drawn on and a slow push-in (Editorial). |
-| `lower-third` | A broadcast name and role over a bokeh backdrop; hide the backdrop group to export a transparent ProRes overlay (Gruvbox). |
-| `logo-sting` | A five-second sting for a fictional brand: a custom symbol flies in in 3D, with a camera push, light flashes and a fade to black (Glacier). |
-| [three-steps-light](three-steps-light.arclight) · [Frame](../docs/assets/example-three-steps-light.png) | A light-theme explainer: three rounded cards spring in, connectors draw on and the last step gets a check (Pastel with Optima). |
-| [studio-room](studio-room.arclight) · [Frame](../docs/assets/example-studio-room.jpg) | An editorial 3D studio room (`box` with `inside: true`), warm amber spotlight pool, fog, depth-of-field camera move and non-overlapping 2D title beats. |
-
-The name in brackets is the theme preset the example uses. All fonts ship with macOS.
-
-## Open
-
-Open a folder in the editor with **File ▸ Open**, or connect an AI agent over MCP with
-`arclight mcp --project Examples/<name>.arclight`.
+Still Life includes a GLB adapted from [Camera 01](https://polyhaven.com/a/Camera_01) by Rajil Jose Macatangay
+([CC0](https://polyhaven.com/license)). The loose strap and transmissive glass are omitted to show the lens assembly.
 
 ## Render from the command line
 
+From the repository root with the app installed in `/Applications`, run these commands. Choose a new output folder for each export.
+
 ```sh
-arclight validate Examples/night-watch.arclight
-arclight check Examples/night-watch.arclight
-arclight render Examples/night-watch.arclight --time 3.8 --out night-watch.png
-arclight render Examples/social-vertical.arclight --time 3.8 --out alpes.png
-arclight export Examples/still-life.arclight --format mp4 --out exports/
+app=/Applications/Arclight.app/Contents/MacOS/arclight
+"$app" validate Examples/reply.arclight
+"$app" check Examples/reply.arclight
+"$app" export Examples/reply.arclight --format mp4 --out exports/reply/
 ```
 
-Copy an example before editing it if you want to keep the original.
+[Command line reference](../docs/projects.md) · [Connect an agent](../docs/agents.md#connect-an-ai-agent)

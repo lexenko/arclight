@@ -283,10 +283,9 @@ bottom of the shape stands on the floor):
 
 ## README images
 
-Every image in `docs/assets/` (except the logo) is generated from the examples by `Scripts/screenshots.sh`, so they
-never go stale. The lists of what to capture are at the top of the script. It runs only the off-screen
-`snapshot`, `render` and `export` commands, with an empty home folder. Use `--out DIR` to compare before you commit,
-and look at every image: they are the first thing people see.
+Run `Scripts/screenshots.sh --out DIR` to preview the example stills, editor captures and animated demo.
+Check the results before copying individual files into `docs/assets/`. The film and poster in `docs/film/`
+come from the finished production and are independent of the example renders.
 
 ## Pull requests
 

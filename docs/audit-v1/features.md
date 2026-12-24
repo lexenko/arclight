@@ -8,7 +8,7 @@ Product and workflow audit for 0.1.10 beta, revision `c94a5c2`. This appendix is
 
 **Make a short, editable motion graphic that survives another edit, another Mac and another export.** That is a testable promise to a creator who needs a lower third, a data explainer, a short product animation or a social cutaway. Let them bring their own art, keep timing and brand decisions, use an agent for a bounded change if they wish, and deliver from the same project again next month.
 
-This focus fits the [existing audiences](../../README.md#who-its-for) and [roadmap](../../ROADMAP.md). It leaves long-form editing, full vector illustration, a standalone stills suite and a general 3D production environment outside the v1 guarantee. Keep editable stills and transparent overlays central to Motion. A creator can use those today without adopting a second workspace.
+This focus fits the [existing audiences](https://github.com/xndrpr/arclight/blob/c94a5c2953a1e6500cec4b87d2b4f7d2bd41656f/README.md#who-its-for) and [roadmap](../../ROADMAP.md). It leaves long-form editing, full vector illustration, a standalone stills suite and a general 3D production environment outside the v1 guarantee. Keep editable stills and transparent overlays central to Motion. A creator can use those today without adopting a second workspace.
 
 ### What is already valuable
 
@@ -76,7 +76,7 @@ The clean copier also includes all eligible fonts and symbol packs and omits the
 
 ### F06 · P0 · Give AI recovery an honest scope · High
 
-[The README promises one-click reversal](../../README.md#features) for every agent call. [Activity](../../Sources/ArclightEditor/Activity/ActivityRow.swift#L88-L97) requires a successful write with a scene and a previous revision. A new scene has no previous revision. [Chat checkpoints](../../Sources/ArclightEditor/AI/Chat/Document+Chat.swift#L46-L70) contain existing scene IDs and revision numbers. They skip newly created scenes, deleted scenes, project settings, artboards and media. They can also restore *later manual edits* to older snapshots, even on scenes the agent never touched. That is timeline rollback, which the [confirmation](../../Sources/ArclightEditor/AI/Chat/ChatRows.swift#L186-L204) partly describes.
+[The README promises one-click reversal](https://github.com/xndrpr/arclight/blob/c94a5c2953a1e6500cec4b87d2b4f7d2bd41656f/README.md#features) for every agent call. [Activity](../../Sources/ArclightEditor/Activity/ActivityRow.swift#L88-L97) requires a successful write with a scene and a previous revision. A new scene has no previous revision. [Chat checkpoints](../../Sources/ArclightEditor/AI/Chat/Document+Chat.swift#L46-L70) contain existing scene IDs and revision numbers. They skip newly created scenes, deleted scenes, project settings, artboards and media. They can also restore *later manual edits* to older snapshots, even on scenes the agent never touched. That is timeline rollback, which the [confirmation](../../Sources/ArclightEditor/AI/Chat/ChatRows.swift#L186-L204) partly describes.
 
 The bigger problem is the result. An empty set from an unsuccessful or inapplicable restore [can become “Nothing had changed”](../../Sources/ArclightEditor/AI/Chat/ChatController+History.swift#L5-L16). Restoring the open scene [can fail to save](../../Sources/ArclightEditor/Shared/Document+Persistence.swift#L201-L208) and still append it to the success list.
 

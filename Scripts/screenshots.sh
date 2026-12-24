@@ -1,5 +1,5 @@
 #!/bin/bash
-# Regenerates every README image and the demo clip in docs/assets/ from the example projects, so they never go stale.
+# Renders the editor, example stills and a looping preview. The film and its poster are separate.
 #
 #   Scripts/screenshots.sh              build the CLI (release) and regenerate everything
 #   Scripts/screenshots.sh --only demo  regenerate one group: snapshots, stills, demo
@@ -25,6 +25,7 @@ EDITOR_TIME="3.8"
 
 # Editor UI snapshots: "<output file>|<project, empty for EDITOR_PROJECT>|<snapshot arguments>".
 SNAPSHOTS=(
+  "reply-editor.jpg|reply|--size 1640x1110 --theme dark --time 1.75 --select call --setup soundsH:32"
   "hero.jpg||--size 1600x1000 --theme dark --time $EDITOR_TIME --select $EDITOR_SELECT"
   "ai-panel.jpg|spotlight-crowd|--size 1600x1000 --theme dark --time 7 --setup ai,agent:editing"
   "editor-light.jpg|still-life|--size 1600x1000 --theme light --time 3.8 --select rangefinder"
@@ -52,10 +53,10 @@ JPEG_QUALITY="88"
 
 # The demo clip: a looping GIF (frames via `arclight render`, assembled with ImageIO) for the README, and optionally
 # an MP4 of the same scene (via `arclight export`; off by default because it is large).
-DEMO_PROJECT="still-life"
+DEMO_PROJECT="reply"
 DEMO_SCENE=""          # empty: the first scene
-DEMO_GIF_FPS="10"
-DEMO_GIF_SCALE="0.28"
+DEMO_GIF_FPS="8"
+DEMO_GIF_SCALE="0.375"
 DEMO_GIF_MAX_SECONDS="8"
 DEMO_MP4="${DEMO_MP4:-0}"   # DEMO_MP4=1 Scripts/screenshots.sh --only demo  also writes demo.mp4
 DEMO_MP4_SCALE="0.5"

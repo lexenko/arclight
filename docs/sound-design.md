@@ -89,7 +89,7 @@ Use recordings you own or have permission to use. Keep each sound on a separate 
 | Around 4 s | The carriages fill the bridge | Let the rhythm peak. Mute the rumble briefly to hear what it contributes. |
 | 4–8 s | The train clears the right edge | Fade the wheels into the distance. Leave the ambience audible after the last carriage disappears. |
 
-With built-in chat or an [MCP agent](../README.md#connect-an-ai-agent), try a first pass without network search.
+With built-in chat or an [MCP agent](agents.md#connect-an-ai-agent), try a first pass without network search.
 
 > Watch the train in Alpes. Make the distance change as it crosses. Use only the project's own sounds and the bundled recordings. Leave the picture untouched and each cue editable. Skip music and narration.
 
