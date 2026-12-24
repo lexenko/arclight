@@ -12,7 +12,7 @@ What changes if the other window answers almost immediately?
 3. Expand **Far facade** in the timeline. Drag the middle of the **Reply** layer 30 frames to the left.
    At 24 fps, that moves the start from 3.875 to 2.625 seconds. Play it again.
 
-The shot uses 6.5 seconds of moving footage from [*Is Anybody There?*](https://raw.githubusercontent.com/xndrpr/arclight/main/docs/film/is-anybody-there.mp4).
+The shot uses 6.5 seconds of moving footage from [*Is Anybody There?*](https://cdn.jsdelivr.net/gh/xndrpr/arclight@7ab07f6d625123657daa417f8c1cf1e7bdb4afad/docs/film/is-anybody-there.mp4).
 The window lights and sound cues were rebuilt for this exercise. **Near facade** and **Far facade** hold the motion
 of the two buildings. **Call** and **Reply** animate the lights. The three **Reply** clicks use [Follow](../docs/editing-preview.md#tune-a-cue)
 so they move with the layer. Moving an individual opacity keyframe leaves the clicks in place.

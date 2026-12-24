@@ -3,9 +3,14 @@
 <p align="center">Motion design and sound in one native Mac editor. Work by hand or with an AI agent.</p>
 <p align="center"><a href="https://github.com/xndrpr/arclight/releases/tag/v0.2.0-rc.1">Download for Mac</a> · <a href="#try-the-edit">Try the edit</a> · <a href="docs/agents.md">Connect an agent</a></p>
 
-[![A flock of birds crosses the red sky between rooftop antennas. Download Is Anybody There?](docs/film/rooftops.jpg)](https://raw.githubusercontent.com/xndrpr/arclight/main/docs/film/is-anybody-there.mp4)
+<a href="https://cdn.jsdelivr.net/gh/xndrpr/arclight@7ab07f6d625123657daa417f8c1cf1e7bdb4afad/docs/film/is-anybody-there.mp4">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/film/rooftops.jpg">
+    <img src="docs/film/preview.webp" width="100%" alt="Watch Is Anybody There? Birds cross the rooftops at dusk and a single window lights up.">
+  </picture>
+</a>
 
-<p align="center"><strong>Is Anybody There?</strong> &nbsp;·&nbsp; <a href="https://raw.githubusercontent.com/xndrpr/arclight/main/docs/film/is-anybody-there.mp4">Download the film with sound</a> &nbsp;·&nbsp; 1:38 &nbsp;·&nbsp; MP4, 16 MB</p>
+<p align="center"><strong>Is Anybody There?</strong> · <a href="https://cdn.jsdelivr.net/gh/xndrpr/arclight@7ab07f6d625123657daa417f8c1cf1e7bdb4afad/docs/film/is-anybody-there.mp4">Watch with sound</a> (1:38) · <a href="https://raw.githubusercontent.com/xndrpr/arclight/main/docs/film/is-anybody-there.mp4">Download MP4</a> (16 MB)</p>
 
 > can you make a city feel lonely without showing anyone?
 
