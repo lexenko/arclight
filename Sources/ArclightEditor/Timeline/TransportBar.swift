@@ -20,9 +20,8 @@ struct TransportBar: View {
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .clipped()
         .onAppear {
-            AudioPlayback.attach(doc); SceneAudio.warm(doc.scene, assets: doc.assets)
+            AudioPlayback.attach(doc)
         }
-        .onChange(of: doc.scene.id) { _, _ in SceneAudio.warm(doc.scene, assets: doc.assets) }
     }
 
     private func bar(_ d: Density) -> some View {

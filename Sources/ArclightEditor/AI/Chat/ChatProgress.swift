@@ -5,6 +5,8 @@ enum ChatToolNames {
     static let names: [String: (doing: String, done: String)] = [
         "exec": ("Running a Codex tool", "Ran a Codex tool"),
         "web_search": ("Searching the web", "Searched the web"),
+        "read_page": ("Reading a web page", "Read a web page"),
+        "review_cut": ("Checking the edit and mix", "Checked the edit and mix"),
         "web_fetch": ("Reading a web page", "Read a web page"),
         "code_execution": ("Sorting the search results", "Sorted the search results"),
         "library_search": ("Looking in the free asset library", "Looked in the free asset library"),

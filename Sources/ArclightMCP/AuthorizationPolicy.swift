@@ -5,6 +5,7 @@ import Foundation
 /// A new decision for each invocation. No authority comes from tool arguments or client identity.
 struct AuthorizationPolicy: Sendable {
     enum Capability: String, Sendable {
+        case webpage = "Read this public page and share its text with the model?"
         case referenceUpload = "Allow upload of reference images?"
         case audioReview = "Allow upload of this audio excerpt for review?"
         case paid = "Allow a paid fal.ai request?"

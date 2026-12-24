@@ -247,12 +247,12 @@ extension EditorDocumentTests {
         ref.gain = 0.6
         let clip = AudioClip(ref, fileDuration: 0.008, sceneDuration: 3)
         #expect(clip.envelope(at: 1) == 0)
-        #expect(AudioPlayback.scheduledGain(clip, at: 1) == 0.6)
-        #expect(AudioPlayback.scheduledGain(clip, at: 1.02) == 0)
+        #expect(clip.envelope(at: 1.003) == 0.6)
+        #expect(clip.envelope(at: 1.02) == 0)
         ref.fadeIn = 0.004
         let fading = AudioClip(ref, fileDuration: 0.008, sceneDuration: 3)
-        #expect(AudioPlayback.scheduledGain(fading, at: 1) == 0)
-        #expect(AudioPlayback.scheduledGain(fading, at: 1.006) > 0)
+        #expect(fading.envelope(at: 1) == 0)
+        #expect(fading.envelope(at: 1.006) > 0)
     }
 
     @Test func soundNotesKeepTheClickedClipAndTimeInOneDraft() throws {

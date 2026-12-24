@@ -13,7 +13,7 @@ extension MCPServer {
 
     private static let singleSheetLimit = 9
 
-    private func renderFramesTool() -> Tool {
+    func renderFramesTool() -> Tool {
         Tool(
             name: "render_frames",
             description:
@@ -407,7 +407,11 @@ extension MCPServer {
                 required: ["path"])
         ) { [unowned self] a in
             let s = try requireStore()
-            var src = URL(expandingPath: try a.str("path"))
+            let path = try a.str("path")
+            if path.contains("://") {
+                throw ToolError("Expected a local file. For a public HTTPS landing page use read_page.")
+            }
+            var src = URL(expandingPath: path)
             let inAssets = s.assetsURL.appendingPathComponent(try a.str("path"))
             if !FileManager.default.fileExists(atPath: src.path), try !a.str("path").contains("/"),
                 FileManager.default.fileExists(atPath: inAssets.path)

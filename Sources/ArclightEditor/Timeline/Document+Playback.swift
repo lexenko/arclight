@@ -6,6 +6,7 @@ extension EditorDocument {
     func tick() -> Double {
         guard playing else { return time }
         let now = CACurrentMediaTime()
+        if rate == 1 && preparingAudio { lastTick = now; return playTime }
         let step = PlaybackLoop.advance(
             playTime, by: (now - lastTick) * rate, duration: scene.duration, loop: loopEnabled, range: workArea)
         playTime = step.t

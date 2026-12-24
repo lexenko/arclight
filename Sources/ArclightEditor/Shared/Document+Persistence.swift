@@ -112,9 +112,12 @@ extension EditorDocument {
         guard savePending == nil, !inGesture, saveFailure == nil else { return }
         let time = Date()
         if scheduled && !force && time < retryReload { return }
-        let dirs = ["project.json", "scenes", "thumbnails"].map { Self.modified(url.appendingPathComponent($0)) }
+        let dirs = ["project.json", "scenes", "thumbnails", ProjectLayout.exports].map {
+            Self.modified(url.appendingPathComponent($0))
+        }
         if scheduled && !force && dirs == directoryStamps && time < nextScan && reloadFailure == nil { return }
         nextScan = time.addingTimeInterval(5)
+        defer { refreshExportStatus() }
         let now = fileStamps()
         guard force || now != stamps || reloadFailure != nil else { directoryStamps = dirs; return }
         do { try store.reload() } catch {

@@ -40,17 +40,24 @@ struct ChatEmptyState: View {
             }
             if chat.hasCredentials {
                 VStack(alignment: .leading, spacing: 8) {
-                    ThemedCheckbox("Direct the first cut in this chat", isOn: $chat.firstCut)
-                        .help("Skip creative checkpoints for this conversation.")
+                    AnimatedTabs(options: [true, false], selection: $chat.firstCut, fill: true) {
+                        $0 ? "Make it for me" : "Step by step"
+                    }
+                    Text(
+                        chat.firstCut
+                            ? "Describe the result. Arclight makes the creative decisions and builds a version you can play and edit."
+                            : "Review the plan, style and timing along the way. Choose when to pause in Chat & AI settings."
+                    )
+                    .font(UI.small).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
                     if chat.firstCut && chat.kind == .codex {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Optional for the first reply only").font(UI.small).foregroundStyle(UI.dim)
+                            Text("Optional permissions for the first reply").font(UI.small).foregroundStyle(UI.dim)
                             ThemedCheckbox(
                                 "Import images generated in this chat", isOn: $chat.firstCutPermissions.generatedImages)
                             ThemedCheckbox(
                                 "Send up to \(ChatController.listeningLimit) audio clips from one scene to Codex",
                                 isOn: $chat.firstCutPermissions.audioReview)
-                        }.padding(.leading, 18)
+                        }
                     }
                 }
                 .frame(maxWidth: 360, alignment: .leading)

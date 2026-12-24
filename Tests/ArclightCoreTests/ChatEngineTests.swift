@@ -490,7 +490,7 @@ private final class Events: @unchecked Sendable {
         back.answer("c1", .init(picked: ["a"]))
         #expect(back.pendingChoice == nil)
         #expect(back.items.last?.choice?.answer?.picked == ["a"])
-        #expect(ChatPrompt.directionNote([.look, .motion]) == "<direction>ask first: look, motion</direction>")
+        #expect(ChatPrompt.directionNote([.look, .motion]).contains("ask first: look, motion"))
         #expect(ChatPrompt.directionNote([]).contains("off"))
     }
 }

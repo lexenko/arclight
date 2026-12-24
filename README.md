@@ -41,9 +41,9 @@ or [build from source](docs/install.md#build-and-install-it-yourself). Back up o
 The project works offline. You can also ask the [in-app assistant](docs/agents.md) or an [MCP agent](docs/agents.md#connect-an-ai-agent)
 to make the edit. You can change every keyframe and sound cue afterwards.
 
-## Direct a first cut
+## Make your first video
 
-Open a new chat, choose **Direct the first cut in this chat** and describe the film. Ask for an export if you want a movie file. The agent can plan, animate, check the result and revise it while you keep the individual layers and sound cues. [See permissions and model requirements](docs/agents.md#let-the-agent-direct-a-first-cut).
+Describe your film in a new chat. **Make it for me** lets Arclight take creative decisions through the first playable edit. Choose **Step by step** to review choices along the way. Ask for an export if you want a movie file. The agent can plan, animate, check the result and revise it while you keep the individual layers and sound cues. [See permissions and model requirements](docs/agents.md#let-the-agent-direct-a-first-cut).
 
 Making a series? Pause on a representative frame and choose **Chat → … → Visual style → Save as style…**.
 Select it under **Series style** in the next project's creation window. Each episode gets its own copy of the look.

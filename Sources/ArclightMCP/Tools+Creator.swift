@@ -135,6 +135,8 @@ extension MCPServer {
             if let yt = ReferenceAnalyzer.youtubeID(src) {
                 let data = try blocking { try await ReferenceAnalyzer.fetchYouTubeThumbnail(yt) }
                 name = try AssetWriter.writeImage(data, name: "ref-\(yt).jpg", to: s).src
+            } else if src.contains("://") {
+                throw ToolError("Expected a YouTube thumbnail or local file. Use read_page for a landing page.")
             } else if src.contains("/") {
                 name = try s.importAsset(from: authorization.externalFile(URL(expandingPath: src), in: s))
             } else {

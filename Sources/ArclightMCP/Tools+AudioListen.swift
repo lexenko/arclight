@@ -36,7 +36,7 @@ extension MCPServer {
         Tool(
             name: "audio_listen",
             description:
-                "Hear up to 15s as mono WAV in this chat. Give phrase (try a bundled voice with notes or texture without editing), take (local Foley id) or scene (mastered mix). Default mix includes printed parts. Use windows for several moments in one request. Foley solo EXCLUDES sound_phrase. Project audio requires explicit permission. Use mix_check for levels.",
+                "Hear up to 15s as mono WAV in this chat. Give phrase (try a bundled voice with notes or texture without editing), take (bundled recording id) or scene (mastered mix). Default mix includes printed parts. Use windows for several moments in one request. Foley solo EXCLUDES sound_phrase. Project audio requires explicit permission. Use mix_check for levels.",
             schema: schema([
                 "omit": Self.omitSounds,
                 "compare": prop(
@@ -108,10 +108,10 @@ extension MCPServer {
                 clip = try AudioReviewPreparer.excerpt(audio, label: label, start: start, duration: duration)
             case (let id?, nil, nil):
                 guard args["omit"] == nil else { throw ToolError("omit requires a scene.") }
-                guard let take = Foley.recordings.first(where: { $0.id == id }) else {
+                guard let take = Music.find(id)?.asset ?? Foley.recordings.first(where: { $0.id == id })?.asset else {
                     throw ToolError("Use a local id from sound_search.")
                 }
-                clip = try AudioReviewPreparer.prepareAsset(url: take.asset, src: id, start: start, duration: duration)
+                clip = try AudioReviewPreparer.prepareAsset(url: take, src: id, start: start, duration: duration)
             case (nil, let id?, nil):
                 let store = try requireStore()
                 let scene = try Self.auditionScene(store.scene(id), omitting: args["omit"])

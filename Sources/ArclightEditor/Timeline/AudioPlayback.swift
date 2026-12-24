@@ -2,192 +2,192 @@ import AVFoundation
 import ArclightCore
 import QuartzCore
 
+/// Prepare one sample-accurate monitor mix per edit. Transport changes only
+/// seek the prepared file. Never build an audio graph on a display tick.
 final class AudioPlayback {
-    private static let players = NSMapTable<EditorDocument, AudioPlayback>.weakToStrongObjects()
-
     static func attach(_ doc: EditorDocument) {
-        if players.object(forKey: doc) != nil { return }
-        players.setObject(AudioPlayback(doc: doc), forKey: doc)
+        if doc.audioPlayback == nil { doc.audioPlayback = AudioPlayback(doc) }
     }
 
     static func audition(_ doc: EditorDocument) {
-        guard doc.scrubAudio, !doc.playing, doc.monitorVolume > 0,
-            let output = players.object(forKey: doc), !doc.monitoredClips.isEmpty
-        else { return }
-        let now = CACurrentMediaTime()
-        guard now - output.lastScrub > 0.055 else { return }
-        output.lastScrub = now
-        output.stop()
-        output.start(scrubAt: doc.time)
-    }
-    private var lastScrub = 0.0
-
-    private struct PlaybackState: Equatable {
-        let clips: [AudioRef]
-        let duration: Double
+        guard doc.scrubAudio, !doc.playing, doc.monitorVolume > 0, let output = doc.audioPlayback else { return }
+        output.scrub()
     }
 
-    private final class Voice {
-        let player = AVAudioPlayerNode()
-        var file: AVAudioFile?
-        var fileKey: String?
-        var ref: AudioRef?
-        var connected = false
+    struct Input: Equatable {
+        let scene: Scene
+        let stamps: [Double]
+
+        init(_ source: Scene, solo: String?, assets: URL) {
+            var s = Scene(id: source.id, duration: source.duration)
+            s.loudness = source.loudness
+            if let solo, let ref = solo == EditorDocument.sceneAudioId ? source.audio : source.sound(solo) {
+                var audible = ref
+                audible.mute = nil
+                if solo == EditorDocument.sceneAudioId { s.audio = audible } else { s.sounds = [audible] }
+            } else {
+                s.audio = source.audio
+                s.sounds = source.arrangedSounds
+            }
+            scene = s
+            stamps = Set(s.audibleClips.map(\.src)).sorted().map {
+                FileStamp.of(AssetPath.url($0, assets: assets).path)
+            }
+        }
+        func render(assets: URL) throws -> (file: ProjectMix, missing: Bool) {
+            let result = SceneMix.render(scene, assets: assets, retainStems: false)
+            return (
+                try ProjectMix(SceneMix.master(result.mix, loudness: scene.loudness), includePeaks: false),
+                !result.missing.isEmpty
+            )
+        }
     }
 
     private weak var doc: EditorDocument?
-    private let engine = AVAudioEngine()
-    private let limiter = AVAudioUnitEffect(
-        audioComponentDescription: AudioComponentDescription(
-            componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter,
-            componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
-    private var speech: [ClosedRange<Double>] = []
-    private var voices: [Voice] = []
     private var watches: [AnyObject] = []
+    private var input: Input?
+    private var mix: ProjectMix?
+    private var player: AVAudioPlayer?
+    private var stream: StreamingMonitor?
+    private enum Prepared {
+        case mixed(ProjectMix, AVAudioPlayer, Bool)
+        case streaming(StreamingMonitor)
+    }
     private var timer: Timer?
-    private var anchorT = 0.0, anchorHost = 0.0
-    private var running = false
+    private var lastScrub = 0.0
+    private var pendingScrub = false
+    private static let queue = DispatchQueue(label: "arclight.monitor", qos: .userInitiated)
+    private var work: DispatchWorkItem?
+    private var generation = 0
 
-    private init(doc: EditorDocument) {
+    private init(_ doc: EditorDocument) {
         self.doc = doc
-        let out = engine.outputNode.inputFormat(forBus: 0)
-        if out.sampleRate > 0, out.channelCount == 2 {
-            engine.attach(limiter)
-            engine.connect(engine.mainMixerNode, to: limiter, format: out)
-            engine.connect(limiter, to: engine.outputNode, format: out)
-        }
         watches = [
-            Watch({ [weak doc] in doc?.playing }) { [weak self] in self?.sync(restart: false) },
-            Watch({ [weak doc] in doc?.rate }) { [weak self] in self?.sync(restart: true) },
-            Watch({ [weak doc] in doc.map { PlaybackState(clips: $0.monitoredClips, duration: $0.scene.duration) } }
-            ) {
-                [weak self] in self?.sync(restart: true)
+            Watch({ [weak doc] in doc?.playing }) { [weak self] in self?.sync() },
+            Watch({ [weak doc] in doc?.rate }) { [weak self] in self?.sync() },
+            Watch({ [weak doc] in doc.map { Input($0.scene, solo: $0.soloSound, assets: $0.assets) } }) {
+                [weak self] in self?.sync()
             },
-            Watch({ [weak doc] in doc?.workArea }) { [weak self] in self?.sync(restart: true) },
         ]
+        sync()
     }
 
-    deinit {
-        timer?.invalidate()
-        for v in voices { v.player.stop() }
-        engine.stop()
+    deinit { work?.cancel(); timer?.invalidate() }
+
+    private func sync() {
+        guard let doc else { return }
+        stop()
+        pendingScrub = false
+        let next = Input(doc.scene, solo: doc.soloSound, assets: doc.assets)
+        if next != input {
+            generation += 1
+            work?.cancel()
+            work = nil
+            stream = nil
+            player = nil
+            mix = nil
+            input = next
+            doc.preparingAudio = false
+        }
+        guard !next.scene.audibleClips.isEmpty else { return }
+        if player != nil || stream != nil {
+            play()
+        } else if work == nil && (doc.playing || next.scene.duration <= 180) {
+            prepare(next)
+        }
     }
 
-    private var shouldPlay: Bool {
-        guard let doc, doc.playing, doc.rate == 1, !doc.monitoredClips.isEmpty else { return false }
-        return true
-    }
-
-    private func sync(restart: Bool) {
-        if shouldPlay {
-            if !running || restart { start() }
-        } else if running {
-            stop()
+    private func prepare(_ next: Input) {
+        guard let doc else { return }
+        doc.preparingAudio = true
+        let assets = doc.assets, token = generation
+        let job = DispatchWorkItem { [weak self] in
+            let result = Result<Prepared, Error> {
+                if next.scene.duration > 180 {
+                    return .streaming(StreamingMonitor(scene: next.scene, assets: assets))
+                }
+                let (file, missing) = try next.render(assets: assets)
+                let player = try AVAudioPlayer(contentsOf: file.url)
+                player.prepareToPlay()
+                return .mixed(file, player, missing)
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, token == self.generation, let doc = self.doc else { return }
+                self.work = nil
+                doc.preparingAudio = false
+                if doc.playing && doc.rate == 1 { doc.lastTick = CACurrentMediaTime() }
+                do {
+                    let missing: Bool
+                    switch try result.get() {
+                    case .mixed(let file, let player, let failed):
+                        self.mix = file
+                        self.player = player
+                        missing = failed
+                    case .streaming(let stream):
+                        self.stream = stream
+                        missing = stream.missing
+                    }
+                    if missing { doc.flash("Some audio files could not be read") }
+                    if self.pendingScrub && !doc.playing { self.scrub() } else { self.play() }
+                } catch {
+                    doc.flash("Could not prepare audio · \(error.localizedDescription)")
+                }
+            }
         }
-    }
-
-    private func load(_ v: Voice, _ ref: AudioRef) -> AVAudioFile? {
-        guard let doc else { return nil }
-        let url = SceneAudio.url(ref, assets: doc.assets)
-        let stamp = FileStamp.of(url.path)
-        let key = "\(url.path)|\(stamp)"
-        v.ref = ref
-        if key == v.fileKey, let f = v.file { return f }
-        v.player.stop()
-        v.file = try? AVAudioFile(forReading: url)
-        v.fileKey = key
-        if let f = v.file {
-            if v.connected { engine.disconnectNodeOutput(v.player) }
-            engine.connect(v.player, to: engine.mainMixerNode, format: f.processingFormat)
-            v.connected = true
-        }
-        return v.file
-    }
-
-    private func clip(_ v: Voice) -> AudioClip? {
-        guard let doc, let f = v.file, let ref = v.ref else { return nil }
-        let isReference = ref == doc.scene.audio
-        return AudioClip(
-            ref, fileDuration: Double(f.length) / f.processingFormat.sampleRate, sceneDuration: doc.scene.duration,
-            speech: isReference ? [] : speech)
-    }
-
-    private func start(scrubAt: Double? = nil) {
-        guard let doc else { stop(); return }
-        let clips = doc.monitoredClips
-        guard !clips.isEmpty else { stop(); return }
-        for v in voices { v.player.stop() }
-        while voices.count < clips.count {
-            let v = Voice()
-            engine.attach(v.player)
-            voices.append(v)
-        }
-        while voices.count > clips.count {
-            let v = voices.removeLast()
-            v.player.stop()
-            engine.detach(v.player)
-        }
-        for (v, ref) in zip(voices, clips) { _ = load(v, ref) }
-        speech = SceneAudio.speech(doc.scene, assets: doc.assets)
-        guard voices.contains(where: { $0.file != nil }) else { stop(); return }
-        if !engine.isRunning {
-            engine.prepare()
-            do { try engine.start() } catch { running = false; return }
-        }
-        engine.mainMixerNode.outputVolume = doc.monitorVolume
-        let t = scrubAt ?? doc.playTime
-        let until: Double
-        if scrubAt != nil {
-            until = min(doc.scene.duration, t + 0.085)
-        } else {
-            until = doc.workArea.map { min($0.upperBound, doc.scene.duration) } ?? doc.scene.duration
-            anchorT = t; anchorHost = CACurrentMediaTime()
-            running = true
-            startTimer()
-        }
-        let now = mach_absolute_time()
-        for v in voices {
-            guard let f = v.file, let c = clip(v), let seg = c.segment(from: t, until: until),
-                let fr = AudioClip.frames(seg, sampleRate: f.processingFormat.sampleRate, fileFrames: f.length)
-            else { continue }
-            v.player.volume = Self.scheduledGain(c, at: t) * (scrubAt == nil ? 1 : 0.65)
-            v.player.pan = Float(c.pan)
-            v.player.scheduleSegment(f, startingFrame: fr.start, frameCount: AVAudioFrameCount(fr.count), at: nil)
-            let when = now + AVAudioTime.hostTime(forSeconds: seg.delay)
-            v.player.play(at: seg.delay > 0.001 ? AVAudioTime(hostTime: when) : nil)
-        }
+        work = job
+        Self.queue.asyncAfter(deadline: .now() + (doc.playing ? 0 : 0.08), execute: job)
     }
 
     private func stop() {
-        for v in voices { v.player.stop() }
-        running = false
-        timer?.invalidate(); timer = nil
+        timer?.invalidate()
+        timer = nil
+        player?.pause()
+        stream?.pause()
     }
 
-    private func startTimer() {
-        guard timer == nil else { return }
+    private func scrub() {
+        guard let doc, let input, !input.scene.audibleClips.isEmpty else { return }
+        guard player != nil || stream != nil else {
+            pendingScrub = true
+            if work == nil { prepare(input) }
+            return
+        }
+        let now = CACurrentMediaTime()
+        guard now - lastScrub > 0.055 else { return }
+        lastScrub = now
+        stop()
+        player?.volume = doc.monitorVolume * 0.65
+        player?.currentTime = doc.time
+        player?.play()
+        stream?.update(time: doc.time, volume: doc.monitorVolume * 0.65)
+        let end = Timer(timeInterval: 0.085, repeats: false) { [weak self] _ in self?.stop() }
+        timer = end
+        RunLoop.main.add(end, forMode: .common)
+    }
+
+    private func play() {
+        guard let doc, doc.playing, doc.rate == 1 else { return }
+        if let player {
+            player.volume = doc.monitorVolume
+            player.currentTime = doc.playTime
+            guard player.play() else { doc.flash("Could not start audio playback"); return }
+        }
+        stream?.update(time: doc.playTime, volume: doc.monitorVolume)
+        doc.lastTick = CACurrentMediaTime()
         let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.update() }
-        RunLoop.main.add(t, forMode: .common)
         timer = t
-    }
-
-    // The player is already scheduled on the audio clock. Silencing it before
-    // its start can erase a short transient until the next display tick.
-    static func scheduledGain(_ clip: AudioClip, at t: Double) -> Float {
-        Float(clip.envelope(at: max(clip.audibleStart, t)))
+        RunLoop.main.add(t, forMode: .common)
     }
 
     private func update() {
-        guard running, let doc else { return }
-        if doc.playing { _ = doc.tick() }
-        guard doc.playing else { return }
-        if engine.mainMixerNode.outputVolume != doc.monitorVolume {
-            engine.mainMixerNode.outputVolume = doc.monitorVolume
-        }
-        let expected = anchorT + (CACurrentMediaTime() - anchorHost)
-        if abs(doc.playTime - expected) > 0.06 { start(); return }
-        for v in voices {
-            if let c = clip(v) { v.player.volume = Self.scheduledGain(c, at: doc.playTime) }
+        guard let doc, doc.playing, doc.rate == 1 else { stop(); return }
+        let time = doc.tick()
+        guard doc.playing else { stop(); return }
+        guard let player else { stream?.update(time: time, volume: doc.monitorVolume); return }
+        if player.volume != doc.monitorVolume { player.volume = doc.monitorVolume }
+        if abs(time - player.currentTime) > 0.06 {
+            player.currentTime = time
+            if !player.isPlaying { player.play() }
         }
     }
 }

@@ -6,7 +6,7 @@ extension ChatController {
         get { transcript.firstCut == true }
         set {
             if !newValue { firstCutPermissions = FirstCutPermissions() }
-            transcript.firstCut = newValue ? true : nil
+            transcript.firstCut = newValue
             persist()
         }
     }
@@ -150,9 +150,12 @@ extension ChatController {
             ? backend : nil
         let editor = note()
         let established = editor?.hasEstablishedLook(style) == true
-        let stages = firstCut ? [] : ChatSettings.directionStages
+        let configured = ChatSettings.directionStages
+        let stages =
+            firstCut
+            ? [] : (transcript.firstCut == false && configured.isEmpty ? ChatChoice.Stage.direction : configured)
         let direction =
-            established && !firstCut && !ChatSettings.hasExplicitDirection
+            established && transcript.firstCut == nil && !ChatSettings.hasExplicitDirection
             ? "<direction>Continue the established style. Ask once at storyboard for a new batch, unless the user requests direct work or a new look.</direction>"
             : ChatPrompt.directionNote(stages)
         let current = TurnContext(

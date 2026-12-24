@@ -68,7 +68,10 @@ extension MCPServer {
         "eq": prop("array", "[low,mid,high] dB", extra: ["items": ["type": "number"]]),
         "automation": prop(
             "array", "[seconds,gain] pairs", extra: ["items": ["type": "array", "items": ["type": "number"]]]),
-        "level": prop("number", "dB relative to reference, or −16 LUFS if absent. Overrides gain."),
+        "level": prop(
+            "number",
+            "dB relative to the reference. Effects follow quieter background music when no reference is set. Otherwise −16 LUFS. Overrides gain."
+        ),
     ]
 
     static func with(place extra: [String: JSONValue]) -> [String: JSONValue] {
@@ -79,6 +82,31 @@ extension MCPServer {
         "gain", "fadeIn", "fadeOut", "length", "trim", "pitch", "rate", "lowpass", "highpass", "reverb", "space",
         "reverse", "pan", "duck", "mute", "eq", "automation", "role", "width", "minimumIntensity", "follow",
     ]
+
+    // Measure the existing bed once per edit. A short, bright accent should not
+    // inherit the delivery loudness target when the music is deliberately quiet.
+    func musicBaseline(in scene: Scene, assets: URL, range: Range<Int>) -> Double? {
+        for ref in scene.arrangedSounds where ref.role == "music" && ref.mute != true && !ref.src.isEmpty {
+            let url = SceneAudio.url(ref, assets: assets)
+            let stamp = FileStamp.of(url.path)
+            if let cached = lastBed, cached.ref == ref, cached.url == url, cached.stamp == stamp,
+                cached.duration == scene.duration
+            {
+                if cached.span.overlaps(range) { return cached.level }
+                continue
+            }
+            guard let duration = SceneAudio.info(url)?.duration, duration <= 180,
+                let file = try? Stereo.read(url),
+                let stem = SceneMix.stem(ref, file: file, duration: scene.duration),
+                stem.range.overlaps(range)
+            else { continue }
+            let level = Loudness.integrated(Loudness.kWeighted(stem.audio))
+            guard level > -70 else { continue }
+            lastBed = (url, stamp, ref, scene.duration, stem.range, level)
+            return level
+        }
+        return nil
+    }
 
     func place(_ asset: String, _ a: [String: JSONValue], store s: ProjectStore, defaultAs: String) throws -> [String] {
         var fields: [String: JSONValue] = ["src": .string(asset)]
@@ -112,8 +140,13 @@ extension MCPServer {
                 let l = Loudness.integrated(Loudness.kWeighted(stem.audio))
                 return l > -100 ? l : nil
             }
+        var bed: Double?
         if let lv = a["level"]?.double, let m = measured, m.momentaryMax > -100, mode != "audio" {
-            let g = pow(10, ((refLufs ?? -16) + lv - m.momentaryMax) / 20)
+            if refLufs == nil, candidate.role != "music", candidate.role != "voice", let slice {
+                bed = musicBaseline(in: scene, assets: s.assetsURL, range: slice.range)
+            }
+            let baseline = refLufs ?? min(-16, bed ?? -16)
+            let g = pow(10, (baseline + lv - m.momentaryMax) / 20)
             fields["gain"] = .number(min(4, max(0, g)).rounded(places: 3))
         }
         let op: JSONValue
@@ -152,6 +185,7 @@ extension MCPServer {
                     ? ": \(Format.number(d)) dB OVER the scene audio (\(Format.number(r.rounded(places: 1))) LUFS) — too loud for an effect under a voice"
                     : ": \(Format.number(-d)) dB under the scene audio (\(Format.number(r.rounded(places: 1))) LUFS)"
             }
+            if let bed { l += " · overlapping music \(Format.number(bed.rounded(places:1))) LUFS" }
             if g >= 3.99 { l += " (gain is at its limit of 4)" }
             lines.append(l + ". Run mix_check when the sound edits are done.")
         }
@@ -207,7 +241,7 @@ extension MCPServer {
         Tool(
             name: "sound_search",
             description:
-                "Find recordings by action or material. Empty query lists local Foley with contact times. Auto tries local before Openverse (remote query). Music searches online.",
+                "Find recordings by action or material. Empty query lists local Foley with contact times. Auto tries local before Openverse (remote query). Use kind music with empty query for included instrumental tracks.",
             schema: schema(
                 [
                     "query": prop("string", "English keywords or empty for offline catalog"),
@@ -240,7 +274,7 @@ extension MCPServer {
                     "nothing found for “\(q)”. Try a shorter action or material, list local recordings with an empty query, or leave space."
                 )
             }
-            if q.isEmpty, a["measure"]?.bool != true {
+            if q.isEmpty, kind != .music, a["measure"]?.bool != true {
                 return text(
                     items.map { item in
                         let point = item.contact.map { ", contact +\(Format.number($0))s" } ?? ""
@@ -289,6 +323,7 @@ extension MCPServer {
             let lib = soundLibrary
             let name = a["name"]?.string
             var placement = a
+            if Music.find(id) != nil && placement["role"] == nil { placement["role"] = "music" }
             if let when = a["contact_at"]?.double {
                 guard a["scene"]?.string != nil, a["at"] == nil, a["reverse"]?.bool != true,
                     let point = Foley.recordings.first(where: { $0.id == id })?.contact
@@ -311,7 +346,8 @@ extension MCPServer {
             ]
             if let events = r.item.events { lines.append("Take notes before trim and speed changes: " + events) }
             lines += try place(
-                r.asset, placement, store: s, defaultAs: a["role"]?.string == "music" ? "audio" : "sound")
+                r.asset, placement, store: s,
+                defaultAs: Music.find(id) == nil && a["role"]?.string == "music" ? "audio" : "sound")
             return text(lines.joined(separator: "\n"))
         }
     }

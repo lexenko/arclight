@@ -144,7 +144,7 @@ final class PlaybackCache {
     fileprivate var value: (key: ProjectMix.Key, mix: ProjectMix)?
 }
 
-private final class ProjectMix: Sendable {
+final class ProjectMix: Sendable {
     struct Key: Equatable, Sendable {
         var scenes: [Scene]
         var project: Project
@@ -158,9 +158,9 @@ private final class ProjectMix: Sendable {
     }
     let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
     let peaks: [Float]
-    init(_ stereo: Stereo) throws {
-        var bins = [Float](repeating: 0, count: min(8192, stereo.count))
-        for i in 0..<stereo.count {
+    init(_ stereo: Stereo, includePeaks: Bool = true) throws {
+        var bins = [Float](repeating: 0, count: includePeaks ? min(8192, stereo.count) : 0)
+        for i in 0..<(includePeaks ? stereo.count : 0) {
             let j = i * bins.count / stereo.count
             bins[j] = max(bins[j], abs(stereo.l[i]), abs(stereo.r[i]))
         }

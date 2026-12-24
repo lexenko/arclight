@@ -8,6 +8,14 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-24
+
+- **Scene playback.** Short scenes prepare one mix off the main thread using the export mixer. Seeking and looping reuse it. Scenes over three minutes stream only nearby clips.
+- **Make it for me** starts a playable edit without routine creative approvals. Choose **Step by step** for checkpoints. Existing conversations, explicit preferences and media permissions are preserved.
+- **Source material.** Approve reading a public HTTPS landing page in chat. The model receives bounded static text. No scripts or automatic redirects.
+- **Sound.** Three included instrumental recordings with timing notes. Effects can follow quieter music when there is no reference track. The agent can check the edited sequence, recurring effects and mix audition status with `review_cut`.
+- **Export.** A clock warns when a recognised movie predates project changes. Fixed literal hex opacity such as `#142033@0` in gradients.
+
 ## [0.2.0] - 2026-12-24
 
 Start with a blank canvas or [bring in a movie](docs/editing-preview.md). Watch the whole project across cuts, edit sound on the timeline and export the joined film. [Sound design](docs/sound-design.md) includes local recordings, spotting, editable effects, mix comparisons and optional listening for supported models.

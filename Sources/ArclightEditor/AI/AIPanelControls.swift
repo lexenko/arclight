@@ -140,13 +140,13 @@ struct AIPanelMoreMenu: View {
                         }
                         if Pref.chatEnabled {
                             PopoverMenuRow(
-                                title: "Direct the first cut", symbol: "film",
-                                trailing: doc.chat.firstCut ? "✓" : nil
+                                title: doc.chat.firstCut ? "Ask me step by step" : "Make it for me",
+                                symbol: "film"
                             ) {
                                 doc.chat.firstCut.toggle()
                                 menuPopover = false
                             }
-                            .help("Skip creative checkpoints for this chat. Permissions still apply.")
+                            .help("Change who makes creative decisions in this chat. Permissions still apply.")
                             PopoverMenuRow(
                                 title: "Open chats window", symbol: "macwindow.on.rectangle", trailing: "⇧⌘A"
                             ) {

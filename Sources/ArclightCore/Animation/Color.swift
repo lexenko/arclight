@@ -18,6 +18,11 @@ public struct RGBA: Hashable, Sendable {
         case .string(let s)?:
             if let n = named[s.lowercased()] { return n }
             guard s.hasPrefix("#") else { return nil }
+            if let (base, alpha) = Evaluator.alphaSuffix(s), !base.contains("@") {
+                guard var color = parse(.string(base)) else { return nil }
+                color.a = alpha
+                return color
+            }
             var hex = String(s.dropFirst())
             if hex.count == 3 || hex.count == 4 { hex = hex.map { "\($0)\($0)" }.joined() }
             guard hex.count == 6 || hex.count == 8, let x = UInt64(hex, radix: 16) else { return nil }

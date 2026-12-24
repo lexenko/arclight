@@ -18,6 +18,7 @@ public final class MCPServer {
     var audioProviderOverride: AudioProvider?
     var transcriptProviderOverride: TranscriptProvider?
     var soundBriefed = false
+    var lastBed: (url: URL, stamp: Double, ref: AudioRef, duration: Double, span: Range<Int>, level: Double)?
     let listeningConnection = UUID()
     // Only full-scene-mix excerpts returned in this connection. The client
     // may still be unable to play them. Never treat this as a quality verdict.

@@ -27,12 +27,13 @@ public struct SoundLibrary: Sendable {
 
         public var licenseName: String {
             let l = license.lowercased()
+            if l == "included" { return "Included recording" }
             if l == "cc0" { return "CC0" }
             if l == "pdm" { return "Public domain" }
             return "CC " + l.uppercased() + (licenseVersion.map { " \($0)" } ?? "")
         }
 
-        public var needsCredit: Bool { !["cc0", "pdm"].contains(license.lowercased()) }
+        public var needsCredit: Bool { !["cc0", "pdm", "included"].contains(license.lowercased()) }
 
         public var line: String {
             var s = "\(id) — \(title)"
@@ -69,6 +70,10 @@ public struct SoundLibrary: Sendable {
             return d >= (minSeconds ?? 0) && d <= (maxSeconds ?? .infinity)
         }
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if source != .online, kind == .music || (kind == .any && Self.words(term).contains("music")) {
+            let matches = Self.ranked(Music.allCases.map(Self.musicItem).filter(fits), query: term, requireAll: true)
+            if !matches.isEmpty { return Array(matches.prefix(limit)) }
+        }
         if source != .online, kind != .music {
             let local = Self.ranked(Foley.recordings.map(Self.localItem).filter(fits), query: term, requireAll: true)
             if !local.isEmpty { return Array(local.prefix(limit)) }
@@ -89,7 +94,7 @@ public struct SoundLibrary: Sendable {
         for r in results {
             guard let item = Self.item(r) else { continue }
             if commercial && !["cc0", "pdm", "by", "by-sa"].contains(item.license.lowercased()) { continue }
-            if fits(item), !item.id.hasPrefix("foley-") { out.append(item) }
+            if fits(item), !item.id.hasPrefix("foley-"), !item.id.hasPrefix("music-") { out.append(item) }
         }
         return Array(Self.ranked(out, query: term, requireAll: false).prefix(limit))
     }
@@ -119,6 +124,10 @@ public struct SoundLibrary: Sendable {
     }
 
     public func get(_ id: String) async throws -> Item {
+        if id.hasPrefix("music-") {
+            guard let track = Music.find(id) else { throw ImageAIError.failed("Unknown bundled music") }
+            return Self.musicItem(track)
+        }
         if id.hasPrefix("foley-") { return Self.localItem(try Self.recording(id)) }
         let v = try await json(
             api.appendingPathComponent("audio").appendingPathComponent(id).appendingPathComponent(""))
@@ -132,10 +141,10 @@ public struct SoundLibrary: Sendable {
         item: Item, asset: String
     ) {
         let item = try await get(id)
-        if id.hasPrefix("foley-") {
-            let row = try Self.recording(id)
+        if id.hasPrefix("foley-") || Music.find(id) != nil {
+            let url = try Music.find(id)?.asset ?? Self.recording(id).asset
             let asset = try AudioFiles.write(
-                Data(contentsOf: row.asset), base: AudioFiles.slug(name ?? id), store: store)
+                Data(contentsOf: url), base: AudioFiles.slug(name ?? id), store: store)
             AudioFiles.credit(store, asset: asset, line: item.credit)
             return (item, asset)
         }
@@ -152,6 +161,7 @@ public struct SoundLibrary: Sendable {
     }
 
     public func measure(_ item: Item) async throws -> AudioDescriptors {
+        if let track = Music.find(item.id) { return try AudioDescriptors.measure(track.asset) }
         if item.id.hasPrefix("foley-") { return try AudioDescriptors.measure(Self.recording(item.id).asset) }
         guard let u = URL(string: item.fileURL), u.scheme == "https" || u.scheme == "http" else {
             throw ImageAIError.failed("sound library: bad file URL")

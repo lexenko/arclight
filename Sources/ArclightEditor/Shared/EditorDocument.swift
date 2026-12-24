@@ -48,6 +48,8 @@ import QuartzCore
     var snapping = Pref.storedSnapping()
     var loopEnabled = true
     var workArea: ClosedRange<Double>?
+    @ObservationIgnored var audioPlayback: AudioPlayback?
+    var preparingAudio = false
     @ObservationIgnored let playbackCache = PlaybackCache()
     var overview: ProjectPlayback?
     var cinema = false

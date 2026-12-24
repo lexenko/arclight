@@ -71,6 +71,9 @@ import Foundation
     init(project: URL, transcript t: ChatTranscript = ChatTranscript()) {
         self.project = project
         transcript = t
+        if t.firstCut == nil, t.items.isEmpty, t.turns.isEmpty, t.cliSession == nil {
+            transcript.firstCut = !ChatSettings.hasExplicitDirection || ChatSettings.directionStages.isEmpty
+        }
         lastKind = t.turns.last(where: { $0.backend != nil })?.backend
         for i in transcript.items.indices
         where (transcript.items[i].kind == .tool || transcript.items[i].kind == .approval)

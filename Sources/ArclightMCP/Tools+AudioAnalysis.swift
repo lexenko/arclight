@@ -339,7 +339,7 @@ extension MCPServer {
         }
     }
 
-    private func listeningStatus(_ scene: Scene, project: URL) -> String {
+    func listeningStatus(_ scene: Scene, project: URL) -> String {
         guard tools.contains(where: { $0.name == "audio_listen" }) else {
             return "\nMeasurements only. This connection cannot audition audio."
         }

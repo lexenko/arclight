@@ -5,7 +5,7 @@ struct ChatSettingsView: View {
     @State private var backend = ChatSettings.backend
     @State private var model = ChatSettings.model
     @State private var effort = ChatSettings.effort
-    @State private var stages = Set(ChatSettings.directionStages)
+    @State private var stages = Set(ChatSettings.hasExplicitDirection ? ChatSettings.directionStages : [])
     @State private var web = ChatSettings.webSearch
     @State private var hermesPath = ChatSettings.acpPath
     @State private var hermesModel = ChatSettings.acpModel
@@ -284,12 +284,14 @@ struct ChatSettingsView: View {
         }
         Text("Higher effort thinks longer: better on big changes, slower and costlier on small ones.")
             .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
-        Text("When should chat ask for your input?").font(UI.font).foregroundStyle(UI.text).padding(.top, 6)
+        Text("Creative approvals in new chats").font(UI.font).foregroundStyle(UI.text).padding(.top, 6)
         ForEach(ChatChoice.Stage.direction, id: \.self) { st in
             ThemedCheckbox(question(st), isOn: binding(st))
         }
-        Text("Turn everything off to start building immediately. You can also say “just build it” for one request.")
-            .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
+        Text(
+            "Leave all off for Make it for me. Selecting a stage starts new chats in Step by step. You can switch in any chat."
+        )
+        .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
     }
 
     private func question(_ stage: ChatChoice.Stage) -> String {

@@ -105,8 +105,20 @@ struct TopBar: View {
             IconButton(symbol: "gearshape", help: "Settings (⌘,)") {
                 (NSApp.delegate as? AppDelegate)?.showSettings(nil)
             }
-            Button("Export", action: export).buttonStyle(PillButtonStyle(primary: true))
-                .help(doc.isThumbnail ? "Export thumbnails (⌘E)" : "Export video (⌘E)")
+            Button(action: export) {
+                if doc.exportJob.outdated != nil && !doc.isThumbnail {
+                    Label("Export", systemImage: "clock.badge.exclamationmark")
+                } else {
+                    Text("Export")
+                }
+            }.buttonStyle(PillButtonStyle(primary: true))
+                .help(
+                    doc.isThumbnail
+                        ? "Export thumbnails (⌘E)"
+                        : doc.exportJob.outdated.map { "\($0) predates project changes. Export an updated copy (⌘E)." }
+                            ?? "Export video (⌘E)"
+                )
+                .onChange(of: doc.scene.id, initial: true) { _, _ in doc.refreshExportStatus() }
                 .disabled(doc.isEmptyWorkspace)
         }
     }

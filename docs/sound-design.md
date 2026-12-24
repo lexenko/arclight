@@ -26,6 +26,12 @@ For a surface that changes as it moves, try this argument to `sound_phrase`. It 
 
 Keep distinct contacts in a separate part if they need to survive a change in texture.
 
+The offline library includes three finished instrumental tracks generated with Sound. Try
+`sound_search {"kind":"music","source":"local","query":""}` for the recordings and timing notes.
+**Fold** has spacious plucked phrases, **Distance** has a low pulse and **Stride** has a lively groove.
+Use `sound_import` with a scene and the returned ID to add an editable music clip. The voice track stays intact.
+These are existing recordings that work without a subscription or a plug-in in the editor.
+
 > Score this motion from scratch. Let the main gesture shape both the music and the sound effects. Keep the picture intact. Use only the built-in recordings and leave the parts editable.
 
 On a silent film, a general request for sound design leaves room for an original musical idea. Say “effects only” to keep music out. Existing tracks and project direction still matter.
@@ -102,7 +108,7 @@ Try removing one layer. Does the train still feel close to the viewer at the cro
 - `sound_search {"query":"","source":"local"}` browses included recordings. Use short English action or material terms to narrow it. Local search never contacts Openverse. The chat model itself can still require a network connection.
 - `source:"auto"` checks local matches first and sends the query to Openverse on a miss. Use `source:"online"` to look beyond the included recordings. Verify licensing for your use. Music searches skip the Foley library.
 - `sound_import {"sound":"foley-leaf","scene":"main","contact_at":1.7,"level":-9}` places a page turn with its marked contact at 1.7 seconds. The lead-in starts earlier. Use `at` instead for an unmarked clip or when placing by file start. A negative start clips the lead-in at time zero.
-- On an effect `level` sets the loudest short window of the processed slice relative to the integrated scene reference before ducking. Without a reference the baseline is −16 LUFS. That number is a gain reference, independent of the export loudness target. Check the resulting gain and the sum in context.
+- On an effect `level` sets the loudest short window of the processed slice relative to the integrated scene reference before ducking. Without a reference the baseline is −16 LUFS, lowered to the integrated level of the first quieter overlapping music clip for sources up to three minutes long. That number is a gain reference, independent of the export loudness target. Check the resulting gain and the sum in context.
 
 ## Check sound against motion
 

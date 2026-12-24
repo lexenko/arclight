@@ -103,6 +103,8 @@ extension MCPServer {
             return "get the words of \(a["sound"]?.string ?? a["src"]?.string ?? "the scene audio")"
         case "sound_notes":
             return a["add"] != nil || a["write"] != nil ? "note what the sound should be" : "read the sound notes"
+        case "review_cut": return "review the edit of " + (a["scene"]?.string ?? "")
+        case "read_page": return "read a web page"
         case "mix_check": return "check the mix of \(a["scene"]?.string ?? "")"
         default: return tool
         }

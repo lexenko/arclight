@@ -28,7 +28,7 @@ public enum SceneMix {
         return result
     }
 
-    public static func render(_ scene: Scene, assets: URL?) -> Rendered {
+    public static func render(_ scene: Scene, assets: URL?, retainStems: Bool = true) -> Rendered {
         var files: [URL: Stereo] = [:]
         var stems: [Stem] = []
         var missing: [String] = []
@@ -49,7 +49,7 @@ public enum SceneMix {
                 mix.l[stem.start + i] += stem.audio.l[i]
                 mix.r[stem.start + i] += stem.audio.r[i]
             }
-            stems.append(stem)
+            if retainStems { stems.append(stem) }
         }
         return Rendered(stems: stems, mix: mix, missing: missing, speech: speech)
     }
@@ -366,7 +366,7 @@ public struct MixReport: Sendable {
     public var text: String {
         var lines = [
             "mix: \(Format.number(lufs)) LUFS integrated, true peak \(Format.number(truePeakDB)) dBTP at \(Format.number(truePeakAt))s"
-                + (referenceLufs.map { "; scene audio \(Format.number($0)) LUFS" } ?? "; no scene audio")
+                + (referenceLufs.map { "; scene audio \(Format.number($0)) LUFS" } ?? "; no reference track")
         ]
         if let ml = masteredLufs, let mp = masteredTruePeakDB {
             lines.append(

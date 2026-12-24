@@ -10,6 +10,7 @@ import SwiftUI
     var dest: URL?
     var progress: Double?
     var results: [URL] = []
+    var outdated: String?
     var error: String?
     private let stopFlag = StopFlag()
     private(set) var running = false
@@ -103,12 +104,20 @@ struct ExportSheet: View {
                 }
                 ExportParts.folder(outDir, dest: $job.dest)
             }.disabled(running)
+            if let file = job.outdated, !running {
+                Label(
+                    "\(file) predates changes to this project. Export again to include them.",
+                    systemImage: "clock.badge.exclamationmark"
+                )
+                .font(UI.small).foregroundStyle(UI.warning).fixedSize(horizontal: false, vertical: true)
+            }
             Text("Existing exports are kept. New copies get a numbered name.").font(UI.small).foregroundStyle(UI.dim)
             statusSection(running: running)
             footerBar(outDir: outDir, running: running)
         }
         .padding(20).frame(width: 540).background(UI.panel)
         .themedRoot()
+        .onChange(of: job.dest, initial: true) { _, _ in doc.refreshExportStatus() }
         .onChange(of: job.format) { _, f in job.transparent = f == .prores }
     }
 
@@ -309,7 +318,7 @@ struct ExportSheet: View {
                     DispatchQueue.main.async { job.results.append(r.url) }
                 }
                 DispatchQueue.main.async {
-                    job.finish(); d.busy = nil; d.flash("Export finished")
+                    job.finish(); d.refreshExportStatus(); d.busy = nil; d.flash("Export finished")
                 }
             } catch is CancellationError {
                 DispatchQueue.main.async {

@@ -47,13 +47,21 @@ Outside agents get the same steps from `guide("direction")`.
 
 ### Let the agent direct a first cut
 
-Choose **Direct the first cut in this chat** when starting a conversation. You can change it later
-under **… → Direct the first cut**. This skips creative checkpoints for that conversation. The agent
+New chats default to **Make it for me** unless you selected creative approvals in **Settings → Chat & AI**.
+**Step by step** uses those approvals, or all four stages when none are selected. Switch modes in the chat’s
+**…** menu. A conversation that already has messages keeps its existing workflow. The agent
 can still ask for essential missing information. In a new Codex chat you can optionally allow imports
 of images generated in that chat and send up to ten audio excerpts from one scene to Codex.
 These two permissions start off, expire after the first reply and are never saved. Other file access
 and paid generation keep their normal permission checks. Ask explicitly for an export if you want a movie file.
-Chat keeps both versions of a revised movie in the default exports folder.
+Chat keeps both versions of a revised movie in the default exports folder. The clock on Export warns
+when the latest recognised scene or project movie predates edits. Custom file names are outside this check.
+
+For a landing page, paste a public HTTPS link in your request. The `read_page` tool asks before downloading
+that address and sending the static page text to the model. It does not run scripts, sign in or follow redirects.
+Use the final address or supply a screenshot for pages that require JavaScript.
+The `review_cut` tool samples the edit in order, flags recurring effects and reports the latest audition.
+It cannot hear audio. Models with audio input can request a separate `audio_listen` review of the assembled mix.
 
 For a tutorial or product film, `editor_frame` saves the viewer and timeline of a saved scene as a
 PNG in project assets. To play or scrub through the edit, give it an MP4 name, the first and last
