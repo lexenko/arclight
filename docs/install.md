@@ -90,7 +90,10 @@ ditto -c -k --keepParent dist/Arclight.app dist/Arclight.zip
 
 With `DEVELOPER_ID` set, `bundle.sh` signs with the hardened runtime and a secure timestamp; with `NOTARY_PROFILE`
 as well, it submits the app to Apple's notary service, waits for the result and staples the ticket to the app.
-Without either, it signs ad-hoc, which is what the release workflow (`.github/workflows/release.yml`) does today.
+Without either, it signs ad hoc.
+
+Build and verify the ZIP on a Mac. Upload the ZIP and its SHA-256 checksum manually when creating the GitHub release.
+Pushing a tag alone does not build or publish the app.
 
 ## Getting started with 0.2.0 beta 1
 

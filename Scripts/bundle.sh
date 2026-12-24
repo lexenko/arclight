@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# Release jobs supply the tag. Local builds follow the newest versioned changelog entry.
+# Set VERSION explicitly or use the newest versioned changelog entry.
 VERSION="${VERSION:-$(awk '/^## \[[0-9]/ {print substr($2, 2, length($2)-2); exit}' CHANGELOG.md)}"
 [[ "$VERSION" =~ '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' ]] || { echo "Invalid version: $VERSION" >&2; exit 2; }
 BUNDLE_VERSION="${VERSION%%-*}"

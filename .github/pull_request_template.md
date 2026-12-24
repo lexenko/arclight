@@ -10,7 +10,7 @@
 ## Checklist
 
 - [ ] `swift build -Xswiftc -warnings-as-errors` builds with no warnings
-- [ ] `swift test` passes
+- [ ] `swift test --no-parallel` passes locally
 - [ ] `Scripts/verify.sh` passes, or the differences are explained above
 - [ ] `swift format lint --strict -r Sources Tests Scripts Prompts Package.swift` reports nothing
 - [ ] Refactors don't change behaviour; behaviour changes and bug fixes are in their own commits

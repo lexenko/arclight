@@ -5,7 +5,7 @@
 #   Scripts/verify.sh                 run everything, compare with out/baseline
 #   Scripts/verify.sh --record        (re)record out/baseline from the current tree
 #   Scripts/verify.sh --only render,mcp      run some sections: build test docs validate render snapshot clickprobe mcp
-#   Scripts/verify.sh --smoke         no baseline needed (CI): renders every example and runs the MCP session (or the
+#   Scripts/verify.sh --smoke         no baseline needed, renders every example and runs the MCP session (or the
 #                                     sections given with --only), fails on any error or crash, compares nothing
 #
 # Never opens a window on screen: it uses only `render`, `snapshot` (off-screen) and `clickprobe` (off-screen).

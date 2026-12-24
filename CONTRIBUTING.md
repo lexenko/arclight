@@ -10,13 +10,13 @@ For a new workspace or a change to startup preferences, read the [roadmap](ROADM
 
 ## Setup
 
-You need macOS 14 or later and full Xcode for the editor’s SwiftUI macros. CI uses Xcode 16.4 with Swift 6.1. The release candidate was also built locally with Xcode 27.2.
+You need macOS 14 or later and full Xcode for the editor’s SwiftUI macros. The release candidate was also built locally with Xcode 27.2.
 
 ```bash
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer  # Adjust to your Xcode installation
 git clone https://github.com/xndrpr/arclight.git && cd arclight
 swift build                       # debug build
-swift test                        # unit, render and editor-model tests
+swift test --no-parallel          # unit, render and editor-model tests
 swift run arclight                # run the editor from the build folder
 ```
 
@@ -30,13 +30,25 @@ also installs it to `/Applications` (see [docs/install.md](docs/install.md)).
 
 ## Checks
 
-CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs these on every pull request. Run them locally
-before you push:
+[GitHub Actions](.github/workflows/ci.yml) runs two read-only checks on Ubuntu for pull requests and pushes
+to `main`. Run these from the repository root with Python 3.9+ and Swift.
 
 ```bash
-swift format lint --strict -r Sources Tests Scripts Prompts Package.swift    # formatting (config: .swift-format)
+python3 Scripts/check-repo.py
+swift format lint --strict --parallel -r Sources Tests Scripts Prompts Package.swift
+```
+
+The first check catches merge markers, native segmented controls in the editor, malformed JSON, missing
+example scenes or media, and missing sound recordings. The second checks Swift formatting.
+
+### Local Mac checks
+
+Run the build and tests locally before submitting code. Use serial tests to avoid blocking parallel
+workers in export and texture-loading tests. Run the render and MCP checks on a Mac with Metal.
+
+```bash
 swift build -c release -Xswiftc -warnings-as-errors                 # no warnings allowed
-swift test
+swift test --no-parallel
 # The CLI with an empty home folder, so it doesn't read or write your ~/Library (see below):
 arc() { mkdir -p /tmp/arclight-home; CFFIXED_USER_HOME=/tmp/arclight-home "$(swift build --show-bin-path)/arclight" "$@"; }
 swift build && arc docs --out docs/scene-format.md                  # must leave no diff
@@ -65,8 +77,7 @@ under its own name (`verify-cli`, `screenshots-cli`); a settings domain of that 
 deleted at the end (one that existed before is left alone). Tests that need a settings domain of their own use
 `TempDefaults` (`Tests/ArclightCoreTests/Support/TestSupport.swift`), whose domains live in a temporary folder.
 
-Tests that need a Metal device skip with a message when there is none (GitHub's macOS runners may have no usable
-GPU), so a green run there doesn't prove rendering works. Run the tests on your Mac too.
+Tests that require Metal report a skip when no device is available.
 
 ### Scripts/verify.sh: the behaviour safety net
 
@@ -93,7 +104,7 @@ git switch -c my-change
 # … make your change …
 Scripts/verify.sh                 # compare; outputs in out/verify, diff images in out/verify/diff
 Scripts/verify.sh --only render,mcp    # rerun some sections
-Scripts/verify.sh --smoke         # no baseline: renders and the MCP session must run without errors (what CI runs)
+Scripts/verify.sh --smoke         # no baseline: renders and the MCP session must run without errors
 ```
 
 It never opens a window: it uses the off-screen `render`, `snapshot` and `clickprobe` commands, an empty home folder
@@ -259,8 +270,8 @@ if it matters).
    `assets/` if it needs them. Build it in the editor or with an agent; keep it small.
 2. Use English text, fonts that ship with macOS, and theme tokens (`$fg`, `$display`, …) rather than literal colours
    and fonts.
-3. It must pass `arclight validate` and `arclight check` with no problems. CI runs both on every example, and the
-   test suite validates every project in `Examples/`.
+3. It must pass `arclight validate` and `arclight check` with no problems. Run both locally. The local test suite
+   also validates every project in `Examples/`.
 4. Add a row to the table in [Examples/README.md](Examples/README.md).
 5. Re-record the `render` and `validate` sections of `Scripts/verify.sh`.
 
