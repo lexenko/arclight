@@ -6,6 +6,8 @@ A sound may suggest its everyday source even in an abstract film ([Gaver on audi
 
 Distinguish a contact from a process. A click under a long growing mark implies a switch. If the travel matters, carry a changing texture as far as the tip travels, then release it or let the score do the whole job. A person typing has clusters and pauses. Track the actual entrances. A title resolving into view need not imply a keyboard. Work from the implied source, never a quota of effects.
 
+For abstract motion ask what changed hands, what resisted and what became possible. A drawing can sustain friction. A signal may only need a change of direction or an arrival. Try reversing its contour on the return trip. When the final invitation appears, check its timing with the track. A sound suggesting an unperformed action can change the meaning.
+
 ## Try it
 
 Follow one sentence all the way through, including pauses. What should the listener remember? Design the change in sound around that shift. A sustained change in density, distance or effort can convey a relationship. If the relationship has no credible sound, leave the words alone and place the sound where it can establish or release the scene. Do not fill a pause just because it is available.

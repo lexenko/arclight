@@ -26,6 +26,23 @@ package enum GestureEdit {
         }
     }
 
+    /// Use the visible steps of a caret or wipe when a separate layer
+    /// controls the timing. The first position is the resting pose.
+    package static func cursorContacts(_ node: Node, in scene: Scene, project: Project) -> [Double] {
+        let fps = scene.fps ?? project.fps
+        let start = node.start ?? 0
+        let end = min(scene.duration, node.end ?? scene.duration)
+        guard case .keys(let keys) = node.props["x"], keys.count > 1, keys.count <= 513 else { return [] }
+        var lastFrame: Double?
+        return zip(keys, keys.dropFirst()).compactMap { before, key in
+            guard let x = before.v.double, let next = key.v.double, x != next else { return nil }
+            let frame = ceil((start + key.t) * fps - 1e-8) / fps
+            guard frame >= max(0, start), frame < end, frame != lastFrame else { return nil }
+            lastFrame = frame
+            return frame
+        }
+    }
+
     package static func keys(_ times: [Double]) throws -> Stereo {
         guard times.count <= 512, let first = times.first, let last = times.last, first >= 0,
             last - first <= 30, times.allSatisfy(\.isFinite), times == times.sorted()

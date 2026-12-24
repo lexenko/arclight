@@ -31,7 +31,7 @@ extension MCPServer {
     }
 
     func compareMix(
-        _ scene: Scene, store: ProjectStore, start: Double, duration: Double, omitting ids: JSONValue
+        _ scene: Scene, store: ProjectStore, start: Double, duration: Double, omitting ids: JSONValue, picture: Bool
     ) throws -> [JSONValue] {
         guard start >= 0, (0.5...7).contains(duration), start + duration <= scene.duration + 1e-8 else {
             throw ToolError("Compare 0.5–7 seconds inside the scene.")
@@ -53,13 +53,14 @@ extension MCPServer {
         }
         let title =
             "Scene \(scene.id) rev \(scene.rev) · \(Format.number(start))–\(Format.number(start+duration))s twice. A full mix, B muted \(compactJSON(ids)). Matched for comparison only."
-        let blocks = try comparison(a, b, scene: scene, store: store, start: start, title: title)
+        let blocks = try comparison(a, b, scene: scene, store: store, start: start, title: title, picture: picture)
         try authorizeListening(scene, store: store, detail: title)
         return blocks
     }
 
     private func comparison(
-        _ a: ListeningPass, _ b: ListeningPass, scene: Scene, store: ProjectStore, start: Double, title: String
+        _ a: ListeningPass, _ b: ListeningPass, scene: Scene, store: ProjectStore, start: Double, title: String,
+        picture: Bool = true
     ) throws -> [JSONValue] {
         let duration = Double(a.samples.count) / Stereo.rate
         let target = min(-20, a.headroomTarget, b.headroomTarget)
@@ -67,33 +68,36 @@ extension MCPServer {
         let second = b.matched(to: target)
         let offset = Double(first.count) / Stereo.rate + 0.25
         let count = 12
-        let times = (0..<count).map { (Double($0) + 0.5) * duration / Double(count) }
-        let renderer = try renderer()
-        let (w, h) = store.project.size(for: scene)
-        let scale = min(1, 320.0 / Double(max(w, h)))
-        let pictures = try times.map {
-            try renderer.image(
-                scene: scene, project: store.project, assets: store.assetsURL, time: start + $0, scale: scale)
-        }
         let listen = tools.contains { $0.name == "audio_listen" }
-        let labels = times.map {
-            listen
-                ? String(format: "%.2fs · A %.2f B %.2f", start + $0, $0, offset + $0)
-                : String(format: "%.2fs · local %.2f", start + $0, $0)
-        }
-        let sheet = try ContactSheet.tile(pictures, labels: labels)
-        guard let jpeg = ContactSheet.jpeg(sheet) else { throw ToolError("Could not encode sketch frames.") }
         let mode =
             listen
-            ? "Mono WAV A at 0s, B at \(Format.number(offset))s. Frame labels give scene and WAV times."
+            ? "Mono WAV A at 0s, B at \(Format.number(offset))s."
+                + (picture ? " Frame labels give scene and WAV times." : "")
             : "Timing and measurements only. Audio unavailable."
         var blocks = text(
             """
-            \(mode) \(title) Peak dBFS per picture interval after matching:
+            \(mode) \(title) Peak dBFS per interval after matching:
             A \(ListeningPass.envelope(first, count: count))
             B \(ListeningPass.envelope(second, count: count))
             """)
-        blocks.append(["type": "image", "mimeType": "image/jpeg", "data": .string(jpeg.base64EncodedString())])
+        if picture {
+            let times = (0..<count).map { (Double($0) + 0.5) * duration / Double(count) }
+            let renderer = try renderer()
+            let (w, h) = store.project.size(for: scene)
+            let scale = min(1, 320.0 / Double(max(w, h)))
+            let pictures = try times.map {
+                try renderer.image(
+                    scene: scene, project: store.project, assets: store.assetsURL, time: start + $0, scale: scale)
+            }
+            let labels = times.map {
+                listen
+                    ? String(format: "%.2fs · A %.2f B %.2f", start + $0, $0, offset + $0)
+                    : String(format: "%.2fs · local %.2f", start + $0, $0)
+            }
+            let sheet = try ContactSheet.tile(pictures, labels: labels)
+            guard let jpeg = ContactSheet.jpeg(sheet) else { throw ToolError("Could not encode sketch frames.") }
+            blocks.append(["type": "image", "mimeType": "image/jpeg", "data": .string(jpeg.base64EncodedString())])
+        }
         if listen {
             let samples = first + [Float](repeating: 0, count: Int(Stereo.rate / 4)) + second
             let reel = Stereo(l: samples, r: samples)

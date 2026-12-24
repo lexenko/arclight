@@ -35,6 +35,9 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
 
     private func takes(resolvedSample: URL?) throws -> [Take] {
         if let voice, sample == nil, slice == nil {
+            if let take = MotionRecording.find(voice) {
+                return [Take(url: take.asset, pitch: 0, contact: SoundLibrary.motionItem(take).contact ?? 0)]
+            }
             if let f = Foley.recordings.first(where: { $0.id == voice }) {
                 return [Take(url: f.asset, pitch: 0, contact: f.contact ?? 0)]
             }
@@ -83,10 +86,11 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
     public func render(resolvedSample: URL? = nil, available: Double) throws -> Stereo {
         if let texture {
             guard available.isFinite, available > 0, bpm == nil, notes.isEmpty,
-                sample != nil || voice?.hasPrefix("foley-") == true,
+                sample != nil || voice?.hasPrefix("foley-") == true || voice.flatMap(MotionRecording.find) != nil,
                 let take = try takes(resolvedSample: resolvedSample).first
             else {
-                throw ModelError.invalid("Use texture with a Foley voice or sample and slice, without notes or bpm.")
+                throw ModelError.invalid(
+                    "Use texture with a Foley or motion voice or sample and slice, without notes or bpm.")
             }
             return try texture.render(load(take.url), available: available)
         }

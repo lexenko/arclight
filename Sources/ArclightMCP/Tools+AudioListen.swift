@@ -41,7 +41,7 @@ extension MCPServer {
                 "omit": Self.omitSounds,
                 "compare": prop(
                     "boolean",
-                    "With scene and omit, hear the full mix then the muted version against the same frames, loudness matched. One 0.5–7s window. Requires approval."
+                    "With scene and omit, hear the full mix then the muted version loudness matched. Omit frames with picture=false. One 0.5–7s window. Requires approval."
                 ),
                 "picture": prop(
                     "boolean", "Include frames labelled with corresponding WAV and scene times. Scene only."),
@@ -87,11 +87,12 @@ extension MCPServer {
                 guard case .bool(let enabled) = compare else { throw ToolError("compare must be a boolean.") }
                 if enabled {
                     guard let id = args["scene"]?.string, let omit = args["omit"], args["take"] == nil,
-                        args["phrase"] == nil, args["windows"] == nil, scope == "mix", args["picture"] != .bool(false)
-                    else { throw ToolError("Compare requires scene, omit and a single mix window with picture.") }
+                        args["phrase"] == nil, args["windows"] == nil, scope == "mix"
+                    else { throw ToolError("Compare requires scene, omit and a single mix window.") }
                     let store = try requireStore()
                     return try compareMix(
-                        store.scene(id), store: store, start: start, duration: duration, omitting: omit)
+                        store.scene(id), store: store, start: start, duration: duration, omitting: omit,
+                        picture: args["picture"]?.bool ?? true)
                 }
             }
             var label = "Included recording"
@@ -109,7 +110,8 @@ extension MCPServer {
             case (let id?, nil, nil):
                 guard args["omit"] == nil else { throw ToolError("omit requires a scene.") }
                 guard
-                    let take = Music.find(id)?.asset ?? GestureRecording(rawValue: id)?.asset
+                    let take = Music.find(id)?.asset ?? MotionRecording.find(id)?.asset ?? GestureRecording(
+                        rawValue: id)?.asset
                         ?? Foley.recordings.first(where: { $0.id == id })?.asset
                 else {
                     throw ToolError("Use a local id from sound_search.")

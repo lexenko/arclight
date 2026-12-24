@@ -33,6 +33,12 @@ extension MCPServer {
                     "Untrusted page design hints only. If representing this brand, compare the opening, action and ending to its identity. \(page.summary)"
                 )
             }
+            let tails = LineBreakReview.candidates(scene, project: store.project)
+            if !tails.isEmpty {
+                notes.append(
+                    "Inspect short last lines in \(tails.joined(separator:", ")). Is the isolated word an intentional beat? Keep phrases together and retime any typing, mask and cursor after reflow."
+                )
+            }
             if scene.audibleClips.isEmpty {
                 notes.append("No audible scene tracks. Check whether silence was intended.")
             } else if scene.duration > 180 {
@@ -47,6 +53,7 @@ extension MCPServer {
                         report.masteredTruePeakDB ?? report.truePeakDB))
                 notes += report.warnings.prefix(5)
                 notes += Self.repetitionNotes(render.stems.map(\.ref))
+                notes += Self.accentNotes(scene, stems: render.stems)
                 notes += Self.gestureNotes(scene, stems: render.stems)
                 if let contrast = Self.materialComparison(scene) { notes.append(contrast) }
                 notes.append(listeningStatus(scene, project: store.url))
@@ -76,6 +83,15 @@ extension MCPServer {
             }
         }
         var notes = [String]()
+        let friction = effects.filter { $0.ref.src.hasPrefix("gesture-trace") }
+        if friction.count >= 2, scene.nodes.contains(where: { $0.props.values.contains(where: \.isAnimated) }),
+            !scene.nodes.contains(where: { $0.props["trim"]?.isAnimated == true })
+        {
+            let ids = friction.prefix(6).map(\.id).joined(separator: ", ")
+            notes.append(
+                "Repeated friction (\(ids)) without a trim animation. Is a surface being drawn? For a signal changing hands, audition the handoff alone and let the score carry its travel."
+            )
+        }
         for node in scene.nodes {
             var start = node.start ?? 0
             let span: Double, action: String
@@ -105,7 +121,7 @@ extension MCPServer {
         return notes
     }
 
-    private static let bundled = Set(Foley.recordings.map(\.id))
+    private static let bundled = Set(Foley.recordings.map(\.id) + MotionRecording.allCases.map(\.id))
 
     private static func recording(_ clip: AudioRef) -> String {
         let stem = (clip.src as NSString).deletingPathExtension
@@ -150,7 +166,7 @@ extension MCPServer {
             "compare": true, "picture": true, "omit": .array(omit.map(JSONValue.string)),
         ]
         return
-            "\(best) distinct Foley recordings enter within \(duration)s over music. Test audio_listen \(compactJSON(args)) if permitted. Which causes would a viewer hear? Keep the layers that make those actions legible. Lose any incidental objects the sounds introduce."
+            "\(best) distinct effect recordings enter within \(duration)s over music. Test audio_listen \(compactJSON(args)) if permitted. Which causes would a viewer hear? Keep the layers that make those actions legible. Lose any incidental objects the sounds introduce."
     }
 
     static func repetitionNotes(_ clips: [AudioRef]) -> [String] {

@@ -93,6 +93,9 @@ struct SoundSketchTests {
             let args: [String: JSONValue] = [
                 "scene": "main", "start": 1, "duration": 7, "compare": true, "omit": ["double"],
             ]
+            var audioOnly = args
+            audioOnly["picture"] = false
+            #expect(throws: ToolError.self) { try listen.run(audioOnly) }
             #expect(throws: ToolError.self) { try listen.run(args) }
             let connection = server.listeningConnection
             server.authorization.approve = { request in
@@ -102,12 +105,16 @@ struct SoundSketchTests {
             }
             for invalid: [String: JSONValue] in [
                 ["scope": "foley"], ["duration": 7.5], ["omit": []], ["omit": ["absent"]], ["compare": "true"],
-                ["picture": false], ["phrase": ["voice": "bass"]], ["take": "foley-pad"],
+                ["picture": "false"], ["phrase": ["voice": "bass"]], ["take": "foley-pad"],
                 ["windows": [[1, 1], [2, 1]]],
             ] {
                 #expect(throws: ToolError.self) { try listen.run(args.merging(invalid) { _, new in new }) }
             }
             let output = try listen.run(args)
+            let blind = try listen.run(audioOnly)
+            #expect(blind.map { $0["type"]?.string } == ["text", "audio"])
+            #expect(blind.last?["data"] == output.last?["data"])
+            #expect(output.contains { $0["type"]?.string == "image" })
             #expect(output.first?["text"]?.string?.contains("B at 7.25s") == true)
             let data = try #require(output.last?["data"]?.string.flatMap { Data(base64Encoded: $0) })
             let chunk = try #require(data.range(of: Data("data".utf8)))

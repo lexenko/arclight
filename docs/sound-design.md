@@ -26,7 +26,11 @@ For a surface that changes as it moves, try this argument to `sound_phrase`. It 
 
 Keep distinct contacts in a separate part if they need to survive a change in texture.
 
-For a typing shot, use `sound_fit {"scene":"main","gesture":"keys","node":"message"}` with a forward character reveal. For irregular typing, supply `times` in scene seconds instead of a node. For a continuous drawn stroke, try `sound_fit {"scene":"main","gesture":"trace","at":1,"duration":0.8}`. Each places a single WAV clip edited from recordings generated with Sound. Listen to the underlying material with `audio_listen` and take `keys` or `trace`. Refit if the internal timing changes. The response to a graphic can also be silence.
+For a typing shot, use `sound_fit {"scene":"main","gesture":"keys","node":"message"}` with a forward character reveal. If a separate stepped caret or mask sets the rhythm, pass `"cursor":"caret-layer-id"` in place of `node`. The first x key establishes the resting pose. Each new position contributes one contact on its first visible frame. For irregular typing you can also supply `times` in scene seconds. For a continuous drawn stroke, try `sound_fit {"scene":"main","gesture":"trace","at":1,"duration":0.8}`. Each places a single WAV clip edited from recordings generated with Sound. Listen to the underlying material with `audio_listen` and take `keys` or `trace`. Refit if the internal timing changes. The response to a graphic can also be silence.
+
+Search `sound_search {"query":"motion","source":"local"}` for five edited Sound recordings. Audition a transfer, separation, expansion, landing or pressure change. Use `sound_import` with `contact_at` to align the marked action, or use a `motion-` ID as a voice in `sound_phrase` for repeated gestures. Check what the sound implies. A click can suggest someone pressed a control when it only appeared.
+
+`review_cut` flags possible short last lines, repeated drawing textures and some rapid transitions or panel openings over music with no nearby effects. These are invitations to inspect a particular moment. Keep intentional pauses and let the score carry a change when it already lands.
 
 The offline library includes four finished instrumental tracks generated with Sound. Try
 `sound_search {"kind":"music","source":"local","query":""}` for the recordings and timing notes.

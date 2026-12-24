@@ -75,7 +75,8 @@ public struct SoundLibrary: Sendable {
             if !matches.isEmpty { return Array(matches.prefix(limit)) }
         }
         if source != .online, kind != .music {
-            let local = Self.ranked(Foley.recordings.map(Self.localItem).filter(fits), query: term, requireAll: true)
+            let recordings = MotionRecording.allCases.map(Self.motionItem) + Foley.recordings.map(Self.localItem)
+            let local = Self.ranked(recordings.filter(fits), query: term, requireAll: true)
             if !local.isEmpty { return Array(local.prefix(limit)) }
         }
         guard source != .local, !term.isEmpty else { return [] }
@@ -94,7 +95,9 @@ public struct SoundLibrary: Sendable {
         for r in results {
             guard let item = Self.item(r) else { continue }
             if commercial && !["cc0", "pdm", "by", "by-sa"].contains(item.license.lowercased()) { continue }
-            if fits(item), !item.id.hasPrefix("foley-"), !item.id.hasPrefix("music-") { out.append(item) }
+            if fits(item), !item.id.hasPrefix("foley-"), !item.id.hasPrefix("music-"), !item.id.hasPrefix("motion-") {
+                out.append(item)
+            }
         }
         return Array(Self.ranked(out, query: term, requireAll: false).prefix(limit))
     }
@@ -124,6 +127,10 @@ public struct SoundLibrary: Sendable {
     }
 
     public func get(_ id: String) async throws -> Item {
+        if id.hasPrefix("motion-") {
+            guard let take = MotionRecording.find(id) else { throw ImageAIError.failed("Unknown motion recording") }
+            return Self.motionItem(take)
+        }
         if id.hasPrefix("music-") {
             guard let track = Music.find(id) else { throw ImageAIError.failed("Unknown bundled music") }
             return Self.musicItem(track)
@@ -141,8 +148,8 @@ public struct SoundLibrary: Sendable {
         item: Item, asset: String
     ) {
         let item = try await get(id)
-        if id.hasPrefix("foley-") || Music.find(id) != nil {
-            let url = try Music.find(id)?.asset ?? Self.recording(id).asset
+        if id.hasPrefix("foley-") || Music.find(id) != nil || MotionRecording.find(id) != nil {
+            let url = try Music.find(id)?.asset ?? MotionRecording.find(id)?.asset ?? Self.recording(id).asset
             let asset = try AudioFiles.write(
                 Data(contentsOf: url), base: AudioFiles.slug(name ?? id), store: store)
             AudioFiles.credit(store, asset: asset, line: item.credit)
@@ -161,6 +168,7 @@ public struct SoundLibrary: Sendable {
     }
 
     public func measure(_ item: Item) async throws -> AudioDescriptors {
+        if let take = MotionRecording.find(item.id) { return try AudioDescriptors.measure(take.asset) }
         if let track = Music.find(item.id) { return try AudioDescriptors.measure(track.asset) }
         if item.id.hasPrefix("foley-") { return try AudioDescriptors.measure(Self.recording(item.id).asset) }
         guard let u = URL(string: item.fileURL), u.scheme == "https" || u.scheme == "http" else {

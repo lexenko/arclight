@@ -6,7 +6,7 @@ extension MCPServer {
     static let performanceFields: [String: JSONValue] = [
         "voice": prop(
             "string",
-            "MIDI: bass, bassoon, bell, bloom, breath, bubble, cello, clarinet, flute, harp, keys, marimba, piano, pizz, pluck, pulse. Relative semitones: thud, snap, wood, log, kick, snare, shaker or a local foley- id"
+            "MIDI: bass, bassoon, bell, bloom, breath, bubble, cello, clarinet, flute, harp, keys, marimba, piano, pizz, pluck, pulse. Relative semitones: thud, snap, wood, log, kick, snare, shaker or a local foley- or motion- id"
         ),
         "bpm": prop("number", "If set, note times and gates are beats. at stays in seconds."),
         "texture": schema(
@@ -16,7 +16,7 @@ extension MCPServer {
                 "peak": prop("number", "Peak dBFS −60…−1"),
                 "curve": prop(
                     "array",
-                    "Instead of notes and bpm. Continuous motion from a foley- voice or sample slice. 2–48 [seconds from 0, pressure 0–1, optional semitones −24…12, optional pan ±1] up to 30s.",
+                    "Instead of notes and bpm. Continuous motion from a foley- or motion- voice or sample slice. 2–48 [seconds from 0, pressure 0–1, optional semitones −24…12, optional pan ±1] up to 30s.",
                     extra: ["items": ["type": "array", "items": ["type": "number"]]]),
             ], required: ["grain", "density", "peak", "curve"]),
         "notes": prop(

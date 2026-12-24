@@ -6,12 +6,15 @@ extension MCPServer {
         Tool(
             name: "sound_fit",
             description:
-                "Cut included recordings to visible motion as one editable sound. keys for typing (prefer node for a char reveal to follow layer edits, times for manual scene timings), trace for continuous fine friction over a drawn stroke (at + duration). Audition raw material with audio_listen take keys or trace. Refit after changing timing.",
+                "Cut included recordings to visible motion as one editable sound. keys for typing (prefer node for a char reveal to follow layer edits, cursor for a stepped caret or mask, times for manual scene timings), trace for continuous fine friction over a drawn stroke (at + duration). Audition raw material with audio_listen take keys or trace. Refit after changing timing.",
             schema: schema(
                 [
                     "scene": prop("string"), "id": prop("string", "New sound id"),
                     "gesture": prop("string", extra: ["enum": ["keys", "trace"]]),
                     "node": prop("string", "Text layer with forward char reveal"),
+                    "cursor": prop(
+                        "string",
+                        "Stepped caret or mask layer. Each changed x key after the resting pose is one contact."),
                     "times": prop(
                         "array", "Sorted scene seconds, including pauses",
                         extra: ["items": ["type": "number"], "maxItems": 512]),
@@ -33,16 +36,20 @@ extension MCPServer {
             switch gesture {
             case "keys":
                 let times: [Double]
-                if let node = a["node"]?.string, a["times"] == nil, let n = scene.nodes.first(where: { $0.id == node })
-                {
+                guard ["node", "cursor", "times"].filter({ a[$0] != nil }).count == 1 else {
+                    throw ToolError("Give exactly one of node, cursor or times.")
+                }
+                if let id = a["cursor"]?.string, let n = scene.node(id) {
+                    times = GestureEdit.cursorContacts(n, in: scene, project: store.project)
+                } else if let node = a["node"]?.string, let n = scene.node(node) {
                     times = GestureEdit.contacts(n, in: scene, project: store.project)
-                } else if a["node"] == nil, let raw = a["times"]?.array {
+                } else if let raw = a["times"]?.array {
                     times = try raw.map { value in
                         guard let t = value.double else { throw ToolError("Each key needs a time in seconds.") }
                         return t
                     }
                 } else {
-                    throw ToolError("Supply a text node or explicit key times.")
+                    throw ToolError("Supply an existing text or cursor layer, or explicit key times.")
                 }
                 guard let first = times.first, times.allSatisfy({ (0..<scene.duration).contains($0) }) else {
                     throw ToolError("No valid contacts. Supply actual visible key times in this scene.")
@@ -61,7 +68,7 @@ extension MCPServer {
                 "scene": .string(scene.id), "at": .number(at), "role": "sfx",
                 "level": a["level"] ?? .number(gesture == "keys" ? -18 : -13),
             ]
-            if gesture == "keys" { placement["follow"] = a["node"] }
+            if gesture == "keys" { placement["follow"] = a["cursor"] ?? a["node"] }
             placement["id"] = a["id"]
             placement["pan"] = a["pan"]
             let file = try SoundPhrase.printAsset(audio, id: "gesture-" + gesture, store: store)

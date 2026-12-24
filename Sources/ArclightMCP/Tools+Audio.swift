@@ -283,7 +283,8 @@ extension MCPServer {
                         let point = item.contact.map { ", contact +\(Format.number($0))s" } ?? ""
                         return "\(item.id) (\(Format.number(item.duration ?? 0))s\(point)) \(item.title)"
                     }.joined(separator: "\n")
-                        + "\nLocal CC0 recordings. sound_import takes at (start) or contact_at (marked contact).")
+                        + "\nLocal recordings (motion-: included, foley-: CC0). sound_import takes at (start) or contact_at (marked contact)."
+                )
             }
             var measures: [String: String] = [:]
             if a["measure"]?.bool == true {
@@ -302,7 +303,7 @@ extension MCPServer {
         Tool(
             name: "sound_import",
             description:
-                "Import a local or online recording by id, log credits and optionally place. at = file start. For local Foley use contact_at instead to sync its marked action.",
+                "Import a local or online recording by id, log credits and optionally place. at = file start. For marked recordings use contact_at instead to sync its marked action.",
             schema: schema(
                 MCPServer.with(place: [
                     "sound": prop("string", "Id from sound_search"),
@@ -326,10 +327,14 @@ extension MCPServer {
             let lib = soundLibrary
             let name = a["name"]?.string
             var placement = a
+            if MotionRecording.find(id) != nil && placement["level"] == nil && placement["gain"] == nil {
+                placement["level"] = -12
+            }
             if Music.find(id) != nil && placement["role"] == nil { placement["role"] = "music" }
             if let when = a["contact_at"]?.double {
                 guard a["scene"]?.string != nil, a["at"] == nil, a["reverse"]?.bool != true,
-                    let point = Foley.recordings.first(where: { $0.id == id })?.contact
+                    let point = MotionRecording.find(id).flatMap({ SoundLibrary.motionItem($0).contact })
+                        ?? Foley.recordings.first(where: { $0.id == id })?.contact
                 else {
                     throw ToolError("contact_at requires scene and a marked local recording without at or reverse.")
                 }
