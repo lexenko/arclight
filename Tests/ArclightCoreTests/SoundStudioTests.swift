@@ -5,6 +5,26 @@ import Testing
 @testable import ArclightEditor
 
 @Suite(.serialized) struct SoundStudioTests {
+    @MainActor @Test func pendingComparisonNeverPreparesRegularMixForScrubbing() throws {
+        var scene = Scene(id: "comparison", duration: 1)
+        scene.sounds = [AudioRef(src: "tone.wav")]
+        let box = try TempProject(scenes: [scene])
+        defer { box.remove() }
+        try writeToneWav(
+            to: box.store.assetsURL.appendingPathComponent("tone.wav"), freq: 440, duration: 1, amplitude: 0.1)
+        let doc = try EditorDocument(url: box.url)
+        doc.scrubAudio = true
+        doc.soundStudio.comparison.active = true
+        doc.soundStudio.comparison.preparing = true
+        AudioPlayback.attach(doc)
+        #expect(!doc.preparingAudio)
+        AudioPlayback.audition(doc)
+        #expect(!doc.preparingAudio)
+        doc.soundStudio.comparison.reset()
+        AudioPlayback.audition(doc)
+        #expect(doc.preparingAudio)
+    }
+
     @Test func comparisonClockOnlyPlaysInsideSelection() {
         let range = 3.0...5.0
         #expect(SoundStudioComparison.localTime(2, window: range) == nil)

@@ -113,11 +113,6 @@ final class AudioPlayback {
     deinit { work?.cancel(); timer?.invalidate() }
 
     func comparisonReady() {
-        // Retire the normal monitor and any in-flight render before starting A/B.
-        generation += 1
-        work?.cancel()
-        work = nil
-        doc?.preparingAudio = false
         sync()
     }
 
@@ -127,17 +122,23 @@ final class AudioPlayback {
         pendingScrub = false
         let effectiveSoloStem = doc.soundStudio.comparison.active ? nil : doc.soundStudio.soloStem
         let next = Input(doc.scene, solo: doc.soloSound, soloStem: effectiveSoloStem, assets: doc.assets)
-        if next != input {
+        if next != input || (doc.soundStudio.comparison.active && work != nil) {
             generation += 1
             work?.cancel()
             work = nil
+            doc.preparingAudio = false
+        }
+        if next != input {
             stream = nil
             player = nil
             mix = nil
             input = next
-            doc.preparingAudio = false
         }
-        if doc.soundStudio.comparison.active, doc.soundStudio.comparisonController?.isReady == true {
+        if doc.soundStudio.comparison.active {
+            guard doc.soundStudio.comparisonController?.isReady == true else {
+                refreshMeterStatus()
+                return
+            }
             if doc.playing && doc.rate == 1 { play() } else { refreshMeterStatus() }
             return
         }
@@ -222,7 +223,18 @@ final class AudioPlayback {
     }
 
     private func scrub() {
-        guard let doc, let input, input.hasAudibleOutput else { return }
+        guard let doc else { return }
+        if doc.soundStudio.comparison.active {
+            guard let comparison = doc.soundStudio.comparisonController, comparison.isReady else { return }
+            let now = CACurrentMediaTime()
+            guard now - lastScrub > 0.055 else { return }
+            lastScrub = now
+            stop()
+            comparison.play(at: doc.time, level: 0.65)
+            scheduleScrubEnd()
+            return
+        }
+        guard let input, input.hasAudibleOutput else { return }
         guard player != nil || stream != nil else {
             pendingScrub = true
             if work == nil { prepare(input) }
@@ -236,6 +248,10 @@ final class AudioPlayback {
         player?.currentTime = doc.time
         player?.play()
         stream?.update(time: doc.time, volume: doc.monitorVolume * 0.65)
+        scheduleScrubEnd()
+    }
+
+    private func scheduleScrubEnd() {
         let end = Timer(timeInterval: 0.085, repeats: false) { [weak self] _ in self?.stop() }
         timer = end
         RunLoop.main.add(end, forMode: .common)
@@ -243,9 +259,9 @@ final class AudioPlayback {
 
     private func play() {
         guard let doc, doc.playing, doc.rate == 1 else { return }
-        let useCompare = doc.soundStudio.comparison.active && doc.soundStudio.comparisonController?.isReady == true
-        if useCompare {
-            doc.soundStudio.comparisonController?.play(at: doc.playTime)
+        if doc.soundStudio.comparison.active {
+            guard let comparison = doc.soundStudio.comparisonController, comparison.isReady else { return }
+            comparison.play(at: doc.playTime)
         } else if let player {
             player.volume = doc.monitorVolume
             player.currentTime = doc.playTime
@@ -268,7 +284,8 @@ final class AudioPlayback {
         meterTick += 1
         let sampleMeter = meterTick % 3 == 0  // ~20 Hz metering
 
-        if doc.soundStudio.comparison.active, let cmp = doc.soundStudio.comparisonController, cmp.isReady {
+        if doc.soundStudio.comparison.active {
+            guard let cmp = doc.soundStudio.comparisonController, cmp.isReady else { stop(); return }
             cmp.sync(to: time)
             if sampleMeter {
                 if doc.monitorVolume <= 0.001 {
@@ -276,6 +293,8 @@ final class AudioPlayback {
                 } else if let m = cmp.sampleMeter() {
                     doc.soundStudio.meter.update(
                         leftDB: m.left, rightDB: m.right, peakLeft: m.peakL, peakRight: m.peakR, status: .playing)
+                } else {
+                    doc.soundStudio.meter.reset(status: .paused)
                 }
             }
             return

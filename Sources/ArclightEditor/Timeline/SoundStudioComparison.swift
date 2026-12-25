@@ -39,6 +39,8 @@ final class SoundStudioComparison {
         generation += 1
         let token = generation
         work?.cancel()
+        stopPlayers()
+        doc.soundStudio.comparison.match = nil
         doc.soundStudio.comparison.preparing = true
         doc.soundStudio.comparison.error = nil
         doc.soundStudio.comparison.window = range
@@ -65,12 +67,11 @@ final class SoundStudioComparison {
                 self.work = nil
                 doc.soundStudio.comparison.preparing = false
                 doc.soundStudio.comparison.isWindowPreview = resA.isWindowPreview || resB.isWindowPreview
-                doc.soundStudio.comparison.match = match
                 self.window = range
                 self.matchResult = match
                 switch built {
                 case .success(let (mA, pA, mB, pB)):
-                    self.stopPlayers()
+                    doc.soundStudio.comparison.match = match
                     self.fileA = mA
                     self.fileB = mB
                     self.playerA = pA
@@ -95,12 +96,12 @@ final class SoundStudioComparison {
         return time - window.lowerBound
     }
 
-    func play(at sceneTime: Double) {
+    func play(at sceneTime: Double, level: Float = 1) {
         guard let pA = playerA, let pB = playerB else { return }
         guard let local = Self.localTime(sceneTime, window: window) else { pause(); return }
         pA.currentTime = local
         pB.currentTime = local
-        applyVolumes(fade: false)
+        applyVolumes(fade: false, level: level)
         let startAt = pA.deviceCurrentTime + 0.01
         pA.play(atTime: startAt)
         pB.play(atTime: startAt)
@@ -154,9 +155,9 @@ final class SoundStudioComparison {
         fileB = nil
     }
 
-    private func applyVolumes(fade: Bool) {
+    private func applyVolumes(fade: Bool, level: Float = 1) {
         guard let doc, let pA = playerA, let pB = playerB else { return }
-        let base = doc.monitorVolume
+        let base = doc.monitorVolume * level
         let useMatched = !doc.soundStudio.comparison.originalLevels && (matchResult?.status.isMatched == true)
         let gA = Float(useMatched ? (matchResult?.gainA ?? 1) : 1) * base
         let gB = Float(useMatched ? (matchResult?.gainB ?? 1) : 1) * base
