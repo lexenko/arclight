@@ -1,1 +1,1 @@
-Before new art use guide("direction") if staged, otherwise guide("art_direction"). For promos read guide("product") before pitching. Include treatment for open briefs. Diagnose vague feedback with guide("critique").
+New art: guide("world") first, then guide("direction") if staged or guide("art_direction"). Promos: guide("product"). Vague feedback: guide("critique").

@@ -140,12 +140,12 @@ public struct ChatChoice: Codable, Equatable, Sendable {
                 "note": [
                     "type": "string",
                     "description":
-                        "One sharp sentence on the turning point or difference the viewer can judge (what we see and hear).",
+                        "One single-line sentence (<=180 chars, no newlines; required for world stage) naming what the viewer sees and hears at the turning point.",
                 ],
                 "tags": [
                     "type": "array", "items": ["type": "string"], "maxItems": 5,
                     "description":
-                        "Optional 2–4 short feel chips (e.g. for world pitches: place/light, pace, music, emotional arc).",
+                        "2–4 short feel chips (required for world pitches: place/light, pace, music, emotional arc).",
                 ],
                 "visual": visual,
                 "sound": [
@@ -178,7 +178,7 @@ public struct ChatChoice: Codable, Equatable, Sendable {
                     "body": [
                         "type": "string",
                         "description":
-                            "For a brief, use three short paragraphs with bold labels for concept, story beats and delivery specs in the user's language.",
+                            "For a brief, use three short paragraphs with bold labels for concept, story beats and delivery specs in the user's language. Omit for world stage.",
                     ],
                     "options": ["type": "array", "items": option],
                     "multiple": ["type": "boolean"],
@@ -195,6 +195,11 @@ public struct ChatChoice: Codable, Equatable, Sendable {
         }
         guard let q = input["question"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !q.isEmpty else {
             throw ChatChoiceError("question is required")
+        }
+        if stage == .world, let body = input["body"]?.string,
+            !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        {
+            throw ChatChoiceError("world pitches must not include body prose")
         }
         var options: [Option] = []
         for (i, o) in (input["options"]?.array ?? []).enumerated() {
@@ -242,12 +247,48 @@ public struct ChatChoice: Codable, Equatable, Sendable {
             }
             let rawTags = o["tags"]?.array?.compactMap { $0.string?.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .filter { !$0.isEmpty }
+            if stage == .world {
+                guard let rawTags, (2...4).contains(rawTags.count) else {
+                    throw ChatChoiceError("option \(oid): world pitches require 2–4 concise feel tags")
+                }
+                let trimmedNote = o["note"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                guard !trimmedNote.isEmpty, trimmedNote.count <= 180, !trimmedNote.contains("\n"),
+                    !trimmedNote.contains("\r")
+                else {
+                    throw ChatChoiceError(
+                        "option \(oid): world pitches require one single-line note (<= 180 chars, no newlines)")
+                }
+                guard let visual else {
+                    throw ChatChoiceError("option \(oid): world pitches require a still mood strip visual")
+                }
+                guard !visual.loop else {
+                    throw ChatChoiceError("option \(oid): world pitches use still mood strips (loop: false), not loops")
+                }
+                guard (1...3).contains(visual.times.count),
+                    zip(visual.times, visual.times.dropFirst()).allSatisfy(<)
+                else {
+                    throw ChatChoiceError("option \(oid): world visual requires 1–3 increasing times in seconds")
+                }
+                guard let sound else {
+                    throw ChatChoiceError("option \(oid): world pitches require a sound motif (src in assets/)")
+                }
+                let src = sound.clip.src.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !src.isEmpty, !src.hasPrefix("/"), !src.hasPrefix("."), !src.contains(".."),
+                    !src.contains("://")
+                else {
+                    throw ChatChoiceError("option \(oid): world sound src must be a relative file in assets/")
+                }
+            }
             let tags = rawTags.flatMap { $0.isEmpty ? nil : Array($0.prefix(5)) }
+            let note =
+                stage == .world
+                ? o["note"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines)
+                : o["note"]?.string
             options.append(
-                Option(id: oid, title: title, note: o["note"]?.string, tags: tags, visual: visual, sound: sound))
+                Option(id: oid, title: title, note: note, tags: tags, visual: visual, sound: sound))
         }
-        if stage == .world, options.count < 2 {
-            throw ChatChoiceError("world pitches need at least 2 distinct options")
+        if stage == .world, !(2...3).contains(options.count) {
+            throw ChatChoiceError("world pitches require 2 or 3 distinct options")
         }
         if stage == .storyboard, options.isEmpty || options.contains(where: { $0.visual?.loop != false }) {
             throw ChatChoiceError("each storyboard needs a visual with still times")
@@ -312,6 +353,15 @@ public struct ChatChoice: Codable, Equatable, Sendable {
                             parts.append("[\(tags.joined(separator: " · "))]")
                         }
                         if let note = option.note, !note.isEmpty { parts.append("— \(note)") }
+                        var refs: [String] = []
+                        if let visual = option.visual {
+                            let times = visual.times.map { String(format: "%g", $0) }.joined(separator: ", ")
+                            refs.append("scene \(visual.scene) at \(times)s")
+                        }
+                        if let sound = option.sound {
+                            refs.append("motif \(sound.clip.src)")
+                        }
+                        if !refs.isEmpty { parts.append("[\(refs.joined(separator: " · "))]") }
                         return parts.joined(separator: " ")
                     }
                     guard stage == .look, let visual = option.visual, let time = visual.times.first else {

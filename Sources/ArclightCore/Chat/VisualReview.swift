@@ -40,6 +40,15 @@ extension ChatTranscript {
                         summary += " (\(tags.joined(separator: ", ")))"
                     }
                     if let note = world.note, !note.isEmpty { summary += " — \(note)" }
+                    var refs: [String] = []
+                    if let visual = world.visual {
+                        let times = visual.times.map { String(format: "%g", $0) }.joined(separator: ", ")
+                        refs.append("scene \(visual.scene) at \(times)s")
+                    }
+                    if let sound = world.sound {
+                        refs.append("motif \(sound.clip.src)")
+                    }
+                    if !refs.isEmpty { summary += " [\(refs.joined(separator: " · "))]" }
                     notes.append(String(summary.prefix(800)))
                 }
             }

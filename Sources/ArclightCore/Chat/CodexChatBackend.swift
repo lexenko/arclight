@@ -162,6 +162,7 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
     public func send(
         _ text: String, attachments: [ChatAttachment], context: String?, reviewBrief: String?,
         priorReview: ReviewHold? = nil, heldRevisions: [String: Int]? = nil,
+        directorReview: DirectorRequest? = nil,
         onEvent: @escaping @Sendable (ChatEvent) -> Void
     ) async throws {
         let sys =
@@ -169,12 +170,16 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
             ? Self.systemPrompt(projectPath: projectPath)
             : nil
         let (prompt, images) = Self.promptText(text, attachments: attachments, context: context, systemPrompt: sys)
-        var delivery = Delivery(reviewingEnabled: reviewBrief != nil)
+        let projectURL = URL(fileURLWithPath: projectPath)
+        let baselineRevisions =
+            directorReview == nil ? [:] : DirectorReview.snapshotPlayableRevisions(project: projectURL)
+        var delivery = Delivery(
+            holdChoices: reviewBrief != nil, trackUsage: reviewBrief != nil || directorReview != nil)
         if let brief = reviewBrief, let hold = priorReview, hold.reason == .unavailable,
             text == hold.retryRequest, attachments.isEmpty, cliSession != nil,
             let draft = hold.draft, draft.stage == hold.stage, draft.answer == nil,
             let review = VisualReview(draft, brief: brief), let heldRevisions,
-            let store = try? ProjectStore(url: URL(fileURLWithPath: projectPath)),
+            let store = try? ProjectStore(url: projectURL),
             review.frames.allSatisfy({ frame in
                 guard let rev = heldRevisions[frame.scene] else { return false }
                 return store.scenes[frame.scene]?.rev == rev
@@ -184,101 +189,112 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         } else {
             try await author(prompt, images: images, delivery: &delivery, onEvent: onEvent)
         }
-        guard let brief = reviewBrief else { return }
-        var previous: [String] = []
-        if let priorReview, priorReview.stage == delivery.card?.stage, priorReview.needsRevision,
-            !priorReview.feedback.isEmpty
-        {
-            previous.append(priorReview.feedback)
-        }
-        for pass in 0...VisualReview.maxCorrections {
-            try Task.checkCancellation()
-            guard let card = delivery.card else { return }
-            guard let review = VisualReview(card, brief: brief) else {
-                onEvent(.choice(card))
-                return
+        if let brief = reviewBrief, delivery.card != nil {
+            var previous: [String] = []
+            if let priorReview, priorReview.stage == delivery.card?.stage, priorReview.needsRevision,
+                !priorReview.feedback.isEmpty
+            {
+                previous.append(priorReview.feedback)
             }
-            func hold(_ reason: ReviewHold.Reason, feedback: String = "", detail: String? = nil) {
-                onEvent(
-                    .reviewHeld(
-                        ReviewHold(
-                            stage: card.stage, reason: reason, draft: card, feedback: feedback, failureDetail: detail)))
-            }
-            guard cliSession != nil else {
-                hold(.unavailable)
-                return
-            }
-            let id = UUID().uuidString
-            let step =
-                pass == 0
-                ? card.stage.label : "\(card.stage.label) · correction \(pass) of \(VisualReview.maxCorrections)"
-            onEvent(.toolStart(id: id, name: "visual_review", input: step))
-            let result: Inspection
-            do {
-                result = try await inspect(review, previous: previous, delivery: &delivery, onEvent: onEvent)
+            for pass in 0...VisualReview.maxCorrections {
                 try Task.checkCancellation()
-            } catch {
-                let detail = (error as? ReviewResponseError)?.rawValue
-                onEvent(
-                    .toolEnd(id: id, ok: false, summary: detail ?? "Independent visual review unavailable.", image: nil)
-                )
-                if case VisualReview.Failure.stale = error {
-                    hold(.stale)
-                } else {
-                    hold(.unavailable, detail: detail)
+                guard let card = delivery.card else { return }
+                guard let review = VisualReview(card, brief: brief) else {
+                    onEvent(.choice(card))
+                    return
                 }
-                try Task.checkCancellation()
-                return
+                func hold(_ reason: ReviewHold.Reason, feedback: String = "", detail: String? = nil) {
+                    onEvent(
+                        .reviewHeld(
+                            ReviewHold(
+                                stage: card.stage, reason: reason, draft: card, feedback: feedback,
+                                failureDetail: detail)))
+                }
+                guard cliSession != nil else {
+                    hold(.unavailable)
+                    return
+                }
+                let id = UUID().uuidString
+                let step =
+                    pass == 0
+                    ? card.stage.label : "\(card.stage.label) · correction \(pass) of \(VisualReview.maxCorrections)"
+                onEvent(.toolStart(id: id, name: "visual_review", input: step))
+                let result: Inspection
+                do {
+                    result = try await inspect(review, previous: previous, delivery: &delivery, onEvent: onEvent)
+                    try Task.checkCancellation()
+                } catch {
+                    let detail = (error as? ReviewResponseError)?.rawValue
+                    onEvent(
+                        .toolEnd(
+                            id: id, ok: false, summary: detail ?? "Independent visual review unavailable.", image: nil)
+                    )
+                    if case VisualReview.Failure.stale = error {
+                        hold(.stale)
+                    } else {
+                        hold(.unavailable, detail: detail)
+                    }
+                    try Task.checkCancellation()
+                    return
+                }
+                let revision: VisualReview.Revision
+                switch result {
+                case .passed:
+                    onEvent(.toolEnd(id: id, ok: true, summary: "No redraw requested.", image: nil))
+                    onEvent(.choice(card))
+                    return
+                case .repeated(let feedback):
+                    onEvent(.toolEnd(id: id, ok: false, summary: "Previously rejected frames.", image: nil))
+                    hold(.repeated, feedback: feedback)
+                    return
+                case .revise(let notes):
+                    revision = notes
+                }
+                guard pass < VisualReview.maxCorrections else {
+                    onEvent(.toolEnd(id: id, ok: false, summary: revision.feedback, image: nil))
+                    hold(.limit, feedback: revision.feedback)
+                    return
+                }
+                previous.append(revision.feedback)
+                let action = "Revising automatically · \(pass + 1) of \(VisualReview.maxCorrections)"
+                onEvent(.toolEnd(id: id, ok: true, summary: action + "\n" + revision.feedback, image: nil))
+                delivery.card = nil
+                do {
+                    try await author(revision.prompt, images: [], delivery: &delivery, onEvent: onEvent)
+                } catch {
+                    // Retain the last reviewed draft even when the author hits a quota limit or is stopped.
+                    hold(.missingReplacement, feedback: revision.feedback)
+                    throw error
+                }
+                guard let replacement = delivery.card, replacement.stage == card.stage,
+                    VisualReview(replacement, brief: brief) != nil
+                else {
+                    hold(.missingReplacement, feedback: revision.feedback)
+                    return
+                }
             }
-            let revision: VisualReview.Revision
-            switch result {
-            case .passed:
-                onEvent(.toolEnd(id: id, ok: true, summary: "No redraw requested.", image: nil))
-                onEvent(.choice(card))
-                return
-            case .repeated(let feedback):
-                onEvent(.toolEnd(id: id, ok: false, summary: "Previously rejected frames.", image: nil))
-                hold(.repeated, feedback: feedback)
-                return
-            case .revise(let notes):
-                revision = notes
-            }
-            guard pass < VisualReview.maxCorrections else {
-                onEvent(.toolEnd(id: id, ok: false, summary: revision.feedback, image: nil))
-                hold(.limit, feedback: revision.feedback)
-                return
-            }
-            previous.append(revision.feedback)
-            let action = "Revising automatically · \(pass + 1) of \(VisualReview.maxCorrections)"
-            onEvent(.toolEnd(id: id, ok: true, summary: action + "\n" + revision.feedback, image: nil))
-            delivery.card = nil
-            do {
-                try await author(revision.prompt, images: [], delivery: &delivery, onEvent: onEvent)
-            } catch {
-                // Retain the last reviewed draft even when the author hits a quota limit or is stopped.
-                hold(.missingReplacement, feedback: revision.feedback)
-                throw error
-            }
-            guard let replacement = delivery.card, replacement.stage == card.stage,
-                VisualReview(replacement, brief: brief) != nil
-            else {
-                hold(.missingReplacement, feedback: revision.feedback)
-                return
-            }
+            return
+        }
+        if let directorRequest = directorReview, delivery.card == nil {
+            try await runDirectorReview(
+                directorRequest, baselineRevisions: baselineRevisions, delivery: &delivery, onEvent: onEvent)
         }
     }
 
     private struct Delivery {
-        let reviewingEnabled: Bool
+        let holdChoices: Bool
+        let trackUsage: Bool
         var card: ChatChoice?
         var usage = ChatUsage(scope: .turn)
         var reviewerText = ""
         // Scoped to this request. A manual retry may have new instructions or a changed brief.
         var rejectedFrames: [Data: String] = [:]
         mutating func receive(_ event: ChatEvent, reviewing: Bool, emit: (ChatEvent) -> Void) {
-            guard reviewingEnabled else { emit(event); return }
+            guard trackUsage else { emit(event); return }
             switch event {
-            case .choice(let c) where !reviewing: card = c
+            case .choice(let c) where !reviewing:
+                card = c
+                if !holdChoices { emit(event) }
             case .text(let s) where reviewing: reviewerText += s
             case .usage(let u):
                 usage.tokens += u.tokens
@@ -315,6 +331,134 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
 
     private enum Inspection {
         case passed, revise(VisualReview.Revision), repeated(String)
+    }
+
+    private enum DirectorInspection {
+        case passed(String), revise(DirectorReview.Evaluation), repeated(String)
+    }
+
+    private func runDirectorReview(
+        _ request: DirectorRequest, baselineRevisions: [String: Int], delivery: inout Delivery,
+        onEvent: @escaping @Sendable (ChatEvent) -> Void
+    ) async throws {
+        let project = URL(fileURLWithPath: projectPath)
+        guard let store = try? ProjectStore(url: project),
+            var targetSceneID = DirectorReview.targetScene(in: store, before: baselineRevisions)
+        else { return }
+        var previous: [String] = []
+        for pass in 0...DirectorReview.maxRepairs {
+            try Task.checkCancellation()
+            let id = UUID().uuidString
+            let step =
+                pass == 0
+                ? targetSceneID : "\(targetSceneID) · repair \(pass) of \(DirectorReview.maxRepairs)"
+            onEvent(.toolStart(id: id, name: "director_eye", input: step))
+            let result: DirectorInspection
+            do {
+                result = try await inspectDirector(
+                    sceneID: targetSceneID, request: request, previous: previous, delivery: &delivery, onEvent: onEvent)
+                try Task.checkCancellation()
+            } catch {
+                try Task.checkCancellation()
+                let detail: String
+                switch error {
+                case DirectorReview.Failure.stale:
+                    detail = "The scene changed during review."
+                case DirectorReview.Failure.invalid:
+                    detail = "Reviewer returned incomplete or invalid evidence."
+                default:
+                    detail = "Independent Director's Eye review unavailable."
+                }
+                onEvent(.toolEnd(id: id, ok: false, summary: detail, image: nil))
+                onEvent(.notice("Director's Eye could not finish (\(detail)) Delivering the current cut as-is."))
+                return
+            }
+            switch result {
+            case .passed(let summary):
+                onEvent(.toolEnd(id: id, ok: true, summary: summary, image: nil))
+                return
+            case .repeated(let gap):
+                onEvent(.toolEnd(id: id, ok: false, summary: "Cut unchanged after repair: \(gap)", image: nil))
+                onEvent(.notice("Director's Eye still flags: \(gap)"))
+                return
+            case .revise(let evaluation):
+                guard pass < DirectorReview.maxRepairs, cliSession != nil else {
+                    onEvent(.toolEnd(id: id, ok: false, summary: evaluation.summary, image: nil))
+                    onEvent(.notice("Director's Eye still flags: \(evaluation.gapLine)"))
+                    return
+                }
+                previous.append(evaluation.summary)
+                let action = "Repairing automatically · \(pass + 1) of \(DirectorReview.maxRepairs)"
+                onEvent(.toolEnd(id: id, ok: true, summary: action + "\n" + evaluation.summary, image: nil))
+                let beforeRepair = DirectorReview.snapshotPlayableRevisions(project: project)
+                do {
+                    try await author(evaluation.revisePrompt, images: [], delivery: &delivery, onEvent: onEvent)
+                } catch {
+                    try Task.checkCancellation()
+                    onEvent(
+                        .notice(
+                            "Director's Eye repair interrupted; delivering current cut. Still flagged: \(evaluation.gapLine)"
+                        ))
+                    return
+                }
+                if delivery.card != nil { return }
+                if let refreshed = try? ProjectStore(url: project),
+                    let next = DirectorReview.targetScene(in: refreshed, before: beforeRepair)
+                {
+                    targetSceneID = next
+                }
+            }
+        }
+    }
+
+    private func inspectDirector(
+        sceneID: String, request: DirectorRequest, previous: [String], delivery: inout Delivery,
+        onEvent: @escaping @Sendable (ChatEvent) -> Void
+    ) async throws -> DirectorInspection {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("director-eye-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(
+            at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let project = URL(fileURLWithPath: projectPath)
+        let evidence = try DirectorReview.renderEvidence(
+            sceneID: sceneID, project: project, directory: dir, request: request)
+        if let repeatedGap = delivery.rejectedFrames[evidence.fingerprint] { return .repeated(repeatedGap) }
+
+        var coldRead: DirectorVerdict.ColdRead?
+        if previous.isEmpty {
+            let prompt = DirectorReview.coldReadPrompt(evidence: evidence)
+            for attempt in 0..<2 {
+                let raw = try await readFrames(
+                    prompt, schema: DirectorReview.coldReadSchema, images: evidence.coldReadImagePaths,
+                    directory: dir, delivery: &delivery, onEvent: onEvent)
+                try DirectorReview.validateRevisions(evidence.revisions, project: project)
+                do {
+                    coldRead = try DirectorReview.parseColdRead(raw)
+                    break
+                } catch DirectorReview.Failure.invalid where attempt == 0 {
+                    continue
+                }
+            }
+        }
+
+        let prompt = DirectorReview.inspectionPrompt(evidence: evidence, coldRead: coldRead, previous: previous)
+        var evaluated: DirectorReview.Evaluation?
+        for attempt in 0..<2 {
+            let raw = try await readFrames(
+                prompt, schema: DirectorReview.verdictSchema, images: evidence.allImagePaths,
+                directory: dir, delivery: &delivery, onEvent: onEvent)
+            try DirectorReview.validateRevisions(evidence.revisions, project: project)
+            do {
+                evaluated = try DirectorReview.evaluate(raw, evidence: evidence)
+                break
+            } catch DirectorReview.Failure.invalid where attempt == 0 {
+                continue
+            }
+        }
+        guard let evaluation = evaluated else { throw DirectorReview.Failure.invalid }
+        if evaluation.passed { return .passed(evaluation.summary) }
+        delivery.rejectedFrames[evidence.fingerprint] = evaluation.gapLine
+        return .revise(evaluation)
     }
 
     private func inspect(

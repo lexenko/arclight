@@ -25,6 +25,7 @@ public final class MCPServer {
     // may still be unable to play them. Never treat this as a quality verdict.
     var lastMixAudition: (project: URL, scene: String, rev: Int, ranges: String)?
     var draftReviews: [String: DraftReview] = [:]
+    var reviewedScenes: Set<String> = []
     var tools: [Tool] = []
     let out = FileHandle.standardOutput
     var presence = AgentPresence(pid: getpid())
