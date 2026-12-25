@@ -12,6 +12,8 @@ Use **S** to listen to a row alone. **M** mutes that row in playback and export.
 4. Shift-drag over a moment and choose **Direct with AI**. The action prepares a chat draft with the scene, timing and clip context. Add what the viewer should notice, then send it.
 5. Switch between A and the current edit with **⇧⌘B**. Check the loudness matching status before deciding which version works. **Exit** ends the comparison and keeps the current edit. A/B follows your selection, then the enabled playback loop if you clear the selection. Above three minutes it previews up to 30 seconds with room decay. The export applies the full scene’s loudness target. This short preview skips that normalization.
 
+If a cue feels wrong for a shot, choose **Direct with AI → Match sound to picture**. It prepares a chat draft and saves the current mix as A when Sound Studio is open and A is empty. Existing snapshots stay intact. The selected range takes priority. With no selection, the request covers up to six seconds around the playhead unless you choose the whole scene. Listen to A and B after the edit. Keep Voice is on by default.
+
 Try a note like “Let the footsteps stop before the door opens. Keep hearing the space beyond it.
 Bring the same rhythm back in the score when we see who’s there.”
 

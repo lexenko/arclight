@@ -1,8 +1,9 @@
 import ArclightCore
 import SwiftUI
 
-/// The five timeline-native AI audio direction actions.
+/// Timeline-native AI audio direction actions.
 enum SoundTimelineAction: String, CaseIterable, Identifiable, Sendable {
+    case matchPicture
     case scoreArc
     case buildTension
     case dropToSilence
@@ -13,6 +14,7 @@ enum SoundTimelineAction: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
+        case .matchPicture: return "Match sound to picture"
         case .scoreArc: return "Score this arc"
         case .buildTension: return "Build tension into this cut"
         case .dropToSilence: return "Drop to silence before cut"
@@ -23,6 +25,7 @@ enum SoundTimelineAction: String, CaseIterable, Identifiable, Sendable {
 
     var symbol: String {
         switch self {
+        case .matchPicture: return "film"
         case .scoreArc: return "music.note"
         case .buildTension: return "chart.line.uptrend.xyaxis"
         case .dropToSilence: return "speaker.slash"
@@ -33,6 +36,7 @@ enum SoundTimelineAction: String, CaseIterable, Identifiable, Sendable {
 
     var detail: String {
         switch self {
+        case .matchPicture: return "Save A if needed and draft a new sound direction."
         case .scoreArc: return "Write or shape Score across this span with planned gaps."
         case .buildTension: return "Build a rising lead-in into the chosen cut or frame."
         case .dropToSilence: return "Fade beds before the cut and keep the pause audible."
@@ -101,6 +105,10 @@ enum SoundTimelinePrompt {
         let maxFrame = max(1, Int((target.sceneDuration * safeFPS).rounded()))
         let anchor = min(max(0, target.momentFrame), maxFrame)
         switch action {
+        case .matchPicture:
+            let length = target.wholeScene ? maxFrame : min(maxFrame, max(1, Int((6 * safeFPS).rounded())))
+            let start = max(0, min(anchor - length / 2, maxFrame - length))
+            return SoundTimelineRange(startFrame: start, endFrameExclusive: start + length, fps: safeFPS)
         case .buildTension:
             let lead = max(1, Int((2.0 * safeFPS).rounded()))
             let endF = max(1, anchor)
@@ -148,7 +156,7 @@ enum SoundTimelinePrompt {
         switch action {
         case .scoreArc:
             scopeStems = [.music]
-        case .dropToSilence:
+        case .matchPicture, .dropToSilence:
             scopeStems = target.keepVoice ? [.music, .ambience, .sfx] : SoundStemRole.ordered
         case .buildTension, .auditionAlternatives, .rebalanceMix:
             if let s = target.stem {
@@ -158,10 +166,10 @@ enum SoundTimelinePrompt {
             }
         }
         var scopeLine = "scope stems=\(scopeStems.map(\.rawValue).joined(separator: ","))"
-        if action == .dropToSilence, target.keepVoice {
+        if action == .dropToSilence || action == .matchPicture, target.keepVoice {
             scopeLine += " keep=voice"
         }
-        if action == .rebalanceMix, target.wholeScene {
+        if action == .rebalanceMix || action == .matchPicture, target.wholeScene, target.range == nil {
             scopeLine += " wholeScene=true"
         }
         if let sel = target.selectedClipId {
@@ -192,6 +200,12 @@ enum SoundTimelinePrompt {
 
         let instruction: String
         switch action {
+        case .matchPicture:
+            let protect = target.keepVoice ? " Keep Voice untouched." : ""
+            instruction = """
+                The sound feels wrong for the picture. Keep the picture, timing and audio outside this range intact.\(protect)
+                Inspect this shot and, if available and permitted, hear the full mix with audio_listen picture:true. What does the sound imply that the image contradicts? Consider perspective, emotional tone and what has yet to happen. Recast the mismatched cues in this range and check the new mix with the same frames. Keep each part editable.
+                """
         case .scoreArc:
             instruction =
                 "Score this arc across the range in the Score stem. Describe the musical shape and any intentional gaps."
@@ -314,6 +328,11 @@ extension EditorDocument {
         let resolvedTarget = target ?? makeSoundTimelineTarget()
         let composed = SoundTimelinePrompt.compose(action: action, target: resolvedTarget)
         if Pref.chatEnabled {
+            if action == .matchPicture, soundStudio.active, !soundStudio.comparison.hasBaseline,
+                resolvedTarget.sceneId == scene.id, resolvedTarget.sceneRev == scene.rev, !scene.audibleClips.isEmpty
+            {
+                captureSoundBaseline(label: "Before sound direction")
+            }
             chat.annotations.append(
                 ChatController.Annotation(reference: composed.reference, note: composed.instruction))
             NotificationCenter.default.post(name: .showSoundStudioChat, object: self)
@@ -360,7 +379,7 @@ struct SoundAIActionMenu: View {
                 keepVoice.toggle()
             }
             PopoverMenuRow(
-                title: "Whole scene scope (Re-balance)",
+                title: "Whole scene (Match / Re-balance)",
                 symbol: wholeScene ? "checkmark.circle.fill" : "circle",
                 checked: wholeScene
             ) {

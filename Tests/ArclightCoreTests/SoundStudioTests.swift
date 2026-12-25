@@ -461,6 +461,24 @@ import Testing
         #expect(doc.chat.composedText.contains("range startFrame=126"))
         #expect(doc.chat.composedText.contains("leave the spoken line in"))
 
+        let match = SoundTimelinePrompt.compose(action: .matchPicture, target: target)
+        #expect(match.reference.contains("scope stems=music,ambience,sfx keep=voice"))
+        #expect(match.instruction.contains("audio_listen picture:true"))
+        #expect(match.instruction.contains("Keep Voice untouched"))
+        doc.draftSoundTimelineAction(.matchPicture, target: target)
+        #expect(doc.soundStudio.comparison.baselineScene == doc.scene)
+        let first = doc.soundStudio.comparison.baselineScene
+        doc.setStemGain(.music, gain: 0.85)
+        doc.draftSoundTimelineAction(.matchPicture)
+        #expect(doc.soundStudio.comparison.baselineScene == first)
+        doc.endSoundComparison()
+        doc.undo()
+        doc.clearSoundRange()
+        let atEnd = doc.makeSoundTimelineTarget(at: scene.duration)
+        let span = SoundTimelinePrompt.resolvedRange(for: .matchPicture, target: atEnd)
+        #expect(span.endFrameExclusive == Int((scene.duration * 29.97).rounded()))
+        #expect(span.endFrameExclusive - span.startFrame == 180)
+
         // Solo mutual exclusion between stem solo and clip solo.
         doc.toggleStemSolo(.music)
         #expect(doc.soundStudio.soloStem == .music)
