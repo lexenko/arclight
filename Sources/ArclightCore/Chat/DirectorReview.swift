@@ -309,13 +309,11 @@ public enum DirectorReview {
         let scale = min(1, 1024 / Double(max(w, h)))
 
         var framePaths: [String] = []
-        var renderedFrames: [CGImage] = []
         for (i, t) in times.enumerated() {
             try Task.checkCancellation()
             try autoreleasepool {
                 let image = try renderer.image(
                     scene: scene, project: store.project, assets: store.assetsURL, time: t, scale: scale)
-                renderedFrames.append(image)
                 guard let data = ContactSheet.jpeg(image, quality: 0.91) else { throw Failure.invalid }
                 digest.update(data: data)
                 let path = directory.appendingPathComponent("director-\(i).jpg")
@@ -382,13 +380,24 @@ public enum DirectorReview {
                 lanes = first + rest
             }
             let marks = (scene.markers ?? []).map { (name: $0.name, t: $0.t) }
-            let pictures: [CGImage]
-            if renderedFrames.count <= 8 {
-                pictures = renderedFrames
-            } else {
-                pictures = (0..<8).map { i in
-                    let idx = min(renderedFrames.count - 1, i * (renderedFrames.count - 1) / 7)
-                    return renderedFrames[idx]
+            // Opening and ending samples are deliberately irregular. Reusing those
+            // frames in uniform time cells would mislabel the action by seconds.
+            var pictures = [CGImage]()
+            if !stems.isEmpty {
+                for t in AudioSheet.pictureTimes(start: 0, duration: sheetAudio.duration) {
+                    try Task.checkCancellation()
+                    guard
+                        let frame = try? autoreleasepool(invoking: {
+                            try renderer.image(
+                                scene: scene, project: store.project, assets: store.assetsURL, time: t,
+                                scale: min(1, 320 / Double(max(w, h))))
+                        })
+                    else {
+                        pictures.removeAll()
+                        mixReportText += "\nPicture strip unavailable. Use the individual timestamped frames."
+                        break
+                    }
+                    pictures.append(frame)
                 }
             }
             if let sheet = try? AudioSheet.render(

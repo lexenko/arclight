@@ -26,6 +26,8 @@ public final class MCPServer {
     var lastMixAudition: (project: URL, scene: String, rev: Int, ranges: String, withPicture: Bool)?
     var draftReviews: [String: DraftReview] = [:]
     var reviewedScenes: Set<String> = []
+    // Only edits made by this chat. A handful of region previews cannot verify a cut.
+    var pendingCutReviews: [String: Int] = [:]
     var tools: [Tool] = []
     let out = FileHandle.standardOutput
     var presence = AgentPresence(pid: getpid())

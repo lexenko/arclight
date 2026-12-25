@@ -360,8 +360,7 @@ extension MCPServer {
                     let renderer = try renderer()
                     let (w, h) = s.project.size(for: scene)
                     let scale = min(1, 320.0 / Double(max(w, h)))
-                    for index in 0..<8 {
-                        let time = from + part.duration * (Double(index) + 0.5) / 8
+                    for time in AudioSheet.pictureTimes(start: from, duration: part.duration) {
                         pictures.append(
                             try renderer.image(
                                 scene: scene, project: s.project, assets: s.assetsURL, time: time, scale: scale))

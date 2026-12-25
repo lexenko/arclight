@@ -137,7 +137,19 @@ extension MCPServer {
             if args["drafts"]?.bool == true {
                 probs += Doctor.checkScenes(s.draftScenes, in: s, expr: expr)
             }
-            return text(Doctor.report(probs))
+            let report = Doctor.report(probs)
+            guard chat, probs.isEmpty, !pendingCutReviews.isEmpty else { return text(report) }
+            let pending = s.orderedScenes.filter {
+                pendingCutReviews[$0.id] == $0.rev && !$0.isDraft && $0.duration >= 3 && !$0.nodes.isEmpty
+            }
+            guard let first = pending.first else { return text(report) }
+            let args = compactJSON(["scene": first.id])
+            let count = pending.count == 1 ? "one changed cut" : "\(pending.count) changed cuts"
+            return text(
+                report
+                    + "\nStructure checked. This session still has \(count) without review_cut at the current revision. Start with review_cut \(args). Check what changes between the opening and ending, and how the sound carries it."
+            )
+
         }
     }
 

@@ -110,6 +110,7 @@ enum DraftImages {
 extension MCPServer {
     func invalidatePreview(_ scene: Scene) {
         guard chat else { return }
+        pendingCutReviews[scene.id] = scene.isDraft ? nil : scene.rev
         draftReviews[scene.id] = scene.isDraft ? DraftReview(revision: scene.rev) : nil
     }
 

@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import Testing
 
 @testable import ArclightCore
@@ -252,6 +253,16 @@ import Testing
             layer.start = 7.5 + Double(i) * 0.1
             scene.nodes.append(layer)
         }
+        // A green flash spans only the fourth cell centre (5.25 s) of the 12 s sheet.
+        var flash = Node(
+            id: "flash", type: "shape",
+            props: [
+                "width": .value(1920), "height": .value(1080), "x": .value(960), "y": .value(540),
+                "fill": .value("#00FF00"),
+            ])
+        flash.start = 5
+        flash.end = 5.5
+        scene.nodes.append(flash)
         scene.background = .value("#121418")
         var motif = AudioRef(src: "motif.wav")
         motif.id = "score-bed"
@@ -284,6 +295,17 @@ import Testing
         let sheetPath = try #require(evidence.audioSheetPath)
         #expect(FileManager.default.fileExists(atPath: sheetPath))
         #expect((try Data(contentsOf: URL(fileURLWithPath: sheetPath))).count > 500)
+        let source = try #require(CGImageSourceCreateWithURL(URL(fileURLWithPath: sheetPath) as CFURL, nil))
+        let sheet = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        var greenCells = [Int]()
+        for i in 0..<8 {
+            let cell = try #require(sheet.cropping(to: CGRect(x: 112 + i * 159 + 70, y: 42, width: 12, height: 12)))
+            let ctx = try #require(ImageData.context(1, 1))
+            ctx.draw(cell, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            let green = try #require(ctx.data).assumingMemoryBound(to: UInt8.self)[1]
+            if green > 180 { greenCells.append(i) }
+        }
+        #expect(greenCells == [3])
         #expect(evidence.stems.contains { $0.id == "score-bed" && $0.role == "music" })
         #expect(evidence.audioState.hasMusic)
         #expect(evidence.textNodes.count == 1)
@@ -633,10 +655,19 @@ import Testing
         #expect(before.contains("native 1:1 PNG"))
         #expect(before.contains("review_cut"))
 
+        // A region or four arbitrary frames cannot verify an edited cut.
+        _ = try call("render_frames", ["scene": "main", "times": [0, 0.1, 0.2, 0.3]])
+        #expect(try call("project_check", [:]).contains("review_cut"))
+        let external = MCPServer(projectPath: project.url.path)
+        let check = try #require(external.tools.first { $0.name == "project_check" })
+        #expect(try check.run([:]).first?["text"]?.string == "no problems")
         // After review_cut, subsequent region crops no longer show the hint.
         _ = try call("review_cut", ["scene": "main"])
         let after = try call("render_frames", ["scene": "main", "region": [300, 200, 200, 200], "time": 0.5])
         #expect(after.contains("native 1:1 PNG"))
         #expect(!after.contains("Hint: finish a complete playable cut"))
+        #expect(try call("project_check", [:]) == "no problems")
+        try call("scene_apply", ["scene": "main", "ops": [["op": "set", "id": "box", "x": 500]]])
+        #expect(try call("project_check", [:]).contains("review_cut"))
     }
 }

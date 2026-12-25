@@ -5,6 +5,12 @@ import Foundation
 
 public enum AudioSheet {
     static let maxLanes = 28
+    /// The thumbnails and the time guides below them must use the same clock.
+    public static func pictureTimes(start: Double, duration: Double, count: Int = 8) -> [Double] {
+        guard count > 0 else { return [] }
+        return (0..<count).map { start + duration * ((Double($0) + 0.5) / Double(count)) }
+    }
+
     public struct Lane: Sendable {
         public var label: String
         public var from: Double
@@ -150,9 +156,8 @@ public enum AudioSheet {
         if !pictures.isEmpty {
             let cell = CGFloat(plotW) / CGFloat(pictures.count)
             label("Picture", x: 6, y: CGFloat(top + 55))
-            for (i, image) in pictures.enumerated() {
-                let fraction = (Double(i) + 0.5) / Double(pictures.count)
-                let time = start + dur * fraction
+            let times = pictureTimes(start: start, duration: dur, count: pictures.count)
+            for (time, image) in zip(times, pictures) {
                 let cx = x(time)
                 let factor = min((cell - 3) / CGFloat(image.width), 99 / CGFloat(image.height))
                 let w = CGFloat(image.width) * factor, h = CGFloat(image.height) * factor

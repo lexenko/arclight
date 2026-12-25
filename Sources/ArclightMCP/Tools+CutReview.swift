@@ -99,6 +99,9 @@ extension MCPServer {
             if store.project.soundtrack?.isEmpty == false {
                 notes.append("Scene only. Check the project soundtrack via mix_check joined.")
             }
+            if pendingCutReviews[scene.id] == scene.rev {
+                pendingCutReviews.removeValue(forKey: scene.id)
+            }
             return blocks + text(notes.joined(separator: "\n"))
         }
     }
