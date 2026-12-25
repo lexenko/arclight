@@ -39,6 +39,8 @@ Use supplied material and expressive native composition together. For slow, dram
 
 ## Listen as a stranger
 
+When a cut feels rushed, compare the pace of the picture with the density of audible attacks. Listen with the effects muted. If the score disappears with them, give the music a phrase the listener can follow. Let a single musical gesture carry a burst of motion. Keep the entrances that establish who is acting. If the idea still needs time, lengthen the passage when duration is open, or simplify the action when it is fixed.
+
 When two independent actions overlap, check whether a listener can follow each one. Where both matter, give each a recognizable sound and follow its path or distance. Mute the music to check the exchange, then restore it and listen for masking at the handoff. An accent in the combined mix can belong to the wrong source. Check each source separately and keep the distinction audible in mono.
 
 For visible contact, mark the frame where weight lands or a surface yields. Compare the audible attack with that frame, including any lead-in inside the sample. For repeated motion, count contacts per full cycle, check both sides and each restart, and inspect the first, middle and last contacts for drift. Place accents and poses from the same list of scene times. For discrete hits verify the rendered clips with mix_check {scene,sync:{times:[0.4,0.9],ids:["left","right"],toleranceMs:65}} using your actual contact times and IDs. Positive offsets mean late. Investigate unmatched or extra attacks by ear. This test cannot judge swells. A score can lead or hang back deliberately. Check that its strongest arrival and release give the visual turn the intended meaning. Review through the last frame, including any return after silence.
