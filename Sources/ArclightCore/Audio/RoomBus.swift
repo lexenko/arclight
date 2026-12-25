@@ -109,12 +109,12 @@ public struct RoomSpace: Codable, Equatable, Hashable, Sendable {
 /// with a warm damped 4-channel Hadamard FDN and stereo Schroeder allpass diffusers.
 public enum RoomBus {
     /// Default send level when a clip omits `send` in a scene with an active `RoomSpace`.
-    /// Explicit voice narration sits slightly drier by default so intelligibility stays crisp.
+    /// The Voice stem sits slightly drier by default so intelligibility stays crisp.
     public static func effectiveSend(for ref: AudioRef, isReference: Bool) -> Double {
         if let explicit = ref.send, explicit.isFinite {
             return min(1, max(0, explicit))
         }
-        return ref.role == "voice" ? 0.25 : 1.0
+        return SoundStemRole.resolve(ref.role, isReference: isReference) == .voice ? 0.25 : 1.0
     }
 
     /// Render the wet stereo return for a shared post-stem-gain send bus.

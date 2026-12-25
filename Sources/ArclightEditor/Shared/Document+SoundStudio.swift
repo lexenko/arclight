@@ -295,7 +295,7 @@ extension EditorDocument {
             }
             if hi > lo { return lo...hi }
         }
-        if let w = workArea, w.upperBound > w.lowerBound {
+        if loopEnabled, let w = workArea, w.upperBound > w.lowerBound {
             let lo = max(0, min(dur, w.lowerBound))
             let hi = max(lo, min(dur, w.upperBound))
             if dur > 180, hi - lo > 30 {

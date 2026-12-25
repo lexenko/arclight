@@ -404,8 +404,10 @@ struct SoundCompareControls: View {
                             .lineLimit(1)
                         Spacer()
                         if comparison.isWindowPreview {
-                            Text("Window preview")
-                                .font(.system(size: 9.5, design: .monospaced)).foregroundStyle(UI.dim)
+                            Text("Window preview").help(
+                                "Long scenes use a short listening window. Scene loudness normalization applies on export."
+                            )
+                            .font(.system(size: 9.5, design: .monospaced)).foregroundStyle(UI.dim)
                         }
                     }
                 }

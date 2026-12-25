@@ -17,8 +17,20 @@ final class SoundStudioComparison {
     private var window: ClosedRange<Double> = 0...1
     private var matchResult: SoundCompareMix.MatchResult?
 
+    private var selectionWatch: Watch<ClosedRange<Double>?>?
+
     init(doc: EditorDocument) {
         self.doc = doc
+        // Observe only explicit selections. Watching viewTime would rerender on each playback tick.
+        selectionWatch = Watch({ [weak doc] in
+            guard let doc else { return nil }
+            return doc.soundStudio.range?.closedRange ?? (doc.loopEnabled ? doc.workArea : nil)
+        }) { [weak self, weak doc] in
+            guard let doc, doc.soundStudio.comparison.active,
+                doc.soundStudio.comparison.window != doc.effectiveCompareWindow()
+            else { return }
+            self?.prepare()
+        }
     }
 
     deinit {
@@ -33,7 +45,7 @@ final class SoundStudioComparison {
     func prepare() {
         guard let doc, let sceneA = doc.soundStudio.comparison.baselineScene else { return }
         let sceneB = doc.soundStudio.comparison.candidateScene ?? doc.scene
-        let range = doc.soundStudio.comparison.window ?? doc.effectiveCompareWindow()
+        let range = doc.effectiveCompareWindow()
         let assets = doc.assets
 
         generation += 1
@@ -84,7 +96,7 @@ final class SoundStudioComparison {
             }
         }
         work = job
-        Self.queue.async(execute: job)
+        Self.queue.asyncAfter(deadline: .now() + 0.08, execute: job)
     }
 
     func switchSide(_ side: SoundComparisonSide) {

@@ -10,7 +10,7 @@ Use **S** to listen to a row alone. **M** mutes that row in playback and export.
 2. Choose a **Shared room** to put several sounds in one space. Select a clip and lower its **Send** to bring it closer. For scenes longer than three minutes, streaming playback omits the room return and approximates loop transitions. Check the export.
 3. For a continuous bed, choose **Repeat in scene → To end** or **For time**. Adjust **Loop crossfade** to smooth the seam. Use zero for a precisely cut beat. **Preview loop** only repeats the listening range.
 4. Shift-drag over a moment and choose **Direct with AI**. The action prepares a chat draft with the scene, timing and clip context. Add what the viewer should notice, then send it.
-5. Switch between A and the current edit with **⇧⌘B**. Check the loudness matching status before deciding which version works. **Exit** ends the comparison and keeps the current edit.
+5. Switch between A and the current edit with **⇧⌘B**. Check the loudness matching status before deciding which version works. **Exit** ends the comparison and keeps the current edit. A/B follows your selection, then the enabled playback loop if you clear the selection. Above three minutes it previews up to 30 seconds with room decay. The export applies the full scene’s loudness target. This short preview skips that normalization.
 
 Try a note like “Let the footsteps stop before the door opens. Keep hearing the space beyond it.
 Bring the same rhythm back in the score when we see who’s there.”

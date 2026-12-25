@@ -25,6 +25,67 @@ import Testing
         #expect(doc.preparingAudio)
     }
 
+    @MainActor @Test func comparisonFollowsSelectionAndLoopAfterCapture() async throws {
+        let box = try TempProject(scenes: [Scene(id: "range", duration: 10)])
+        defer { box.remove() }
+        let doc = try EditorDocument(url: box.url)
+        doc.setSoundRange(from: 2, to: 4)
+        doc.captureSoundBaseline()
+        defer { doc.endSoundComparison() }
+        #expect(doc.soundStudio.comparison.window == 2...4)
+        func flush() async {
+            await withCheckedContinuation { c in DispatchQueue.main.async { c.resume() } }
+        }
+        doc.setSoundRange(from: 6, to: 8)
+        await flush()
+        #expect(doc.soundStudio.comparison.window == 6...8)
+        doc.loopSoundRange()
+        doc.clearSoundRange()
+        await flush()
+        #expect(doc.soundStudio.comparison.window == 6...8)
+        doc.workArea = 1...3
+        await flush()
+        #expect(doc.soundStudio.comparison.window == 1...3)
+        doc.loopEnabled = false
+        await flush()
+        #expect(doc.soundStudio.comparison.window == 0...10)
+    }
+
+    @Test func voiceSendUsesDisplayedRoleUnlessOverridden() {
+        var ref = AudioRef(src: "vo.wav")
+        #expect(RoomBus.effectiveSend(for: ref, isReference: true) == 0.25)
+        #expect(RoomBus.effectiveSend(for: ref, isReference: false) == 1)
+        ref.role = "music"
+        #expect(RoomBus.effectiveSend(for: ref, isReference: true) == 1)
+        ref.role = "voice"
+        #expect(RoomBus.effectiveSend(for: ref, isReference: false) == 0.25)
+        ref.send = 0.7
+        #expect(RoomBus.effectiveSend(for: ref, isReference: true) == 0.7)
+    }
+
+    @Test func longWindowIncludesEarlierRoomTailAndSkipsLocalNormalization() throws {
+        let box = try TempProject()
+        defer { box.remove() }
+        let assets = box.store.assetsURL
+        try writeToneWav(to: assets.appendingPathComponent("bell.wav"), freq: 330, duration: 1, amplitude: 0.25)
+        var scene = Scene(id: "tail", duration: 4)
+        scene.sounds = [AudioRef(src: "bell.wav")]
+        scene.room = RoomSpace(preset: .cathedral)
+        let full = SceneMix.render(scene, assets: assets, retainStems: false).mix
+        let expected = Array(full.l[72000..<120000])
+        scene.duration = 3600
+        scene.sounds?[0].offset = 3300
+        func window() -> [Float] {
+            SoundCompareMix.renderWindow(scene, assets: assets, range: 3301.5...3302.5).audio.l
+        }
+        let actual = window()
+        #expect(actual.count == expected.count)
+        #expect(expected.prefix(12000).contains { abs($0) > 0.0001 })
+        #expect(zip(actual, expected).allSatisfy { abs($0 - $1) < 0.00001 })
+        scene.loudness = -14
+        #expect(window() == actual)
+    }
+
     @Test func comparisonClockOnlyPlaysInsideSelection() {
         let range = 3.0...5.0
         #expect(SoundStudioComparison.localTime(2, window: range) == nil)

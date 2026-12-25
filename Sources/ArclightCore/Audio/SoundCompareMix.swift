@@ -105,7 +105,7 @@ public enum SoundCompareMix {
             truePeakADB: rawPeakA + gainADB, truePeakBDB: rawPeakB + gainBDB)
     }
 
-    /// Render a scene (or a bounded window on long scenes) into a mastered Stereo slice for A/B comparison.
+    /// Render a scene (or a bounded window on long scenes) into a limited Stereo slice for A/B comparison.
     public static func renderWindow(
         _ scene: Scene,
         assets: URL?,
@@ -124,10 +124,10 @@ public enum SoundCompareMix {
             return (slice, false, rendered.missing)
         }
 
-        // Long-scene bounded window render with 0.25s pre/post context for limiter/filters.
-        let pad = 0.25
-        let ctxLo = max(0, clampedLo - pad)
-        let ctxHi = min(scene.duration, clampedHi + pad)
+        // Warm the room for a full decay plus early reflections. Keep the limiter lookahead bounded.
+        let decay = scene.room.flatMap { $0.effectiveMix > 0 ? $0.defaults.rt60Max : nil } ?? 0
+        let ctxLo = max(0, clampedLo - (0.25 + decay))
+        let ctxHi = min(scene.duration, clampedHi + 0.25)
         let ctxTotal = Int(((ctxHi - ctxLo) * Stereo.rate).rounded())
         guard ctxTotal > 0 else { return (Stereo(count: 0), true, []) }
 
@@ -168,7 +168,9 @@ public enum SoundCompareMix {
             }
         }
 
-        let mastered = SceneMix.master(mix, loudness: scene.loudness)
+        // A quiet passage cannot tell us the full scene's integrated loudness.
+        // Preserve local dynamics and let the optional A/B match set monitor gain.
+        let mastered = SceneMix.master(mix)
         let trimStart = max(0, min(mastered.count, Int(((clampedLo - ctxLo) * Stereo.rate).rounded())))
         let trimCount = max(0, min(mastered.count - trimStart, Int(((clampedHi - clampedLo) * Stereo.rate).rounded())))
         let slice = Stereo(
