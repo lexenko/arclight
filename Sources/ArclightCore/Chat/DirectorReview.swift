@@ -1,3 +1,4 @@
+import AVFoundation
 import ArclightPrompts
 import CoreGraphics
 import CryptoKit
@@ -305,45 +306,28 @@ public enum DirectorReview {
         }
         let openingCount = max(1, times.filter { $0 <= 3.0 }.count)
 
-        let audioState = AudioSceneState(scene: scene, project: store.project)
-        var stems: [StemSummary] = []
+        let audio = try reviewAudio(scene: scene, store: store)
+        let stems = audio.stems
+        let audioState = AudioSceneState(roles: Set(stems.map(\.role)), clipCount: stems.count)
         var mixReportText: String
         var audioSheetPath: String?
 
-        if scene.duration <= 180 {
-            let rendered = SceneMix.render(scene, assets: store.assetsURL)
-            let report = MixReport.make(scene, rendered: rendered)
-            mixReportText = report.text
-            for stem in rendered.stems {
-                let role = stem.ref.role?.trimmingCharacters(in: .whitespacesAndNewlines)
-                let resolvedRole = (role?.isEmpty == false ? role! : (stem.isReference ? "voice" : "sfx"))
-                stems.append(
-                    StemSummary(
-                        id: stem.id, src: stem.ref.src, role: resolvedRole,
-                        from: Double(stem.start) / Stereo.rate,
-                        to: Double(stem.range.upperBound) / Stereo.rate,
-                        isReference: stem.isReference))
-            }
-            if let soundtrack = store.project.soundtrack {
-                for clip in soundtrack where clip.mute != true && !clip.src.isEmpty {
-                    let role = clip.role?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "music"
-                    stems.append(
-                        StemSummary(
-                            id: clip.id ?? clip.src, src: clip.src, role: role,
-                            from: clip.offset ?? 0,
-                            to: (clip.offset ?? 0) + (clip.length ?? scene.duration),
-                            isReference: false))
-                }
-            }
+        if let rendered = audio.rendered {
+            var reportScene = scene
+            if audio.masteredScene { reportScene.loudness = nil }
+            mixReportText = MixReport.make(reportScene, rendered: rendered).text
             let sheetAudio =
                 rendered.mix.count > 0
                 ? rendered.mix
                 : Stereo(count: max(1, Int((min(scene.duration, 10) * Stereo.rate).rounded())))
-            let lanes: [AudioSheet.Lane] = rendered.stems.map { stem in
+            var lanes: [AudioSheet.Lane] = rendered.stems.map { stem in
                 let role = stem.ref.role ?? (stem.isReference ? "voice" : "sfx")
                 var lane = AudioSheet.Lane(stem: stem)
                 lane.label = "\(role):\(stem.id)"
                 return lane
+            }
+            for stem in stems.dropFirst(lanes.count) {
+                lanes.append(.init(label: "\(stem.role):\(stem.id)", from: stem.from, to: stem.to))
             }
             let marks = (scene.markers ?? []).map { (name: $0.name, t: $0.t) }
             let pictures: [CGImage]
@@ -366,14 +350,6 @@ public enum DirectorReview {
             }
         } else {
             mixReportText = "Long scene (\(Format.number(scene.duration))s): audio sheet omitted."
-            for clip in scene.audibleClips {
-                let role = clip.role ?? (clip == scene.audio ? "voice" : "sfx")
-                stems.append(
-                    StemSummary(
-                        id: clip.id ?? clip.src, src: clip.src, role: role,
-                        from: clip.offset ?? 0, to: (clip.offset ?? 0) + (clip.length ?? scene.duration),
-                        isReference: clip == scene.audio))
-            }
         }
 
         let textNodes = extractTextInventory(scene: scene)
@@ -767,5 +743,189 @@ public enum DirectorReview {
             summary: summary,
             gapLine: gapLine,
             revisePrompt: revisePrompt)
+    }
+}
+
+extension DirectorReview {
+    /// Keep the sheet on the scene clock. A project soundtrack lives on the
+    /// joined frame clock, independently of scene stem gain, room and intensity.
+    static func reviewAudio(
+        scene: Scene, store: ProjectStore
+    ) throws -> (
+        rendered: SceneMix.Rendered?, stems: [StemSummary], masteredScene: Bool
+    ) {
+        let assets = store.assetsURL
+        let scenes = store.orderedScenes
+        let plan = ProjectSound.plan(store.project)
+        let timeline = ProjectTimeline(scenes: scenes, fps: scenes.first?.fps ?? store.project.fps)
+        let index = scenes.firstIndex { $0.id == scene.id }
+        let offset =
+            index.map { (Double(timeline.starts[$0]) / timeline.fps * Stereo.rate).rounded() / Stereo.rate } ?? 0
+        let tracks = index == nil ? [] : plan.soundtrack
+        let joinedDuration = timeline.duration + plan.tail
+        var summaries: [StemSummary] = []
+        var rendered: SceneMix.Rendered?
+        func record(_ stem: SceneMix.Stem, from: Double, to: Double) {
+            let role = stem.ref.role?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            summaries.append(
+                StemSummary(
+                    id: stem.id, src: stem.ref.src, role: role.isEmpty ? (stem.isReference ? "voice" : "sfx") : role,
+                    from: from, to: to, isReference: stem.isReference))
+        }
+        if scene.duration <= 180 {
+            var local = SceneMix.render(scene, assets: assets)
+            local.stems.removeAll { !($0.audio.peak > 0) }
+            for stem in local.stems {
+                record(stem, from: Double(stem.start) / Stereo.rate, to: Double(stem.range.upperBound) / Stereo.rate)
+            }
+            if !tracks.isEmpty { local.mix = SceneMix.master(local.mix, loudness: scene.loudness) }
+            rendered = local
+        }
+
+        let speech: [ClosedRange<Double>] =
+            tracks.contains { ($0.duck ?? 0) > 0 }
+            ? tracks.filter { $0.role == "voice" }.flatMap { voice -> [ClosedRange<Double>] in
+                var narration = Scene(id: "narration", duration: joinedDuration)
+                narration.audio = voice
+                return SoundAudit.speechPhrases(narration, assets: assets)
+            } : []
+
+        // Never allocate joined-project PCM. For long scenes, verify each stem
+        // in bounded chunks, discarding audio as soon as we establish audibility.
+        // Bound additional lane PCM even for a dense soundtrack. Overflow
+        // still contributes to the mix, evidence inventory and sheet markers.
+        var laneBudget = Int(360 * Stereo.rate)
+        func inspect(
+            _ ref: AudioRef, origin: Double, duration: Double, isRef: Bool, gain: Double,
+            phrases: [ClosedRange<Double>]
+        ) throws {
+            let start = ref.offset ?? 0
+            guard start < origin + scene.duration, start + (ref.length ?? .infinity) > origin,
+                (ref.gain ?? 1) * gain > 0
+            else { return }
+            guard PathGuard.isInside(assets.appendingPathComponent(ref.src), root: assets) else { return }
+            let url = SceneAudio.url(ref, assets: assets)
+            guard let info = SceneAudio.info(url), info.duration > 0 else {
+                rendered?.missing.append(ref.src)
+                return
+            }
+            let clip = AudioClip(ref, fileDuration: info.duration, sceneDuration: duration, speech: phrases)
+            let lo = max(origin, clip.audibleStart), hi = min(origin + scene.duration, clip.audibleEnd)
+            guard hi > lo else { return }
+            var cursor = rendered == nil ? lo : origin
+            while cursor < hi {
+                try Task.checkCancellation()
+                let stop = min(cursor + 180, origin + scene.duration)
+                guard
+                    let stem = windowStem(
+                        ref, clip: clip, url: url, from: cursor, to: stop, isRef: isRef, gain: gain)
+                else {
+                    rendered?.missing.append(ref.src)
+                    return
+                }
+                if stem.audio.peak > 0 {
+                    record(stem, from: lo - origin, to: hi - origin)
+                    if rendered != nil {
+                        if stem.audio.count <= laneBudget {
+                            rendered?.stems.append(stem)
+                            laneBudget -= stem.audio.count
+                        } else {
+                            laneBudget = 0
+                        }
+                        for i in stem.audio.l.indices {
+                            rendered?.mix.l[stem.start + i] += stem.audio.l[i]
+                            rendered?.mix.r[stem.start + i] += stem.audio.r[i]
+                        }
+                    }
+                    break
+                }
+                cursor = stop
+            }
+        }
+        if rendered == nil {
+            for entry in scene.resolvedAudibleClips() {
+                try inspect(
+                    entry.ref, origin: 0, duration: scene.duration, isRef: entry.isReference,
+                    gain: entry.stemGain, phrases: [])
+            }
+        }
+        for var ref in tracks {
+            ref.gain = ref.gain ?? ProjectSound.roleGain(ref.role)
+            try inspect(
+                ref, origin: offset, duration: joinedDuration, isRef: false,
+                gain: 1, phrases: ref.role == "voice" ? [] : speech)
+        }
+        return (rendered, summaries, !tracks.isEmpty)
+    }
+
+    private static func windowStem(
+        _ ref: AudioRef, clip: AudioClip, url: URL, from: Double, to: Double, isRef: Bool, gain: Double
+    ) -> SceneMix.Stem? {
+        var local = ref
+        local.offset = clip.offset - from
+        // Fades and ducking must run on the original clock across shot boundaries.
+        local.fadeIn = nil
+        local.fadeOut = nil
+        local.duck = nil
+        local.gain = 1
+        let file: Stereo
+        if clip.fileDuration > 180 {
+            let first = max(from, clip.audibleStart)
+            let count = Int(((min(to, clip.audibleEnd) - first) * Stereo.rate).rounded())
+            guard count > 0, let input = try? AVAudioFile(forReading: url) else { return nil }
+            var head = SourceWindow(), tail = SourceWindow()
+            var slice = Stereo(count: count)
+            for i in 0..<count {
+                let t = first + Double(i) / Stereo.rate
+                let p = clip.loopPosition(at: t)
+                guard let sample = head.sample(input, at: p?.head ?? clip.filePosition(at: t)) else { return nil }
+                slice.l[i] = sample.0 * (p?.headGain ?? 1)
+                slice.r[i] = sample.1 * (p?.headGain ?? 1)
+                if let p, let at = p.tail {
+                    guard let overlap = tail.sample(input, at: at) else { return nil }
+                    slice.l[i] += overlap.0 * p.tailGain
+                    slice.r[i] += overlap.1 * p.tailGain
+                }
+            }
+            file = slice
+            local.offset = first - from
+            local.trim = nil
+            local.loop = nil
+        } else {
+            guard let decoded = try? Stereo.read(url) else { return nil }
+            file = decoded
+        }
+        guard var stem = SceneMix.stem(local, file: file, duration: to - from, isRef: isRef, stemGain: gain)
+        else { return nil }
+        stem.ref = ref
+        for i in stem.audio.l.indices {
+            let amplitude = Float(clip.envelope(at: from + Double(stem.start + i) / Stereo.rate))
+            stem.audio.l[i] *= amplitude
+            stem.audio.r[i] *= amplitude
+        }
+        return stem
+    }
+
+    /// A loop seam can seek between distant parts of a long recording.
+    /// Use independent page caches so the overlap never decodes the whole asset.
+    private struct SourceWindow {
+        var first = 0
+        var pcm = Stereo(count: 0)
+
+        mutating func sample(_ file: AVAudioFile, at seconds: Double) -> (Float, Float)? {
+            let position = Int((seconds * Stereo.rate).rounded())
+            if position < first || position >= first + pcm.count {
+                let format = file.processingFormat
+                file.framePosition = AVAudioFramePosition((seconds * format.sampleRate).rounded())
+                guard
+                    let buffer = AVAudioPCMBuffer(
+                        pcmFormat: format, frameCapacity: AVAudioFrameCount(format.sampleRate * 2)),
+                    (try? file.read(into: buffer)) != nil, let chunk = try? Stereo.read(buffer, source: file.url)
+                else { return nil }
+                first = position
+                pcm = chunk
+            }
+            return (pcm.l[position - first], pcm.r[position - first])
+        }
     }
 }
