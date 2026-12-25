@@ -143,6 +143,12 @@ Try removing one layer. Does the train still feel close to the viewer at the cro
 
 ## Check sound against motion
 
+For repeated contacts, [check the timing of the rendered attacks](sync-check.md). Give the tool the visible contact times and the IDs of the relevant clips. A long swell or soft entry may have no detectable attack.
+
+For continuous action, try `review_cut`. On scenes from 5 seconds to 3 minutes it can show a second strip of frames around changes in direction, even when the only sounds are effects or ambience. Compare the journey with the arrival. A coat might keep rustling as a hand stops moving. A pause in the sound might be the point of the shot.
+
+The passage report measures separate tracks before the shared room and final mastering. A low reading cannot tell you whether a cue feels distant, disappears behind another sound or belongs in the shot. Play the full mix with the picture before adjusting it.
+
 Try `mix_check {"scene":"main","picture":true,"from":1,"to":3}`. The eight pictures sample the centres of equal intervals. Each vertical guide locates that sample on the spectrum and loudness plot. The white trace in each clip lane shows its post-effect peak envelope, including any quiet lead-in. Narrow the interval to see a short action. Scene loudness and master peaks still cover the entire scene.
 
 For a direct comparison use `audio_listen {"scene":"main","start":0,"duration":4,"compare":true,"omit":["layer-id"]}`. This sends two level-matched readings of the same 0.5–7 seconds, first the mix and then the version without those layers. This needs consent even for bundled sources. Check the finished mix at its real level after editing.

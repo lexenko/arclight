@@ -170,7 +170,9 @@ extension Schema {
             Field("width", .number(min: 0, max: 2, step: 0.05), "Stereo width, 0 mono, 1 original.", default: 1),
             Field("automation", .json, "Gain envelope [[clip seconds, multiplier 0…4], …], strictly increasing times."),
             Field(
-                "send", zeroToOne, "Send amount (0…1) to the scene's shared room bus when room is enabled.", default: 1),
+                "send", zeroToOne,
+                "Shared room send (0…1). Defaults to 0.25 for voice, including untagged reference audio, and 1 for other roles."
+            ),
             Field(
                 "loop", .bool,
                 "Seamlessly loop the clip with an equal-power crossfade to fill its length or the scene.",

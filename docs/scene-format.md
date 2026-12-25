@@ -26,7 +26,7 @@ A colour is "#RRGGBB", "#RRGGBBAA", [r, g, b, a] (0–1), a name, a theme token 
 
 | Property | Kind | Default | Description |
 |---|---|---|---|
-| `blend` | "normal"\|"multiply"\|"screen"\|"overlay"\|"softLight"\|"add"\|"color" | `"normal"` | How the layer mixes with what's under it (Photoshop blend modes). Not animatable. |
+| `blend` | "normal"\|"multiply"\|"screen"\|"overlay"\|"softLight"\|"add"\|"color" | `"normal"` | In 3D, shapes and images support normal, add, screen and multiply. Other blends require 2D. Not animatable. |
 | `clip` | bool | `false` | Clip to the layer below (Photoshop clipping mask): only shows where that layer is. Not animatable. |
 | `mask` | {mask} |  | Show this layer only where another layer is. `false` turns it off. |
 | `effects` | {effects} |  | Outline, drop shadow, glow, blur. |
@@ -46,6 +46,7 @@ Type with kinetic reveals and count-ups. x is the align point; y is the top of t
 | `font` | font | `"$display"` | Font (PostScript name or a theme token like $display). |
 | `size` | number (px) | `100` | Font size. |
 | `color` | color | `"$fg"` | Text colour. |
+| `emissive` | number | `0` | Extra linear brightness from the unshaded colour. Try 3 with bloom threshold 1. |
 | `align` | "left"\|"center"\|"right" | `"left"` | Alignment around x. |
 | `maxWidth` | number (px) | `0` | Wrap text at this width. Zero disables wrapping. |
 | `valign` | "top"\|"middle"\|"bottom" | `"top"` | Vertical anchor for the text block. |
@@ -70,6 +71,7 @@ Rectangle, ellipse, line or cubic Bezier. Rect/ellipse are centred on x,y; a lin
 | `height` | number (px) | `200` | Height (rect/ellipse). |
 | `radius` | number (px) | `0` | Corner radius (rect). |
 | `fill` | color or gradient | `"$fg"` | Fill. A colour, or a gradient: {"linear":[x0,y0,x1,y1] | "radial":[cx,cy,r], "stops":[[0,"#000"],[1,"#0000"]]} in layer pixels from the centre. |
+| `emissive` | number | `0` | Extra linear brightness from the unshaded colour. Try 3 with bloom threshold 1. |
 | `stroke` | color |  | Outline colour (line colour for lines). |
 | `strokeWidth` | number (px) | `0` | Outline / line thickness. |
 | `to` | [dx, dy] | `[200,0]` | Line end, relative to its start. |
@@ -143,12 +145,20 @@ Many copies of a symbol standing on a floor in 3D: crowds, fields of icons, char
 
 ## `light` — Light
 
-A single pool of light (and optional beam) lying flat at x,y,z: set y to the surface it lights (a floor, or a table top = the table box's y − half its height), not the lamp's height. Over a textured surface use pool blend "light". Number settings inside pool and beam can be keyframed on their own, e.g. "intensity": {"k": [[0, 0], [1, 1.2]]} (as in any layer's object settings).
+Set kind, range, or target to emit 3D light from x,y,z onto boxes and models. A target implies a spot unless kind is point. Without these properties the light draws a floor pool with an optional vertical beam. Put the pool at the floor or table surface and use pool blend "light" over a texture. Number settings inside pool, beam and cone can be keyframed individually.
 
 | Property | Kind | Default | Description |
 |---|---|---|---|
-| `pool` | {pool} |  | The light pool. |
-| `beam` | {beam} |  | Optional beam. `false` turns it off. |
+| `kind` | "point"\|"spot" |  | Point shines in every direction. Spot follows the aim. |
+| `color` | color | `"#FFFFFF"` | Colour of the 3D light and default colour of its shafts. |
+| `intensity` | number | `1` | Brightness of the 3D light. |
+| `range` | number (px) | `600` | Distance where the 3D light fades to zero. |
+| `target` | [x, y, z] |  | Aim point in world space. Without one, spot lights and aimed shafts follow local +Z turned by rotationX and rotationY. |
+| `innerAngle` | number (°) | `20` | Spot half angle where the edge fade begins. |
+| `outerAngle` | number (°) | `35` | Spot half angle where the light fades to zero. |
+| `pool` | {pool} |  | Floor decal. 3D emitters only draw it when explicitly set. |
+| `beam` | {beam} |  | Optional soft shaft along the aim of a 3D emitter. `false` turns it off. |
+| `cone` | {cone} |  | Optional widening atmospheric shaft along the aim. `false` turns it off. |
 
 ## `box` — Box
 
@@ -158,8 +168,10 @@ A box in 3D centred on x,y,z: furniture, blocks, or a whole room with "inside": 
 |---|---|---|---|
 | `size` | [w, h, d] | `[400,400,400]` | Width, height and depth. |
 | `color` | color | `"$fg"` | Colour of every face without its own. |
+| `emissive` | number | `0` | Extra linear brightness from the unshaded colour. Try 3 with bloom threshold 1. |
 | `inside` | bool | `false` | Show the inner faces (a room) instead of the outer ones. Not animatable. |
 | `shade` | number | `0.3` | How much faces darken away from the light (0 = flat colour). |
+| `roughness` | number | `0.7` | Softness of reflections under 3D lighting. |
 | `light` | [x, y, z] | `[-0.4,-1,-0.6]` | Direction towards the light, in the scene (y up is negative). |
 | `front` | {face} |  | Face towards the default camera (z − d/2). `false` turns it off. |
 | `back` | {face} |  | Far face (z + d/2): a room's back wall. `false` turns it off. |
@@ -178,8 +190,10 @@ A 3D model (.glb, .gltf, .obj, .usdz, …) from assets/, centred on x,y,z and sc
 | `size` | number (px) | `400` | Largest side of the model. |
 | `pivot` | "center"\|"bottom" | `"center"` | Where x,y,z is: the model's centre, or the middle of its base (to stand it on a floor). Not animatable. |
 | `color` | color |  | Tint: replaces plain colours, multiplies textures. |
+| `emissive` | number | `0` | Extra linear brightness from the unshaded colour. Try 3 with bloom threshold 1. |
 | `material` | "matte"\|"glossy"\|"clay" | `"matte"` | Surface: matte, glossy (highlight), clay (soft rim, mannequin look). Not animatable. |
 | `shade` | number | `0.7` | How much the side away from the light darkens. |
+| `roughness` | number |  | Softness of reflections under 3D lighting (defaults to material). |
 | `rim` | number | `0` | Extra edge light, for a silhouette glow. |
 | `light` | [x, y, z] | `[-0.4,-1,-0.6]` | Direction towards the light, in the scene (y up is negative). |
 | `clip` | string | `""` | The model's own animation to play: a clip name or number (empty: the first; "none": stand still on the first frame). Not animatable. |
@@ -198,9 +212,13 @@ A 3D model (.glb, .gltf, .obj, .usdz, …) from assets/, centred on x,y,z and sc
 | `fps` | number |  | Override the project frame rate. Not animatable. |
 | `camera` | {camera} |  | 3D camera (keyframe the whole object to move it). |
 | `fog` | {fog} |  | Distance fog for the 3D layer. |
+| `ambientSky` | color |  | Ambient tint on upward-facing box and model surfaces in the 3D layer. |
+| `ambientGround` | color |  | Ambient tint on downward-facing box and model surfaces in the 3D layer. |
 | `post` | {post} |  | Final grade, bloom, grain, motion blur, fades. |
 | `markers` | [{marker}] |  | Named times (scene_apply {"op":"marker","name":"lock","t":3.4}). Not animatable. |
 | `soundIntensity` | "sparse"\|"balanced"\|"full" | `"full"` | Choose which supporting layers play. Full restores the whole arrangement. Independent of mute and gain. Not animatable. |
+| `stemMix` | JSON |  | Persistent per-stem mix trims keyed by role (music, ambience, sfx, voice): {gain: 0…4, mute: bool}. Not animatable. |
+| `room` | {room} |  | Shared stereo room bus so multiple instruments and foley sit inside one coherent physical space. Not animatable. |
 | `audio` | {audio} |  | Reference audio track. Not animatable. |
 | `loudness` | number (LUFS) |  | Bring the exported mix to this loudness (−14 suits online video). Unset: levels stay as mixed. Not animatable. |
 | `sounds` | [{sound}] |  | Sound clips over the audio (scene_apply {"op":"sound","id":"pop-1","src":"pop.wav","offset":1.2}). Not animatable. |
@@ -251,7 +269,10 @@ Fades 3D layers into a colour with distance.
 |---|---|---|---|
 | `color` | color | `"$bg"` | Fog colour (default: background). |
 | `near` | number (px) | `1000` | Distance where fog starts. |
-| `far` | number (px) | `5000` | Distance of full fog. |
+| `far` | number (px) | `5000` | Distance of full fog without density. |
+| `density` | number |  | Exponential fog per px past near. Replaces far. |
+| `heightFalloff` | number | `0` | Fog thins exponentially per px above horizonY. |
+| `horizonY` | number (px) | `0` | World y where fog reaches full density. |
 
 ### `post` object
 
@@ -262,10 +283,13 @@ Final grade. Applies to the 3D layer and background; 2D layers stay crisp unless
 | `exposure` | number (stops) | `0` | Brightness in stops. |
 | `contrast` | number | `1` | 1 = unchanged. |
 | `saturation` | number | `1` | 0 = black and white, 1 = unchanged. |
+| `temperature` | number | `0` | Cool (−1) to warm (+1). |
+| `shadowTint` | color |  | Subtle shadow tint. Reduce alpha to weaken it. |
+| `highlightTint` | color |  | Subtle highlight tint. Reduce alpha to weaken it. |
 | `tonemap` | bool | `false` | Filmic highlight roll-off. |
 | `vignette` | number or {vignette} | `0` | Darkened corners: amount, or {amount, softness}. |
 | `grain` | number | `0` | Film grain (over everything). |
-| `bloom` | number or {bloom} | `0` | Glow: intensity, or {intensity, threshold}. |
+| `bloom` | number or {bloom} | `0` | Glow intensity, or {intensity, threshold, levels, halation}. |
 | `motionBlur` | number or {motionBlur} | `1` | Sub-frame motion blur: samples, or {samples, shutter}. |
 | `fade` | {fade} |  | Fade in/out. |
 | `gradeOverlay` | bool | `false` | Also grade 2D layers. |
@@ -286,7 +310,8 @@ Glow around bright areas (light pools, flashes).
 | Property | Kind | Default | Description |
 |---|---|---|---|
 | `intensity` | number | `0.5` | Glow strength. |
-| `threshold` | number | `1` | Brightness where glow starts (white text is 0.9). |
+| `threshold` | number | `1` | Linear brightness threshold. Use 1 to isolate HDR practicals in emissive scenes. |
+| `halation` | number | `0` | Warm red-orange scatter on wide bloom levels. |
 | `levels` | integer | `5` | Glow size. |
 
 ### `motionBlur` object
@@ -319,6 +344,18 @@ A named time; snap to it, and use marker("name") in expressions.
 | `t` | number (s) |  | Scene time. |
 | `color` | color |  | Colour on the ruler. |
 
+### `room` object
+
+Shared stereo room space bus applied across post-stem-gain stems so instruments share one room.
+
+| Property | Kind | Default | Description |
+|---|---|---|---|
+| `preset` | "intimate"\|"room"\|"chamber"\|"hall"\|"cathedral"\|"exterior" | `"room"` | Acoustic space preset: intimate, room, chamber, hall, cathedral or exterior. |
+| `mix` | number |  | Overall wet return level (0…1). Uses the preset default when omitted. |
+| `size` | number |  | Room scale and tail length (0…1). Uses the preset default when omitted. |
+| `damping` | number |  | High-frequency wall absorption (0 bright, 1 warm/dark). Uses the preset default when omitted. |
+| `width` | number |  | Stereo spread of the room return (0 mono, 1 full stereo). Uses the preset default when omitted. |
+
 ### `audio` object
 
 Reference audio (voiceover, music): plays with the scene and is mixed into exports.
@@ -345,6 +382,9 @@ Reference audio (voiceover, music): plays with the scene and is mixed into expor
 | `eq` | [low, mid, high] |  | Three band gain, −18 to +18 dB. |
 | `width` | number | `1` | Stereo width, 0 mono, 1 original. |
 | `automation` | JSON |  | Gain envelope [[clip seconds, multiplier 0…4], …], strictly increasing times. |
+| `send` | number |  | Shared room send (0…1). Defaults to 0.25 for voice, including untagged reference audio, and 1 for other roles. |
+| `loop` | bool | `false` | Seamlessly loop the clip with an equal-power crossfade to fill its length or the scene. |
+| `loopFade` | number (s) | `0.35` | Equal-power cos/sin crossfade duration at each loop boundary. |
 | `mute` | bool | `false` | Leave out of exports. |
 
 ### `sound` object
@@ -375,6 +415,9 @@ A sound clip (whoosh, pop, stinger, extra voice line) mixed over the reference a
 | `eq` | [low, mid, high] |  | Three band gain, −18 to +18 dB. |
 | `width` | number | `1` | Stereo width, 0 mono, 1 original. |
 | `automation` | JSON |  | Gain envelope [[clip seconds, multiplier 0…4], …], strictly increasing times. |
+| `send` | number |  | Shared room send (0…1). Defaults to 0.25 for voice, including untagged reference audio, and 1 for other roles. |
+| `loop` | bool | `false` | Seamlessly loop the clip with an equal-power crossfade to fill its length or the scene. |
+| `loopFade` | number (s) | `0.35` | Equal-power cos/sin crossfade duration at each loop boundary. |
 | `mute` | bool | `false` | Leave out of exports. |
 
 ### `reveal` object
@@ -561,6 +604,7 @@ One face of a box.
 | Property | Kind | Default | Description |
 |---|---|---|---|
 | `color` | color |  | Colour (tints the image when there is one). |
+| `emissive` | number |  | Override the box's emissive value for this face. |
 | `src` | image file |  | Image stretched over the face (or tiled with tile). Not animatable. |
 | `tile` | [u, v] | `[1,1]` | How many times the image repeats across the face. |
 
