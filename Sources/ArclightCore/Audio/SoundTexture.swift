@@ -8,7 +8,7 @@ public struct SoundTexture: Codable, Equatable, Sendable {
     public let density: Double
     public let peak: Double
 
-    func render(_ source: Stereo, available: Double) throws -> Stereo {
+    func render(_ source: Stereo, available: Double, dynamics: [(Double, Double)] = []) throws -> Stereo {
         guard (2...48).contains(curve.count), (0.006...0.18).contains(grain),
             (12...400).contains(density), grain * density <= 10, (-60 ... -1).contains(peak),
             source.count >= 96, curve.first?.first == 0
@@ -63,6 +63,25 @@ public struct SoundTexture: Codable, Equatable, Sendable {
                 out.r[start + i] += ((1 - frac) * source.r[j] + frac * source.r[j + 1]) * w * r
             }
         }
+        // Overlapping grains can bleed into a zero-pressure span from either side.
+        // Gate the summed print by the curve pressure itself so a declared rest is
+        // genuinely silent, not just quieter.
+        var gatePoint = 0
+        for i in 0..<out.count {
+            let t = Double(i) / rate
+            while gatePoint + 2 < curve.count && curve[gatePoint + 1][0] <= t { gatePoint += 1 }
+            let a = curve[gatePoint], b = curve[gatePoint + 1]
+            let span = b[0] - a[0]
+            let f = span > 0 ? max(0, min(1, (t - a[0]) / span)) : 1
+            let pa = a.count > 1 ? a[1] : 0
+            let pb = b.count > 1 ? b[1] : 0
+            let pressure = max(0, (1 - f) * pa + f * pb)
+            guard pressure < 0.06 else { continue }
+            let x = pressure / 0.06
+            let gain = Float(x * x * (3 - 2 * x))
+            out.l[i] *= gain
+            out.r[i] *= gain
+        }
         // Keep a hard end in sync without introducing a discontinuity.
         for i in 0..<min(144, out.count / 2) {
             let g = Float(i) / Float(min(144, out.count / 2))
@@ -75,6 +94,31 @@ public struct SoundTexture: Codable, Equatable, Sendable {
         }
         let gain = min(SceneMix.ceiling, Float(pow(10, peak / 20))) / maximum
         for i in 0..<out.count { out.l[i] *= gain; out.r[i] *= gain }
+        if !dynamics.isEmpty { apply(dynamics, to: &out) }
+        if out.peak > SceneMix.ceiling { return SceneMix.master(out) }
         return out
+    }
+
+    /// Follows SoundPhrase.applyDynamics: linear interpolation clamped at the ends.
+    private func apply(_ points: [(Double, Double)], to output: inout Stereo) {
+        let sr = Stereo.rate
+        var k = 0
+        for i in 0..<output.count {
+            let t = Double(i) / sr
+            while k + 2 < points.count && points[k + 1].0 <= t { k += 1 }
+            let g: Double
+            if t <= points[0].0 {
+                g = points[0].1
+            } else if t >= points[points.count - 1].0 {
+                g = points[points.count - 1].1
+            } else {
+                let (t0, g0) = points[k], (t1, g1) = points[k + 1]
+                let x = t1 > t0 ? max(0, min(1, (t - t0) / (t1 - t0))) : 1
+                g = g0 + (g1 - g0) * x
+            }
+            let fg = Float(g)
+            output.l[i] *= fg
+            output.r[i] *= fg
+        }
     }
 }

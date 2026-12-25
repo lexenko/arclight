@@ -7,11 +7,22 @@ extension MCPServer {
         Tool(
             name: "review_cut",
             description:
-                "Inspect the current finished scene in order with two labelled frame strips, master levels, sound repetition and latest mix audition status. Run for each finished scene. No audio upload.",
-            schema: schema(["scene": prop("string")], required: ["scene"]), readOnly: true
+                "Inspect the current finished scene in order with two labelled frame strips, master levels, sound repetition, latest mix audition status and optional arc verification (promised music, quiet turns, foreground masking). Run for each finished scene. No audio upload.",
+            schema: schema(
+                [
+                    "scene": prop("string"),
+                    "arc": prop(
+                        "object",
+                        "Optional dramatic intent: {music:\"score\"|\"none\", required:[{role,from,to,minActive}], turns:[{marker?,from,to,quiet:\"all\"|\"music\",depthDB}], foreground:[{id,from,to}]}"
+                    ),
+                ], required: ["scene"]), readOnly: true
         ) { [unowned self] a in
             let store = try requireStore()
             let scene = try store.scene(a.str("scene"))
+            let arc: SoundArc? = try {
+                guard let value = a["arc"], value != .null else { return nil }
+                return try SoundArc(json: value)
+            }()
             let fps = scene.fps ?? store.project.fps
             let last = max(0, Int(ceil(scene.duration * fps)) - 1)
             let count = min(18, last + 1, max(4, Int(ceil(scene.duration))))
@@ -41,9 +52,19 @@ extension MCPServer {
             }
             if scene.audibleClips.isEmpty {
                 notes.append("No audible scene tracks. Check whether silence was intended.")
+                if let arc {
+                    let render = SceneMix.render(scene, assets: store.assetsURL)
+                    notes.append(
+                        SoundArcCritic.evaluate(arc: arc, scene: scene, rendered: render, assets: store.assetsURL).text)
+                }
             } else if scene.duration > 180 {
                 notes += Self.repetitionNotes(scene.audibleClips)
                 notes.append("Long scene. Frame overview only, no master measurement.")
+                if let arc {
+                    let render = SceneMix.render(scene, assets: store.assetsURL)
+                    notes.append(
+                        SoundArcCritic.evaluate(arc: arc, scene: scene, rendered: render, assets: store.assetsURL).text)
+                }
             } else {
                 let render = SceneMix.render(scene, assets: store.assetsURL)
                 let report = MixReport.make(scene, rendered: render)
@@ -56,6 +77,10 @@ extension MCPServer {
                 notes += Self.accentNotes(scene, stems: render.stems)
                 notes += Self.gestureNotes(scene, stems: render.stems)
                 if let contrast = Self.materialComparison(scene) { notes.append(contrast) }
+                if let arc {
+                    notes.append(
+                        SoundArcCritic.evaluate(arc: arc, scene: scene, rendered: render, assets: store.assetsURL).text)
+                }
                 notes.append(listeningStatus(scene, project: store.url))
             }
             if store.project.soundtrack?.isEmpty == false {

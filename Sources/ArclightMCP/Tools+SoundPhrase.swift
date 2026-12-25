@@ -11,8 +11,16 @@ extension MCPServer {
         "bpm": prop("number", "If set, note times, gates, attacks and dynamics times are beats. at stays in seconds."),
         "dynamics": prop(
             "array",
-            "Optional phrase-wide expression curve: 2–48 [time, level 0…2] pairs for crescendos, swells or sudden drops to silence.",
+            "Optional phrase-wide expression curve: 2–48 [time, level 0…2] pairs for crescendos, swells or sudden drops to silence. Works on notes and texture (texture times are seconds).",
             extra: ["items": ["type": "array", "minItems": 2, "maxItems": 2, "items": ["type": "number"]]]),
+        "effort": prop(
+            "number",
+            "Optional 0…1 effort override for sustained voices. Otherwise peak dBFS maps onto effort and shapes harmonic brightness, bow air and hammer attack."
+        ),
+        "glideMs": prop("number", "Optional smooth pitch glide from the connected previous note, 0…2000 ms."),
+        "legato": prop("boolean", "Treat small gaps as connected and default glide to 55 ms."),
+        "translate": prop("string", "Optional small-speaker warmth lane.", extra: ["enum": ["small"]]),
+        "seed": prop("integer", "Deterministic phrase seed for sustained-voice and recorded-take selection."),
         "texture": schema(
             [
                 "grain": prop("number", "Seconds per fragment, 0.006–0.18"),
@@ -100,7 +108,8 @@ extension MCPServer {
                     }
                     phrase = SoundPhrase(
                         voice: voice, bpm: saved.bpm, notes: saved.notes, texture: saved.texture,
-                        dynamics: saved.dynamics)
+                        dynamics: saved.dynamics, effort: saved.effort, glideMs: saved.glideMs,
+                        legato: saved.legato, translate: saved.translate, seed: saved.seed)
                 } else {
                     phrase = try Self.performance(part)
                 }
