@@ -5,6 +5,36 @@ import Testing
 @testable import ArclightEditor
 
 @Suite(.serialized) struct SoundStudioTests {
+    @Test func comparisonClockOnlyPlaysInsideSelection() {
+        let range = 3.0...5.0
+        #expect(SoundStudioComparison.localTime(2, window: range) == nil)
+        #expect(SoundStudioComparison.localTime(3, window: range) == 0)
+        #expect(SoundStudioComparison.localTime(4.5, window: range) == 1.5)
+        #expect(SoundStudioComparison.localTime(5, window: range) == nil)
+    }
+
+    @Test func longComparisonHonorsLoopsRoomAndStemMute() throws {
+        let project = try TempProject()
+        defer { project.remove() }
+        let assets = project.store.assetsURL
+        try writeToneWav(to: assets.appendingPathComponent("bed.wav"), freq: 330, duration: 0.4, amplitude: 0.1)
+        var scene = Scene(id: "hours", duration: 3600)
+        var bed = AudioRef(src: "bed.wav")
+        bed.role = "ambience"
+        bed.loop = true
+        scene.sounds = [bed]
+        func render() -> Stereo {
+            SoundCompareMix.renderWindow(scene, assets: assets, range: 3330...3331).audio
+        }
+        let dry = render()
+        #expect(dry.count == 48000)
+        #expect(dry.peak > 0.01)
+        scene.room = RoomSpace(preset: .hall)
+        #expect(render().l != dry.l)
+        scene.stemMix = ["ambience": SoundStemMix(mute: true)]
+        #expect(render().peak == 0)
+    }
+
     private func writeToneWav(to url: URL, freq: Double, duration: Double, amplitude: Float) throws {
         let count = Int((duration * Stereo.rate).rounded())
         var l = [Float](repeating: 0, count: count)

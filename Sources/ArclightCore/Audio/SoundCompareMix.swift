@@ -132,7 +132,7 @@ public enum SoundCompareMix {
         guard ctxTotal > 0 else { return (Stereo(count: 0), true, []) }
 
         var mix = Stereo(count: ctxTotal)
-        var files: [URL: Stereo] = [:]
+        var sends = scene.room == nil ? nil : Stereo(count: ctxTotal)
         var missing: [String] = []
         let speech = SoundAudit.speechPhrases(scene, assets: assets)
 
@@ -144,41 +144,27 @@ public enum SoundCompareMix {
                 ref, fileDuration: info.duration, sceneDuration: scene.duration,
                 speech: entry.isReference ? [] : speech)
             guard clip.audibleEnd > ctxLo, clip.audibleStart < ctxHi else { continue }
-            if files[url] == nil { files[url] = try? Stereo.read(url) }
-            guard let file = files[url], file.count > 0 else { missing.append(ref.src); continue }
-
-            let pan = clip.panGains
-            let stemG = Float(entry.stemGain)
-            let a = max(Int((ctxLo * Stereo.rate).rounded()), Int((clip.audibleStart * Stereo.rate).rounded()))
-            let b = min(Int((ctxHi * Stereo.rate).rounded()), Int((clip.audibleEnd * Stereo.rate).rounded()))
-            guard b > a else { continue }
-            let baseIdx = Int((ctxLo * Stereo.rate).rounded())
-            if clip.isLooped {
-                let trimSamples = max(0, min(file.count, Int((clip.trim * Stereo.rate).rounded())))
-                guard file.count > trimSamples else { continue }
-                let fadeSamples = Int((clip.effectiveLoopFade * Stereo.rate).rounded())
-                for sIdx in a..<b {
-                    let t = Double(sIdx) / Stereo.rate
-                    let k = max(0, Int(((t - clip.offset) * Stereo.rate).rounded()))
-                    let outIdx = sIdx - baseIdx
-                    guard outIdx >= 0, outIdx < ctxTotal else { continue }
-                    let s = AudioClip.sampleLooped(
-                        file, trimSamples: trimSamples, sampleIndex: k, fadeSamples: fadeSamples)
-                    let g = Float(clip.envelope(at: t)) * stemG
-                    mix.l[outIdx] += s.l * g * Float(pan.l)
-                    mix.r[outIdx] += s.r * g * Float(pan.r)
+            guard
+                let stem = SceneMix.windowStem(
+                    ref, clip: clip, url: url, from: ctxLo, to: ctxHi,
+                    isRef: entry.isReference, gain: entry.stemGain)
+            else { missing.append(ref.src); continue }
+            let send = scene.room == nil ? 0 : Float(RoomBus.effectiveSend(for: ref, isReference: entry.isReference))
+            for i in stem.audio.l.indices {
+                let index = stem.start + i
+                mix.l[index] += stem.audio.l[i]
+                mix.r[index] += stem.audio.r[i]
+                if send > 0 {
+                    sends?.l[index] += stem.audio.l[i] * send
+                    sends?.r[index] += stem.audio.r[i] * send
                 }
-            } else {
-                for sIdx in a..<b {
-                    let t = Double(sIdx) / Stereo.rate
-                    let j = Int((clip.filePosition(at: t) * Stereo.rate).rounded())
-                    guard j >= 0, j < file.count else { continue }
-                    let outIdx = sIdx - baseIdx
-                    guard outIdx >= 0, outIdx < ctxTotal else { continue }
-                    let g = Float(clip.envelope(at: t)) * stemG
-                    mix.l[outIdx] += file.l[j] * g * Float(pan.l)
-                    mix.r[outIdx] += file.r[j] * g * Float(pan.r)
-                }
+            }
+        }
+        if let room = scene.room, let sends {
+            let wet = RoomBus.renderReturn(sends, room: room)
+            for i in 0..<ctxTotal {
+                mix.l[i] += wet.l[i]
+                mix.r[i] += wet.r[i]
             }
         }
 

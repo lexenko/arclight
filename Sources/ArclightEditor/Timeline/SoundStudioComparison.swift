@@ -76,9 +76,7 @@ final class SoundStudioComparison {
                     self.playerA = pA
                     self.playerB = pB
                     self.applyVolumes(fade: false)
-                    if doc.playing && doc.soundStudio.comparison.active {
-                        self.play(at: doc.playTime)
-                    }
+                    if doc.soundStudio.comparison.active { doc.audioPlayback?.comparisonReady() }
                 case .failure(let error):
                     doc.soundStudio.comparison.error = error.localizedDescription
                 }
@@ -92,25 +90,34 @@ final class SoundStudioComparison {
         applyVolumes(fade: true)
     }
 
+    static func localTime(_ time: Double, window: ClosedRange<Double>) -> Double? {
+        guard time >= window.lowerBound, time < window.upperBound else { return nil }
+        return time - window.lowerBound
+    }
+
     func play(at sceneTime: Double) {
-        guard let doc, let pA = playerA, let pB = playerB else { return }
-        let local = max(0, min(window.upperBound - window.lowerBound, sceneTime - window.lowerBound))
+        guard let pA = playerA, let pB = playerB else { return }
+        guard let local = Self.localTime(sceneTime, window: window) else { pause(); return }
         pA.currentTime = local
         pB.currentTime = local
         applyVolumes(fade: false)
         let startAt = pA.deviceCurrentTime + 0.01
         pA.play(atTime: startAt)
         pB.play(atTime: startAt)
-        _ = doc
     }
 
     func sync(to sceneTime: Double) {
         guard let pA = playerA, let pB = playerB else { return }
-        let local = max(0, min(window.upperBound - window.lowerBound, sceneTime - window.lowerBound))
-        if abs(pA.currentTime - local) > 0.06 {
-            pA.currentTime = local
-            pB.currentTime = local
+        guard let local = Self.localTime(sceneTime, window: window) else {
+            if pA.isPlaying || pB.isPlaying { pause() }
+            return
         }
+        if (!pA.isPlaying && local < pA.duration) || (!pB.isPlaying && local < pB.duration) {
+            play(at: sceneTime)
+            return
+        }
+        if local < pA.duration && abs(pA.currentTime - local) > 0.06 { pA.currentTime = local }
+        if local < pB.duration && abs(pB.currentTime - local) > 0.06 { pB.currentTime = local }
         applyVolumes(fade: false)
     }
 

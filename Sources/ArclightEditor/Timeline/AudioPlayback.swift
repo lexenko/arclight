@@ -112,6 +112,15 @@ final class AudioPlayback {
 
     deinit { work?.cancel(); timer?.invalidate() }
 
+    func comparisonReady() {
+        // Retire the normal monitor and any in-flight render before starting A/B.
+        generation += 1
+        work?.cancel()
+        work = nil
+        doc?.preparingAudio = false
+        sync()
+    }
+
     private func sync() {
         guard let doc else { return }
         stop()
