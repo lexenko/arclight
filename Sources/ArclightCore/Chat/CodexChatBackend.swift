@@ -169,7 +169,13 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
             cliSession == nil
             ? Self.systemPrompt(projectPath: projectPath)
             : nil
-        let (prompt, images) = Self.promptText(text, attachments: attachments, context: context, systemPrompt: sys)
+        let reviewContext =
+            directorReview == nil
+            ? context
+            : [context, Prompt.text("Runtime/Orchestration/Review/director-handoff")].compactMap { $0 }.joined(
+                separator: "\n")
+        let (prompt, images) = Self.promptText(
+            text, attachments: attachments, context: reviewContext, systemPrompt: sys)
         let projectURL = URL(fileURLWithPath: projectPath)
         let baselineRevisions =
             directorReview == nil ? [:] : DirectorReview.snapshotPlayableRevisions(project: projectURL)
@@ -288,6 +294,8 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         var usage = ChatUsage(scope: .turn)
         var reviewerText = ""
         // Scoped to this request. A manual retry may have new instructions or a changed brief.
+        var attemptedExport = false
+        var directorFocus: (sceneID: String, at: Double, strip: Data)?
         var rejectedFrames: [Data: String] = [:]
         mutating func receive(_ event: ChatEvent, reviewing: Bool, emit: (ChatEvent) -> Void) {
             guard trackUsage else { emit(event); return }
@@ -295,6 +303,9 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
             case .choice(let c) where !reviewing:
                 card = c
                 if !holdChoices { emit(event) }
+            case .toolStart(_, "export", _) where !reviewing:
+                attemptedExport = true
+                emit(event)
             case .text(let s) where reviewing: reviewerText += s
             case .usage(let u):
                 usage.tokens += u.tokens
@@ -346,6 +357,7 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
             var targetSceneID = DirectorReview.targetScene(in: store, before: baselineRevisions)
         else { return }
         var previous: [String] = []
+        let repairDeadline = ContinuousClock.now.advanced(by: .seconds(240))
         for pass in 0...DirectorReview.maxRepairs {
             try Task.checkCancellation()
             let id = UUID().uuidString
@@ -387,6 +399,17 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
                     onEvent(.notice("Director's Eye still flags: \(evaluation.gapLine)"))
                     return
                 }
+                guard ContinuousClock.now < repairDeadline else {
+                    onEvent(.toolEnd(id: id, ok: false, summary: evaluation.summary, image: nil))
+                    onEvent(.notice("Automatic repair window ended. Still flagged: \(evaluation.gapLine)"))
+                    return
+                }
+                if delivery.attemptedExport {
+                    onEvent(
+                        .notice(
+                            "Earlier exports may predate these edits. Export the reviewed cut for the latest version."))
+                    delivery.attemptedExport = false
+                }
                 previous.append(evaluation.summary)
                 let action = "Repairing automatically · \(pass + 1) of \(DirectorReview.maxRepairs)"
                 onEvent(.toolEnd(id: id, ok: true, summary: action + "\n" + evaluation.summary, image: nil))
@@ -422,7 +445,21 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         let project = URL(fileURLWithPath: projectPath)
         let evidence = try DirectorReview.renderEvidence(
             sceneID: sceneID, project: project, directory: dir, request: request)
-        if let repeatedGap = delivery.rejectedFrames[evidence.fingerprint] { return .repeated(repeatedGap) }
+        var images = evidence.allImagePaths
+        var focusHint = ""
+        let gap = delivery.rejectedFrames[evidence.fingerprint]
+        if let focus = delivery.directorFocus, focus.sceneID == sceneID {
+            let strip = try DirectorReview.repairStrip(sceneID: sceneID, project: project, at: focus.at)
+            try DirectorReview.validateRevisions(evidence.revisions, project: project)
+            if let gap, strip == focus.strip { return .repeated(gap) }
+            let path = dir.appendingPathComponent("repair.jpg")
+            try strip.write(to: path)
+            images.append(path.path)
+            focusHint =
+                "\nThe final image is a timestamped sequence around the previous concern. Read it in order and judge the change in context."
+        } else if let gap {
+            return .repeated(gap)
+        }
 
         var coldRead: DirectorVerdict.ColdRead?
         if previous.isEmpty {
@@ -441,11 +478,12 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
             }
         }
 
-        let prompt = DirectorReview.inspectionPrompt(evidence: evidence, coldRead: coldRead, previous: previous)
+        let prompt =
+            DirectorReview.inspectionPrompt(evidence: evidence, coldRead: coldRead, previous: previous) + focusHint
         var evaluated: DirectorReview.Evaluation?
         for attempt in 0..<2 {
             let raw = try await readFrames(
-                prompt, schema: DirectorReview.verdictSchema, images: evidence.allImagePaths,
+                prompt, schema: DirectorReview.verdictSchema, images: images,
                 directory: dir, delivery: &delivery, onEvent: onEvent)
             try DirectorReview.validateRevisions(evidence.revisions, project: project)
             do {
@@ -457,6 +495,12 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         }
         guard let evaluation = evaluated else { throw DirectorReview.Failure.invalid }
         if evaluation.passed { return .passed(evaluation.summary) }
+        delivery.directorFocus = nil
+        if previous.count < DirectorReview.maxRepairs, let at = evaluation.findings.first?.at {
+            let strip = try DirectorReview.repairStrip(sceneID: sceneID, project: project, at: at)
+            try DirectorReview.validateRevisions(evidence.revisions, project: project)
+            delivery.directorFocus = (sceneID, at, strip)
+        }
         delivery.rejectedFrames[evidence.fingerprint] = evaluation.gapLine
         return .revise(evaluation)
     }

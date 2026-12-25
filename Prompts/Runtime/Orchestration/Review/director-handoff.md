@@ -1,0 +1,1 @@
+An independent review follows this turn for changed playable scenes. Present the cut as a preview and leave room for review. Skip speculative exports. Honor explicit export requests and identify any file as the pre-review version. If the maker still needs to choose a direction, present the choice normally.

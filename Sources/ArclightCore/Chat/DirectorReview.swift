@@ -276,6 +276,25 @@ public enum DirectorReview {
         return unique.isEmpty ? [0] : unique
     }
 
+    // Keep the broad samples stable for comparisons. A gesture between them can
+    // be the entire repair, so compare the same local sequence on both passes.
+    static func repairStrip(sceneID: String, project: URL, at: Double) throws -> Data {
+        try Task.checkCancellation()
+        let store = try ProjectStore(url: project)
+        let scene = try store.scene(sceneID)
+        let fps = max(1, scene.fps ?? store.project.fps)
+        let last = max(0, scene.duration - 1 / fps)
+        let step = min(0.35, last / 6)
+        let start = min(max(0, at - 2 * step), max(0, last - 6 * step))
+        let times = step > 0 ? (0...6).map { min(last, start + Double($0) * step) } : [0]
+        let (w, h) = store.project.size(for: scene)
+        let sheet = try ContactSheet.render(
+            renderer: Renderer(), scene: scene, project: store.project, assets: store.assetsURL,
+            times: times, scale: min(1, 400 / Double(max(w, h))))
+        guard let jpeg = ContactSheet.jpeg(sheet, quality: 0.91) else { throw Failure.invalid }
+        return jpeg
+    }
+
     public static func renderEvidence(
         sceneID: String, project: URL, directory: URL, request: DirectorRequest
     ) throws -> Evidence {

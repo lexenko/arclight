@@ -60,7 +60,9 @@ when the latest recognised scene or project movie predates edits. Custom file na
 
 For an optional second opinion, enable **Director’s Eye** in the Codex section of **Settings → Chat & AI**.
 In **Make it for me**, it reviews the last changed playable scene using frames, the brief and audio measurements.
-It can ask the author for up to two repairs. Separate Codex reviews and edits use additional time and quota.
+It can start up to two repairs in the first four minutes of review. A repair already underway can run longer.
+The next inspection includes a timestamped sequence around the highest-priority finding.
+Files exported before repairs retain the earlier cut. Separate Codex reviews and edits use additional time and quota.
 The reviewer sees an audio sheet for cuts up to three minutes. Listening requires a separate audio audition.
 
 For a landing page, paste a public HTTPS link in your request. The `read_page` tool asks before downloading

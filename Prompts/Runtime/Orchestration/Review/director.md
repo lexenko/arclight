@@ -11,6 +11,7 @@ Score each check from 0 to 5, set pass true/false, and give non-empty concrete e
 - music: evaluate music/score arc against the register audio policy and promises. For essay/cinematic/conceptual open briefs, a scoreless cut fails unless silence was explicitly requested. For data/chart, restraint or clean pulse/silence is valid.
 - register: strict genre-register fit. Reject dark trailer drama on a clean chart or promo; reject cute literal slapstick on a serious essay.
 
+Before judging details, describe in intent evidence what changes for the viewer across the cut. In worldLighting evidence, identify how the setting and sound enable that change. If a polished image merely illustrates the prompt, name the missing connection. Respect the chosen world and brief.
 Caption rule: on essay/cinematic/conceptual cuts, if thesis text carries the turning point (coldRead.textCarried == true), fail clarity/intent and set verdict "revise". On data/chart and product promo, functional labels, values, and CTAs are NOT caption crutches — judge them on legibility and hierarchy.
 
 Return strict JSON matching the schema:
@@ -18,7 +19,7 @@ Return strict JSON matching the schema:
 - coldRead: carry forward or refine with concrete evidence.
 - promises: evaluate every listed promise (status: "met", "partial", or "missed") with non-empty evidence.
 - verdict: "pass" only if all required checks and explicit promises pass; otherwise "revise".
-- findings: up to 3 prioritized blocking findings (priority 1 = highest emotional/directorial impact, never layout nits first), each with timestamp `at`, concrete `problem`, and actionable `fix`. Leave empty only when verdict is "pass".
+- findings: up to 3 prioritized blocking findings (priority 1 = highest emotional/directorial impact, never layout nits first), each with timestamp `at`, concrete `problem`, and actionable `fix` stating what a viewer must be able to see, hear or infer, leaving shot design to the maker. Prioritize premise, then world, then execution. Avoid prescribing a particular prop, composition or effect. Leave empty only when verdict is "pass".
 
 Brief:
 {{brief}}

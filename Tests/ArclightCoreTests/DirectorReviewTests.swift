@@ -168,6 +168,32 @@ import Testing
         #expect(clayEssayVerdict.verdict.verdict == "revise")
     }
 
+    @Test func briefGestureBetweenWideSamplesChangesRepairStrip() throws {
+        let project = try TempProject("gesture")
+        defer { project.remove() }
+        var scene = Scene(id: "gesture", duration: 18.4, nodes: [])
+        scene.background = .value("#111111")
+        try project.store.save(scene: scene, summary: "initial", source: .editor)
+        func strip() throws -> Data {
+            try DirectorReview.repairStrip(sceneID: scene.id, project: project.url, at: 9.2)
+        }
+        let before = try strip()
+        #expect(try strip() == before)
+        var hand = Node(
+            id: "hand", type: "shape",
+            props: [
+                "x": .value(320), "y": .value(240), "shape": .value("rect"), "width": .value(220),
+                "height": .value(120), "fill": .value("#ffffff"),
+            ])
+        hand.start = 10.45
+        hand.end = 10.75
+        scene.nodes.append(hand)
+        try project.store.save(scene: scene, summary: "withdraw", source: .editor)
+        let broad = DirectorReview.sampleTimes(duration: scene.duration, fps: 30)
+        #expect(!broad.contains { (10.45...10.75).contains($0) })
+        #expect(try strip() != before)
+    }
+
     @Test func evidenceIncludesDenseFirstThreeSecondsAndAudioSheetAndTextInventory() throws {
         let project = try TempProject("director-evidence")
         defer { project.remove() }
@@ -410,6 +436,7 @@ import Testing
                         echo "cold" >> "$trace"
                         printf '%s\n' '\#(coldRead)' > result.json
                     else
+                        case "$*" in *repair.jpg*) echo "strip" >> "$trace" ;; esac
                         echo "verdict" >> "$trace"
                         printf '%s\n' '\#(failingVerdict)' > result.json
                     fi
@@ -443,6 +470,8 @@ import Testing
         #expect(calls.filter { $0 == "author" }.count == 1 + DirectorReview.maxRepairs)
         #expect(calls.filter { $0 == "cold" }.count == 1)
         #expect(calls.filter { $0 == "verdict" }.count == 1 + DirectorReview.maxRepairs)
+
+        #expect(calls.filter { $0 == "strip" }.count == DirectorReview.maxRepairs)
 
         // Never holds via pendingReview; delivers honest gap notice instead.
         var transcript = ChatTranscript()
