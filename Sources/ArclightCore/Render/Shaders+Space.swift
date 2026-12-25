@@ -23,10 +23,98 @@ extension ShaderSource {
             return pushedDepth(in.vz, f);
         }
 
-        // A box face: an image (or 1x1 white for a colour) repeated mode.yz times across the face and tinted by
-        // u.color (premultiplied, shading included). Gradients are taken before fract so tiles have no seams.
-        fragment FOut box_tex_fs(VOut in [[stage_in]], constant TexU& u [[buffer(0)]], constant FrameU& f [[buffer(1)]],
-                                 texture2d<float> tex [[texture(0)]], sampler s [[sampler(0)]]) {
+        struct WorldLight { float4 positionRange; float4 colorInner; float4 directionOuter; };
+        struct LightsU {
+            float4 sky;       // rgb: hemisphere tint, w: enhanced shading enabled
+            float4 ground;
+            float4 eyeCount;  // xyz: world camera, w: active light count
+            WorldLight lights[8];
+        };
+        struct MOut { float4 pos [[position]]; float3 n; float3 wpos; float2 uv; float vz; };
+
+        static float lightSpecular(float3 N, float3 L, float3 V, float roughness) {
+            float3 halfDir = L + V;
+            float3 H = halfDir * rsqrt(max(dot(halfDir, halfDir), 1e-8));
+            float fresnel = 0.04 + 0.96 * powr(1.0 - saturate(dot(V, H)), 5.0);
+            float highlight = powr(saturate(dot(N, H)), mix(80.0, 8.0, roughness));
+            return fresnel * highlight * (1.0 - 0.65 * roughness);
+        }
+
+        static float3 litSurface(float4 base, float3 wpos, float3 N, float3 V, float3 key, float shade,
+                                 float roughness, constant LightsU& u) {
+            float3 hemisphere = mix(u.ground.rgb, u.sky.rgb, saturate(0.5 - 0.5 * N.y)); // negative Y is up
+            float wrap = saturate((dot(N, key) + 0.35) / 1.35);
+            float3 diffuse = (1.0 - shade) * hemisphere + shade * wrap;
+            float3 spec = float3(0.35 * shade * saturate(dot(N, key)) * lightSpecular(N, key, V, roughness));
+            for (uint i = 0; i < uint(u.eyeCount.w); ++i) {
+                WorldLight light = u.lights[i];
+                float3 delta = light.positionRange.xyz - wpos;
+                float d2 = dot(delta, delta);
+                float3 normalizedDelta = delta / light.positionRange.w;
+                float ratio = dot(normalizedDelta, normalizedDelta);
+                if (ratio >= 1.0) continue;
+                float3 L = delta * rsqrt(max(d2, 1e-8));
+                float lambert = saturate(dot(N, L));
+                if (lambert <= 0.0) continue;
+                // Soften the inverse-square singularity at the fixture and ease to zero at the range limit.
+                float cutoff = 1.0 - ratio * ratio;
+                float attenuation = 0.04 * cutoff * cutoff / (ratio + 0.01);
+                if (light.directionOuter.w >= 0.0) {
+                    float angle = dot(light.directionOuter.xyz, -L);
+                    attenuation *= smoothstep(light.directionOuter.w, light.colorInner.w, angle);
+                    if (attenuation <= 0.0) continue;
+                }
+                float3 energy = light.colorInner.rgb * (attenuation * lambert);
+                diffuse += energy;
+                spec += energy * lightSpecular(N, L, V, roughness);
+            }
+            return base.rgb * diffuse + base.a * spec;
+        }
+
+        struct BoxU {
+            float4x4 mvp, world;
+            float4 rect, color, normal, light, params; // light.w: shade; params: tile.xy, roughness
+        };
+
+        vertex MOut box_vs(uint vid [[vertex_id]], constant BoxU& u [[buffer(0)]]) {
+            float2 uv = float2((vid & 1) ? 1.0 : 0.0, (vid & 2) ? 1.0 : 0.0);
+            float4 p = float4(u.rect.xy + uv * u.rect.zw, 0, 1);
+            MOut o;
+            o.pos = u.mvp * p;
+            o.wpos = (u.world * p).xyz;
+            o.n = u.normal.xyz;
+            o.uv = uv;
+            o.vz = o.pos.w;
+            return o;
+        }
+
+        // Take gradients before wrapping the tile coordinates to avoid seams at mip boundaries.
+        static float4 boxSample(float2 uv, constant BoxU& u, texture2d<float> tex, sampler s) {
+            float2 t = uv * max(u.params.xy, float2(1e-3));
+            return tex.sample(s, fract(t), gradient2d(dfdx(t), dfdy(t)));
+        }
+
+        fragment DOut box_depth_fs(MOut in [[stage_in]], constant BoxU& u [[buffer(0)]],
+                                   constant FrameU& f [[buffer(1)]], texture2d<float> tex [[texture(0)]],
+                                   sampler s [[sampler(0)]]) {
+            if (boxSample(in.uv, u, tex, s).a * u.color.a < 0.5) discard_fragment();
+            return pushedDepth(in.vz, f);
+        }
+
+        fragment FOut box_tex_fs(MOut in [[stage_in]], constant BoxU& u [[buffer(0)]], constant FrameU& f [[buffer(1)]],
+                                 constant LightsU& lights [[buffer(2)]], texture2d<float> tex [[texture(0)]],
+                                 sampler s [[sampler(0)]]) {
+            float4 c = boxSample(in.uv, u, tex, s);
+            c = float4(c.rgb * c.a, c.a) * u.color;
+            float3 V = normalize(lights.eyeCount.xyz - in.wpos);
+            c.rgb = litSurface(c, in.wpos, in.n, V, u.light.xyz, u.light.w, u.params.z, lights);
+            return finish(c, in.vz, f);
+        }
+
+        // The original box path uses a premultiplied per-face tint and the textured card's interpolation.
+        fragment FOut box_legacy_fs(VOut in [[stage_in]], constant TexU& u [[buffer(0)]],
+                                    constant FrameU& f [[buffer(1)]], texture2d<float> tex [[texture(0)]],
+                                    sampler s [[sampler(0)]]) {
             float2 t = in.uv * max(u.mode.yz, float2(1e-3));
             float4 c = tex.sample(s, fract(t), gradient2d(dfdx(t), dfdy(t)));
             c = float4(c.rgb * c.a, c.a) * u.color;
@@ -61,9 +149,16 @@ extension ShaderSource {
             float4 color;   // premultiplied tint
             float4 light;   // direction towards the light (world), w: textured
             float4 eye;     // camera position (world), w: material (0 matte, 1 glossy, 2 clay)
-            float4 params;  // shade, rim
+            float4 params;  // shade, rim, roughness, enhanced shading flag
         };
-        struct MOut { float4 pos [[position]]; float3 n; float3 wpos; float2 uv; float vz; };
+
+        static float3 transformNormal(float4x4 world, float3 n) {
+            // Inverse transpose up to length, including the sign of a mirrored transform.
+            float3 a = world[0].xyz, b = world[1].xyz, c = world[2].xyz;
+            float3 x = cross(b, c);
+            float3 result = float3x3(x, cross(c, a), cross(a, b)) * n;
+            return dot(a, x) < 0.0 ? -result : result;
+        }
 
         vertex MOut mesh_vs(uint vid [[vertex_id]], constant MeshU& u [[buffer(0)]],
                             const device MeshV* v [[buffer(1)]]) {
@@ -71,7 +166,7 @@ extension ShaderSource {
             MOut o;
             o.pos = u.mvp * float4(x.pos.xyz, 1);
             o.wpos = (u.world * float4(x.pos.xyz, 1)).xyz;
-            o.n = (u.world * float4(x.normal.xyz, 0)).xyz;
+            o.n = u.params.w > 0.0 ? transformNormal(u.world, x.normal.xyz) : (u.world * float4(x.normal.xyz, 0)).xyz;
             o.uv = x.uv.xy;
             o.vz = o.pos.w;
             return o;
@@ -87,21 +182,20 @@ extension ShaderSource {
                        + pal[uint(x.slots.z)] * x.weights.z + pal[uint(x.slots.w)] * x.weights.w;
             float3 p = (m * float4(x.pos.xyz, 1)).xyz;
             // Inverse transpose (cofactors), so normals stay right under uneven scale.
-            float3 c0 = m[0].xyz, c1 = m[1].xyz, c2 = m[2].xyz;
-            float3 n = float3x3(cross(c1, c2), cross(c2, c0), cross(c0, c1)) * x.normal.xyz;
-            if (dot(c0, cross(c1, c2)) < 0) n = -n;
+            float3 n = transformNormal(m, x.normal.xyz);
             n = length(n) > 1e-12 ? normalize(n) : float3(0);
             MOut o;
             o.pos = u.mvp * float4(p, 1);
             o.wpos = (u.world * float4(p, 1)).xyz;
-            o.n = (u.world * float4(n, 0)).xyz;
+            o.n = u.params.w > 0.0 ? transformNormal(u.world, n) : (u.world * float4(n, 0)).xyz;
             o.uv = x.uv.xy;
             o.vz = o.pos.w;
             return o;
         }
 
         fragment FOut mesh_fs(MOut in [[stage_in]], constant MeshU& u [[buffer(0)]], constant FrameU& f [[buffer(1)]],
-                              texture2d<float> tex [[texture(0)]], sampler s [[sampler(0)]]) {
+                              constant LightsU& lights [[buffer(2)]], texture2d<float> tex [[texture(0)]],
+                              sampler s [[sampler(0)]]) {
             float4 base = u.color;
             if (u.light.w > 0.5) {
                 float4 t = tex.sample(s, in.uv);
@@ -111,13 +205,18 @@ extension ShaderSource {
             float3 N = length(in.n) > 1e-6 ? normalize(in.n) : V;
             if (dot(N, V) < 0) N = -N;  // two-sided
             float3 L = normalize(u.light.xyz);
-            float diff = saturate((dot(N, L) + 0.35) / 1.35);  // wrapped, soft terminator
             float shade = u.params.x;
-            float3 c = base.rgb * ((1.0 - shade) + shade * diff);
             float m = u.eye.w;
-            if (m > 0.5 && m < 1.5) {
-                float spec = pow(saturate(dot(N, normalize(L + V))), 40.0);
-                c += spec * 0.45 * base.a;
+            float3 c;
+            if (lights.sky.w > 0.0) {
+                c = litSurface(base, in.wpos, N, V, L, shade, u.params.z, lights);
+            } else {
+                float diff = saturate((dot(N, L) + 0.35) / 1.35);
+                c = base.rgb * ((1.0 - shade) + shade * diff);
+                if (m > 0.5 && m < 1.5) {
+                    float spec = pow(saturate(dot(N, normalize(L + V))), 40.0);
+                    c += spec * 0.45 * base.a;
+                }
             }
             float rim = u.params.y + (m > 1.5 ? 0.35 : 0.0);
             if (rim > 0) c += pow(1.0 - saturate(dot(N, V)), 3.0) * rim * base.a * 0.6;

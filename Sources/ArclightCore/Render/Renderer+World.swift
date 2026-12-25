@@ -4,12 +4,117 @@ import simd
 
 enum WorldPhase: Int, CaseIterable { case ground, pools, shadows, objects, beams }
 
+// Keep these layouts in sync with WorldLight and LightsU in Shaders+Space.swift.
+struct WorldLightU {
+    var positionRange: SIMD4<Float> = .zero
+    var colorInner: SIMD4<Float> = .zero
+    var directionOuter: SIMD4<Float> = .zero
+}
+
+struct LightsU {
+    static let limit = 8
+    var sky: SIMD4<Float>
+    var ground: SIMD4<Float>
+    var eyeCount: SIMD4<Float>
+    var lights = (
+        WorldLightU(), WorldLightU(), WorldLightU(), WorldLightU(),
+        WorldLightU(), WorldLightU(), WorldLightU(), WorldLightU()
+    )
+
+    var enabled: Bool { sky.w > 0 }
+}
+
+struct WorldLight {
+    let node: EvalNode
+
+    var emits: Bool {
+        let kind = node.props["kind"]?.string
+        return kind == "point" || kind == "spot" || node.props["range"]?.double != nil || target != nil
+    }
+
+    var position: SIMD3<Float> {
+        let p = node.world.columns.3
+        return SIMD3(p.x, p.y, p.z)
+    }
+
+    private var target: SIMD3<Float>? {
+        guard let values = node.props["target"]?.doubles, values.count == 3 else { return nil }
+        let p = SIMD3(Float(values[0]), Float(values[1]), Float(values[2]))
+        return p.x.isFinite && p.y.isFinite && p.z.isFinite ? p : nil
+    }
+
+    var aim: (direction: SIMD3<Float>, length: Float?) {
+        if let target {
+            let offset = target - position
+            let length = simd_length(offset)
+            if length.isFinite && length > 1e-4 { return (offset / length, length) }
+        }
+        let z = node.world.columns.2
+        let forward = SIMD3(z.x, z.y, z.z)
+        let length = simd_length(forward)
+        return (length.isFinite && length > 1e-4 ? forward / length : SIMD3(0, 0, 1), nil)
+    }
+
+    var range: Float { Float(node.num("range", 600)) }
+    var outerAngle: Float { Float(min(max(node.num("outerAngle", 35), 0.5), 89)) * .pi / 180 }
+    var color: RGBA { node.color("color") ?? RGBA(1, 1, 1) }
+
+    var uniform: WorldLightU? {
+        guard emits, range.isFinite, range >= Float.leastNormalMagnitude, node.opacity > 0 else { return nil }
+        let radiance = color.linearPremultiplied(opacity: node.num("intensity", 1) * node.opacity)
+        guard radiance.w > 0, radiance.x.isFinite, radiance.y.isFinite, radiance.z.isFinite,
+            max(radiance.x, radiance.y, radiance.z) > 0,
+            position.x.isFinite, position.y.isFinite, position.z.isFinite
+        else { return nil }
+        let kind = node.str("kind", target == nil ? "point" : "spot")
+        let spot = kind == "spot"
+        let outer = outerAngle
+        let inner = min(max(Float(node.num("innerAngle", 20)) * .pi / 180, 0), outer - 0.25 * .pi / 180)
+        return WorldLightU(
+            positionRange: SIMD4(position, range),
+            colorInner: SIMD4(radiance.x, radiance.y, radiance.z, spot ? cos(inner) : 0),
+            directionOuter: SIMD4(spot ? aim.direction : .zero, spot ? cos(outer) : -1))
+    }
+}
+
 extension Renderer {
+    static func worldLights(
+        _ nodes: [EvalNode], ambientSky: RGBA?, ambientGround: RGBA?, eye: SIMD3<Float>
+    ) -> LightsU {
+        var u = LightsU(
+            sky: (ambientSky ?? RGBA(0.89, 0.94, 1)).linearPremultiplied(),
+            ground: (ambientGround ?? RGBA(0.87, 0.79, 0.73)).linearPremultiplied(),
+            eyeCount: SIMD4(eye, 0))
+        let count = withUnsafeMutableBytes(of: &u.lights) { storage in
+            let lights = storage.bindMemory(to: WorldLightU.self)
+            var count = 0
+            for n in nodes where n.node.type == "light" {
+                guard let light = WorldLight(node: n).uniform else { continue }
+                lights[count] = light
+                count += 1
+                if count == LightsU.limit { break }
+            }
+            return count
+        }
+        u.eyeCount.w = Float(count)
+        u.sky.w = count > 0 || ambientSky != nil || ambientGround != nil ? 1 : 0
+        return u
+    }
+
     func drawInstancer(
         _ n: EvalNode, phase: WorldPhase, cam: CameraState, scene: Scene, T: Double, scale: Double, assets: URL?,
         enc: MTLRenderCommandEncoder
     ) {
         let isLight = n.node.type == "light"
+        // Authored shafts draw in world space from the fixture. Legacy beams
+        // still rise along local up from the centre of their floor pool.
+        if isLight && phase == .beams {
+            let source = WorldLight(node: n)
+            if source.emits || n.props["cone"]?.object != nil {
+                drawLightShafts(source, time: T, cam: cam, enc: enc)
+                return
+            }
+        }
         var items: [[String: JSONValue]] =
             n.props["items"]?.array?.compactMap(\.object) ?? n.props["item"]?.object.map { [$0] } ?? []
         if items.isEmpty && !isLight { items = [["symbol": "basic/dot", "height": 40]] }
@@ -85,7 +190,8 @@ extension Renderer {
                 ]
                 drawQuads(q, pso: poolPSO, decal: true, vp: &vp, texture: nil, enc: enc)
             }
-            guard let pool = n.props["pool"]?.object ?? (isLight ? [:] : nil) else { return }
+            let implicitPool = isLight && !WorldLight(node: n).emits
+            guard let pool = n.props["pool"]?.object ?? (implicitPool ? [:] : nil) else { return }
             let defaultR = isLight ? 150.0 : itemH * 0.55
             let r = Float(pool["radius"]?.double ?? defaultR)
             let col = (RGBA.parse(pool["color"]) ?? RGBA(1, 1, 1)).linearPremultiplied()
@@ -213,6 +319,35 @@ extension Renderer {
                         uv: .zero, color: light(col, k, alpha: 0)))
             }
             drawQuads(quads, pso: beamPSO, decal: false, vp: &vp, texture: nil, enc: enc)
+        }
+    }
+
+    private func drawLightShafts(
+        _ source: WorldLight, time: Double, cam: CameraState, enc: MTLRenderCommandEncoder
+    ) {
+        let n = source.node
+        let aim = source.aim
+        let origin = source.position
+        let reach = aim.length ?? (source.emits && source.range > 0 ? source.range : 900)
+        if let beam = n.props["beam"]?.object {
+            let length = Float(beam["height"]?.double ?? Double(reach))
+            let axis = aim.direction * length
+            let across = simd_cross(aim.direction, cam.position - (origin + axis * 0.5))
+            let right = simd_length_squared(across) > 1e-6 ? simd_normalize(across) : cam.right
+            let width = Float(beam["width"]?.double ?? 160)
+            let intensity = (beam["intensity"]?.double ?? 0.12) * n.opacity
+            if length.isFinite && length > 0 && width.isFinite && width > 0 && intensity > 0 {
+                let color = (RGBA.parse(beam["color"]) ?? source.color).linearPremultiplied(opacity: intensity)
+                let quad = QuadI(
+                    pos: SIMD4(origin, 0), a: SIMD4(right * width, 0), b: SIMD4(axis, 0),
+                    uv: SIMD4(0, 1, 1, 0), color: SIMD4(color.x, color.y, color.z, 0),
+                    extra: SIMD4(Float(time), 0, 0, 1))
+                var vp = cam.viewProj
+                drawQuads([quad], pso: beamPSO, decal: false, vp: &vp, texture: nil, enc: enc)
+            }
+        }
+        if let cone = n.props["cone"]?.object {
+            drawLightCone(cone, source: source, aim: aim.direction, reach: reach, time: time, cam: cam, enc: enc)
         }
     }
 

@@ -175,6 +175,15 @@ public enum Schema {
             Field("color", .color, "Light colour.", default: "$fg"),
         ])
 
+    static let lightCone = ObjectSchema(
+        "cone", "Atmospheric cone opening along a light's aim.",
+        [
+            Field("height", .number(min: 1, unit: "px"), "Length (defaults to target distance or light range)."),
+            Field("radius", .number(min: 1, unit: "px"), "End radius (defaults to the spot's outer angle)."),
+            Field("intensity", .number(min: 0, step: 0.05), "Brightness of the shaft.", default: 1),
+            Field("color", .color, "Shaft tint (defaults to the light colour)."),
+        ])
+
     static let shadow = ObjectSchema(
         "shadow", "Silhouette laid on the floor, pointing away from the light.",
         [
@@ -191,6 +200,16 @@ public enum Schema {
             Field("width", .number(min: 1, unit: "px"), "Beam width.", default: 160),
             Field("intensity", .number(min: 0, step: 0.01), "Brightness.", default: 0.12),
             Field("color", .color, "Light colour.", default: "#FFFFFF"),
+        ])
+
+    static let lightBeam = ObjectSchema(
+        "beam", "Soft light shaft along the aim, or a vertical beam for a floor-pool light.",
+        [
+            Field(
+                "height", .number(min: 1, unit: "px"), "Length (defaults to target distance, light range, or 900 px)."),
+            Field("width", .number(min: 1, unit: "px"), "Beam width.", default: 160),
+            Field("intensity", .number(min: 0, step: 0.01), "Brightness.", default: 0.12),
+            Field("color", .color, "Shaft tint (defaults to the light colour)."),
         ])
 
     public static let layerEffects: [Field] = [

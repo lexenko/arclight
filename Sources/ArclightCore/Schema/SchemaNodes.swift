@@ -147,10 +147,28 @@ extension Schema {
         NodeSchema(
             type: "light", label: "Light", icon: "lightbulb",
             doc:
-                "A single pool of light (and optional beam) lying flat at x,y,z: set y to the surface it lights (a floor, or a table top = the table box's y − half its height), not the lamp's height. Over a textured surface use pool blend \"light\". Number settings inside pool and beam can be keyframed on their own, e.g. \"intensity\": {\"k\": [[0, 0], [1, 1.2]]} (as in any layer's object settings).",
+                "Set kind, range, or target to emit 3D light from x,y,z onto boxes and models. A target implies a spot unless kind is point. Without these properties the light draws a floor pool with an optional vertical beam. Put the pool at the floor or table surface and use pool blend \"light\" over a texture. Number settings inside pool, beam and cone can be keyframed individually.",
             fields: [
-                Field("pool", .object(pool), "The light pool."),
-                Field("beam", .object(beam), "Optional beam.", canDisable: true),
+                Field("kind", .choice(["point", "spot"]), "Point shines in every direction. Spot follows the aim."),
+                Field("color", .color, "Colour of the 3D light and default colour of its shafts.", default: "#FFFFFF"),
+                Field("intensity", .number(min: 0, step: 0.05), "Brightness of the 3D light.", default: 1),
+                Field("range", .number(min: 0, unit: "px"), "Distance where the 3D light fades to zero.", default: 600),
+                Field(
+                    "target", .vector(labels: ["x", "y", "z"], unit: "px"),
+                    "Aim point in world space. Without one, spot lights and aimed shafts follow local +Z turned by rotationX and rotationY."
+                ),
+                Field(
+                    "innerAngle", .number(min: 0, max: 89, unit: "°"), "Spot half angle where the edge fade begins.",
+                    default: 20, advanced: true),
+                Field(
+                    "outerAngle", .number(min: 0.5, max: 89, unit: "°"),
+                    "Spot half angle where the light fades to zero.",
+                    default: 35, advanced: true),
+                Field("pool", .object(pool), "Floor decal. 3D emitters only draw it when explicitly set."),
+                Field(
+                    "beam", .object(lightBeam), "Optional soft shaft along the aim of a 3D emitter.", canDisable: true),
+                Field(
+                    "cone", .object(lightCone), "Optional widening atmospheric shaft along the aim.", canDisable: true),
             ], is3D: true),
         NodeSchema(
             type: "box", label: "Box", icon: "cube",
@@ -166,6 +184,8 @@ extension Schema {
                     animatable: false),
                 Field(
                     "shade", zeroToOne, "How much faces darken away from the light (0 = flat colour).", default: 0.3),
+                Field(
+                    "roughness", zeroToOne, "Softness of reflections under 3D lighting.", default: 0.7, advanced: true),
                 Field(
                     "light", .vector(labels: ["x", "y", "z"]),
                     "Direction towards the light, in the scene (y up is negative).", default: [-0.4, -1, -0.6],
@@ -194,6 +214,9 @@ extension Schema {
                     "Surface: matte, glossy (highlight), clay (soft rim, mannequin look).", default: "matte",
                     animatable: false),
                 Field("shade", zeroToOne, "How much the side away from the light darkens.", default: 0.7),
+                Field(
+                    "roughness", zeroToOne, "Softness of reflections under 3D lighting (defaults to material).",
+                    advanced: true),
                 Field("rim", .number(min: 0, step: 0.05), "Extra edge light, for a silhouette glow.", default: 0),
                 Field(
                     "light", .vector(labels: ["x", "y", "z"]),

@@ -23,6 +23,8 @@ extension MCPServer {
                     "background": prop("string", "$token|color"),
                     "camera": prop("object", "{position,target,fov,dof}"),
                     "fog": prop("object", "{color,near,far}"),
+                    "ambientSky": prop("string", "$token|color"),
+                    "ambientGround": prop("string", "$token|color"),
                     "post": prop("object", "{exposure,contrast,saturation,vignette,grain,bloom}"),
                     "nodes": prop("array", nil, extra: ["items": ["type": "object"]]),
                     "copy_from": prop("string"),
@@ -51,6 +53,8 @@ extension MCPServer {
             if let bg = a["background"] { scene.background = try Prop(json: bg) }
             if let c = a["camera"] { scene.camera = try Prop(json: c) }
             if let f = a["fog"] { scene.fog = try Prop(json: f) }
+            if let sky = a["ambientSky"] { scene.ambientSky = try Prop(json: sky) }
+            if let ground = a["ambientGround"] { scene.ambientGround = try Prop(json: ground) }
             if let p = a["post"] { scene.post = try Prop(json: p) }
             if let nodes = a["nodes"]?.array {
                 scene.nodes = try nodes.enumerated().map { i, n in

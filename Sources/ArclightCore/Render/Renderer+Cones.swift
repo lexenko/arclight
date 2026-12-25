@@ -1,7 +1,40 @@
 import Metal
 import simd
 
+private struct LightConeU {
+    var viewProj: simd_float4x4
+    var originLength: SIMD4<Float>
+    var directionRadius: SIMD4<Float>
+    var rightTime: SIMD4<Float>
+    var eyeInside: SIMD4<Float>
+    var color: SIMD4<Float>
+}
+
 extension Renderer {
+    func drawLightCone(
+        _ cone: [String: JSONValue], source: WorldLight, aim: SIMD3<Float>, reach: Float, time: Double,
+        cam: CameraState, enc: MTLRenderCommandEncoder
+    ) {
+        let length = Float(cone["height"]?.double ?? Double(reach))
+        let radius = Float(cone["radius"]?.double ?? Double(length * tan(source.outerAngle)))
+        let intensity = (cone["intensity"]?.double ?? 1) * source.node.opacity
+        guard length.isFinite, length > 0, radius.isFinite, radius > 0, intensity > 0 else { return }
+        let color = (RGBA.parse(cone["color"]) ?? source.color).linearPremultiplied(opacity: intensity)
+        let reference: SIMD3<Float> = abs(aim.y) < 0.9 ? SIMD3(0, 1, 0) : SIMD3(1, 0, 0)
+        let right = simd_normalize(simd_cross(reference, aim))
+        let eye = cam.position - source.position
+        let h = simd_dot(eye, aim)
+        let inside = h > 0 && h < length && simd_length(eye - aim * h) < radius * h / length
+        var u = LightConeU(
+            viewProj: cam.viewProj, originLength: SIMD4(source.position, length), directionRadius: SIMD4(aim, radius),
+            rightTime: SIMD4(right, Float(time)), eyeInside: SIMD4(cam.position, inside ? 1 : 0),
+            color: SIMD4(color.x, color.y, color.z, 0))
+        enc.setRenderPipelineState(lightConePSO)
+        enc.setVertexBytes(&u, length: MemoryLayout<LightConeU>.stride, index: 0)
+        enc.setFragmentBytes(&u, length: MemoryLayout<LightConeU>.stride, index: 0)
+        enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 32 * 6)
+    }
+
     func drawCones(
         _ cone: [String: JSONValue], n: EvalNode, instances: [Instance], world: [SIMD3<Float>], depths: [Float],
         order: [Int], atlas: SpriteAtlas, up: SIMD3<Float>, ax: SIMD3<Float>, az: SIMD3<Float>,

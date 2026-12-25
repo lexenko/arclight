@@ -61,6 +61,8 @@ public struct Scene: Codable, Equatable, Sendable {
     public var background: Prop?
     public var camera: Prop?
     public var fog: Prop?
+    public var ambientSky: Prop?
+    public var ambientGround: Prop?
     public var post: Prop?
     public var markers: [Marker]?
     public var audio: AudioRef?
@@ -77,7 +79,8 @@ public struct Scene: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, duration, size, fps, background, camera, fog, post, markers, audio, sounds, loudness,
+        case id, name, duration, size, fps, background, camera, fog, ambientSky, ambientGround, post, markers, audio,
+            sounds, loudness,
             soundIntensity, nodes,
             draft, theme,
             rev
@@ -93,6 +96,8 @@ public struct Scene: Codable, Equatable, Sendable {
         background = try c.decodeIfPresent(Prop.self, forKey: .background)
         camera = try c.decodeIfPresent(Prop.self, forKey: .camera)
         fog = try c.decodeIfPresent(Prop.self, forKey: .fog)
+        ambientSky = try c.decodeIfPresent(Prop.self, forKey: .ambientSky)
+        ambientGround = try c.decodeIfPresent(Prop.self, forKey: .ambientGround)
         post = try c.decodeIfPresent(Prop.self, forKey: .post)
         markers = try c.decodeIfPresent([Marker].self, forKey: .markers)
         audio = try c.decodeIfPresent(AudioRef.self, forKey: .audio)

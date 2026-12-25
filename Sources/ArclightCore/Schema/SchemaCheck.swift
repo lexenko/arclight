@@ -18,7 +18,10 @@ extension Schema {
 
     public static func checkScene(_ s: Scene) -> [String] {
         var out: [String] = []
-        for (name, p) in [("camera", s.camera), ("fog", s.fog), ("post", s.post), ("background", s.background)] {
+        for (name, p) in [
+            ("camera", s.camera), ("fog", s.fog), ("post", s.post), ("background", s.background),
+            ("ambientSky", s.ambientSky), ("ambientGround", s.ambientGround),
+        ] {
             guard let p, let f = sceneFields.first(where: { $0.name == name }) else { continue }
             out += checkProp(p, f, path: name)
         }

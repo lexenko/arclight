@@ -256,6 +256,8 @@ public enum SceneOps {
             if let b = o["background"] { s.background = b == .null ? nil : try Prop(json: b) }
             if let c = o["camera"] { s.camera = c == .null ? nil : try Prop(json: c) }
             if let f = o["fog"] { s.fog = f == .null ? nil : try Prop(json: f) }
+            if let sky = o["ambientSky"] { s.ambientSky = sky == .null ? nil : try Prop(json: sky) }
+            if let ground = o["ambientGround"] { s.ambientGround = ground == .null ? nil : try Prop(json: ground) }
             if let p = o["post"] { s.post = p == .null ? nil : try Prop(json: p) }
             if let a = o["audio"] { s.audio = a == .null ? nil : try a.decoded(as: AudioRef.self).checkingEffects() }
             if let level = o["soundIntensity"] {
