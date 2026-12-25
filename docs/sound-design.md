@@ -1,5 +1,26 @@
 # Sound design for animation in Arclight
 
+## Try Sound Studio
+
+Press **⌘3** in a motion project. Play a scene and listen to the four rows. **Score** carries music,
+**Ambience** locates the scene, **Foley** holds physical sounds and effects, and **Voice** carries speech.
+Use **S** to listen to a row alone. **M** mutes that row in playback and export.
+
+1. Click **Set A** before changing the mix. Move a row’s fader or drag a clip’s gain and fade handles.
+2. Choose a **Shared room** to put several sounds in one space. Select a clip and lower its **Send** to bring it closer. For scenes longer than three minutes, streaming playback omits the room return and approximates loop transitions. Check the export.
+3. For a continuous bed, choose **Repeat in scene → To end** or **For time**. Adjust **Loop crossfade** to smooth the seam. Use zero for a precisely cut beat. **Preview loop** only repeats the listening range.
+4. Shift-drag over a moment and choose **Direct with AI**. The action prepares a chat draft with the scene, timing and clip context. Add what the viewer should notice, then send it.
+5. Switch between A and the current edit with **⇧⌘B**. Check the loudness matching status before deciding which version works. **Exit** ends the comparison and keeps the current edit.
+
+Try a note like “Let the footsteps stop before the door opens. Keep hearing the space beyond it.
+Bring the same rhythm back in the score when we see who’s there.”
+
+For agent edits, `sound_score` previews harmony, timing and parts before committing editable clips.
+`sound_morph` turns a recorded gesture into pitched layers. `sound_bridge` carries a sound across a joined cut.
+Recheck bridges after changing scene lengths. Use `mix_check` with `joined:true` to measure the whole soundtrack.
+An optional `arc` on `mix_check` or `review_cut` checks music coverage, quiet intervals and possible masking.
+For paid generation, `sound_generate` with `dryRun:true` previews the request locally. A real submission still needs approval.
+
 ## Start with a product
 
 Open a copy of [Still Life](../Examples/still-life.arclight). Watch the camera move. A change in viewpoint can be silent. A mechanical movement has a source, a distance and a point of contact. Ask the agent to make the difference audible.

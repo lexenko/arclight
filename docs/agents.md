@@ -37,8 +37,9 @@ ending revisions agree. It leaves project settings, media files and thumbnails a
 membership or conflicting edits block restoration. If a write fails after other scenes were restored, the
 editor reports the partial result and keeps the conversation.
 
-Before building a new scene, the chat can ask you to review a short **brief**, a few **looks**, a **storyboard**
-and the **motion feel**. Each look shows the same key moment at the level of finish your brief calls for.
+When you ask for a starting point, the chat can offer two or three **Worlds**. Choose **Preview world**
+to hear a short motif with the proposed frames. Pick a direction or describe what to keep from each one.
+Later checkpoints cover **looks**, a **storyboard** and the **motion feel**. Each look shows the same key moment at the level of finish your brief calls for.
 The agent explores decisions that are still open and keeps approved elements consistent. For example, with a
 palette already chosen, you might compare different compositions. Use **View large** to compare the options
 and comment on individual storyboard frames. Drafts stay out of the scene list and exports and are deleted
@@ -56,6 +57,11 @@ These two permissions start off, expire after the first reply and are never save
 and paid generation keep their normal permission checks. Ask explicitly for an export if you want a movie file.
 Chat keeps both versions of a revised movie in the default exports folder. The clock on Export warns
 when the latest recognised scene or project movie predates edits. Custom file names are outside this check.
+
+For an optional second opinion, enable **Director’s Eye** in the Codex section of **Settings → Chat & AI**.
+In **Make it for me**, it reviews the last changed playable scene using frames, the brief and audio measurements.
+It can ask the author for up to two repairs. Separate Codex reviews and edits use additional time and quota.
+The reviewer sees an audio sheet for cuts up to three minutes. Listening requires a separate audio audition.
 
 For a landing page, paste a public HTTPS link in your request. The `read_page` tool asks before downloading
 that address and sending static text and inline design hints to the model. It does not run scripts, sign in or follow redirects.
