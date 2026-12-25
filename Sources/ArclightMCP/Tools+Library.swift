@@ -256,7 +256,7 @@ extension MCPServer {
         Tool(
             name: "audio_jobs",
             description:
-                "Read-only summary of recorded audio generations: models, durations and known list prices. Metadata only — no prompts are stored.",
+                "Read-only summary of recorded audio generations: ok/rejected counts, requested seconds, models, durations and known list prices. Metadata only — no prompts are stored.",
             schema: schema([:]), readOnly: true
         ) { [unowned self] _ in
             let s = try requireStore()

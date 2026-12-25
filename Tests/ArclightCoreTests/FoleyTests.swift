@@ -162,4 +162,98 @@ extension FoleyTests {
             #expect(SceneAudio.speech(scene, assets: store.assetsURL).isEmpty)
         }
     }
+
+    @Test func emptyLocalQueryReturnsAll59() async throws {
+        let lib = SoundLibrary()
+        let all = try await lib.search("", source: .local)
+        #expect(all.count == 59)
+        #expect(try await lib.search("", limit: 100, source: .local).count == 59)
+        #expect(Set(all.map(\.id)).count == 59)
+        let previouslyHidden = [
+            "foley-wind", "foley-detent", "foley-glide", "foley-tension", "foley-resolve", "foley-sift",
+            "foley-crumble", "foley-flow", "foley-foam",
+        ]
+        for id in previouslyHidden { #expect(all.contains { $0.id == id }, "\(id)") }
+        #expect(SoundLibrary.localItems.count == 59)
+        let counts = SoundLibrary.familyCounts(all)
+        #expect(counts.reduce(0) { $0 + $1.count } == 59)
+        #expect(counts.contains { $0.family == "motion gestures" && $0.count == 5 })
+        #expect(counts.contains { $0.family == "ambience" && $0.count == 6 })
+        let server = MCPServer(projectPath: nil)
+        let search = try #require(server.tools.first { $0.name == "sound_search" })
+        let out = try search.run(["query": "", "source": "local"]).compactMap { $0.object?["text"]?.string }
+            .joined(separator: "\n")
+        for item in all { #expect(out.contains(item.id), "\(item.id)") }
+        #expect(out.contains("Local summary: 59 item(s)"))
+        #expect(out.contains("Gesture banks"))
+        #expect(
+            out.contains("keys") && out.contains("trace") && out.contains("sound_fit") && out.contains("audio_listen"))
+        let capped = try search.run(["query": "", "source": "local", "limit": 100]).compactMap {
+            $0.object?["text"]?.string
+        }.joined(separator: "\n")
+        #expect(capped.contains("foley-foam") && capped.contains("foley-wind"))
+    }
+
+    @Test func chalkQueryReturnsProxyNotFake() async throws {
+        let lib = SoundLibrary()
+        #expect(try await lib.search("chalk", source: .local).isEmpty)
+        #expect(try await lib.search("slate", source: .local).isEmpty)
+        let group = try #require(SoundLibrary.proxyGroups(for: "chalk").first)
+        #expect(Set(group.proxies.map(\.id)).isSuperset(of: ["foley-pencil", "foley-stone", "foley-sift"]))
+        #expect(group.proxies.allSatisfy { $0.note.contains("NOT chalk") })
+        #expect(group.summary.contains("no chalk"))
+        let server = MCPServer(projectPath: nil)
+        let search = try #require(server.tools.first { $0.name == "sound_search" })
+        let out = try search.run(["query": "chalk", "source": "local"]).compactMap { $0.object?["text"]?.string }
+            .joined(separator: "\n")
+        #expect(out.contains("no local match"))
+        #expect(out.contains("foley-pencil") && out.contains("foley-stone") && out.contains("foley-sift"))
+        #expect(out.contains("NOT chalk") && out.contains("honest proxy"))
+        #expect(out.contains("sound_generate") && out.contains("dryRun"))
+        #expect(!out.contains("foley-chalk"))
+        let localIDs = Set(SoundLibrary.localItems.map(\.id))
+        for q in ["breath", "resonant", "viscous", "clockwork", "loop", "drum", "bowl", "slate"] {
+            let groups = SoundLibrary.proxyGroups(for: q)
+            #expect(!groups.isEmpty, "\(q)")
+            for g in groups {
+                #expect(!g.proxies.isEmpty, "\(q)")
+                for proxy in g.proxies { #expect(localIDs.contains(proxy.id), "\(proxy.id)") }
+            }
+        }
+        let loopOut = try search.run(["query": "viscous loop", "source": "local"]).compactMap {
+            $0.object?["text"]?.string
+        }.joined(separator: "\n")
+        #expect(loopOut.contains("no local match") && loopOut.contains("foley-flow") && loopOut.contains("foley-rain"))
+    }
+
+    @Test func gestureItemsListed() throws {
+        let server = MCPServer(projectPath: nil)
+        let search = try #require(server.tools.first { $0.name == "sound_search" })
+        let motion = try search.run(["query": "motion", "source": "local"]).compactMap { $0.object?["text"]?.string }
+            .joined(separator: "\n")
+        let ids = motion.split(separator: "\n").compactMap { line -> String? in
+            guard let first = line.split(separator: " ").first else { return nil }
+            let id = String(first)
+            return id.hasPrefix("motion-") || id.hasPrefix("foley-") ? id : nil
+        }
+        #expect(ids.count == 12)
+        #expect(ids.filter { $0.hasPrefix("motion-") }.count == 5)
+        #expect(
+            motion.contains("Gesture banks") && motion.contains("keys") && motion.contains("trace")
+                && motion.contains("sound_fit") && motion.contains("audio_listen"))
+        let gesture = try search.run(["query": "gesture", "source": "local"]).compactMap { $0.object?["text"]?.string }
+            .joined(separator: "\n")
+        #expect(gesture.contains("no local match") && gesture.contains("sound_fit") && gesture.contains("audio_listen"))
+        let keys = try search.run(["query": "keys", "source": "local"]).compactMap { $0.object?["text"]?.string }
+            .joined(separator: "\n")
+        #expect(
+            keys.contains("no local match") && keys.contains("bundled gesture bank") && keys.contains("audio_listen"))
+        let trace = try search.run(["query": "trace", "source": "local"]).compactMap { $0.object?["text"]?.string }
+            .joined(separator: "\n")
+        #expect(trace.contains("trace") && trace.contains("sound_fit"))
+        let fit = try #require(server.tools.first { $0.name == "sound_fit" })
+        #expect(fit.description.contains("two bundled gesture banks"))
+        #expect(fit.description.contains("motion-*"))
+        #expect(fit.description.contains("sound_import") && fit.description.contains("sound_phrase"))
+    }
 }

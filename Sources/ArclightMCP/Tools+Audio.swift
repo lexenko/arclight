@@ -244,7 +244,7 @@ extension MCPServer {
         Tool(
             name: "sound_search",
             description:
-                "Find recordings by action or material. Empty query lists local Foley with contact times. Auto tries local before Openverse (remote query). Use kind music with empty query for included instrumental tracks.",
+                "Find recordings by action or material. Empty query lists ALL local Foley and motion recordings (59) with contact times and family counts. Zero local matches return honest proxies (never fake matches) and the paid path. Auto tries local before Openverse (remote query). Use kind music with empty query for included instrumental tracks. Gesture banks keys/trace are not listed here: use sound_fit or audio_listen take.",
             schema: schema(
                 [
                     "query": prop("string", "English keywords or empty for offline catalog"),
@@ -252,7 +252,7 @@ extension MCPServer {
                     "kind": prop("string", nil, extra: ["enum": ["sfx", "music", "any"]]),
                     "max_seconds": prop("number"),
                     "min_seconds": prop("number"),
-                    "limit": prop("integer", "1–50"),
+                    "limit": prop("integer", "1–100 (default 100 for an empty query, 12 otherwise)"),
                     "any_license": prop("boolean", "Include NC/ND"),
                     "measure": prop("boolean", "Measure top 5"),
                 ], required: ["query"]),
@@ -263,7 +263,7 @@ extension MCPServer {
                 throw ToolError("Invalid sound source")
             }
             let kind = SoundLibrary.Kind(rawValue: a["kind"]?.string ?? "any") ?? .any
-            let limit = try SafeNumber.int(a["limit"]?.double ?? (q.isEmpty ? 50 : 8), "limit", in: 1...50)
+            let limit = try SafeNumber.int(a["limit"]?.double ?? (q.isEmpty ? 100 : 12), "limit", in: 1...100)
             let lib = soundLibrary
             let maxS = a["max_seconds"]?.double, minS = a["min_seconds"]?.double
             let commercial = a["any_license"]?.bool != true
@@ -273,18 +273,23 @@ extension MCPServer {
                     source: source)
             }
             guard !items.isEmpty else {
-                return text(
-                    "nothing found for “\(q)”. Try a shorter action or material, list local recordings with an empty query, or leave space."
-                )
+                return text(Self.noSoundMatch(q, source: source, kind: kind))
             }
             if q.isEmpty, kind != .music, a["measure"]?.bool != true {
-                return text(
-                    items.map { item in
-                        let point = item.contact.map { ", contact +\(Format.number($0))s" } ?? ""
-                        return "\(item.id) (\(Format.number(item.duration ?? 0))s\(point)) \(item.title)"
-                    }.joined(separator: "\n")
-                        + "\nLocal recordings (motion-: included, foley-: CC0). sound_import takes at (start) or contact_at (marked contact)."
-                )
+                var out = items.map { item in
+                    let point = item.contact.map { ", contact +\(Format.number($0))s" } ?? ""
+                    return "\(item.id) (\(Format.number(item.duration ?? 0))s\(point)) \(item.title)"
+                }.joined(separator: "\n")
+                let counts = SoundLibrary.familyCounts(items)
+                if !counts.isEmpty {
+                    out +=
+                        "\nLocal summary: \(items.count) item(s) — "
+                        + counts.map { "\($0.family) \($0.count)" }.joined(separator: " · ") + "."
+                }
+                out += "\n" + SoundLibrary.gestureHintText
+                out +=
+                    "\nLocal recordings (motion-: included, foley-: CC0). sound_import takes at (start) or contact_at (marked contact)."
+                return text(out)
             }
             var measures: [String: String] = [:]
             if a["measure"]?.bool == true {
@@ -292,11 +297,55 @@ extension MCPServer {
                     if let d = try? blocking({ try await lib.measure(item) }) { measures[item.id] = d.line }
                 }
             }
+            var notes: [String] = []
+            if let group = SoundLibrary.proxyGroups(for: q).first, items.count <= 2, source != .online {
+                notes.append(
+                    "limited local palette — \(group.summary). Honest proxies (approximations, not exact matches): "
+                        + group.proxies.map { "\($0.id) (\($0.note))" }.joined(separator: "; ") + ".")
+            }
+            if let hint = SoundLibrary.gestureHint(for: q, items: items) { notes.append(hint) }
+            notes.append(
+                "sound_import {sound: id, scene, at} to use one (free; credits go to assets/CREDITS.md).")
+            let tail = "\n" + notes.joined(separator: "\n")
             return text(
                 items.map { $0.line + (measures[$0.id].map { "\n    measured: " + $0 } ?? "") }.joined(
-                    separator: "\n")
-                    + "\nsound_import {sound: id, scene, at} to use one (free; credits go to assets/CREDITS.md).")
+                    separator: "\n") + tail)
         }
+    }
+
+    private static func noSoundMatch(_ q: String, source: SoundLibrary.Source, kind: SoundLibrary.Kind) -> String {
+        var lines: [String] = []
+        if source == .online {
+            lines.append("no online match for “\(q)”.")
+        } else if kind == .music {
+            lines.append("no bundled local music match for “\(q)”.")
+        } else {
+            lines.append("no local match for “\(q)” in the bundled recordings.")
+        }
+        let banks = SoundLibrary.gestureBankMatches(for: q)
+        for bank in banks {
+            lines.append(
+                "bundled gesture bank (not listed by sound_search): \(bank.id) — \(bank.title). Use \(bank.usage).")
+        }
+        for group in SoundLibrary.proxyGroups(for: q).prefix(2) {
+            lines.append("\(group.summary):")
+            for proxy in group.proxies {
+                lines.append("  honest proxy, not a match — \(proxy.id): \(proxy.note)")
+            }
+            if let hint = group.offlineHint { lines.append("  next: \(hint)") }
+        }
+        if banks.isEmpty, let hint = SoundLibrary.gestureHint(for: q, items: []) {
+            lines.append(hint)
+        }
+        if lines.count == 1 {
+            lines.append(
+                "Try a shorter action or material, list every local recording with sound_search {query:\"\", source:\"local\"}, or search online with source:\"online\"."
+            )
+        }
+        lines.append(
+            "Paid path for a genuinely missing sound: sound_generate {prompt, purpose:\"effect\"|\"ambience\"|\"score\", dryRun:true} preflights with zero network; free offline path: sound_phrase (sustained voices, notes, texture) and sound_synth. Never fill a requested score with silence."
+        )
+        return lines.joined(separator: "\n")
     }
 
     private func soundImportTool() -> Tool {
@@ -401,44 +450,233 @@ extension MCPServer {
         Tool(
             name: "sound_generate",
             description:
-                "Generate AI SFX or music (fal.ai, paid; prefer supplied assets and sound_search recordings) and optionally place in scene.",
+                "Generate AI SFX, ambience or music (fal.ai, paid; prefer bundled sound_search recordings and offline sound_phrase/sound_synth first). Pass dryRun:true for a zero-network preflight with normalized seconds, max submissions and fallback chain. One paid submission by default; automatic fallback only with fallback:true. Silent or corrupt output is rejected before saving or placing, and failures name an offline sound_phrase fallback so a scene is never left scoreless.",
             schema: schema(
                 MCPServer.with(place: [
                     "kind": prop("string", nil, extra: ["enum": ["sfx", "music"]]),
+                    "purpose": prop(
+                        "string", "Routing and role: effect, ambience or score",
+                        extra: ["enum": ["effect", "ambience", "score"]]),
                     "prompt": prop("string"),
-                    "duration": prop("number", "s"),
+                    "duration": prop(
+                        "number",
+                        "s (clamped to provider limits; kind music needs an explicit duration unless a scene cue or confirmSeconds is given)"
+                    ),
+                    "confirmSeconds": prop(
+                        "number",
+                        "Confirm an implicit music cue longer than 30 s; must cover the requested seconds"),
                     "loop": prop("boolean"),
                     "instrumental": prop("boolean"),
-                    "model": prop("string"),
+                    "model": prop(
+                        "string", "A catalog audio model id; other fal ids need advancedModel:true"),
+                    "advancedModel": prop(
+                        "boolean", "Allow a non-catalog fal model id (unverified route, price unavailable)"),
+                    "dryRun": prop("boolean", "Preflight only: no network, no approval, no charge"),
+                    "fallback": prop(
+                        "boolean",
+                        "Allow automatic fallback models on request errors (each is a separate paid approval)"
+                    ),
+                    "maxAttempts": prop(
+                        "integer", "Total paid submissions allowed, 1–4 (default 1; 2 when fallback:true)"),
+                    "force": prop(
+                        "boolean", "Generate anew even when the same request hash already has a saved asset"),
                     "name": prop("string"),
                 ]), required: ["prompt"])
         ) { [unowned self] a in
             let s = try requireStore()
-            let kind: AudioAI.Kind = a["kind"]?.string == "music" ? .music : .sfx
+            let purpose: AudioAI.Purpose?
+            if let raw = a["purpose"]?.string {
+                guard let parsed = AudioAI.Purpose(rawValue: raw) else {
+                    throw soundGenerateFailure("purpose must be effect, ambience or score")
+                }
+                purpose = parsed
+            } else {
+                purpose = nil
+            }
+            let kindArg = a["kind"]?.string
+            if let kindArg, kindArg != "sfx" && kindArg != "music" {
+                throw soundGenerateFailure("kind must be sfx or music")
+            }
+            var kind: AudioAI.Kind = kindArg == "music" ? .music : .sfx
+            if let purpose {
+                switch purpose {
+                case .score: kind = .music
+                case .effect: kind = .sfx
+                case .ambience: if kindArg == nil { kind = .sfx }
+                }
+            }
+            let fallback = a["fallback"]?.bool == true
+            let dryRun = a["dryRun"]?.bool == true
+            let force = a["force"]?.bool == true
+            let advanced = a["advancedModel"]?.bool == true
+            var maxAttempts = 1
+            if let m = a["maxAttempts"]?.double {
+                maxAttempts = try SafeNumber.int(m, "maxAttempts", in: 1...4)
+            } else if fallback {
+                maxAttempts = 2
+            }
             var r = AudioAI.Request(kind: kind, prompt: try a.str("prompt"))
+            r.purpose = purpose
+            r.fallback = fallback
+            r.maxAttempts = maxAttempts
+            r.force = force
             var scene: Scene?
-            if let sid = a["scene"]?.string { scene = try s.scene(sid) }
-            r.duration =
-                a["duration"]?.double ?? (kind == .music ? scene.map { $0.duration - (a["at"]?.double ?? 0) } : nil)
-            if let d = r.duration { r.duration = try SafeNumber.positive(d, "duration", max: 600) }
-            r.loop = a["loop"]?.bool == true
+            if let sid = a["scene"]?.string {
+                do { scene = try s.scene(sid) } catch { throw soundGenerateFailure("\(error)") }
+            }
+            if let d = a["duration"]?.double {
+                do { r.duration = try SafeNumber.positive(d, "duration", max: 600) } catch {
+                    throw soundGenerateFailure("\(error)")
+                }
+            }
+            let confirmSeconds: Double?
+            if let c = a["confirmSeconds"]?.double {
+                guard c.isFinite, c > 0, c <= 600 else {
+                    throw soundGenerateFailure("confirmSeconds must be a number above 0 and at most 600")
+                }
+                confirmSeconds = c
+            } else {
+                confirmSeconds = nil
+            }
+            var musicWarning: String?
+            if r.duration == nil, kind == .music {
+                let at = a["at"]?.double ?? 0
+                let cue = scene.map { max(0, $0.duration - at) } ?? 0
+                if cue > 0 {
+                    if cue > 30 {
+                        if let confirm = confirmSeconds {
+                            guard confirm + 0.001 >= cue else {
+                                throw soundGenerateFailure(
+                                    "kind music without duration would request \(Format.number(cue.rounded(places: 2)))s (> 30s); confirmSeconds \(Format.number(confirm)) does not cover it. Pass duration or confirmSeconds ≥ \(Format.number(cue.rounded(places: 2)))."
+                                )
+                            }
+                            r.duration = cue
+                        } else if dryRun {
+                            r.duration = cue
+                            musicWarning =
+                                "music without duration would request \(Format.number(cue.rounded(places: 2)))s (> 30s): pass duration or confirmSeconds ≥ \(Format.number(cue.rounded(places: 2))) before a paid call"
+                        } else {
+                            throw soundGenerateFailure(
+                                "kind music without duration would request \(Format.number(cue.rounded(places: 2)))s (> 30s) — pass an explicit duration, or confirmSeconds ≥ \(Format.number(cue.rounded(places: 2))) to approve it, or dryRun:true to preflight. Nothing was requested."
+                            )
+                        }
+                    } else {
+                        r.duration = cue
+                    }
+                } else if let confirm = confirmSeconds {
+                    r.duration = confirm
+                } else if dryRun {
+                    musicWarning =
+                        "kind music has no duration and no scene cue: provider default length applies unless duration (3–600s) is supplied"
+                }
+            }
+            r.loop = a["loop"]?.bool ?? (purpose == .ambience)
             r.instrumental = a["instrumental"]?.bool ?? true
             if let m = a["model"]?.string?.lowercased(), !m.isEmpty {
-                guard FalProvider.isModelID(m) else { throw ToolError("model '\(m)' isn't a fal model id") }
+                guard FalProvider.isModelID(m) else {
+                    throw soundGenerateFailure("model '\(m)' isn't a fal model id")
+                }
+                if AudioCatalog.entry(m) == nil, !advanced {
+                    throw soundGenerateFailure(
+                        "model '\(m)' isn't in Arclight's audio catalog (\(AudioCatalog.all.map(\.id).joined(separator: ", "))). Pass a catalog model or advancedModel:true to use an unverified endpoint (price unavailable)."
+                    )
+                }
                 r.model = m
+                r.advancedModel = advanced
             }
-            let provider = try authorized(audioProvider(), operation: "sound_generate")
+            let estimate: AudioAI.Estimate
+            do {
+                estimate = try AudioAI.preflight(r)
+            } catch {
+                throw soundGenerateFailure("\(error)")
+            }
+            let hash = AudioAI.requestHash(r, model: estimate.model, seconds: estimate.seconds)
+            let reuse = force ? nil : AudioJobLedger.generation(forHash: hash, in: s)
+            if dryRun {
+                var preflight: [String: JSONValue] = [
+                    "dryRun": true,
+                    "model": .string(estimate.model),
+                    "purpose": .string(estimate.purpose?.rawValue ?? "voice"),
+                    "requestedSeconds": estimate.requestedSeconds.map { .number($0) } ?? .null,
+                    "normalizedSeconds": estimate.seconds.map { .number($0) } ?? .null,
+                    "clampedFrom": estimate.clampedFrom.map { .number($0) } ?? .null,
+                    "submissionsAtMost": .number(Double(estimate.submissionsAtMost)),
+                    "fallbackChain": .array(estimate.fallbackChain.map { .string($0) }),
+                    "priceNote": .string(estimate.priceNote),
+                    "offlineFallback": "sound_phrase",
+                    "existingAsset": reuse.map { .string($0.asset) } ?? .null,
+                ]
+                if let musicWarning {
+                    preflight["needsConfirmSeconds"] = true
+                    preflight["warning"] = .string(musicWarning)
+                }
+                if estimate.advancedModel {
+                    preflight["advancedWarning"] = .string(
+                        "advancedModel: unverified endpoint, price unavailable; catalog models are safer")
+                }
+                let lines = [
+                    "preflight (dry-run: no network, no approval, no charge):",
+                    compactJSON(JSONValue.object(preflight)),
+                    "offline first: sound_phrase (sustained voices, notes, texture) and sound_synth cost nothing; a real paid call needs the same request without dryRun:true.",
+                ]
+                return text(lines.joined(separator: "\n"))
+            }
+            let defaultAs = kind == .music ? "audio" : "sound"
+            var placement = a
+            if placement["role"] == nil {
+                let resolved = estimate.purpose ?? (kind == .music ? .score : .effect)
+                placement["role"] =
+                    resolved == .score ? "music" : (resolved == .ambience ? "ambience" : "sfx")
+            }
+            if let reuse {
+                var lines = [
+                    "asset \(info(reuse.asset, store: s)) — reused existing generation; no new charge (matching request hash \(String(hash.prefix(12)))…; pass force:true to generate a new one)"
+                ]
+                lines += try place(reuse.asset, placement, store: s, defaultAs: defaultAs)
+                return text(lines.joined(separator: "\n"))
+            }
+            let provider: AudioProvider
+            do {
+                provider = try authorized(
+                    audioProvider(), operation: "sound_generate", detail: soundApprovalDetail(estimate))
+            } catch {
+                throw soundGenerateFailure("\(error)")
+            }
             let req = r, name = a["name"]?.string
-            let res = try blocking { try await AudioAI.generate(req, name: name, store: s, provider: provider) }
+            let res: AudioAI.Result
+            do {
+                res = try blocking { try await AudioAI.generate(req, name: name, store: s, provider: provider) }
+            } catch {
+                throw soundGenerateFailure("\(error)")
+            }
+            if res.reused {
+                var lines = [
+                    "asset \(info(res.asset, store: s)) — reused existing generation; no new charge (pass force:true to generate a new one)"
+                ]
+                lines += try place(res.asset, placement, store: s, defaultAs: defaultAs)
+                return text(lines.joined(separator: "\n"))
+            }
             var lines = [
                 "asset \(info(res.asset, store: s)) by \(AudioCatalog.entry(res.model)?.label ?? res.model) (fal.ai, paid)"
             ]
             if !res.failed.isEmpty { lines.append("tried first: " + res.failed.joined(separator: "; ")) }
-            var placement = a
-            if placement["role"] == nil { placement["role"] = kind == .music ? "music" : "sfx" }
-            lines += try place(res.asset, placement, store: s, defaultAs: kind == .music ? "audio" : "sound")
+            lines += try place(res.asset, placement, store: s, defaultAs: defaultAs)
             return text(lines.joined(separator: "\n"))
         }
+    }
+
+    private func soundApprovalDetail(_ estimate: AudioAI.Estimate) -> String {
+        let seconds = estimate.seconds.map { "\(Format.number($0.rounded(places: 2)))s" } ?? "provider default duration"
+        let clamped = estimate.clampedFrom.map { " (clamped from \(Format.number($0.rounded(places: 2)))s)" } ?? ""
+        let chain =
+            estimate.fallbackChain.isEmpty
+            ? "no fallback" : "fallback " + estimate.fallbackChain.joined(separator: " → ")
+        return
+            "purpose \(estimate.purpose?.rawValue ?? "voice"), \(seconds)\(clamped), up to \(estimate.submissionsAtMost) paid submission(s), \(chain)"
+    }
+
+    private func soundGenerateFailure(_ message: String) -> ToolError {
+        message.contains("offlineFallback") ? ToolError(message) : ToolError(message + "\n" + AudioAI.offlineFallback)
     }
 
     private func voiceGenerateTool() -> Tool {
