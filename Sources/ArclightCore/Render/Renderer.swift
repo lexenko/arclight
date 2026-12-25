@@ -14,11 +14,14 @@ public final class Renderer {
     enum Blend { case premul, additive, premulNoCoc, none, additiveAll, depthOnly, modulate, card(CardBlend) }
 
     let shapePSO, texPSO, spritePSO, shadowPSO, beamPSO, poolPSO, contactPSO, conePSO: MTLRenderPipelineState
+    let lightConePSO: MTLRenderPipelineState
     let poolLightPSO: MTLRenderPipelineState
     let dofPSO, brightPSO, downPSO, upPSO, finalPSO, gradedPSO, scalePSO, copyPSO: MTLRenderPipelineState
     let coverPSO, unionPSO: MTLRenderPipelineState
     let shapeWorldPSO, texWorldPSO, shapeDepthPSO, texDepthPSO: MTLRenderPipelineState
     let boxPSO: MTLRenderPipelineState
+    let legacyBoxPSO: MTLRenderPipelineState
+    let boxDepthPSO: MTLRenderPipelineState
     let reliefPSO, reliefDepthPSO: MTLRenderPipelineState
     let meshPSO: MTLRenderPipelineState
     let meshSkinPSO: MTLRenderPipelineState
@@ -41,7 +44,6 @@ public final class Renderer {
         case .depth: return shapeDepthPSO
         }
     }
-    var boxPipeline: MTLRenderPipelineState { worldStage == .depth ? texDepthPSO : boxPSO }
     var texPipeline: MTLRenderPipelineState {
         switch worldStage {
         case .off: return texPSO
@@ -177,11 +179,14 @@ public final class Renderer {
         poolLightPSO = try pipeline("decal_vs", "pool_fs", two, .modulate, depth: true)
         contactPSO = try pipeline("decal_vs", "pool_fs", two, .premulNoCoc, depth: true)
         conePSO = try pipeline("cone_vs", "cone_fs", two, .additive, depth: true)
+        lightConePSO = try pipeline("light_cone_vs", "light_cone_fs", two, .additive, depth: true)
         shapeWorldPSO = try pipeline("shape_vs", "shape_fs", two, .premul, depth: true)
         texWorldPSO = try pipeline("tex_vs", "tex_fs", two, .premul, depth: true)
         shapeDepthPSO = try pipeline("shape_vs", "shape_depth_fs", two, .depthOnly, depth: true)
         texDepthPSO = try pipeline("tex_vs", "tex_depth_fs", two, .depthOnly, depth: true)
-        boxPSO = try pipeline("tex_vs", "box_tex_fs", two, .premul, depth: true)
+        boxPSO = try pipeline("box_vs", "box_tex_fs", two, .premul, depth: true)
+        legacyBoxPSO = try pipeline("tex_vs", "box_legacy_fs", two, .premul, depth: true)
+        boxDepthPSO = try pipeline("box_vs", "box_depth_fs", two, .depthOnly, depth: true)
         reliefPSO = try pipeline("relief_vs", "tex_fs", two, .premul, depth: true)
         reliefDepthPSO = try pipeline("relief_vs", "tex_depth_fs", two, .depthOnly, depth: true)
         var variants: [CardBlend: CardPipelines] = [:]

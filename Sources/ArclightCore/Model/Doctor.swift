@@ -65,6 +65,7 @@ public enum Doctor {
             }
             for (name, p) in [
                 ("background", scene.background), ("camera", scene.camera), ("fog", scene.fog), ("post", scene.post),
+                ("ambientSky", scene.ambientSky), ("ambientGround", scene.ambientGround),
             ] {
                 for t in propTokens(p).sorted() where theme[t] == nil {
                     out.append(

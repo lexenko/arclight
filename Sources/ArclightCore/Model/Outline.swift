@@ -42,7 +42,10 @@ public enum Outline {
                 + ss.map { a in "  \(a.id ?? "?")=\(a.src)@\(Format.number(a.offset ?? 0))\(extras(a))" }.joined(
                     separator: "\n") + "\n"
         }
-        for (k, p) in [("camera", s.camera), ("fog", s.fog), ("post", s.post)] {
+        for (k, p) in [
+            ("camera", s.camera), ("fog", s.fog), ("ambientSky", s.ambientSky), ("ambientGround", s.ambientGround),
+            ("post", s.post),
+        ] {
             guard let p else { continue }
             out += "\(k): " + (p.isAnimated ? "(animated, \(p.keyCount) keys) " : "") + compact(p.json) + "\n"
         }

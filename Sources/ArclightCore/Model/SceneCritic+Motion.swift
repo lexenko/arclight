@@ -129,6 +129,7 @@ extension SceneCritic {
         var out: [SceneIssue] = []
         let sceneAnimated =
             scene.camera?.isAnimated == true || scene.fog?.isAnimated == true || scene.post?.isAnimated == true
+            || scene.ambientSky?.isAnimated == true || scene.ambientGround?.isAnimated == true
         let timedChange = scene.nodes.contains {
             ($0.start ?? 0) > 0 || ($0.end ?? scene.duration) < scene.duration
         }

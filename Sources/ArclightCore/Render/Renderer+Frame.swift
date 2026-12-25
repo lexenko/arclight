@@ -188,6 +188,12 @@ extension Renderer {
         if let enc = pass(cb, color: t.hdrA, clear: bg, coc: t.coc, clearCoc: true, depth: t.depth) {
             enc.setFragmentSamplerState(sampler, index: 0)
             enc.setFragmentBytes(&fu, length: MemoryLayout<FrameU>.stride, index: 1)
+            var lights = Renderer.worldLights(
+                world,
+                ambientSky: RGBA.parse(evaluator.sceneValue(scene.ambientSky, scene, T: T)),
+                ambientGround: RGBA.parse(evaluator.sceneValue(scene.ambientGround, scene, T: T)),
+                eye: cam.position)
+            enc.setFragmentBytes(&lights, length: MemoryLayout<LightsU>.stride, index: 2)
             enc.setDepthStencilState(depthTest)
             frameInstances.removeAll(keepingCapacity: true)
             let instancers = world.filter { $0.node.type == "repeater" || $0.node.type == "light" }
@@ -199,11 +205,13 @@ extension Renderer {
             }
             for phase in WorldPhase.allCases {
                 if phase == .pools {
-                    for n in models { drawModel(n, cam: cam, assets: assets, enc: enc) }
+                    for n in models { drawModel(n, cam: cam, lit: lights.enabled, assets: assets, enc: enc) }
                     for n in cards where n.cardBlend == nil {
-                        drawCard(n, cam: cam, scale: scale, assets: assets, enc: enc)
+                        drawCard(n, cam: cam, lit: lights.enabled, scale: scale, assets: assets, enc: enc)
                     }
-                    for n in blended { drawCard(n, cam: cam, scale: scale, assets: assets, enc: enc) }
+                    for n in blended {
+                        drawCard(n, cam: cam, lit: lights.enabled, scale: scale, assets: assets, enc: enc)
+                    }
                 }
                 for n in instancers {
                     drawInstancer(n, phase: phase, cam: cam, scene: scene, T: T, scale: scale, assets: assets, enc: enc)
@@ -268,7 +276,8 @@ extension Renderer {
 
     static let coplanarPush: Float = 0.0005
 
-    func drawCard(_ n: EvalNode, cam: CameraState, scale: Double, assets: URL?, enc: MTLRenderCommandEncoder) {
+    func drawCard(_ n: EvalNode, cam: CameraState, lit: Bool, scale: Double, assets: URL?, enc: MTLRenderCommandEncoder)
+    {
         let mvp = cam.viewProj * n.world
         let px = pxScale(n, cam: cam, scale: scale)
         defer { worldStage = .off }
@@ -281,7 +290,7 @@ extension Renderer {
             case "text": drawText(n, mvp: mvp, pxScale: px, enc: enc)
             case "image": drawImage(n, mvp: mvp, assets: assets, enc: enc)
             case "symbol": drawSymbol(n, mvp: mvp, pxScale: px, assets: assets, enc: enc)
-            case "box": drawBox(n, cam: cam, assets: assets, enc: enc)
+            case "box": drawBox(n, cam: cam, lit: lit, assets: assets, enc: enc)
             default: break
             }
         }

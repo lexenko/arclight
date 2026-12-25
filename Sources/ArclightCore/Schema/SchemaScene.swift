@@ -177,6 +177,8 @@ extension Schema {
         Field("fps", .number(min: 1, max: 240), "Override the project frame rate.", animatable: false),
         Field("camera", .object(camera), "3D camera (keyframe the whole object to move it)."),
         Field("fog", .object(fog), "Distance fog for the 3D layer."),
+        Field("ambientSky", .color, "Ambient tint on upward-facing box and model surfaces in the 3D layer."),
+        Field("ambientGround", .color, "Ambient tint on downward-facing box and model surfaces in the 3D layer."),
         Field("post", .object(post), "Final grade, bloom, grain, motion blur, fades.", label: "Look"),
         Field(
             "markers", .list(marker), "Named times (scene_apply {\"op\":\"marker\",\"name\":\"lock\",\"t\":3.4}).",

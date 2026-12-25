@@ -168,7 +168,10 @@ enum SceneBatch {
             out.append("markers: " + ms.map { "\($0.name)@\(Format.number($0.t))" }.joined(separator: ", "))
         }
         guard detail != .tree else { return out }
-        for (k, p) in [("camera", sc.camera), ("fog", sc.fog), ("post", sc.post)] {
+        for (k, p) in [
+            ("camera", sc.camera), ("fog", sc.fog), ("ambientSky", sc.ambientSky), ("ambientGround", sc.ambientGround),
+            ("post", sc.post),
+        ] {
             guard let p else { continue }
             out.append("\(k): " + (p.isAnimated ? "(animated, \(p.keyCount) keys) " : "") + compactJSON(p.json))
         }

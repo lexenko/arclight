@@ -10,6 +10,7 @@ struct MeshU {
     var light: SIMD4<Float>
     var eye: SIMD4<Float>
     var params: SIMD4<Float>
+    var extra: SIMD4<Float>
 }
 
 final class GPUMesh {
@@ -129,7 +130,7 @@ extension Renderer {
         return M.scale(s, s, s) * M.translate(-c.x, -c.y, -c.z)
     }
 
-    func drawModel(_ n: EvalNode, cam: CameraState, assets: URL?, enc: MTLRenderCommandEncoder) {
+    func drawModel(_ n: EvalNode, cam: CameraState, lit: Bool, assets: URL?, enc: MTLRenderCommandEncoder) {
         guard let m = gpuMesh(src: n.str("src", ""), assets: assets) else { return }
         let fit = Renderer.modelFit(m, size: Float(max(n.num("size", 400), 0.001)), pivot: n.str("pivot", "center"))
         let world = n.world * fit
@@ -137,6 +138,7 @@ extension Renderer {
         var toLight = l.count >= 3 ? SIMD3(Float(l[0]), Float(l[1]), Float(l[2])) : SIMD3(-0.4, -1, -0.6)
         toLight = simd_length(toLight) > 1e-6 ? simd_normalize(toLight) : SIMD3(0, -1, 0)
         let material: Float = ["matte": 0, "glossy": 1, "clay": 2][n.str("material", "matte")] ?? 0
+        let roughness = Float(min(max(n.num("roughness", material == 1 ? 0.28 : 0.7), 0), 1))
         let tint = n.color("color")
         enc.setDepthStencilState(depthWrite)
         if let skin = m.skin, let rig = m.rig, let ct = Renderer.clipTime(n, rig: rig) {
@@ -164,8 +166,9 @@ extension Renderer {
                 mvp: cam.viewProj * world, world: world,
                 color: SIMD4(base.x * op, base.y * op, base.z * op, op),
                 light: SIMD4(toLight, p.texture == nil ? 0 : 1), eye: SIMD4(cam.position, material),
-                params: SIMD4(Float(min(max(n.num("shade", 0.7), 0), 1)), Float(max(n.num("rim", 0), 0)), n.emissive, 0)
-            )
+                params: SIMD4(
+                    Float(min(max(n.num("shade", 0.7), 0), 1)), Float(max(n.num("rim", 0), 0)), roughness, lit ? 1 : 0),
+                extra: SIMD4(n.emissive, 0, 0, 0))
             enc.setVertexBytes(&u, length: MemoryLayout<MeshU>.stride, index: 0)
             enc.setFragmentBytes(&u, length: MemoryLayout<MeshU>.stride, index: 0)
             enc.setFragmentTexture(p.texture ?? whiteTexture, index: 0)

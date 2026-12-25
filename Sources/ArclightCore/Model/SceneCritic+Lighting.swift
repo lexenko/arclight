@@ -38,13 +38,20 @@ extension SceneCritic {
                 }
                 let single = n.node.type == "light"
                 guard single || n.node.type == "repeater" else { continue }
+                let is3DEmitter =
+                    single && (n.props["kind"] != nil || n.props["range"] != nil || n.props["target"] != nil)
                 let pool = n.props["pool"]?.object
-                let power = pool?["intensity"]?.double ?? (single || pool != nil ? 1.2 : 0)
+                let drawsPool = pool != nil || (single && !is3DEmitter)
+                let power = drawsPool ? (pool?["intensity"]?.double ?? 1.2) : 0
+                let emitPower = is3DEmitter ? n.num("intensity", 1) : 0
                 let beam = n.props["beam"]?.object
-                let peak = max(power, beam?["intensity"]?.double ?? (beam == nil ? 0 : 0.12))
-                if high && (peak > 0 || n.props["cone"]?.object != nil) { hasSource = true }
+                let cone = n.props["cone"]?.object
+                let peak = max(
+                    power, emitPower, beam?["intensity"]?.double ?? (beam == nil ? 0 : 0.12),
+                    cone?["intensity"]?.double ?? (cone == nil ? 0 : 1))
+                if high && (peak > 0 || cone != nil) { hasSource = true }
                 if peak > 1.2 { bright = true }
-                if single, power > 0, !poolWarnings.contains(id),
+                if single, drawsPool, power > 0, !poolWarnings.contains(id),
                     let warning = poolWarning(n, nodes: nodes, background: ev.background(scene, T: time))
                 {
                     poolWarnings.insert(id)

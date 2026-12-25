@@ -14,7 +14,7 @@ For layered artwork, put two radial shapes around the source. Try this one over 
 
 For parallax, give a plate a depth map with image_depth. Place mist between the camera and the relief. On 3D shapes and images, including reliefs, use screen for haze, add for sparks and multiply at low opacity for shadows. Solids hide these cards. The cards write no depth. Keep effects and adjust on 2D layers.
 
-In a set, align the key direction on boxes and models. A light pool lies flat on the receiving surface. Set y to the tabletop or floor. Its "light" blend brightens the underlying texture and does little over black. Use "add" there. A beam rises from the pool. Neither lights vertical walls. Place a soft card for wall spill. For intricate silhouettes, consider library_import, model_generate or a relief plate.
+In a 3D set, set `kind` (`"point"` or `"spot"`), `color`, `intensity`, `range`, and optional `target: [x,y,z]` (`innerAngle`/`outerAngle`) on a `type:"light"` node to illuminate boxes and models per pixel (up to 8 active lights per frame), with optional `beam` or widening `cone` volumetric shafts carrying subtle drifting dust. Set scene `ambientSky` and `ambientGround` for colored hemisphere fill, and `roughness` on boxes and models for highlight softness. Legacy floor-pool lights (without `kind`/`range`/`target`) still work as ground decals: set `y` to the tabletop or floor, use `"light"` blend over textures and `"add"` over near-black. For intricate silhouettes, consider library_import, model_generate or a relief plate.
 
 ## Finish and check
 
