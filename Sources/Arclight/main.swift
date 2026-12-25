@@ -14,7 +14,8 @@ let usage = """
       arclight export <project.arclight> [--scene ID]... [--format mp4|hevc|prores|png] [--scale F] [--fps N] [--out DIR] [--join]
           Export scenes to video or a PNG sequence (default: all scenes, mp4, into <project>/exports).
           --join plays the scenes one after another in a single file (named after the project).
-      arclight mcp [--project <project.arclight>] [--chat] [--audio-input]
+      arclight mcp [--project <project.arclight>] [--chat] [--audio-input] [--non-interactive]
+          --non-interactive denies requests that need approval without showing dialogs.
           Run the MCP server on stdio (for Claude Code: claude mcp add arclight -- /path/to/arclight mcp).
       arclight prompts [list|constitution|identity|principles|system|codex|mcp|TOPIC]
           Print the director’s instructions or a guide topic without starting a chat.
@@ -46,7 +47,9 @@ struct Args {
     var positional: [String] = []
     var options: [String: [String]] = [:]
     var flags: Set<String> = []
-    static let flagNames: Set<String> = ["transparent", "chat", "native-image-gen", "audio-input", "join", "strict"]
+    static let flagNames: Set<String> = [
+        "non-interactive", "transparent", "chat", "native-image-gen", "audio-input", "join", "strict",
+    ]
 
     init(_ argv: [String]) {
         var i = 0
@@ -188,7 +191,7 @@ case "mcp":
     MCPServer(
         projectPath: args.one("project"), chat: args.flags.contains("chat"),
         nativeImageGen: args.flags.contains("native-image-gen"), audioInput: args.flags.contains("audio-input")
-    ).run()
+    ).run(nonInteractive: args.flags.contains("non-interactive"))
 
 case "validate":
     let store = openStore(args.positional.first)

@@ -84,8 +84,13 @@ public final class MCPServer {
         return s
     }
 
-    public func run() {
-        authorization = chat ? store.map { .editor($0.url) } ?? .interactive : .interactive
+    public func run(nonInteractive: Bool = false) {
+        // Only the launching process chooses this. Tool arguments cannot grant permission.
+        if nonInteractive {
+            authorization = AuthorizationPolicy()
+        } else {
+            authorization = chat ? store.map { .editor($0.url) } ?? .interactive : .interactive
+        }
         if ProcessInfo.processInfo.environment["ARCLIGHT_CONNECTION_CHECK"] != "1" { startPresence() }
         while let line = readLine(strippingNewline: true) {
             if line.trimmingCharacters(in: .whitespaces).isEmpty { continue }
