@@ -10,6 +10,7 @@ project format; older projects keep loading.
 
 ## [0.2.2] - Unreleased
 
+- **Mask fades.** Fading a 2D mask to zero keeps the image hidden. Fading out the last masked layer no longer reveals the mask itself.
 - **Direct a first cut.** Give the agent a feeling and let it choose a direction, or compare short World previews with sound. Optional Director’s Eye in Codex checks the cut against your brief and can request repairs. Additional reviews use quota.
 - **Sound Studio.** Compare a saved mix with the current edit, loop a selected range, shape fades and balance Score, Ambience, Foley and Voice. Ask for a change from the timeline with the selected passage and comparison context.
 - **Music and sound design.** Turn recorded gestures into harmony, compose editable parts over tempo changes, carry sound across a cut and place clips in a shared stereo room. Audition several bundled Foley takes together on supported clients.

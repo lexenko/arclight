@@ -23,6 +23,53 @@ private func scene(_ json: String) throws -> ArclightCore.Scene {
 
 @Suite(.requiresMetal) struct RenderRegressionTests {
 
+    @Test func maskFadeKeepsItsSourceAtZeroOpacity() throws {
+        let renderer = try Renderer()
+        let project = Project(name: "mask", size: [160, 90])
+        for mode in ["alpha", "luma"] {
+            for invert in [false, true] {
+                let shot = try scene(
+                    """
+                    {"id":"shot","duration":2,"background":"#000000","nodes":[
+                    {"id":"matte","type":"shape","shape":"rect","x":80,"y":45,"width":100,"height":60,
+                     "fill":"#ffffff","opacity":{"k":[[0,1],[0.5,0],[1,0],[1.5,1]]}},
+                    {"id":"subject","type":"shape","shape":"rect","x":80,"y":45,"width":140,"height":80,
+                     "fill":"#ffffff","mask":{"node":"matte","mode":"\(mode)","invert":\(invert)}}
+                    ]}
+                    """)
+                for t in [0.0, 0.49999, 0.5, 1.0, 1.5] {
+                    let image = try renderer.image(scene: shot, project: project, assets: nil, time: t)
+                    let white = (t == 0 || t == 1.5) != invert
+                    let center = pixel(image, 80, 45).r
+                    #expect(white ? center > 240 : center < 10)
+                    let outside = pixel(image, 16, 45).r
+                    #expect(invert ? outside > 240 : outside < 10)
+                }
+            }
+        }
+    }
+
+    @Test func fadingLastConsumerDoesNotExposeMaskAsArtwork() throws {
+        let renderer = try Renderer()
+        let project = Project(name: "mask", size: [160, 90])
+        let shot = try scene(
+            """
+            {"id":"shot","duration":2,"background":"#000000","nodes":[
+            {"id":"matte","type":"shape","shape":"rect","x":80,"y":45,"width":150,"height":80,"fill":"#ffffff"},
+            {"id":"left","type":"shape","shape":"rect","x":40,"y":45,"width":30,"height":30,
+             "fill":"#ff0000","opacity":0,"mask":{"node":"matte"}},
+            {"id":"right","type":"shape","shape":"rect","x":120,"y":45,"width":30,"height":30,
+             "fill":"#ff0000","opacity":{"k":[[0,1],[1,0]]},"mask":{"node":"matte"}}
+            ]}
+            """)
+        for t in [0.0, 1.0] {
+            let image = try renderer.image(scene: shot, project: project, assets: nil, time: t)
+            #expect(pixel(image, 40, 45).r < 10)
+            let right = pixel(image, 120, 45).r
+            #expect(t == 0 ? right > 240 : right < 10)
+        }
+    }
+
     @Test func b1_glyphCacheIsKeyedByFontSize() throws {
         let device = try #require(MTLCreateSystemDefaultDevice())
         let cache = GlyphCache(device: device)

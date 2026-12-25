@@ -79,7 +79,23 @@ public final class Renderer {
     var foreground: RGBA { RGBA.parse(evaluator.resolve("$fg")) ?? RGBA(1, 1, 1) }
 
     func drawable(_ nodes: [EvalNode], _ scene: Scene) -> [EvalNode] {
-        let visible = nodes.filter { $0.opacity > 0.0001 }
+        var visible = nodes.filter { $0.opacity > 0.0001 }
+        if visible.count != nodes.count {
+            // Resolve matte dependencies before culling. A transparent matte is still a
+            // mask, and fading out its last consumer must not paint it as artwork.
+            var masks = Set<String>(), active = Set<String>()
+            for node in nodes where !node.is3D {
+                guard let id = node.props["mask"]?["node"]?.string else { continue }
+                masks.insert(id)
+                if node.opacity > 0.0001 { active.insert(id) }
+            }
+            if !masks.isEmpty {
+                visible = nodes.filter { node in
+                    if !node.is3D, masks.contains(node.node.id) { return active.contains(node.node.id) }
+                    return node.opacity > 0.0001
+                }
+            }
+        }
         guard let only, !only.isEmpty else { return visible }
         let parent = Dictionary(scene.nodes.map { ($0.id, $0.parent) }, uniquingKeysWith: { a, _ in a })
         func included(_ id: String) -> Bool {
