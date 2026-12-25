@@ -478,6 +478,37 @@ import Testing
         #expect(doc.chat.composedText.contains("range startFrame=126"))
         #expect(doc.chat.composedText.contains("leave the spoken line in"))
 
+        var crowded = target
+        crowded.wholeScene = true
+        crowded.selectedClipId = "motion"
+        crowded.clips = (0..<9).map {
+            .init(id: "score-\($0)", role: .music, status: "", start: 0, end: 10)
+        }
+        crowded.clips += [
+            .init(id: "before", role: .sfx, status: "", start: 0, end: range.startSeconds),
+            .init(id: "after", role: .sfx, status: "", start: range.endSeconds, end: 10),
+            .init(id: "motion", role: .sfx, status: "", start: 5, end: 6),
+        ]
+        let movement = SoundTimelinePrompt.compose(action: .shapeMovement, target: crowded)
+        #expect(movement.reference.contains("active clips: motion (sfx)"))
+        #expect(movement.reference.contains("scope stems=sfx keep=music,voice,ambience selected=motion"))
+        #expect(movement.reference.contains("(+2 more)"))
+        #expect(!movement.reference.contains("before (sfx)"))
+        #expect(!movement.reference.contains("after (sfx)"))
+        #expect(movement.reference.contains("range startFrame=126"))
+        #expect(movement.instruction.contains("outside the range unchanged"))
+        let full = SoundTimelinePrompt.compose(action: .matchPicture, target: crowded)
+        #expect(full.reference.contains("range startFrame=0"))
+        #expect(full.reference.contains("endFrameExclusive=300"))
+        #expect(full.reference.contains("wholeScene=true"))
+        crowded.wholeScene = false
+        crowded.range = nil
+        let inferred = SoundTimelinePrompt.compose(action: .shapeMovement, target: crowded)
+        #expect(inferred.reference.contains("motion (sfx)"))
+        #expect(inferred.reference.contains("after (sfx)"))
+        // The six-second preview backs up at scene end, so it includes the tail at 4.20s.
+        #expect(inferred.reference.contains("range startFrame=120"))
+        #expect(inferred.reference.contains("before (sfx)"))
         let match = SoundTimelinePrompt.compose(action: .matchPicture, target: target)
         #expect(match.reference.contains("scope stems=music,ambience,sfx keep=voice"))
         #expect(match.reference.contains("space=close"))
@@ -498,6 +529,18 @@ import Testing
         let span = SoundTimelinePrompt.resolvedRange(for: .matchPicture, target: atEnd)
         #expect(span.endFrameExclusive == Int((scene.duration * 29.97).rounded()))
         #expect(span.endFrameExclusive - span.startFrame == 180)
+
+        doc.draftSoundTimelineAction(.shapeMovement, target: atEnd)
+        #expect(doc.soundStudio.range == span)
+        #expect(doc.soundStudio.comparison.baselineScene == doc.scene)
+        #expect(doc.chat.composedText.contains("Shape only Foley"))
+        doc.setSoundCompareSide(.a)
+        #expect(doc.chatNote().text.contains("Sound Studio comparison selected A"))
+        #expect(doc.chatNote().text.contains("Sound Studio selection [\(span.startSeconds), \(span.endSeconds))"))
+        doc.draftSoundTimelineAction(.shapeMovement, target: doc.makeSoundTimelineTarget(at: 0))
+        #expect(doc.soundStudio.range == span)
+        doc.endSoundComparison()
+        doc.clearSoundRange()
 
         // Solo mutual exclusion between stem solo and clip solo.
         doc.toggleStemSolo(.music)

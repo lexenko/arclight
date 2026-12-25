@@ -48,8 +48,24 @@ extension EditorDocument {
         let language =
             project.language.map { ["Preview and export language: " + $0 + ". Keep original layers shared."] } ?? []
         let sound = selectedSound.map { soundNoteReferences($0).map { "Selected audio: " + $0 } } ?? []
+        var studio = [String]()
+        if workspace == .motion, soundStudio.active, case .scene(let id) = target, id == scene.id {
+            if let range = soundStudio.range {
+                studio.append(
+                    "Sound Studio selection [\(range.startSeconds), \(range.endSeconds)) seconds. For an unscoped sound edit preserve audio outside this span. Explicit requests and attached ranges take priority."
+                )
+            }
+            let comparison = soundStudio.comparison
+            if comparison.active, comparison.hasBaseline {
+                let side = comparison.side == .a ? "A" : "B"
+                let b = comparison.candidateScene == nil ? "current scene" : "candidate snapshot"
+                studio.append(
+                    "Sound Studio comparison selected \(side). A is the saved reference, B is the \(b). Snapshots are local to the editor. Edit only the current scene."
+                )
+            }
+        }
         let text =
-            ([editor] + language + details + sound
+            ([editor] + language + details + sound + studio
             + [ProjectScript.orientation(store, scene: scene.id, includeScript: Pref.scriptEnabled)]).joined(
                 separator: "\n")
         let hasArtwork = store.orderedScenes.contains { scene in scene.nodes.contains { $0.type != "group" } }
