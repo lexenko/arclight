@@ -1,0 +1,96 @@
+import Foundation
+
+/// Editing evidence only. Layer entrances can be invisible, and a held chord can change character.
+public struct ScorePassage: Sendable {
+    public let text: String
+    public let sampleTimes: [Double]
+
+    static func entrances(_ scene: Scene, fps: Double) -> [Double] {
+        let frames = scene.nodes.compactMap { node -> Double? in
+            guard node.type != "group", let t = node.start, t > 0, t < scene.duration,
+                (node.end ?? scene.duration) > t
+            else { return nil }
+            return ceil(t * fps) / fps
+        }
+        return Set(frames).sorted()
+    }
+
+    static func burst(_ starts: [Double]) -> Double? {
+        var best = 3, left = 0
+        var time: Double?
+        for i in starts.indices {
+            while starts[i] - starts[left] >= 1 - 1e-9 { left += 1 }
+            if i - left + 1 > best {
+                best = i - left + 1
+                time = starts[left]
+            }
+        }
+        return time
+    }
+
+    public static func review(_ scene: Scene, fps: Double, rendered: SceneMix.Rendered) -> ScorePassage? {
+        guard (5...180).contains(scene.duration), fps.isFinite, fps >= 1 else { return nil }
+        let music = rendered.stems.filter { $0.ref.role == "music" }
+        guard !music.isEmpty else { return nil }
+        let starts = entrances(scene, fps: fps)
+        guard let peak = burst(starts) else { return nil }
+        let base = min(max(0, peak - 2), scene.duration - 4)
+        var notes = Set<Double>()
+        let recipes = music.allSatisfy {
+            $0.ref.phrase?.notes.isEmpty == false && $0.ref.loop != true && $0.ref.reverse != true
+                && ($0.ref.rate ?? 1) == 1 && ($0.ref.pitch ?? 0) == 0
+        }
+        if recipes {
+            for stem in music {
+                guard let phrase = stem.ref.phrase else { continue }
+                let unit = phrase.bpm.map { 60 / $0 } ?? 1
+                for note in phrase.notes {
+                    guard let beat = note.first else { continue }
+                    let t = stem.clip.offset + beat * unit - stem.clip.trim
+                    if t >= Double(stem.start) / Stereo.rate && t < Double(stem.range.upperBound) / Stereo.rate {
+                        notes.insert((t * fps).rounded() / fps)
+                    }
+                }
+            }
+        }
+        func series(_ start: Double, seconds: Int) -> String {
+            var levels = [String](), entries = [String](), events = [String]()
+            for step in 0..<seconds {
+                let t = start + Double(step)
+                let window = t..<(t + 1)
+                entries.append(String(starts.filter(window.contains).count))
+                events.append(String(notes.filter(window.contains).count))
+                let first = Int((t * Stereo.rate).rounded())
+                var sum = Stereo(count: Int(Stereo.rate))
+                for stem in music {
+                    let range = stem.range.clamped(to: first..<(first + sum.count))
+                    for i in range {
+                        sum.l[i - first] += stem.audio.l[i - stem.start]
+                        sum.r[i - first] += stem.audio.r[i - stem.start]
+                    }
+                }
+                var power = 0.0
+                for i in 0..<sum.count {
+                    let l = Double(sum.l[i]), r = Double(sum.r[i])
+                    power += l * l + r * r
+                }
+                levels.append(power > 0 ? String(format: "%.0f", 10 * log10(power / (2 * Stereo.rate))) : "silent")
+            }
+            return String(format: "%.2f–%.2fs", start, start + Double(seconds)) + " entrances "
+                + entries.joined(separator: "/")
+                + (recipes ? ", written note starts " + events.joined(separator: "/") : "")
+                + ", score RMS dBFS " + levels.joined(separator: "/")
+        }
+        let tail = min(6, Int(scene.duration))
+        let end = scene.duration - Double(tail)
+        let text =
+            "Passages · successive seconds, distinct layer and note start frames, score before master. Verify against picture.\n"
+            + series(base, seconds: 4) + (scene.duration - base > 4.5 ? "\n" + series(end, seconds: tail) : "")
+            + "\nCompare buildup and release with the ending. Does the phrase develop, deliberately hold back or drift? Check both directions before adding accents."
+        let last = (ceil(scene.duration * fps) - 1) / fps
+        let times = [-1.0, -0.25, 0.25, 0.75, 1.25, 2.0].map { delta in
+            min(last, max(0, ((peak + delta) * fps).rounded() / fps))
+        }
+        return ScorePassage(text: text, sampleTimes: Set(times).sorted())
+    }
+}

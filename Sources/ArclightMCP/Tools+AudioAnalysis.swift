@@ -386,6 +386,9 @@ extension MCPServer {
                 output +=
                     "\n" + SoundArcCritic.evaluate(arc: arc, scene: scene, rendered: rendered, assets: s.assetsURL).text
             }
+            if whole, let passage = ScorePassage.review(scene, fps: scene.fps ?? s.project.fps, rendered: rendered) {
+                output += "\n" + passage.text
+            }
             if let syncReport { output += "\n" + syncReport.text }
             return blocks + text(output)
         }

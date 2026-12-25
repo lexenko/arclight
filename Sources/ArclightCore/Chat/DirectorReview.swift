@@ -334,6 +334,9 @@ public enum DirectorReview {
             var reportScene = scene
             if audio.masteredScene { reportScene.loudness = nil }
             mixReportText = MixReport.make(reportScene, rendered: rendered).text
+            if let passage = ScorePassage.review(scene, fps: fps, rendered: rendered) {
+                mixReportText = passage.text + "\n" + mixReportText
+            }
             let sheetAudio =
                 rendered.mix.count > 0
                 ? rendered.mix

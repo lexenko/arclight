@@ -7,7 +7,7 @@ extension MCPServer {
         Tool(
             name: "review_cut",
             description:
-                "Inspect the current finished scene in order with two labelled frame strips, master levels, sound repetition, latest mix audition status and optional arc verification (promised music, quiet turns, foreground masking). Run for each finished scene. No audio upload.",
+                "Inspect the current finished scene in order with ordered frame strips and a close look at rapid layer entries when scored, master levels, sound repetition, latest mix audition status and optional arc verification (promised music, quiet turns, foreground masking). Run for each finished scene. No audio upload.",
             schema: schema(
                 [
                     "scene": prop("string"),
@@ -75,6 +75,13 @@ extension MCPServer {
                         report.masteredTruePeakDB ?? report.truePeakDB))
                 notes += report.warnings.prefix(5)
                 notes += Self.repetitionNotes(render.stems.map(\.ref))
+                if let passage = ScorePassage.review(scene, fps: fps, rendered: render) {
+                    notes.append(passage.text)
+                    blocks += try renderFramesTool().run([
+                        "scene": .string(scene.id), "times": .array(passage.sampleTimes.map(JSONValue.number)),
+                        "scale": .number(min(1, 320 / Double(max(w, h)))),
+                    ])
+                }
                 notes += Self.accentNotes(scene, stems: render.stems)
                 notes += Self.gestureNotes(scene, stems: render.stems)
                 if let contrast = Self.materialComparison(scene) { notes.append(contrast) }
