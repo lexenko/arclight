@@ -98,7 +98,8 @@ struct ClipControls: View {
             HStack {
                 Button(doc.soloSound == id ? "Unsolo" : "Solo") { doc.toggleClipSolo(id) }
                     .help("Monitor this clip alone until you change selection. Export stays unchanged.")
-                Button("Loop clip") { doc.loopSound(clip) }
+                Button("Preview loop") { doc.loopSound(clip) }
+                    .help("Repeat this range during playback only. Use Repeat to loop the exported sound.")
                 if id != EditorDocument.sceneAudioId {
                     Button("Duplicate") { doc.duplicateSound(id) }.help("Place an independent copy at the playhead")
                 }

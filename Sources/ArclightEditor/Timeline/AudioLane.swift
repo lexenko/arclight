@@ -188,6 +188,7 @@ struct AudioLane: View {
             let r = c.trimmedStart(to: doc.snapTime(t, tolerance: tol, exclude: [c.start]))
             doc.setAudio {
                 $0.offset = AudioLane.clean(r.offset); $0.trim = AudioLane.clean(r.trim)
+                if c.isLooped, c.length != nil { $0.length = c.end - r.offset }
             }
         case .end:
             let e = min(c.end, max(1 / doc.fps, doc.snapTime(t, tolerance: tol, exclude: [doc.scene.duration])))

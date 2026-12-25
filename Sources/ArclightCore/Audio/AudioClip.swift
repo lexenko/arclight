@@ -104,6 +104,9 @@ public struct AudioClip: Equatable, Sendable {
     public func moved(to newStart: Double) -> (offset: Double, trim: Double) { (newStart, trim) }
 
     public func trimmedStart(to newStart: Double, minLength: Double = 0.05) -> (offset: Double, trim: Double) {
+        // A loop's trim defines its repeating source. Moving the leading edge
+        // starts that pattern later, even after many turns of a short source.
+        if isLooped { return (min(newStart, end - minLength), trim) }
         let s = min(max(newStart, offset - trim), end - minLength)
         return (s, trim + (s - offset))
     }
@@ -111,37 +114,42 @@ public struct AudioClip: Equatable, Sendable {
     public static func gain(fromUnitY y: Double) -> Double { min(2, max(0, y * 2)) }
     public static func unitY(gain: Double) -> Double { min(1, max(0, gain / 2)) }
 
+    /// Source times and equal-power gains used by both the streaming monitor and timeline.
+    public func loopPosition(at t: Double) -> (head: Double, tail: Double?, headGain: Float, tailGain: Float)? {
+        guard isLooped, t >= offset, fileDuration > trim,
+            let p = Self.loopIndices(
+                count: Int((fileDuration * Stereo.rate).rounded()), trimSamples: Int((trim * Stereo.rate).rounded()),
+                sampleIndex: Int(((t - offset) * Stereo.rate).rounded()),
+                fadeSamples: Int((effectiveLoopFade * Stereo.rate).rounded()))
+        else { return nil }
+        return (Double(p.head) / Stereo.rate, p.tail.map { Double($0) / Stereo.rate }, p.headGain, p.tailGain)
+    }
+
+    private static func loopIndices(
+        count: Int, trimSamples: Int, sampleIndex k: Int, fadeSamples requestedFade: Int
+    ) -> (head: Int, tail: Int?, headGain: Float, tailGain: Float)? {
+        let trim = max(0, min(count, trimSamples))
+        let srcCount = count - trim
+        guard srcCount > 0, k >= 0 else { return nil }
+        let fade = min(max(0, requestedFade), srcCount / 2)
+        let stride = srcCount - fade
+        let m = k % stride
+        guard k >= stride, m < fade else { return (trim + m, nil, 1, 0) }
+        let angle = (Double(m) + 0.5) / Double(fade) * (.pi * 0.5)
+        return (trim + m, trim + stride + m, Float(sin(angle)), Float(cos(angle)))
+    }
+
     public static func sampleLooped(
         _ file: Stereo, trimSamples: Int, sampleIndex k: Int, fadeSamples requestedFade: Int
     ) -> (l: Float, r: Float) {
-        let trim = max(0, min(file.count, trimSamples))
-        let srcCount = file.count - trim
-        guard srcCount > 0, k >= 0 else { return (0, 0) }
-        let fade = min(max(0, requestedFade), srcCount / 2)
-        guard fade > 0 else {
-            let idx = trim + (k % srcCount)
-            return (file.l[idx], file.r[idx])
-        }
-        let stride = srcCount - fade
-        if k < stride {
-            let idx = trim + k
-            return (file.l[idx], file.r[idx])
-        }
-        let m = (k - stride) % stride
-        if m < fade {
-            let u = (Double(m) + 0.5) / Double(fade)
-            let angle = u * (.pi * 0.5)
-            let wOut = Float(cos(angle))
-            let wIn = Float(sin(angle))
-            let tailIdx = trim + stride + m
-            let headIdx = trim + m
-            return (
-                wOut * file.l[tailIdx] + wIn * file.l[headIdx],
-                wOut * file.r[tailIdx] + wIn * file.r[headIdx]
-            )
-        }
-        let bodyIdx = trim + m
-        return (file.l[bodyIdx], file.r[bodyIdx])
+        guard
+            let p = loopIndices(count: file.count, trimSamples: trimSamples, sampleIndex: k, fadeSamples: requestedFade)
+        else { return (0, 0) }
+        guard let tail = p.tail else { return (file.l[p.head], file.r[p.head]) }
+        return (
+            p.tailGain * file.l[tail] + p.headGain * file.l[p.head],
+            p.tailGain * file.r[tail] + p.headGain * file.r[p.head]
+        )
     }
 
     public static func dB(_ g: Double) -> String {

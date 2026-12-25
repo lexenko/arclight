@@ -12,6 +12,8 @@ struct SoundMixConsole: View {
                 Hairline()
                 faderBank
                 Hairline()
+                SharedRoomControls(doc: doc)
+                Hairline()
                 SoundIntensityPicker(doc: doc)
                 Hairline()
                 SoundOutputMeter(meter: doc.soundStudio.meter, preparingMix: doc.preparingAudio)
@@ -463,27 +465,48 @@ struct SoundClipDisclosure: View {
 struct SoundMixCompactTray: View {
     let doc: EditorDocument
     let onOpenClipPopover: () -> Void
+    @State private var showRoom = false
 
     var body: some View {
         HStack(spacing: 10) {
+            ViewThatFits(in: .horizontal) {
+                badges(showTitles: true)
+                badges(showTitles: false)
+            }
+            Spacer(minLength: 4)
+            Button("Room") { showRoom.toggle() }
+                .buttonStyle(PillButtonStyle(compact: true))
+                .fastPopover(isPresented: $showRoom, edge: .top, align: .trailing) {
+                    SharedRoomControls(doc: doc).frame(width: 300)
+                }
+            Button("Clip controls") { onOpenClipPopover() }
+                .buttonStyle(PillButtonStyle(compact: true))
+        }
+        .padding(.horizontal, 10).frame(height: 36)
+        .background(UI.panel)
+    }
+
+    private func badges(showTitles: Bool) -> some View {
+        HStack(spacing: 6) {
             ForEach(SoundStemRole.ordered) { role in
                 let mix = doc.stemMix(role)
                 let tint = SoundStemStyle.tint(for: role)
                 HStack(spacing: 4) {
                     Image(systemName: SoundStemStyle.symbol(for: role))
                         .font(.system(size: 10)).foregroundStyle(mix.isMuted ? UI.faint : tint)
-                    Text(role.title).font(UI.small.weight(.medium)).foregroundStyle(mix.isMuted ? UI.dim : UI.text)
-                    Text(SoundStemStyle.shortDB(mix.effectiveGain)).font(UI.monoSmall).foregroundStyle(UI.dim)
+                    if showTitles {
+                        Text(role.title).font(UI.small.weight(.medium)).foregroundStyle(mix.isMuted ? UI.dim : UI.text)
+                    }
+                    let level = SoundStemStyle.shortDB(mix.effectiveGain)
+                    Text(showTitles ? level : level.replacingOccurrences(of: " dB", with: ""))
+                        .font(UI.monoSmall).foregroundStyle(UI.dim)
                 }
-                .padding(.horizontal, 7).frame(height: 24)
+                .padding(.horizontal, showTitles ? 7 : 4).frame(height: 24)
                 .background(RoundedRectangle(cornerRadius: 5).fill(UI.raised))
                 .overlay(RoundedRectangle(cornerRadius: 5).stroke(UI.border, lineWidth: 1))
+                .help("\(role.title) · \(SoundStemStyle.shortDB(mix.effectiveGain))")
             }
-            Spacer(minLength: 4)
-            Button("Clip controls") { onOpenClipPopover() }
-                .buttonStyle(PillButtonStyle(compact: true))
         }
-        .padding(.horizontal, 10).frame(height: 36)
-        .background(UI.panel)
+        .fixedSize()
     }
 }

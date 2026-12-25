@@ -93,6 +93,12 @@ struct SoundInspector: View {
             Hairline()
         }
 
+        if matches("repeat playback loop crossfade seam length duration end") {
+            SoundRepeatControl(doc: doc, key: key, ref: ref, clip: info?.0)
+                .id("repeat-\(doc.scene.id)-\(key.stableSortKey)")
+            Hairline()
+        }
+
         // Tactile Tone control (Warm <-> Bright curve)
         if matches("tone warm bright eq lowpass highpass filter") {
             SoundToneControl(doc: doc, key: key, ref: ref)
@@ -102,6 +108,12 @@ struct SoundInspector: View {
         // Distance / Space control (Dry / Room / Hall / Cathedral)
         if matches("space distance reverb dry room hall cathedral width tail") {
             SoundSpaceControl(doc: doc, key: key, ref: ref, clip: info?.0)
+            Hairline()
+        }
+
+        if matches("shared room space send wet dry") {
+            SoundRoomSendControl(doc: doc, key: key, ref: ref)
+                .id("send-\(doc.scene.id)-\(key.stableSortKey)")
             Hairline()
         }
 

@@ -233,14 +233,10 @@ struct SoundsLane: View {
             var wave = Path()
             let mid = box.midY, half = box.height / 2 - 1
             var x = floor(max(0, box.minX))
-            let n = Double(peaks.count)
             let map = TimeMap.Linear(x0: box.minX, t0: c.start, pps: box.width / max(1e-6, c.end - c.start))
             while x < min(width, box.maxX) {
-                let fa = c.filePosition(at: map.t(x)), fb = c.filePosition(at: map.t(x + 1))
-                let ia = max(0, Int(fa / c.fileDuration * n)), ib = min(peaks.count - 1, Int(fb / c.fileDuration * n))
-                if ia <= ib, ia < peaks.count {
-                    var pk: Float = 0
-                    for i in ia...ib { pk = max(pk, peaks[i]) }
+                let pk = c.waveformPeak(peaks, from: map.t(x), to: map.t(x + 1))
+                if pk > 0 {
                     let env = c.envelope(at: map.t(x + 0.5))
                     let h = min(half, CGFloat(Double(pk) * min(env, 2)) * half)
                     if h > 0.25 { wave.addRect(CGRect(x: x, y: mid - h, width: 1, height: h * 2)) }

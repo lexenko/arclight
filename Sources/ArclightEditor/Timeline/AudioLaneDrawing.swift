@@ -114,17 +114,11 @@ struct SoundEnvelopeDrawing {
             let x0 = max(0, box.minX)
             let x1 = min(viewWidth, box.maxX)
             var x = floor(x0)
-            let n = Double(peaks.count)
             while x < x1 {
                 let ta = map.t(x)
                 let tb = map.t(x + 1)
-                let fa = c.filePosition(at: ta)
-                let fb = c.filePosition(at: tb)
-                let ia = max(0, Int(fa / c.fileDuration * n))
-                let ib = min(peaks.count - 1, Int(fb / c.fileDuration * n))
-                if ia <= ib, ia < peaks.count {
-                    var pk: Float = 0
-                    for i in ia...ib { pk = max(pk, peaks[i]) }
+                let pk = c.waveformPeak(peaks, from: ta, to: tb)
+                if pk > 0 {
                     let env = c.envelope(at: (ta + tb) / 2)
                     let scaled = min(1.0, Double(pk) * min(env, 2.0))
                     let h = min(half, CGFloat(scaled) * half)
@@ -189,7 +183,7 @@ struct SoundEnvelopeDrawing {
                 for i in 0...steps {
                     let frac = Double(i) / Double(steps)
                     let t = a + (e - a) * frac
-                    let fileT = max(0, c.filePosition(at: t))
+                    let fileT = c.loopPosition(at: t)?.head ?? max(0, c.filePosition(at: t))
                     let autoGain = c.gain * fx.automationGain(at: fileT)
                     let p = CGPoint(x: map.x(t), y: SoundClipGeometry.gainY(autoGain, in: box))
                     if i == 0 { autoPath.move(to: p) } else { autoPath.addLine(to: p) }
@@ -297,14 +291,10 @@ struct AudioLaneDrawing {
             let mid = box.midY, half = box.height / 2 - 1
             let x0 = max(0, box.minX), x1 = min(size.width, box.maxX)
             var x = floor(x0)
-            let n = Double(peaks.count)
             while x < x1 {
                 let ta = map.t(x), tb = map.t(x + 1)
-                let fa = c.filePosition(at: ta), fb = c.filePosition(at: tb)
-                let ia = max(0, Int(fa / c.fileDuration * n)), ib = min(peaks.count - 1, Int(fb / c.fileDuration * n))
-                if ia <= ib, ia < peaks.count {
-                    var pk: Float = 0
-                    for i in ia...ib { pk = max(pk, peaks[i]) }
+                let pk = c.waveformPeak(peaks, from: ta, to: tb)
+                if pk > 0 {
                     let env = ta >= c.sceneDuration ? c.gain : c.envelope(at: (ta + tb) / 2)
                     let h = min(half, CGFloat(Double(pk) * min(env, 2)) * half)
                     if h > 0.25 { wave.addRect(CGRect(x: x, y: mid - h, width: 1, height: h * 2)) }

@@ -346,7 +346,8 @@ extension AudioRef {
             trim = max(0, start.trim)
             if clip.length != nil { length = max(minimum, clip.end - start.offset) }
         } else {
-            length = min(clip.fileDuration - clip.trim, max(minimum, time - clip.start))
+            let target = max(minimum, time - clip.start)
+            length = clip.isLooped ? target : min(clip.fileDuration - clip.trim, target)
             if let length, length <= 0 { self.length = nil }
         }
     }
@@ -376,11 +377,8 @@ struct SoundOverview: View {
                 for i in lo..<hi {
                     let t = map.t(CGFloat(i))
                     guard let peaks = item.peaks, !peaks.isEmpty else { bins[i] = max(0.1, bins[i]); continue }
-                    let k = Double(peaks.count) / c.fileDuration
-                    let a = max(0, Int(c.filePosition(at: t) * k))
-                    let b = min(peaks.count, max(a + 1, Int(c.filePosition(at: map.t(CGFloat(i + 1))) * k)))
-                    guard a < b else { continue }
-                    let amp = CGFloat(peaks[a..<b].max() ?? 0) * c.envelope(at: max(t, c.start)) * stemG
+                    let peak = c.waveformPeak(peaks, from: t, to: map.t(CGFloat(i + 1)))
+                    let amp = CGFloat(peak) * c.envelope(at: max(t, c.start)) * stemG
                     bins[i] = max(bins[i], min(1, amp))
                 }
             }
