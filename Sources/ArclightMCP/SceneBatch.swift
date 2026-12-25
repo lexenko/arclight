@@ -98,10 +98,12 @@ enum SceneBatch {
         switch section {
         case .nodes: o = o.filter { ["id", "rev", "nodes"].contains($0.key) }
         case .sounds:
-            o = o.filter { ["id", "rev", "audio", "sounds", "loudness", "soundIntensity", "stemMix"].contains($0.key) }
+            o = o.filter {
+                ["id", "rev", "audio", "sounds", "loudness", "soundIntensity", "stemMix", "room"].contains($0.key)
+            }
         case .meta:
             o = o.filter {
-                !["nodes", "audio", "sounds", "loudness", "soundIntensity", "stemMix"].contains($0.key)
+                !["nodes", "audio", "sounds", "loudness", "soundIntensity", "stemMix", "room"].contains($0.key)
             }
         case nil: break
         }
@@ -144,6 +146,9 @@ enum SceneBatch {
             return o.isEmpty ? "" : " " + compactJSON(JSONValue.object(o))
         }
         if let a = sc.audio { out.append("audio: \(a.src)@\(Format.number(a.offset ?? 0))" + extras(a)) }
+        if let room = sc.room, let value = try? JSONValue(encoding: room) {
+            out.append("room: " + compactJSON(value))
+        }
         if let level = sc.soundIntensity { out.append("soundIntensity: \(level.rawValue)") }
         if let mix = sc.stemMix, !mix.isEmpty {
             let parts = SoundStemRole.ordered.compactMap { r -> String? in

@@ -18,6 +18,11 @@ public enum Outline {
             add("fadeOut", a.fadeOut); add("pitch", a.pitch); add("rate", a.rate); add("lowpass", a.lowpass)
             add("highpass", a.highpass); add("reverb", a.reverb); add("pan", a.pan); add("duck", a.duck)
             if let s = a.space, a.reverb != nil { e.append(s) }
+            add("send", a.send)
+            if a.loop == true {
+                e.append("loop")
+                add("loopFade", a.loopFade)
+            }
             if a.reverse == true { e.append("reversed") }
             if a.mute == true { e.append("muted") }
             return e.isEmpty ? "" : " (" + e.joined(separator: ", ") + ")"
@@ -26,6 +31,9 @@ public enum Outline {
             out += "audio: \(a.src) at \(Format.number(a.offset ?? 0))s\(extras(a))\n"
         }
         if let l = s.loudness { out += "loudness: export at \(Format.number(l)) LUFS\n" }
+        if let room = s.room {
+            out += "room: \(room.preset.rawValue) mix \(Format.number(room.effectiveMix))\n"
+        }
         if let mix = s.stemMix, !mix.isEmpty {
             let parts = SoundStemRole.ordered.compactMap { role -> String? in
                 guard let entry = mix[role.rawValue], !entry.isNeutral else { return nil }

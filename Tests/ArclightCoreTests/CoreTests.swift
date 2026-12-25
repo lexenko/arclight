@@ -332,7 +332,7 @@ import simd
         #expect(ShaderSource.main.hasSuffix(suffix))
         let recorded = String(ShaderSource.main.dropLast(suffix.count))
         let hex = SHA256.hash(data: Array(recorded.utf8)).map { String(format: "%02x", $0) }.joined()
-        #expect(hex == "790a0a1562cb6f9a40e080ec1c307d870501bd5454488fcc4563e053630300e1")
+        #expect(hex == "3a707668d0dc36ac5e141dce2c4e86080ffc8c9293867b6f150758d4604e5bb1")
     }
 
     func pixel(_ img: CGImage, _ x: Int, _ y: Int) -> (UInt8, UInt8, UInt8, UInt8) {

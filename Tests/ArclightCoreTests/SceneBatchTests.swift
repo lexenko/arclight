@@ -24,6 +24,24 @@ import Testing
         return s
     }
 
+    @Test func roomAndLoopsAreVisibleToSoundEditors() throws {
+        var scene = sceneA()
+        scene.room = RoomSpace(preset: .chamber, mix: 0.3)
+        scene.sounds?[0].loop = true
+        scene.sounds?[0].loopFade = 0.2
+        scene.sounds?[0].send = 0.7
+        let audio = SceneBatch.slice(scene, section: .sounds).object
+        #expect(audio?["room"]?.object?["preset"]?.string == "chamber")
+        #expect(SceneBatch.slice(scene, section: .meta).object?["room"] == nil)
+        #expect(SceneBatch.soundLines(scene, detail: .outline).contains { $0.contains("chamber") })
+        let tp = try TempProject("roomoutline", scenes: [scene])
+        defer { tp.remove() }
+        let outline = Outline.scene(scene, project: tp.store.project)
+        #expect(outline.contains("room: chamber"))
+        #expect(outline.contains("loopFade 0.2"))
+        #expect(outline.contains("send 0.7"))
+    }
+
     private func sceneB() -> ArclightCore.Scene {
         var s = ArclightCore.Scene(id: "b", duration: 4)
         s.nodes = [Node(id: "title", type: "text", props: ["text": .value("Next"), "size": .value(60)])]
