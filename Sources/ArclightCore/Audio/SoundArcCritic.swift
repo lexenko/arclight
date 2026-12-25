@@ -87,7 +87,8 @@ public enum SoundArcCritic {
         for stem in rendered.stems {
             tracks.append(
                 Track(
-                    id: stem.id, src: stem.ref.src, role: stem.ref.role, isReference: stem.isReference,
+                    id: stem.id, src: stem.ref.src, role: stem.ref.role ?? (stem.isReference ? "voice" : "sfx"),
+                    isReference: stem.isReference,
                     start: stem.start, audio: stem.audio))
         }
         let context = Context(
@@ -128,7 +129,8 @@ public enum SoundArcCritic {
             for stem in rendered.stems {
                 tracks.append(
                     Track(
-                        id: stem.id, src: stem.ref.src, role: stem.ref.role, isReference: stem.isReference,
+                        id: stem.id, src: stem.ref.src, role: stem.ref.role ?? (stem.isReference ? "voice" : "sfx"),
+                        isReference: stem.isReference,
                         start: offsets[index] + stem.start, audio: stem.audio))
             }
         }
@@ -198,14 +200,16 @@ public enum SoundArcCritic {
             if let ref = scene.audio {
                 out.append(
                     RefDiagnostic(
-                        id: "audio", src: ref.src, role: ref.role, muted: ref.mute == true,
+                        id: "audio", src: ref.src, role: ref.role ?? "voice",
+                        muted: ref.mute == true || scene.isStemMuted(for: ref, isReference: true),
                         intensityExcluded: false, scene: scene.id))
             }
             for ref in scene.sounds ?? [] {
                 let excluded = !scene.includesSound(ref)
                 out.append(
                     RefDiagnostic(
-                        id: ref.id ?? ref.src, src: ref.src, role: ref.role, muted: ref.mute == true,
+                        id: ref.id ?? ref.src, src: ref.src, role: ref.role ?? "sfx",
+                        muted: ref.mute == true || scene.isStemMuted(for: ref, isReference: false),
                         intensityExcluded: excluded, scene: scene.id))
             }
         }
@@ -363,7 +367,7 @@ public enum SoundArcCritic {
             let ids = muted.map(\.id)
             return (
                 "muted (\(ids.joined(separator: ", ")))", ids,
-                "unmute \(ids.joined(separator: ", ")) (or remove mute:true), re-render and compare the window"
+                "unmute \(ids.joined(separator: ", ")) and check the stem mute, re-render and compare the window"
             )
         }
         let excluded = relevant.filter(\.intensityExcluded)

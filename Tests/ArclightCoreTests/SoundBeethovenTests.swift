@@ -576,6 +576,12 @@ struct SoundBeethovenTests {
             #expect(mutedReport.findings.first?.detail.contains("muted") == true)
             #expect(mutedReport.findings.first?.culprits == ["body"])
 
+            muted.sounds?[0].mute = nil
+            muted.stemMix = ["music": SoundStemMix(mute: true)]
+            let stemMuted = evaluate(arc, scene: muted, assets: dir)
+            #expect(stemMuted.findings.first?.detail.contains("muted") == true)
+            #expect(stemMuted.findings.first?.culprits == ["body"])
+
             // Hidden by sound intensity arrangement.
             var hidden = Scene(id: "hidden", duration: 8)
             hidden.soundIntensity = .sparse
@@ -740,6 +746,23 @@ struct SoundBeethovenTests {
             let missingReport = evaluate(arc, scene: missing, assets: dir)
             #expect(missingReport.findings.first?.severity == .unknown)
             #expect(missingReport.unavailable.contains { $0.contains("stroke") })
+        }
+    }
+
+    @Test(.requiresMetal) func cutReviewRunsArcOnShortCutsAndBoundsLongSceneMemory() async throws {
+        try await offPool {
+            let project = try TempProject(
+                "cutarc", scenes: [Scene(id: "short", duration: 2), Scene(id: "long", duration: 3600)])
+            defer { project.remove() }
+            let server = MCPServer(projectPath: project.url.path, chat: true)
+            let review = try #require(server.tools.first { $0.name == "review_cut" })
+            func read(_ id: String) throws -> String {
+                try review.run(["scene": .string(id), "arc": ["music": "score"]])
+                    .compactMap { $0["text"]?.string }.joined(separator: "\n")
+            }
+            let short = try read("short")
+            #expect(short.contains("arc scene:") && short.contains("missing"))
+            #expect(try read("long").contains("Sound arc unverified"))
         }
     }
 

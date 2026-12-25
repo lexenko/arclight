@@ -50,16 +50,17 @@ extension MCPServer {
                     "Inspect short last lines in \(tails.joined(separator:", ")). Is the isolated word an intentional beat? Keep phrases together and retime any typing, mask and cursor after reflow."
                 )
             }
-            if scene.audibleClips.isEmpty {
-                notes.append("No audible scene tracks. Check whether silence was intended.")
-                if let arc {
-                    let render = SceneMix.render(scene, assets: store.assetsURL)
-                    notes.append(
-                        SoundArcCritic.evaluate(arc: arc, scene: scene, rendered: render, assets: store.assetsURL).text)
-                }
-            } else if scene.duration > 180 {
+            if scene.duration > 180 {
                 notes += Self.repetitionNotes(scene.audibleClips)
                 notes.append("Long scene. Frame overview only, no master measurement.")
+                if scene.audibleClips.isEmpty {
+                    notes.append("No audible scene tracks. Check whether silence was intended.")
+                }
+                if arc != nil {
+                    notes.append("Sound arc unverified. Full audio review is limited to 180 seconds per cut.")
+                }
+            } else if scene.audibleClips.isEmpty {
+                notes.append("No audible scene tracks. Check whether silence was intended.")
                 if let arc {
                     let render = SceneMix.render(scene, assets: store.assetsURL)
                     notes.append(
