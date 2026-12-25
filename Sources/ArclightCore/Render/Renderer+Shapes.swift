@@ -44,6 +44,7 @@ extension Renderer {
             size: SIMD2(w, h), radius: radius, strokeWidth: sw, ellipse: k > 0, aaPad: aaPad, enc: enc
         ) { u in
             gradient?.apply(&u)
+            u.extra.z = n.emissive
         }
     }
 

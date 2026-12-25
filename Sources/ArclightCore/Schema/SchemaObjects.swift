@@ -196,7 +196,8 @@ public enum Schema {
     public static let layerEffects: [Field] = [
         Field(
             "blend", .choice(["normal", "multiply", "screen", "overlay", "softLight", "add", "color"]),
-            "How the layer mixes with what's under it (Photoshop blend modes).", default: "normal", animatable: false),
+            "In 3D, shapes and images support normal, add, screen and multiply. Other blends require 2D.",
+            default: "normal", animatable: false),
         Field(
             "clip", .bool, "Clip to the layer below (Photoshop clipping mask): only shows where that layer is.",
             label: "Clip to below", default: false, animatable: false),

@@ -30,7 +30,7 @@ extension ShaderSource {
             float2 t = in.uv * max(u.mode.yz, float2(1e-3));
             float4 c = tex.sample(s, fract(t), gradient2d(dfdx(t), dfdy(t)));
             c = float4(c.rgb * c.a, c.a) * u.color;
-            return finish(c, in.vz, f);
+            return finish(c, in.vz, in.pos.xy, f);
         }
 
         // A relief image: a cols x rows grid over the picture's rect (TexU.mode.y, .z), each vertex pushed towards
@@ -61,7 +61,7 @@ extension ShaderSource {
             float4 color;   // premultiplied tint
             float4 light;   // direction towards the light (world), w: textured
             float4 eye;     // camera position (world), w: material (0 matte, 1 glossy, 2 clay)
-            float4 params;  // shade, rim
+            float4 params;  // shade, rim, emissive
         };
         struct MOut { float4 pos [[position]]; float3 n; float3 wpos; float2 uv; float vz; };
 
@@ -121,7 +121,8 @@ extension ShaderSource {
             }
             float rim = u.params.y + (m > 1.5 ? 0.35 : 0.0);
             if (rim > 0) c += pow(1.0 - saturate(dot(N, V)), 3.0) * rim * base.a * 0.6;
-            return finish(float4(c, base.a), in.vz, f);
+            if (u.params.z > 0) c += base.rgb * u.params.z;
+            return finish(float4(c, base.a), in.vz, in.pos.xy, f);
         }
 
         fragment DOut shape_depth_fs(VOut in [[stage_in]], constant ShapeU& u [[buffer(0)]], constant FrameU& f [[buffer(1)]]) {

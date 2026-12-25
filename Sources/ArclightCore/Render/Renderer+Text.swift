@@ -55,7 +55,7 @@ extension Renderer {
             drawTexturedQuad(&q.u, texture: q.texture, enc: enc)
         }
         enc.endEncoding()
-        var c = textColor(n).linearPremultiplied(opacity: n.opacity)
+        var c = n.maskTint(textColor(n), opacity: n.opacity)
         fullscreen(cb, target: target, pso: unionPSO, textures: [t.cover], params: &c, loadAction: .load)
     }
 
@@ -114,7 +114,7 @@ extension Renderer {
             let line = l.lines[g.line]
             let clip = mask ? SIMD4<Float>(-big, Float(line.top), big, Float(line.bottom)) : TexU.noClip
             let u = TexU(
-                mvp: mvp, unit: unitM, rect: rect, color: color.linearPremultiplied(opacity: alpha), clip: clip,
+                mvp: mvp, unit: unitM, rect: rect, color: n.maskTint(color, opacity: alpha), clip: clip,
                 mode: .zero)
             out.append(GlyphQuad(u: u, texture: e.texture, unitAlpha: unitAlpha))
         }

@@ -34,7 +34,7 @@ extension ShaderSource {
                 // Fallback for glyph/image items: brighten the top of the sprite.
                 c.rgb += t.a * in.color.a * rim * pow(saturate(in.params.y), 3.0);
             }
-            return finish(c, in.vz, f);
+            return finish(c, in.vz, in.pos.xy, f);
         }
 
         // Volumetric-looking beam: narrow at the top, soft edges, fading upward. uv from params.xy.
@@ -43,7 +43,7 @@ extension ShaderSource {
             float v = in.params.y;
             float w = mix(1.0, 0.35, v);
             float a = (1.0 - smoothstep(w * 0.25, w, x)) * pow(1.0 - v, 1.4);
-            return finish(in.color * a, in.vz, f);
+            return finish(in.color * a, in.vz, in.pos.xy, f);
         }
 
         // Ground decal centred on pos with half-axes a and b.
@@ -66,7 +66,7 @@ extension ShaderSource {
             float d = length(in.uv);
             float a = 1.0 - smoothstep(1.0 - in.params.x, 1.0, d);
             a *= pow(saturate(1.0 - d * d * 0.35), in.params.y);
-            return finish(in.color * a, in.vz, f);
+            return finish(in.color * a, in.vz, in.pos.xy, f);
         }
 
         // Light cones: convex hull of the lamp point and the pool circle, built on the CPU in clip space.
@@ -83,7 +83,7 @@ extension ShaderSource {
             // Cone gradient: 0 at the lamp, 0.05 at 55%, 0.14 at the pool (scaled by color.a = intensity).
             float g = saturate(in.g);
             float a = g < 0.55 ? mix(0.0, 0.05, g / 0.55) : mix(0.05, 0.14, (g - 0.55) / 0.45);
-            return finish(float4(in.color.rgb * a * in.color.a, 0), in.vz, f);
+            return finish(float4(in.color.rgb * a * in.color.a, 0), in.vz, in.pos.xy, f);
         }
         """
 }

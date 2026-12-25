@@ -22,7 +22,15 @@ extension SceneCritic {
                 duration: scene.duration)
             issues += checkRoomObjects(
                 scene: scene, room: roomSample.box, nodes: roomSample.nodes, time: roomSample.time)
-            issues += check3DContrast(scene: scene, roomNode: roomSample.node, nodes: roomSample.nodes, evaluator: ev)
+        }
+        for (time, nodes) in samples {
+            let stage = nodes.filter { $0.is3D && $0.opacity > 0.5 }
+            guard stage.contains(where: { ["box", "model", "shape"].contains($0.node.type) }) else { continue }
+            let contrast = check3DContrast(scene: scene, time: time, nodes: stage, evaluator: ev)
+            if !contrast.isEmpty {
+                issues += contrast
+                break
+            }
         }
         issues += checkCameraInsideSolid(samples: samples, cameras: cameras)
         issues += checkFrustumVisibility(samples: samples, cameras: cameras)
@@ -31,13 +39,13 @@ extension SceneCritic {
 
     private static func firstRoom(
         in samples: [(Double, [EvalNode])]
-    ) -> (time: Double, node: EvalNode, box: AABB3D, frontDisabled: Bool, nodes: [EvalNode])? {
+    ) -> (time: Double, box: AABB3D, frontDisabled: Bool, nodes: [EvalNode])? {
         for (T, nodes) in samples {
             if let rn = nodes.first(where: { $0.node.type == "box" && $0.bool("inside", false) }),
                 let aabb = nodeAABB(rn)
             {
                 let frontOff = rn.props["front"]?.bool == false
-                return (T, rn, aabb, frontOff, nodes)
+                return (T, aabb, frontOff, nodes)
             }
         }
         return nil
@@ -302,27 +310,43 @@ extension SceneCritic {
     }
 
     private static func check3DContrast(
-        scene: Scene, roomNode: EvalNode, nodes: [EvalNode], evaluator ev: Evaluator
+        scene: Scene, time: Double, nodes: [EvalNode], evaluator ev: Evaluator
     ) -> [SceneIssue] {
         var out: [SceneIssue] = []
-        let roomLum = luminance(roomNode.color("color") ?? RGBA(0.5, 0.5, 0.5))
-        let heroes = nodes.filter { ($0.node.type == "box" && !$0.bool("inside", false)) || $0.node.type == "model" }
-        let maxHeroLum = heroes.compactMap { $0.color("color").map { luminance($0) } }.max()
-        if let maxHeroLum, roomLum < 0.08, maxHeroLum < 0.09, !heroes.isEmpty {
-            out.append(
-                SceneIssue(
-                    severity: .warning, category: .contrast, node: nil,
-                    message:
-                        "3D subjects are very dark against dark room walls — brighten hero colors for clear separation")
-            )
+        let boxes = nodes.filter { $0.node.type == "box" }
+        func area(_ n: EvalNode) -> Float {
+            let size = nodeAABB(n)?.size ?? .zero
+            return size.x * size.y
         }
-        if let post = ev.sceneValue(scene.post, scene, T: 0)?.object,
-            let grain = post["grain"]?.double, grain > 0.04, roomLum < 0.08
+        let subjects = nodes.filter { ["box", "model", "shape"].contains($0.node.type) && $0.cardBlend == nil }
+        let backdrop =
+            boxes.first { $0.bool("inside", false) }
+            ?? (subjects.count > 1 ? boxes.max { area($0) < area($1) } : nil)
+        let heroes = subjects.filter { $0.node.id != backdrop?.node.id }
+        let wall = backdrop?.bool("inside", false) == true ? "back" : "front"
+        let face = backdrop?.props[wall]
+        guard face?["src"] == nil, (backdrop?.faceEmission(wall) ?? 0) == 0 else { return [] }
+        let base = RGBA.parse(face?["color"]) ?? backdrop?.color("color") ?? ev.background(scene, T: time)
+        let backdropLum = luminance(base)
+        let heroColors = heroes.compactMap { $0.color("color") ?? $0.color("fill") }
+        if let brightest = heroColors.map(luminance).max(), backdropLum < 0.08, brightest < 0.09,
+            !heroes.contains(where: \.hasEmission)
         {
             out.append(
                 SceneIssue(
                     severity: .warning, category: .contrast, node: nil,
-                    message: "post.grain \(Format.number(grain)) adds heavy noise on dark 3D walls — keep grain <= 0.03"
+                    message:
+                        "3D subjects are very dark against a dark backdrop — brighten hero colors for clear separation")
+            )
+        }
+        if let post = ev.sceneValue(scene.post, scene, T: time)?.object,
+            let grain = post["grain"]?.double, grain > 0.04, backdropLum < 0.08
+        {
+            out.append(
+                SceneIssue(
+                    severity: .warning, category: .contrast, node: nil,
+                    message:
+                        "post.grain \(Format.number(grain)) adds heavy noise on a dark 3D backdrop — keep grain <= 0.03"
                 ))
         }
         return out

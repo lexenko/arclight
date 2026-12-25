@@ -65,6 +65,23 @@ extension SceneCritic {
             pixels = Array(buffer)
         }
 
+        var narrowRange: Bool {
+            var values: [Double] = []
+            for y in 0..<18 {
+                for x in 0..<32 {
+                    if let c = rgba(
+                        canvasX: Double(x) + 0.5, canvasY: Double(y) + 0.5, canvasWidth: 32, canvasHeight: 18),
+                        c.a >= 0.5
+                    {
+                        values.append(SceneCritic.luminance(c))
+                    }
+                }
+            }
+            guard values.count >= 100 else { return false }
+            values.sort()
+            return values[values.count * 95 / 100] - values[values.count / 10] < 0.20
+        }
+
         func rgba(canvasX x: Double, canvasY y: Double, canvasWidth W: Double, canvasHeight H: Double) -> RGBA? {
             guard W > 0, H > 0 else { return nil }
             let px = Int((x / W * Double(width)).rounded(.down))
@@ -92,6 +109,7 @@ extension SceneCritic {
         guard !frames.isEmpty, W > 0, H > 0 else { return [] }
         var out: [SceneIssue] = []
         var warned = Set<String>()
+        var rangeWarned = false
         let canvas = CGRect(x: 0, y: 0, width: W, height: H)
         for (time, image) in frames.sorted(by: { $0.time < $1.time }) {
             let imgW = Double(image.width), imgH = Double(image.height)
@@ -100,7 +118,22 @@ extension SceneCritic {
             guard abs(frameAspect - canvasAspect) <= 0.05 * canvasAspect else { continue }
             guard let sampler = PixelSampler(image: image) else { continue }
             let nodes = ev.evaluate(scene, T: time)
-            guard !nodes.contains(where: { $0.is3D }) else { continue }
+            if nodes.contains(where: { $0.is3D && $0.opacity > 0.15 }) {
+                let fade = ev.sceneValue(scene.post, scene, T: time)?["fade"]
+                if !rangeWarned, time >= (fade?["in"]?.double ?? 0),
+                    time <= scene.duration - (fade?["out"]?.double ?? 0),
+                    sampler.narrowRange
+                {
+                    rangeWarned = true
+                    out.append(
+                        SceneIssue(
+                            severity: .warning, category: .contrast, time: time,
+                            message:
+                                "Low contrast in sampled 3D frame (p95 − p10 luminance below 0.20). Check subject separation."
+                        ))
+                }
+                continue
+            }
             let maskIds = Set(nodes.compactMap { $0.props["mask"]?["node"]?.string })
             let draw2D = nodes.filter {
                 !$0.is3D && !maskIds.contains($0.node.id) && $0.opacity > 0.15 && $0.node.type != "group"

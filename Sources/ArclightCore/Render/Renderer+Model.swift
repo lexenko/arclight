@@ -164,7 +164,8 @@ extension Renderer {
                 mvp: cam.viewProj * world, world: world,
                 color: SIMD4(base.x * op, base.y * op, base.z * op, op),
                 light: SIMD4(toLight, p.texture == nil ? 0 : 1), eye: SIMD4(cam.position, material),
-                params: SIMD4(Float(min(max(n.num("shade", 0.7), 0), 1)), Float(max(n.num("rim", 0), 0)), 0, 0))
+                params: SIMD4(Float(min(max(n.num("shade", 0.7), 0), 1)), Float(max(n.num("rim", 0), 0)), n.emissive, 0)
+            )
             enc.setVertexBytes(&u, length: MemoryLayout<MeshU>.stride, index: 0)
             enc.setFragmentBytes(&u, length: MemoryLayout<MeshU>.stride, index: 0)
             enc.setFragmentTexture(p.texture ?? whiteTexture, index: 0)

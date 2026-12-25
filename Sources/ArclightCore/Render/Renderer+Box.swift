@@ -58,11 +58,11 @@ extension Renderer {
             let facing = simd_dot(normalW, cam.position - centerW)
             if inside ? facing >= 0 : facing <= 0 { continue }
             let lit = simd_dot(inside ? -normalW : normalW, toLight)
-            let b = Double(1 - shade + shade * min(max(0.5 + 0.5 * lit, 0), 1))
+            let b = 1 - shade + shade * min(max(0.5 + 0.5 * lit, 0), 1) + n.faceEmission(f.name)
             let src = spec?["src"]?.string
             let col = RGBA.parse(spec?["color"]) ?? (src == nil ? base : RGBA(1, 1, 1))
             var lin = col.linearPremultiplied(opacity: n.opacity)
-            lin.x *= Float(b); lin.y *= Float(b); lin.z *= Float(b)
+            lin.x *= b; lin.y *= b; lin.z *= b
             let tex = src.flatMap { texture(src: $0, assets: assets) } ?? whiteTexture
             let tile = spec?["tile"]?.doubles ?? [1, 1]
             var u = TexU(

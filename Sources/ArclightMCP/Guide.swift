@@ -53,7 +53,7 @@ enum Guide {
     static var topicNames: [String] {
         ["quickstart", "overview", "motion", "animation", "common"] + Schema.nodes.map(\.type) + [
             "project", "scene", "symbols", "effects", "ops", "export", "sound", "direction", "art_direction", "space",
-            "thumbnails",
+            "lighting", "thumbnails",
             "recipes", "patterns", "marks", "constitution", "identity", "principles", "perception",
         ] + skills + knowledge
     }
@@ -135,6 +135,7 @@ enum Guide {
         case "direction": return direction
         case "art_direction": return ArtDirection.guide
         case "space": return space
+        case "lighting": return Prompt.text("Runtime/Tools/Guide/lighting")
         case "thumbnails": return thumbnails
         case "common": return Schema.transformReference
         case "project":

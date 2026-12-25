@@ -63,6 +63,7 @@ extension ShaderSource {
             float knee = max(p.x * 0.15, 1e-4);
             float soft = clamp(l - p.x + knee, 0.0, 2.0 * knee);
             soft = soft * soft / (4.0 * knee);
+            if (p.y > 0.5) soft = min(soft, max(l - 1.0, 0.0));
             float w = max(soft, l - p.x) / max(l, 1e-4);
             return float4(c.rgb * w, 0);
         }
@@ -82,14 +83,19 @@ extension ShaderSource {
                   src.sample(s, in.uv + t * float2(0, -1)) + src.sample(s, in.uv + t * float2(0, 1))) * 2.0;
             c += src.sample(s, in.uv + t * float2(-1, -1)) + src.sample(s, in.uv + t * float2(1, -1)) +
                  src.sample(s, in.uv + t * float2(-1, 1)) + src.sample(s, in.uv + t * float2(1, 1));
+            if (p.x > 0) {
+                float energy = max(c.r, max(c.g, c.b));
+                c.rgb = mix(c.rgb, energy * float3(1.0, 0.28, 0.07), p.x);
+            }
             return c / 16.0;
         }
 
         struct PostU {
             float4 a;  // exposure multiplier, contrast, saturation, tonemap
             float4 b;  // vignette amount, vignette softness, grain amount, grain seed
-            float4 c;  // bloom intensity, bloom enabled, aspect, grade overlay
+            float4 c;  // bloom intensity, temperature, aspect, grade overlay
             float4 d;  // fade colour (linear rgb), fade visibility (1 = fully visible)
+            float4 shadowTint, highlightTint; // linear RGB premultiplied by tint strength
         };
 
         static float3 toSRGB(float3 c) { return select(1.055 * pow(c, 1.0 / 2.4) - 0.055, c * 12.92, c <= 0.0031308); }
@@ -100,6 +106,8 @@ extension ShaderSource {
             return fract((p3.x + p3.y) * p3.z);
         }
 
+        // Specialize away the optional grade to keep the legacy shader's arithmetic bit-exact.
+        constant bool filmGrade [[function_constant(0)]];
         // Grades the world layer (+ bloom), then composites the 2D overlay on top ungraded unless
         // u.c.w is set. Grain goes over everything so type and footage share the same texture.
         fragment float4 final_fs(FS in [[stage_in]], texture2d<float> src [[texture(0)]], texture2d<float> bloom [[texture(1)]],
@@ -108,10 +116,18 @@ extension ShaderSource {
             float4 ov = overlay.read(uint2(in.pos.xy));
             // Bloom lies over everything: over the world and a graded overlay it is graded with them; over an
             // ungraded overlay it is added ungraded after the overlay (below).
-            float3 glow = u.c.y > 0.5 ? bloom.sample(s, in.uv).rgb * u.c.x : float3(0);
+            float3 glow = u.c.x > 0 ? bloom.sample(s, in.uv).rgb * u.c.x : float3(0);
             if (u.c.w > 0.5) { c = ov + c * (1.0 - ov.a); ov = float4(0); }
             c.rgb += glow;
             float3 col = c.rgb * u.a.x;
+            if (filmGrade && u.c.y != 0) col *= exp2(float3(0.35, 0.0, -0.45) * u.c.y);
+            if (filmGrade && (u.shadowTint.a > 0 || u.highlightTint.a > 0)) {
+                float lum = dot(col, float3(0.2126, 0.7152, 0.0722));
+                float high = smoothstep(0.08, 0.65, lum / max(c.a, 1e-5));
+                float4 tint = mix(u.shadowTint, u.highlightTint, high);
+                // Keep the HDR range and allow a little colour in the deepest shadows.
+                col += 0.18 * (tint.rgb * max(lum, 0.12 * c.a) - tint.a * col);
+            }
             if (u.a.w > 0.5) col = saturate((col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14));
             float l = dot(col, float3(0.2126, 0.7152, 0.0722));
             col = max(mix(float3(l), col, u.a.z), 0.0);

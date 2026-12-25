@@ -1,6 +1,10 @@
 import Foundation
 
 extension Schema {
+    private static let emissive = Field(
+        "emissive", .number(min: 0, max: 8, step: 0.1),
+        "Extra linear brightness from the unshaded colour. Try 3 with bloom threshold 1.", default: 0)
+
     public static let nodes: [NodeSchema] = [
         NodeSchema(
             type: "text", label: "Text", icon: "textformat",
@@ -12,6 +16,7 @@ extension Schema {
                 Field("font", .font, "Font (PostScript name or a theme token like $display).", default: "$display"),
                 Field("size", .number(min: 1, unit: "px"), "Font size.", default: 100),
                 Field("color", .color, "Text colour.", default: "$fg"),
+                emissive,
                 Field("align", .choice(["left", "center", "right"]), "Alignment around x.", default: "left"),
                 Field(
                     "maxWidth", .number(min: 0, unit: "px"), "Wrap text at this width. Zero disables wrapping.",
@@ -44,6 +49,7 @@ extension Schema {
                 Field("height", .number(min: 0, unit: "px"), "Height (rect/ellipse).", default: 200),
                 Field("radius", .number(min: 0, unit: "px"), "Corner radius (rect).", default: 0),
                 Field("fill", .paint, "Fill. " + gradientDoc, default: "$fg"),
+                emissive,
                 Field("stroke", .color, "Outline colour (line colour for lines)."),
                 Field("strokeWidth", .number(min: 0, step: 0.5, unit: "px"), "Outline / line thickness.", default: 0),
                 Field(
@@ -161,6 +167,7 @@ extension Schema {
                     "size", .vector(labels: ["w", "h", "d"], unit: "px"), "Width, height and depth.",
                     default: [400, 400, 400]),
                 Field("color", .color, "Colour of every face without its own.", default: "$fg"),
+                emissive,
                 Field(
                     "inside", .bool, "Show the inner faces (a room) instead of the outer ones.", default: false,
                     animatable: false),
@@ -189,6 +196,7 @@ extension Schema {
                     "Where x,y,z is: the model's centre, or the middle of its base (to stand it on a floor).",
                     default: "center", animatable: false),
                 Field("color", .color, "Tint: replaces plain colours, multiplies textures."),
+                emissive,
                 Field(
                     "material", .choice(["matte", "glossy", "clay"]),
                     "Surface: matte, glossy (highlight), clay (soft rim, mannequin look).", default: "matte",
@@ -224,6 +232,7 @@ extension Schema {
         "face", "One face of a box.",
         [
             Field("color", .color, "Colour (tints the image when there is one)."),
+            Field("emissive", emissive.kind, "Override the box's emissive value for this face."),
             Field("src", .asset("image"), "Image stretched over the face (or tiled with tile).", animatable: false),
             Field(
                 "tile", .vector(labels: ["u", "v"]), "How many times the image repeats across the face.",

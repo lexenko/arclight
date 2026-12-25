@@ -8,17 +8,24 @@ enum ShaderSource {
         struct FrameU {
             float4 dof;       // blur px, focus distance, range, enabled
             float4 fogColor;  // linear
-            float4 fog;       // near, far, enabled, 0
-            float4 misc;
+            float4 fog;       // near, far, enabled, density (negative = legacy smoothstep)
+            float4 misc;      // depth conversion, coplanar push, height falloff
+            float4 heightRay; // world ray Y coefficients (x, y, constant), eye Y relative to horizon
         };
 
         struct VOut { float4 pos [[position]]; float2 local; float2 uv; float vz; };
         struct IOut { float4 pos [[position]]; float2 uv; float vz; float4 color [[flat]]; float4 params [[flat]]; float4 extra [[flat]]; };
         struct FOut { float4 color [[color(0)]]; float4 coc [[color(1)]]; };
 
-        static FOut finish(float4 c, float vz, constant FrameU& f) {
+        static FOut finish(float4 c, float vz, float2 pixel, constant FrameU& f) {
             if (f.fog.z > 0.5) {
-                float k = smoothstep(f.fog.x, f.fog.y, vz);
+                float height = 1.0;
+                if (f.misc.w > 0) {
+                    float y = f.heightRay.w + vz * dot(f.heightRay.xyz, float3(pixel, 1));
+                    height = exp(min(y, 0.0) * f.misc.w);
+                }
+                float k = f.fog.w >= 0 ? 1.0 - exp(-max(0.0, vz - f.fog.x) * f.fog.w * height)
+                                       : smoothstep(f.fog.x, f.fog.y, vz) * height;
                 c.rgb = mix(c.rgb, f.fogColor.rgb * c.a, k);
             }
             float coc = 0;
@@ -36,7 +43,7 @@ enum ShaderSource {
             float4 fill;
             float4 stroke;
             float4 geom;    // width, height, cornerRadius, strokeWidth
-            float4 extra;   // kind (0 rect, 1 ellipse), aa padding (local units)
+            float4 extra;   // kind (0 rect, 1 ellipse), aa padding (local units), emissive
             float4 checker; // cell size (0 = off), offset x, offset y, 0  (local units)
             float4 checkerColor;
             float4 grad;    // linear: from.xy, to.xy | radial: centre.xy, radius, 0
@@ -110,7 +117,8 @@ enum ShaderSource {
                 float sc = saturate(0.5 - (abs(d) - sw * 0.5) / aa);
                 c = u.stroke * sc + c * (1.0 - u.stroke.a * sc);
             }
-            return finish(c, in.vz, f);
+            c.rgb *= 1.0 + u.extra.z;
+            return finish(c, in.vz, in.pos.xy, f);
         }
 
         // ---- Textured quads (glyphs, images) ----------------------------------
@@ -139,7 +147,7 @@ enum ShaderSource {
             if (in.local.x < u.clip.x || in.local.y < u.clip.y || in.local.x > u.clip.z || in.local.y > u.clip.w) discard_fragment();
             float4 t = tex.sample(s, in.uv);
             float4 c = u.mode.x < 0.5 ? u.color * t.r : float4(t.rgb * t.a, t.a) * u.color.a;
-            return finish(c, in.vz, f);
+            return finish(c, in.vz, in.pos.xy, f);
         }
 
         // Glyph coverage summed into one r16Float target (additive), so glyphs that touch leave no seam; union_fs

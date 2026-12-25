@@ -1,6 +1,8 @@
 import Foundation
 import simd
 
+enum CardBlend: String, CaseIterable { case add, screen, multiply }
+
 public struct EvalNode {
     public let node: Node
     public var world: simd_float4x4
@@ -8,6 +10,26 @@ public struct EvalNode {
     public var t: Double
     public var props: [String: JSONValue]
     public var is3D: Bool = false
+
+    var cardBlend: CardBlend? {
+        guard is3D, node.type == "shape" || node.type == "image", let name = props["blend"]?.string else { return nil }
+        return CardBlend(rawValue: name)
+    }
+
+    var emissive: Float { Float(min(8, max(0, num("emissive", 0)))) }
+
+    func faceEmission(_ face: String) -> Float {
+        if props[face]?.bool == false { return 0 }
+        return props[face]?["emissive"]?.double.map { Float(min(8, max(0, $0))) } ?? emissive
+    }
+
+    var hasEmission: Bool {
+        if node.type == "box" {
+            return Self.boxFaces.contains { faceEmission($0) > 0 }
+        }
+        return emissive > 0 && ["shape", "text", "model"].contains(node.type)
+    }
+    static let boxFaces = ["front", "back", "left", "right", "top", "bottom"]
 
     public func num(_ k: String, _ def: Double) -> Double { props[k]?.double ?? def }
     public func str(_ k: String, _ def: String) -> String { props[k]?.string ?? def }

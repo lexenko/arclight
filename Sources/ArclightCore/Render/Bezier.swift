@@ -243,7 +243,7 @@ extension Renderer {
         let fill = n.color("stroke") ?? n.color("fill") ?? foreground
         var u = TexU(
             mvp: mvp, unit: matrix_identity_float4x4, rect: e.rect,
-            color: fill.linearPremultiplied(opacity: n.opacity), clip: TexU.noClip, mode: .zero)
+            color: n.maskTint(fill, opacity: n.opacity), clip: TexU.noClip, mode: .zero)
         enc.setRenderPipelineState(texPipeline)
         drawTexturedQuad(&u, texture: e.texture, enc: enc)
     }

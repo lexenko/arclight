@@ -70,9 +70,12 @@ extension Renderer {
         }
         motionTime = T
 
-        let bloomIntensity = encodeBloom(post["bloom"], source: cur, overlay: ovTarget, cb: cb, t: t)
+        let bloomIntensity = encodeBloom(
+            post["bloom"], nodes: scene.nodes, source: cur, overlay: ovTarget, cb: cb, t: t)
         var pu = grade(post, scene: scene, T: T, fps: fps, aspect: W / H, bloomIntensity: bloomIntensity)
-        fullscreen(cb, target: output, pso: finalPSO, textures: [cur, t.bloom[0], ovTarget], params: &pu)
+        let graded = pu.c.y != 0 || pu.shadowTint.w > 0 || pu.highlightTint.w > 0
+        fullscreen(
+            cb, target: output, pso: graded ? gradedPSO : finalPSO, textures: [cur, t.bloom[0], ovTarget], params: &pu)
     }
 
     // Draws a stack of 2D layers (a whole overlay, or one group's precomposed subtree) into target.
@@ -166,11 +169,21 @@ extension Renderer {
         fu.dof = SIMD4(cam.blur, cam.focus, cam.range, dofOn ? 1 : 0)
         if let fog {
             fu.fogColor = (RGBA.parse(fog["color"]) ?? evaluator.background(scene, T: T)).linearPremultiplied()
-            fu.fog = SIMD4(Float(fog["near"]?.double ?? 1000), Float(fog["far"]?.double ?? 5000), 1, 0)
+            fu.fog = SIMD4(Float(fog["near"]?.double ?? 1000), Float(fog["far"]?.double ?? 5000), 1, -1)
+            if let density = fog["density"]?.double { fu.fog.w = Float(max(0, density)) }
+            if let falloff = fog["heightFalloff"]?.double, falloff > 0 {
+                // Screen pixel -> world ray Y per unit of view depth, including pitch and roll.
+                let dx = cam.right.y * W / cam.focalPx, dy = -cam.up.y * H / cam.focalPx
+                fu.heightRay = SIMD4(
+                    dx / Float(t.width), dy / Float(t.height), cam.forward.y - (dx + dy) / 2,
+                    cam.position.y - Float(fog["horizonY"]?.double ?? 0))
+            }
         }
 
         let span = max(cam.far - cam.near, 1e-3)
-        fu.misc = SIMD4(cam.far / span, cam.near * cam.far / span, Renderer.coplanarPush, 0)
+        fu.misc = SIMD4(
+            cam.far / span, cam.near * cam.far / span, Renderer.coplanarPush,
+            Float(max(0, fog?["heightFalloff"]?.double ?? 0)))
 
         if let enc = pass(cb, color: t.hdrA, clear: bg, coc: t.coc, clearCoc: true, depth: t.depth) {
             enc.setFragmentSamplerState(sampler, index: 0)
@@ -180,10 +193,17 @@ extension Renderer {
             let instancers = world.filter { $0.node.type == "repeater" || $0.node.type == "light" }
             let models = world.filter { $0.node.type == "model" }
             let cards = world.filter { !["repeater", "light", "model"].contains($0.node.type) }
+            // Finish opaque depth before compositing transparent cards, even when a solid is listed later.
+            let blended = cards.filter { $0.cardBlend != nil }.sorted { a, b in
+                (cam.viewProj * a.world.columns.3).w > (cam.viewProj * b.world.columns.3).w
+            }
             for phase in WorldPhase.allCases {
                 if phase == .pools {
                     for n in models { drawModel(n, cam: cam, assets: assets, enc: enc) }
-                    for n in cards { drawCard(n, cam: cam, scale: scale, assets: assets, enc: enc) }
+                    for n in cards where n.cardBlend == nil {
+                        drawCard(n, cam: cam, scale: scale, assets: assets, enc: enc)
+                    }
+                    for n in blended { drawCard(n, cam: cam, scale: scale, assets: assets, enc: enc) }
                 }
                 for n in instancers {
                     drawInstancer(n, phase: phase, cam: cam, scene: scene, T: T, scale: scale, assets: assets, enc: enc)
@@ -252,7 +272,8 @@ extension Renderer {
         let mvp = cam.viewProj * n.world
         let px = pxScale(n, cam: cam, scale: scale)
         defer { worldStage = .off }
-        for stage in [WorldStage.color, .depth] {
+        let stages: [WorldStage] = n.cardBlend.map { [.blended($0)] } ?? [.color, .depth]
+        for stage in stages {
             worldStage = stage
             enc.setDepthStencilState(stage == .depth ? depthWrite : depthTest)
             switch n.node.type {

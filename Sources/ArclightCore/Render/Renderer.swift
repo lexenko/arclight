@@ -11,11 +11,11 @@ public final class Renderer {
     public let queue: MTLCommandQueue
     public let evaluator: Evaluator
 
-    enum Blend { case premul, additive, premulNoCoc, none, additiveAll, depthOnly, modulate }
+    enum Blend { case premul, additive, premulNoCoc, none, additiveAll, depthOnly, modulate, card(CardBlend) }
 
     let shapePSO, texPSO, spritePSO, shadowPSO, beamPSO, poolPSO, contactPSO, conePSO: MTLRenderPipelineState
     let poolLightPSO: MTLRenderPipelineState
-    let dofPSO, brightPSO, downPSO, upPSO, finalPSO, scalePSO, copyPSO: MTLRenderPipelineState
+    let dofPSO, brightPSO, downPSO, upPSO, finalPSO, gradedPSO, scalePSO, copyPSO: MTLRenderPipelineState
     let coverPSO, unionPSO: MTLRenderPipelineState
     let shapeWorldPSO, texWorldPSO, shapeDepthPSO, texDepthPSO: MTLRenderPipelineState
     let boxPSO: MTLRenderPipelineState
@@ -27,12 +27,17 @@ public final class Renderer {
     let whiteTexture: MTLTexture
     let zeroTexture: MTLTexture
     let depthTest, depthWrite: MTLDepthStencilState
-    enum WorldStage { case off, color, depth }
+    struct CardPipelines {
+        let shape, texture, relief: MTLRenderPipelineState
+    }
+    let blendedCards: [CardBlend: CardPipelines]
+    enum WorldStage: Equatable { case off, color, depth, blended(CardBlend) }
     var worldStage = WorldStage.off
     var shapePipeline: MTLRenderPipelineState {
         switch worldStage {
         case .off: return shapePSO
         case .color: return shapeWorldPSO
+        case .blended(let mode): return blendedCards[mode]!.shape
         case .depth: return shapeDepthPSO
         }
     }
@@ -41,7 +46,15 @@ public final class Renderer {
         switch worldStage {
         case .off: return texPSO
         case .color: return texWorldPSO
+        case .blended(let mode): return blendedCards[mode]!.texture
         case .depth: return texDepthPSO
+        }
+    }
+    var reliefPipeline: MTLRenderPipelineState {
+        switch worldStage {
+        case .blended(let mode): return blendedCards[mode]!.relief
+        case .depth: return reliefDepthPSO
+        default: return reliefPSO
         }
     }
     let fx: FxKit
@@ -105,10 +118,19 @@ public final class Renderer {
         }
 
         func pipeline(
-            _ vs: String, _ fs: String, _ formats: [MTLPixelFormat], _ blend: Blend, depth: Bool = false
+            _ vs: String, _ fs: String, _ formats: [MTLPixelFormat], _ blend: Blend, depth: Bool = false,
+            filmGrade: Bool? = nil
         ) throws -> MTLRenderPipelineState {
             let p = MTLRenderPipelineDescriptor()
-            guard let v = lib.makeFunction(name: vs), let f = lib.makeFunction(name: fs) else {
+            let fragment: MTLFunction?
+            if var filmGrade {
+                let constants = MTLFunctionConstantValues()
+                constants.setConstantValue(&filmGrade, type: .bool, index: 0)
+                fragment = try lib.makeFunction(name: fs, constantValues: constants)
+            } else {
+                fragment = lib.makeFunction(name: fs)
+            }
+            guard let v = lib.makeFunction(name: vs), let f = fragment else {
                 throw RenderError.setup("missing \(vs)/\(fs)")
             }
             p.vertexFunction = v; p.fragmentFunction = f
@@ -128,6 +150,15 @@ public final class Renderer {
                 case .premulNoCoc where isCoc, .additive where isCoc, .modulate where isCoc: a.writeMask = []
                 case .premul, .premulNoCoc: blendOne(over: .oneMinusSourceAlpha)
                 case .additive, .additiveAll: blendOne(over: .one)
+                case .card(let mode):
+                    // Premultiplied source, coverage over destination. Preserve the solid surface's focus.
+                    if isCoc { a.writeMask = []; continue }
+                    blendOne(over: .oneMinusSourceAlpha)
+                    switch mode {
+                    case .add: a.destinationRGBBlendFactor = .one
+                    case .screen: a.destinationRGBBlendFactor = .oneMinusSourceColor
+                    case .multiply: a.sourceRGBBlendFactor = .destinationColor
+                    }
                 case .modulate:
                     a.isBlendingEnabled = true
                     a.sourceRGBBlendFactor = .destinationColor; a.destinationRGBBlendFactor = .one
@@ -153,6 +184,14 @@ public final class Renderer {
         boxPSO = try pipeline("tex_vs", "box_tex_fs", two, .premul, depth: true)
         reliefPSO = try pipeline("relief_vs", "tex_fs", two, .premul, depth: true)
         reliefDepthPSO = try pipeline("relief_vs", "tex_depth_fs", two, .depthOnly, depth: true)
+        var variants: [CardBlend: CardPipelines] = [:]
+        for mode in CardBlend.allCases {
+            variants[mode] = try CardPipelines(
+                shape: pipeline("shape_vs", "shape_fs", two, .card(mode), depth: true),
+                texture: pipeline("tex_vs", "tex_fs", two, .card(mode), depth: true),
+                relief: pipeline("relief_vs", "tex_fs", two, .card(mode), depth: true))
+        }
+        blendedCards = variants
         meshPSO = try pipeline("mesh_vs", "mesh_fs", two, .premul, depth: true)
         meshSkinPSO = try pipeline("mesh_skin_vs", "mesh_fs", two, .premul, depth: true)
         let wd = MTLTextureDescriptor.texture2DDescriptor(
@@ -183,7 +222,8 @@ public final class Renderer {
         brightPSO = try pipeline("post_vs", "bright_fs", one, .none)
         downPSO = try pipeline("post_vs", "down_fs", one, .none)
         upPSO = try pipeline("post_vs", "up_fs", one, .additiveAll)
-        finalPSO = try pipeline("post_vs", "final_fs", [Renderer.outFormat], .none)
+        finalPSO = try pipeline("post_vs", "final_fs", [Renderer.outFormat], .none, filmGrade: false)
+        gradedPSO = try pipeline("post_vs", "final_fs", [Renderer.outFormat], .none, filmGrade: true)
         coverPSO = try pipeline("tex_vs", "cover_fs", [Renderer.coverFormat], .additiveAll)
         unionPSO = try pipeline("post_vs", "union_fs", one, .premul)
         fx = try FxKit(

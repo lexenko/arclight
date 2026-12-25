@@ -40,7 +40,12 @@ extension Schema {
         [
             Field("color", .color, "Fog colour (default: background).", default: "$bg"),
             Field("near", .number(min: 0, unit: "px"), "Distance where fog starts.", default: 1000),
-            Field("far", .number(min: 0, unit: "px"), "Distance of full fog.", default: 5000),
+            Field("far", .number(min: 0, unit: "px"), "Distance of full fog without density.", default: 5000),
+            Field("density", .number(min: 0, step: 0.0001), "Exponential fog per px past near. Replaces far."),
+            Field(
+                "heightFalloff", .number(min: 0, step: 0.0001), "Fog thins exponentially per px above horizonY.",
+                default: 0),
+            Field("horizonY", .number(unit: "px"), "World y where fog reaches full density.", default: 0),
         ])
 
     private static let vignette = ObjectSchema(
@@ -54,8 +59,10 @@ extension Schema {
         [
             Field("intensity", .number(min: 0, step: 0.05), "Glow strength.", default: 0.5),
             Field(
-                "threshold", .number(min: 0, step: 0.05), "Brightness where glow starts (white text is 0.9).",
+                "threshold", .number(min: 0, step: 0.05),
+                "Linear brightness threshold. Use 1 to isolate HDR practicals in emissive scenes.",
                 default: 1),
+            Field("halation", zeroToOne, "Warm red-orange scatter on wide bloom levels.", default: 0),
             Field("levels", .integer(min: 1, max: 6), "Glow size.", default: 5, advanced: true),
         ])
     private static let motionBlur = ObjectSchema(
@@ -79,11 +86,16 @@ extension Schema {
             Field("exposure", .number(step: 0.1, unit: "stops"), "Brightness in stops.", default: 0),
             Field("contrast", .number(min: 0, step: 0.05), "1 = unchanged.", default: 1),
             Field("saturation", .number(min: 0, step: 0.05), "0 = black and white, 1 = unchanged.", default: 1),
+            Field("temperature", .number(min: -1, max: 1, step: 0.05), "Cool (−1) to warm (+1).", default: 0),
+            Field("shadowTint", .color, "Subtle shadow tint. Reduce alpha to weaken it."),
+            Field("highlightTint", .color, "Subtle highlight tint. Reduce alpha to weaken it."),
             Field("tonemap", .bool, "Filmic highlight roll-off.", default: false),
             Field(
                 "vignette", .numberOrObject(vignette), "Darkened corners: amount, or {amount, softness}.", default: 0),
             Field("grain", .number(min: 0, max: 0.5, step: 0.005), "Film grain (over everything).", default: 0),
-            Field("bloom", .numberOrObject(bloom), "Glow: intensity, or {intensity, threshold}.", default: 0),
+            Field(
+                "bloom", .numberOrObject(bloom), "Glow intensity, or {intensity, threshold, levels, halation}.",
+                default: 0),
             Field(
                 "motionBlur", .numberOrObject(motionBlur), "Sub-frame motion blur: samples, or {samples, shutter}.",
                 label: "Motion blur", default: 1),

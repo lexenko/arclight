@@ -138,7 +138,7 @@ extension Renderer {
             let cols = aspect >= 1 ? seg : max(8, (seg * aspect).rounded())
             let rows = aspect >= 1 ? max(8, (seg / aspect).rounded()) : seg
             u.mode = SIMD4(1, cols, rows, Float(n.num("depthAmount", 200)))
-            enc.setRenderPipelineState(worldStage == .depth ? reliefDepthPSO : reliefPSO)
+            enc.setRenderPipelineState(reliefPipeline)
             enc.setVertexBytes(&u, length: MemoryLayout<TexU>.stride, index: 0)
             enc.setFragmentBytes(&u, length: MemoryLayout<TexU>.stride, index: 0)
             enc.setVertexTexture(depth, index: 0)
