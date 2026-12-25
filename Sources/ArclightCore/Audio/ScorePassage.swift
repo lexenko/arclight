@@ -56,40 +56,51 @@ public struct ScorePassage: Sendable {
                 }
             }
         }
+        let effects = rendered.stems.filter {
+            SoundStemRole.resolve($0.ref.role, isReference: $0.isReference) == .sfx
+        }
+        // Sample the rendered signals. A region may extend well beyond its last audible gesture.
+        func level(_ stems: [SceneMix.Stem], first: Int) -> String {
+            var sum = Stereo(count: Int(Stereo.rate))
+            for stem in stems {
+                let range = stem.range.clamped(to: first..<(first + sum.count))
+                for i in range {
+                    sum.l[i - first] += stem.audio.l[i - stem.start]
+                    sum.r[i - first] += stem.audio.r[i - stem.start]
+                }
+            }
+            var power = 0.0
+            for i in 0..<sum.count {
+                let l = Double(sum.l[i]), r = Double(sum.r[i])
+                power += l * l + r * r
+            }
+            return power > 0 ? String(format: "%.0f", 10 * log10(power / (2 * Stereo.rate))) : "silent"
+        }
         func series(_ start: Double, seconds: Int) -> String {
-            var levels = [String](), entries = [String](), events = [String]()
+            var levels = [String](), fxLevels = [String](), entries = [String](), events = [String]()
             for step in 0..<seconds {
                 let t = start + Double(step)
                 let window = t..<(t + 1)
                 entries.append(String(starts.filter(window.contains).count))
                 events.append(String(notes.filter(window.contains).count))
                 let first = Int((t * Stereo.rate).rounded())
-                var sum = Stereo(count: Int(Stereo.rate))
-                for stem in music {
-                    let range = stem.range.clamped(to: first..<(first + sum.count))
-                    for i in range {
-                        sum.l[i - first] += stem.audio.l[i - stem.start]
-                        sum.r[i - first] += stem.audio.r[i - stem.start]
-                    }
-                }
-                var power = 0.0
-                for i in 0..<sum.count {
-                    let l = Double(sum.l[i]), r = Double(sum.r[i])
-                    power += l * l + r * r
-                }
-                levels.append(power > 0 ? String(format: "%.0f", 10 * log10(power / (2 * Stereo.rate))) : "silent")
+                levels.append(level(music, first: first))
+                if !effects.isEmpty { fxLevels.append(level(effects, first: first)) }
             }
             return String(format: "%.2f–%.2fs", start, start + Double(seconds)) + " entrances "
                 + entries.joined(separator: "/")
                 + (recipes ? ", written note starts " + events.joined(separator: "/") : "")
                 + ", score RMS dBFS " + levels.joined(separator: "/")
+                + (fxLevels.isEmpty ? "" : ", Foley RMS dBFS " + fxLevels.joined(separator: "/"))
         }
         let tail = span
         let end = scene.duration - Double(tail)
         let text =
-            "Passages · successive seconds, distinct layer and note start frames, score before master. Verify against picture.\n"
+            "Passages · successive seconds, distinct layer and note start frames, stem levels before room and master. Verify against picture.\n"
             + series(base, seconds: span) + (end - base > 0.5 ? "\n" + series(end, seconds: tail) : "")
             + motionAdvice(motion)
+            + (effects.isEmpty
+                ? "" : "\nCheck Foley gaps and re-entries against ongoing action. A quiet interval may be deliberate.")
             + "\nCheck through the visible peak. More notes or level can hide static harmony or a buried lead. Compare stopping at the first resolution with the full ending. What does any return add?"
         let last = (ceil(scene.duration * fps) - 1) / fps
         let times = [-1.0, -0.25, 0.25, 0.75, 1.25, 2.0, 2.5, 3.0, 3.75].map { delta in

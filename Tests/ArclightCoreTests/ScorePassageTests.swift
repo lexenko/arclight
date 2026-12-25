@@ -104,6 +104,24 @@ struct ScorePassageTests {
         #expect(report.text.contains("written note starts 0/0/2/0"))
         #expect(report.text.contains("8.00–14.00s"))
         #expect(report.text.contains("silent/silent/-12/silent"))
+        #expect(!report.text.contains("Foley RMS"))
+        var fx = stem
+        fx.ref.role = nil
+        fx.start = Int(Stereo.rate)
+        fx.audio = Stereo(count: Int(6 * Stereo.rate))
+        for i in 0..<Int(Stereo.rate) {
+            fx.audio.l[i] = 0.25
+            fx.audio.r[i] = 0.25
+            fx.audio.l[i + Int(4 * Stereo.rate)] = 0.125
+            fx.audio.r[i + Int(4 * Stereo.rate)] = 0.125
+        }
+        mix.stems = [stem, fx]
+        let gap = try #require(ScorePassage.review(sc, fps: 30, rendered: mix))
+        #expect(gap.text.contains("Foley RMS dBFS -12/silent/silent/silent/-18/silent"))
+        fx.isReference = true
+        mix.stems = [stem, fx]
+        #expect(ScorePassage.review(sc, fps: 30, rendered: mix)?.text.contains("Foley RMS") == false)
+        mix.stems = [stem]
         var single = scene([0])
         single.nodes[0].props["x"] = .keys(
             [0.0, 100, 20, 200, 10].enumerated().map {
