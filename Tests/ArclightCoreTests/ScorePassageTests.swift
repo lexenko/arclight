@@ -14,6 +14,30 @@ struct ScorePassageTests {
         return scene
     }
 
+    @Test func authoredTurnsRespectLocalTimeAndVisibility() {
+        var sc = scene([1, 2])
+        sc.nodes[0].type = "group"
+        sc.nodes[1].parent = sc.nodes[0].id
+        sc.nodes[1].props["scale"] = .keys(
+            [0.2, 1.0, 0.6, 1.7, 0.4].enumerated().map {
+                Keyframe(t: Double($0.offset), v: .number($0.element))
+            })
+        #expect(ScorePassage.turns(sc, fps: 30).first?.times == [3, 4, 5])
+        sc.nodes[0].end = 4.5
+        #expect(ScorePassage.turns(sc, fps: 30).first?.times == [3, 4])
+        sc.nodes[0].end = 3.9
+        #expect(ScorePassage.turns(sc, fps: 30).isEmpty)
+        sc.nodes[0].end = 12
+        sc.nodes[0].props["step"] = .value(3)
+        #expect(ScorePassage.turns(sc, fps: 30).isEmpty)
+        sc.nodes[0].props["step"] = nil
+        sc.nodes[1].props["scale"] = .keys(
+            [1.0, 1.01, 1.0, 1.01].enumerated().map {
+                Keyframe(t: Double($0.offset), v: .number($0.element))
+            })
+        #expect(ScorePassage.turns(sc, fps: 30).isEmpty)
+    }
+
     @Test func layersAreNotEvents() {
         let sc = scene([0, 1, 1, 1.01, 1.02, 2, 3, 4])
         let entries = ScorePassage.entrances(sc, fps: 30)
@@ -40,6 +64,17 @@ struct ScorePassageTests {
         #expect(report.text.contains("written note starts 0/0/2/0"))
         #expect(report.text.contains("8.00–14.00s"))
         #expect(report.text.contains("silent/silent/-12/silent"))
+        var single = scene([0])
+        single.nodes[0].props["x"] = .keys(
+            [0.0, 100, 20, 200, 10].enumerated().map {
+                Keyframe(t: Double($0.offset) * 2, v: .number($0.element))
+            })
+        let movement = try #require(ScorePassage.review(single, fps: 30, rendered: mix))
+        #expect(movement.text.contains("n0.x 2.00/4.00/6.00"))
+        #expect(movement.sampleTimes.count <= 9)
+        #expect(movement.sampleTimes.contains(6))
+        #expect(movement.sampleTimes.contains(4))
+        #expect(movement.sampleTimes.contains(2))
         stem.ref.phrase = nil
         mix.stems = [stem]
         let recorded = try #require(ScorePassage.review(sc, fps: 30, rendered: mix))

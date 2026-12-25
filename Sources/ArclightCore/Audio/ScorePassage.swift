@@ -33,7 +33,8 @@ public struct ScorePassage: Sendable {
         let music = rendered.stems.filter { $0.ref.role == "music" }
         guard !music.isEmpty else { return nil }
         let starts = entrances(scene, fps: fps)
-        guard let peak = burst(starts) else { return nil }
+        let motion = turns(scene, fps: fps)
+        guard let peak = burst(starts) ?? motion.first?.times.suffix(3).first else { return nil }
         // A cascade may reach its full size well after the last layer enters.
         let span = min(6, Int(scene.duration))
         let base = min(max(0, peak - 2), scene.duration - Double(span))
@@ -85,14 +86,37 @@ public struct ScorePassage: Sendable {
         }
         let tail = span
         let end = scene.duration - Double(tail)
+        let movement =
+            motion.isEmpty
+            ? ""
+            : "\nAuthored direction changes (seconds, untrusted layer IDs): "
+                + motion.prefix(4).map(\.summary).joined(separator: " · ")
+                + "\nWatch these in motion against the lead phrase. If layers fight over one beat, try retiming the secondary movement with the mix locked. Stagger can be intentional."
         let text =
             "Passages · successive seconds, distinct layer and note start frames, score before master. Verify against picture.\n"
             + series(base, seconds: span) + (end - base > 0.5 ? "\n" + series(end, seconds: tail) : "")
+            + movement
             + "\nCheck through the visible peak. More notes or level can hide static harmony or a buried lead. Compare stopping at the first resolution with the full ending. What does any return add?"
         let last = (ceil(scene.duration * fps) - 1) / fps
         let times = [-1.0, -0.25, 0.25, 0.75, 1.25, 2.0, 2.5, 3.0, 3.75].map { delta in
             min(last, max(0, ((peak + delta) * fps).rounded() / fps))
         }
-        return ScorePassage(text: text, sampleTimes: Set(times).sorted())
+        var samples = Set(times)
+        if let lead = motion.first {
+            // Keep the broad cut review intact. Reserve up to three local samples
+            // for reversals, including movement after the last new layer appears.
+            let anchors = lead.times.suffix(3).map { min(last, ($0 * fps).rounded() / fps) }
+            for t in anchors where samples.allSatisfy({ abs($0 - t) > 1.01 / fps }) {
+                if samples.count >= 9,
+                    let replace = samples.sorted().filter({ sample in
+                        anchors.allSatisfy { abs($0 - sample) > 1.01 / fps }
+                    }).min(by: { abs($0 - t) < abs($1 - t) })
+                {
+                    samples.remove(replace)
+                }
+                samples.insert(t)
+            }
+        }
+        return ScorePassage(text: text, sampleTimes: samples.sorted())
     }
 }
