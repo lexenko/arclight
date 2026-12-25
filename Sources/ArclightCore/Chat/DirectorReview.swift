@@ -188,6 +188,7 @@ public enum DirectorReview {
         public var frameTimes: [Double]
         public var openingFrameCount: Int
         public var framePaths: [String]
+        public var laterFramesPath: String? = nil
         public var passageSheetPath: String? = nil
         public var audioSheetPath: String?
         public var mixReportText: String
@@ -225,7 +226,8 @@ public enum DirectorReview {
         }
 
         public var coldReadImagePaths: [String] {
-            Array(framePaths.prefix(max(1, openingFrameCount))) + (audioSheetPath.map { [$0] } ?? [])
+            Array(framePaths.prefix(max(1, openingFrameCount)))
+                + (laterFramesPath.map { [$0] } ?? []) + (audioSheetPath.map { [$0] } ?? [])
         }
     }
 
@@ -315,6 +317,7 @@ public enum DirectorReview {
         let scale = min(1, 1024 / Double(max(w, h)))
 
         var framePaths: [String] = []
+        var laterFrames = [CGImage]()
         for (i, t) in times.enumerated() {
             try Task.checkCancellation()
             try autoreleasepool {
@@ -325,6 +328,7 @@ public enum DirectorReview {
                 let path = directory.appendingPathComponent("director-\(i).jpg")
                 try data.write(to: path)
                 framePaths.append(path.path)
+                if t > 3 { laterFrames.append(ContactSheet.downscaled(image, maxEdge: 384)) }
             }
         }
         let openingCount = max(1, times.filter { $0 <= 3.0 }.count)
@@ -440,6 +444,16 @@ public enum DirectorReview {
             brief: request.brief,
             audioEvidenceMode: audioSheetPath != nil
                 ? "sheet+stats" : (audio.rendered == nil ? "inventory only" : "stats only"))
+        // Let the unbriefed viewer see the outcome without a second render or the author's notes.
+        if !laterFrames.isEmpty,
+            let grid = try? ContactSheet.tile(
+                laterFrames, labels: times.suffix(laterFrames.count).map { String(format: "%.2fs", $0) }),
+            let jpeg = ContactSheet.jpeg(grid, quality: 0.9)
+        {
+            let url = directory.appendingPathComponent("director-later.jpg")
+            try jpeg.write(to: url)
+            evidence.laterFramesPath = url.path
+        }
         evidence.passageSheetPath = passageSheetPath
         return evidence
     }
@@ -577,11 +591,13 @@ public enum DirectorReview {
     public static func coldReadPrompt(evidence: Evidence) -> String {
         let openingTimes = evidence.frameTimes.prefix(evidence.openingFrameCount)
             .map { String(format: "%.2fs", $0) }.joined(separator: ", ")
+        let laterNote =
+            evidence.laterFramesPath == nil ? "" : " Next image: later frames in time order, labelled in seconds."
         let sheetNote =
             evidence.audioSheetPath == nil
             ? ""
             : " Final image: time-aligned audio sheet (spectrogram, LUFS curve, stem lanes)."
-        return "Opening frames at t=[\(openingTimes)].\(sheetNote)\n"
+        return "Opening frames at t=[\(openingTimes)].\(laterNote)\(sheetNote)\n"
             + Prompt.text("Runtime/Orchestration/Review/director-reading")
     }
 

@@ -24,7 +24,20 @@ extension DirectorReview {
                 times.append(t)
                 times.sort()
             }
-            return times
+            // In an unmarked take a sound placement can locate an otherwise unseen gesture.
+            // Prefer the cue furthest from existing samples. Placement is not proof of sync.
+            let cues = scene.resolvedAudibleClips().compactMap { clip -> Double? in
+                guard clip.ref.role == "sfx", let offset = clip.ref.offset, range.contains(offset) else { return nil }
+                return (offset * fps).rounded() / fps
+            }
+            func distance(_ cue: Double) -> Double { times.map { abs($0 - cue) }.min() ?? 0 }
+            if let cue = cues.max(by: { distance($0) < distance($1) }), distance(cue) >= 0.4 {
+                if times.count >= ContactSheet.maxFrames, times.filter({ $0 <= 3 }).count >= 6 {
+                    times.remove(at: 2)
+                }
+                if times.count < ContactSheet.maxFrames { times.append(cue) }
+            }
+            return times.sorted()
         }
         // A break and a quick return can tie. If a broad sample already shows
         // the return, bracket the preceding break so we see all three states.

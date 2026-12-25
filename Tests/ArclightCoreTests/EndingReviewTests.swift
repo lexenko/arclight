@@ -30,6 +30,24 @@ struct EndingReviewTests {
         }
     }
 
+    @Test func unmarkedTakeShowsTheIsolatedContactAndRetainsTheFade() {
+        var scene = Scene(id: "film", duration: 15)
+        var cue = AudioRef(src: "tap.wav")
+        cue.role = "sfx"
+        cue.offset = 10.55
+        var muted = cue
+        muted.offset = 11.0
+        muted.mute = true
+        scene.sounds = [cue, muted]
+        let times = DirectorReview.evidenceTimes(scene: scene, fps: 30)
+        #expect(times.contains { abs($0 - 10.55) <= 1 / 60.0 + 0.001 })
+        #expect(!times.contains(11))
+        #expect(times.contains { $0 > 14 && $0 < 14.5 })
+        #expect(times.filter { $0 <= 3 }.count >= 5)
+        #expect(times.count <= ContactSheet.maxFrames)
+        #expect(times == times.sorted())
+    }
+
     @Test func samplesMatchExportedFramesIncludingPartialLastFrame() {
         for fps in [1.0, 12, 23.976, 24, 29.97, 30, 60] {
             for duration in [0.01, 0.051, 0.099, 1.21, 3.001, 3.7, 9.01, 15.0] {
