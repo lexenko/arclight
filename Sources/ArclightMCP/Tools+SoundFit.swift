@@ -6,7 +6,7 @@ extension MCPServer {
         Tool(
             name: "sound_fit",
             description:
-                "Cut included recordings to visible motion as one editable sound. keys for typing (prefer node for a char reveal to follow layer edits, cursor for a stepped caret or mask, times for manual scene timings), trace for continuous fine friction over a drawn stroke (at + duration). Audition raw material with audio_listen take keys or trace. Refit after changing timing.",
+                "Cut included recordings to visible motion as one editable sound. keys and trace are the two bundled gesture banks (not listed by sound_search): keys for typing (prefer node for a char reveal to follow layer edits, cursor for a stepped caret or mask, times for manual scene timings), trace for continuous fine friction over a drawn stroke (at + duration). Audition the raw banks with audio_listen {take:\"keys\"} or {take:\"trace\"}. The five searchable motion-* recordings are available via sound_import {sound:\"motion-*\"} or sound_phrase {voice:\"motion-*\"}. Refit after changing timing.",
             schema: schema(
                 [
                     "scene": prop("string"), "id": prop("string", "New sound id"),

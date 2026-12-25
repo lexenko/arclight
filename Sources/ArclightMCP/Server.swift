@@ -53,17 +53,18 @@ public final class MCPServer {
 
     var authorization = AuthorizationPolicy()
 
-    func authorized<T>(_ provider: T, operation: String) throws -> T {
+    func authorized<T>(_ provider: T, operation: String, detail context: String? = nil) throws -> T {
         guard var fal = provider as? FalProvider else { return provider }
         guard let project = store?.url.lastPathComponent else {
             throw ToolError("Open a project before requesting paid generation.")
         }
         let policy = authorization
         fal.authorizeSubmission = { model in
-            let detail =
+            let base =
                 ModelCatalog.entry(model).map { "\($0.label), \($0.priceNote)" }
                 ?? AudioCatalog.entry(model).map { "\($0.label), \($0.note)" }
                 ?? "\(model) · Price unavailable"
+            let detail = context.map { "\($0) · \(base)" } ?? base
             try policy.authorize(.init(capability: .paid, operation: operation, detail: detail, project: project))
         }
         guard let secured = fal as? T else { throw ToolError("Could not configure paid approval.") }

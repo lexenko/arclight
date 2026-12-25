@@ -47,4 +47,202 @@ extension SoundLibrary {
         }
         return row
     }
+
+    public struct SoundProxy: Equatable, Sendable {
+        public var id: String
+        public var note: String
+    }
+
+    /// A truthful, curated answer to a gap query. Proxies are labelled as approximations, never as matches.
+    public struct SoundProxyGroup: Equatable, Sendable {
+        public var terms: [String]
+        public var summary: String
+        public var proxies: [SoundProxy]
+        public var offlineHint: String?
+    }
+
+    public static let soundProxyGroups: [SoundProxyGroup] = [
+        SoundProxyGroup(
+            terms: ["chalk", "chalkboard", "blackboard", "slate", "squeak", "squeal"],
+            summary: "no chalk, chalkboard or slate recording in the bundled local library",
+            proxies: [
+                SoundProxy(
+                    id: "foley-pencil",
+                    note: "three coarse pencil-on-paper strokes — honest proxy for a dry scratch, NOT chalk"),
+                SoundProxy(
+                    id: "foley-stone",
+                    note: "rough stone scrape with small skips — honest proxy for grit, NOT chalk"),
+                SoundProxy(
+                    id: "foley-sift",
+                    note: "dry granular 7 ms pencil fragments — texture only, NOT chalk"),
+            ],
+            offlineHint:
+                "for a texture layer use sound_phrase texture on foley-pencil; real chalk needs sound_generate {purpose:\"effect\"} after dryRun preflight or a new CC0 recording"
+        ),
+        SoundProxyGroup(
+            terms: ["breath", "inhale", "exhale", "sigh", "whisper", "gasp"],
+            summary:
+                "no human breath, inhale, exhale, sigh or whisper recording in the bundled local library (the instrument voice 'breath' is a sustained flute, not a human breath)",
+            proxies: [
+                SoundProxy(
+                    id: "foley-air",
+                    note: "brief stick whoosh through air — air movement only, NOT breath"),
+                SoundProxy(
+                    id: "foley-trees",
+                    note: "breeze in trees with faint birds — outdoor air bed, NOT breath"),
+                SoundProxy(
+                    id: "foley-glide",
+                    note: "soft fabric pickup and coast — close airy motion, NOT breath"),
+            ],
+            offlineHint:
+                "sound_phrase {voice:\"breath\"} is a recorded sustained flute (1.70 s notes); synth voices choir/drone add airy noise; no recorded human breath"
+        ),
+        SoundProxyGroup(
+            terms: ["resonant", "resonance", "bowl", "singing", "gong", "cymbal", "bowed", "bow"],
+            summary:
+                "no drumhead, singing bowl, gong, cymbal or bowed metal/glass in the bundled local library",
+            proxies: [
+                SoundProxy(
+                    id: "foley-tension",
+                    note:
+                        "thin metallic resonance that draws tighter and releases — designed rise, NOT bowed or struck metal"
+                ),
+                SoundProxy(
+                    id: "foley-resolve",
+                    note: "soft low falling resonance bloom — designed tail, NOT a bowl or gong"),
+                SoundProxy(
+                    id: "foley-sheet",
+                    note: "struck sheet-metal crash with a thin ringing tail — short impact, NOT a gong"),
+                SoundProxy(
+                    id: "foley-glass",
+                    note: "small bright glass tick with a short ring — tiny, NOT a singing bowl"),
+            ],
+            offlineHint:
+                "sound_phrase sustained voices (strings, felt, drone, organ, choir, brass) or sound_synth tension/horizon/braam; a real bowl/gong needs sound_generate or a new recording"
+        ),
+        SoundProxyGroup(
+            terms: ["drum", "drumhead", "skin", "rim", "rimshot", "tom", "kit"],
+            summary:
+                "no drumhead, skin, rim or drum kit recording in the bundled local library (SoundPhrase has single-hit instruments kick, snare, wood, log, shaker, thud, snap)",
+            proxies: [
+                SoundProxy(
+                    id: "foley-sheet",
+                    note: "struck sheet-metal impact with ringing tail — metallic, NOT a drumhead"),
+                SoundProxy(
+                    id: "foley-clack",
+                    note: "hollow wooden clack, two close attacks — wood body, NOT a drum"),
+                SoundProxy(
+                    id: "foley-pad",
+                    note: "compact low padded tap — soft hit, NOT a drum"),
+                SoundProxy(
+                    id: "foley-puff",
+                    note: "soft cushioned landing — soft low thud, NOT a drum"),
+            ],
+            offlineHint:
+                "rhythmic hits are available offline through sound_phrase (kick, snare, wood, log, shaker, thud, snap, marimba; 1–2 round-robins); real drumhead/skin needs sound_generate or a new recording"
+        ),
+        SoundProxyGroup(
+            terms: ["viscous", "gooey", "slimy", "thick"],
+            summary:
+                "limited viscous palette: wet/viscous entries are short lotion, cream, gel and soap takes (0.25–1.64 s), with no long viscous pour, stretch or loop",
+            proxies: [
+                SoundProxy(
+                    id: "foley-flow",
+                    note:
+                        "thick liquid rolling under pressure with a sticky release — 1.43 s designed texture, NOT a loop"
+                ),
+                SoundProxy(
+                    id: "foley-fold",
+                    note: "viscous pull followed by sticky breaks — 1.59 s, NOT sustained"),
+                SoundProxy(
+                    id: "foley-squeeze",
+                    note: "short gel squeeze with tiny wet pops — 0.82 s"),
+                SoundProxy(
+                    id: "foley-cream",
+                    note: "soft thick lather spreading — 0.76 s"),
+            ],
+            offlineHint:
+                "layer repeats with sound_phrase texture or ClipFX for length; real sustained viscous pour needs sound_generate {purpose:\"ambience\"|\"effect\"} after dryRun preflight or new recordings"
+        ),
+        SoundProxyGroup(
+            terms: ["clockwork", "clock", "escapement", "magnetic", "geiger", "pebble", "watch", "timepiece"],
+            summary:
+                "no clockwork, escapement, magnetic or geiger mechanism in the bundled local library (mechanisms are single-shot miniatures; none are loop-tagged)",
+            proxies: [
+                SoundProxy(
+                    id: "foley-wind",
+                    note: "film advance ratchet train then latch — closest ratchet, NOT clockwork"),
+                SoundProxy(
+                    id: "foley-detent",
+                    note: "two close mechanical detents — tactile click, NOT a clock"),
+                SoundProxy(
+                    id: "foley-switch",
+                    note: "quick plastic switch, two dry ticks — dry tick, NOT clockwork"),
+                SoundProxy(
+                    id: "foley-catch",
+                    note: "spring loads then a blunt latch snaps home — one spring snap, NOT a loop"),
+            ],
+            offlineHint:
+                "build a ticking bed offline with sound_phrase (wood, snap, switch recordings or synth notes) or sound_synth tick/click; a real clockwork loop needs sound_generate {purpose:\"effect\"} or new recordings"
+        ),
+        SoundProxyGroup(
+            terms: ["loop", "loopable", "looping", "seamless"],
+            summary:
+                "no bundled local recording is loop-tagged or seamless; ambience beds are 8.5–12 s mono takes with baked location events",
+            proxies: [
+                SoundProxy(
+                    id: "foley-rain",
+                    note: "12.0 s street rain bed — longest bed, has traffic wash and drops, NOT seamless"),
+                SoundProxy(
+                    id: "foley-rail",
+                    note: "10.5 s approaching rail rumble — approach only, NOT loopable"),
+                SoundProxy(
+                    id: "foley-room",
+                    note: "9.2 s office room tone with distant traffic/hum — NOT neutral, NOT seamless"),
+                SoundProxy(
+                    id: "foley-trees",
+                    note: "9.0 s breeze with faint birds — baked bird calls, NOT neutral wind"),
+            ],
+            offlineHint:
+                "crossfade-repeat a bed with two sound_import clips and fades, or use sound_phrase sustained synth voices/sound_synth; a true seamless loop needs sound_generate {purpose:\"ambience\"|\"score\"} or new recordings"
+        ),
+        SoundProxyGroup(
+            terms: ["gesture", "typing", "typed", "keystroke", "keyboard"],
+            summary:
+                "keys and trace are bundled gesture banks exposed through sound_fit and audio_listen take, not in the local search list",
+            proxies: [
+                SoundProxy(
+                    id: "motion-transfer",
+                    note: "soft rising digital handoff — UI gesture, NOT a material stroke"),
+                SoundProxy(
+                    id: "motion-divide",
+                    note: "fine granular digital separation — UI gesture, NOT a material stroke"),
+                SoundProxy(
+                    id: "motion-unfold",
+                    note: "soft expanding interface pop — UI gesture, NOT a material stroke"),
+                SoundProxy(
+                    id: "motion-settle",
+                    note: "light digital confirmation — UI gesture, NOT a material stroke"),
+                SoundProxy(
+                    id: "motion-pressure",
+                    note: "muted low pressure and rebound — UI gesture, NOT a material stroke"),
+            ],
+            offlineHint: nil),
+    ]
+
+    /// Gap-query helper: returns the curated proxy groups whose terms appear in the query.
+    public static func proxyGroups(for query: String) -> [SoundProxyGroup] {
+        let terms = words(query)
+        guard !terms.isEmpty else { return [] }
+        return soundProxyGroups.enumerated().compactMap { index, group -> (Int, Int, SoundProxyGroup)? in
+            let groupTerms = Set(group.terms.flatMap { words($0) })
+            let hits = terms.intersection(groupTerms).count
+            guard hits > 0 else { return nil }
+            return (hits, index, group)
+        }.sorted { $0.0 == $1.0 ? $0.1 < $1.1 : $0.0 > $1.0 }.map(\.2)
+    }
+
+    public static func proxies(for query: String) -> [SoundProxy] {
+        proxyGroups(for: query).first?.proxies ?? []
+    }
 }

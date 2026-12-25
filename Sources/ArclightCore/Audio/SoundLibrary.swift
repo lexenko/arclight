@@ -54,6 +54,109 @@ public struct SoundLibrary: Sendable {
         }
     }
 
+    public struct FamilyCount: Equatable, Sendable {
+        public var family: String
+        public var count: Int
+    }
+
+    /// The complete local palette: five motion-* gesture recordings + 54 Foley recordings.
+    public static let localItems: [Item] = MotionRecording.allCases.map(motionItem) + Foley.recordings.map(localItem)
+
+    static let localFamilies: [(name: String, ids: Set<String>)] = [
+        ("motion gestures", Set(MotionRecording.allCases.map(\.id))),
+        (
+            "footsteps",
+            ["foley-sole-1", "foley-sole-2", "foley-sole-3", "foley-sole-4", "foley-stride", "foley-paving"]
+        ),
+        ("paper & writing", ["foley-leaf", "foley-paper", "foley-pencil", "foley-sift"]),
+        (
+            "fabric & leather",
+            [
+                "foley-jacket", "foley-cloth", "foley-veil", "foley-brush", "foley-strain", "foley-glide",
+                "foley-crumble",
+            ]
+        ),
+        (
+            "mechanism & hardware",
+            [
+                "foley-catch", "foley-release", "foley-clack", "foley-switch", "foley-shutter", "foley-wind",
+                "foley-detent", "foley-cap", "foley-seal",
+            ]
+        ),
+        (
+            "wet & viscous",
+            [
+                "foley-dollop", "foley-lotion", "foley-swirl", "foley-cream", "foley-fold", "foley-squeeze",
+                "foley-fizz", "foley-flow", "foley-foam",
+            ]
+        ),
+        ("water", ["foley-drop", "foley-bead", "foley-stream", "foley-glug"]),
+        ("impacts", ["foley-cover", "foley-sheet", "foley-glass", "foley-puff", "foley-pad"]),
+        ("resonance & designed motion", ["foley-tension", "foley-resolve"]),
+        ("air", ["foley-air"]),
+        ("stone & grit", ["foley-stone"]),
+        (
+            "ambience",
+            ["foley-room", "foley-rain", "foley-idle", "foley-surf", "foley-trees", "foley-rail"]
+        ),
+    ]
+
+    public static func family(of id: String) -> String? {
+        localFamilies.first { $0.ids.contains(id) }?.name
+    }
+
+    public static func familyCounts(_ items: [Item]) -> [FamilyCount] {
+        var counts: [String: Int] = [:]
+        for item in items {
+            guard let family = family(of: item.id) else { continue }
+            counts[family, default: 0] += 1
+        }
+        return localFamilies.compactMap { name, _ in
+            counts[name].map { FamilyCount(family: name, count: $0) }
+        }
+    }
+
+    public struct GestureBank: Equatable, Sendable {
+        public var id: String
+        public var title: String
+        public var usage: String
+        public var aliases: [String]
+    }
+
+    /// Bundled gesture banks edited by sound_fit. Kept outside sound_search's 59-item local list.
+    public static let gestureBanks: [GestureBank] = [
+        GestureBank(
+            id: "keys",
+            title: "typing: eight 100 ms key down/up edits from four presses (0.80 s bank, up to 512 contacts)",
+            usage: "sound_fit {gesture:\"keys\", scene, node|cursor|times} or audio_listen {take:\"keys\"}",
+            aliases: ["keys", "key", "typing", "type", "typed", "keystroke", "keystrokes", "keyboard"]),
+        GestureBank(
+            id: "trace",
+            title: "continuous fine friction stroke: looped 150 ms overlap bank (2.50 s, edits 0.1–15 s)",
+            usage: "sound_fit {gesture:\"trace\", scene, at, duration} or audio_listen {take:\"trace\"}",
+            aliases: ["trace", "tracing"]),
+    ]
+
+    public static let gestureHintText =
+        "Gesture banks (bundled, not in this list; use sound_fit or audio_listen take): keys — typed key down/up edits via sound_fit {gesture:\"keys\"}; trace — continuous fine friction via sound_fit {gesture:\"trace\"}. motion-* recordings are available via sound_import and sound_phrase."
+
+    public static func gestureBankMatches(for query: String) -> [GestureBank] {
+        let terms = words(query)
+        guard !terms.isEmpty else { return [] }
+        return gestureBanks.filter { !terms.isDisjoint(with: $0.aliases) }
+    }
+
+    public static func gestureHint(for query: String, items: [Item]) -> String? {
+        let terms = words(query)
+        let gestureTerms: Set<String> = [
+            "motion", "gesture", "ui", "typing", "type", "keys", "key", "trace", "tracing", "signal", "digital",
+            "interface", "friction",
+        ]
+        let asks = !terms.isDisjoint(with: gestureTerms)
+        let listsMotion = items.contains { $0.id.hasPrefix("motion-") }
+        return asks || listsMotion ? gestureHintText : nil
+    }
+
     let session: URLSession
     let api: URL
     public init(session: URLSession = .shared, api: URL = URL(string: "https://api.openverse.org/v1")!) {
@@ -61,22 +164,22 @@ public struct SoundLibrary: Sendable {
     }
 
     public func search(
-        _ query: String, kind: Kind = .any, limit: Int = 8, minSeconds: Double? = nil, maxSeconds: Double? = nil,
+        _ query: String, kind: Kind = .any, limit: Int? = nil, minSeconds: Double? = nil, maxSeconds: Double? = nil,
         commercial: Bool = true, source: Source = .auto
     ) async throws -> [Item] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let limit = limit ?? (term.isEmpty ? 100 : 8)
         guard limit > 0 else { return [] }
         func fits(_ item: Item) -> Bool {
             guard let d = item.duration else { return true }
             return d >= (minSeconds ?? 0) && d <= (maxSeconds ?? .infinity)
         }
-        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if source != .online, kind == .music || (kind == .any && Self.words(term).contains("music")) {
             let matches = Self.ranked(Music.allCases.map(Self.musicItem).filter(fits), query: term, requireAll: true)
             if !matches.isEmpty { return Array(matches.prefix(limit)) }
         }
         if source != .online, kind != .music {
-            let recordings = MotionRecording.allCases.map(Self.motionItem) + Foley.recordings.map(Self.localItem)
-            let local = Self.ranked(recordings.filter(fits), query: term, requireAll: true)
+            let local = Self.ranked(Self.localItems.filter(fits), query: term, requireAll: true)
             if !local.isEmpty { return Array(local.prefix(limit)) }
         }
         guard source != .local, !term.isEmpty else { return [] }

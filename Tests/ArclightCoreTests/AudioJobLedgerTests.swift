@@ -18,6 +18,14 @@ private struct BrokenAudio: AudioProvider {
     }
 }
 
+private struct CannedAudio: AudioProvider {
+    let data: Data
+    let model: String
+    func audio(_ r: AudioAI.Request) async throws -> GeneratedAudio {
+        GeneratedAudio(data: data, model: model)
+    }
+}
+
 @Suite(.serialized) struct AudioJobLedgerTests {
     static func run(_ server: MCPServer, _ name: String, _ a: [String: JSONValue]) throws -> String {
         guard let tool = server.tools.first(where: { $0.name == name }) else { throw ToolError("no tool \(name)") }
@@ -93,5 +101,107 @@ private struct BrokenAudio: AudioProvider {
         let out = AudioJobLedger.summary(tp.store)
         #expect(out.contains("2 audio job(s), 3s total"))
         #expect(out.contains("$0.005 for 1 job(s)") && out.contains("1 job(s) have no list price"))
+        #expect(out.contains("ok 2, rejected 0") && out.contains("requested 3s"))
+    }
+
+    static func assetFiles(_ store: ProjectStore) -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: store.assetsURL.path)) ?? []).sorted()
+    }
+
+    @Test func silentGeneratedAudioRejectedWithoutWritingOrPlacing() throws {
+        let tp = try TempProject("audio-silent", scenes: [Scene(id: "s", duration: 6)])
+        defer { tp.remove() }
+        let server = MCPServer(projectPath: tp.url.path)
+        server.audioProviderOverride = CannedAudio(
+            data: try AudioAITests.silentWAV(), model: "elevenlabs/sound-effects/v3")
+        do {
+            _ = try Self.run(
+                server, "sound_generate",
+                ["kind": "sfx", "prompt": "silent hum", "duration": 2, "scene": "s", "role": "sfx"])
+            Issue.record("expected silent generated audio to be rejected")
+        } catch {
+            let text = "\(error)"
+            #expect(text.contains("rejected_silent"))
+            #expect(text.contains("offlineFallback") && text.contains("sound_phrase"))
+            #expect(text.contains("Nothing was saved or placed"))
+        }
+        #expect(Self.assetFiles(tp.store).isEmpty)
+        try tp.store.reload()
+        let scene = try tp.store.scene("s")
+        #expect(scene.sounds == nil && scene.audio == nil)
+        let jobs = AudioJobLedger.jobs(tp.store)
+        #expect(jobs.count == 1)
+        let job = try #require(jobs.first)
+        #expect(job.status == "rejected_silent" && job.asset.isEmpty)
+        #expect(job.intent == "effect" && job.requestedSeconds == 2)
+        #expect(job.requestHash?.count == 64)
+        #expect((job.measuredLUFS ?? 0) <= -50 && (job.measuredPeak ?? 0) <= -40)
+        let raw = try String(contentsOf: AudioJobLedger.url(tp.store), encoding: .utf8)
+        #expect(!raw.contains("silent hum") && !raw.contains("prompt"))
+        let out = try Self.run(server, "audio_jobs", [:])
+        #expect(out.contains("1 audio job(s)") && out.contains("ok 0, rejected 1"))
+        #expect(out.contains("requested 2s") && !out.contains("silent hum"))
+    }
+
+    @Test func corruptGeneratedAudioRejectedInvalid() throws {
+        let tp = try TempProject("audio-corrupt", scenes: [Scene(id: "s", duration: 6)])
+        defer { tp.remove() }
+        let server = MCPServer(projectPath: tp.url.path)
+        server.audioProviderOverride = CannedAudio(
+            data: Data("OggS not a playable WAV".utf8), model: "elevenlabs/sound-effects/v3")
+        do {
+            _ = try Self.run(
+                server, "sound_generate",
+                ["kind": "sfx", "prompt": "bad bytes", "duration": 3, "scene": "s"])
+            Issue.record("expected corrupt generated audio to be rejected")
+        } catch {
+            let text = "\(error)"
+            #expect(text.contains("rejected_invalid"))
+            #expect(text.contains("offlineFallback") && text.contains("sound_phrase"))
+        }
+        #expect(Self.assetFiles(tp.store).isEmpty)
+        try tp.store.reload()
+        let scene = try tp.store.scene("s")
+        #expect(scene.sounds == nil && scene.audio == nil)
+        let jobs = AudioJobLedger.jobs(tp.store)
+        #expect(jobs.count == 1)
+        let job = try #require(jobs.first)
+        #expect(job.status == "rejected_invalid" && job.asset.isEmpty)
+        #expect(job.requestedSeconds == 3 && job.requestHash?.count == 64)
+        let raw = try String(contentsOf: AudioJobLedger.url(tp.store), encoding: .utf8)
+        #expect(!raw.contains("bad bytes") && !raw.contains("prompt"))
+        let out = AudioJobLedger.summary(tp.store)
+        #expect(out.contains("ok 0, rejected 1") && out.contains("requested 3s"))
+    }
+
+    @Test func legacyLedgerEntriesDecodeAndSummaryCountsStatuses() throws {
+        let tp = try TempProject("audio-legacy")
+        defer { tp.remove() }
+        let url = AudioJobLedger.url(tp.store)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let legacy =
+            #"{"time":"2026-01-01T00:00:00Z","kind":"sfx","model":"elevenlabs/sound-effects/v3","asset":"old.wav","duration":1.5,"priceNote":"no list price in Arclight — see fal.ai pricing","fallbacks":["fal-ai/old"]}"#
+            + "\n"
+        try Data(legacy.utf8).write(to: url)
+        let jobs = AudioJobLedger.jobs(tp.store)
+        #expect(jobs.count == 1)
+        let old = try #require(jobs.first)
+        #expect(old.status == nil && old.effectiveStatus == "ok")
+        #expect(old.intent == nil && old.requestedSeconds == nil && old.measuredLUFS == nil && old.measuredPeak == nil)
+        #expect(old.requestHash == nil && old.price == nil && old.asset == "old.wav")
+        let legacySummary = AudioJobLedger.summary(tp.store)
+        #expect(legacySummary.contains("1 audio job(s), 1.5s total"))
+        #expect(legacySummary.contains("ok 1, rejected 0") && legacySummary.contains("requested 1.5s"))
+        AudioJobLedger.record(
+            AudioJob(
+                time: Timestamp.string(), kind: "sfx", model: "elevenlabs/sound-effects/v3", asset: "",
+                duration: 0.5, price: nil, priceNote: "no list price in Arclight — see fal.ai pricing", fallbacks: [],
+                status: "rejected_silent", intent: "effect", requestedSeconds: 4, measuredLUFS: -120,
+                measuredPeak: -120, requestHash: String(repeating: "a", count: 64)),
+            in: tp.store)
+        let mixed = AudioJobLedger.summary(tp.store)
+        #expect(mixed.contains("2 audio job(s), 2s total"))
+        #expect(mixed.contains("ok 1, rejected 1") && mixed.contains("requested 5.5s"))
+        #expect(!mixed.contains("prompt"))
     }
 }
