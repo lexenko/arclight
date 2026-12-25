@@ -197,16 +197,39 @@ extension SceneMix {
 }
 
 extension SceneMix {
-    public static func preview(_ clip: AudioRef, in scene: Scene?, replace: [String] = [], assets: URL?) throws -> URL {
+    public static func preview(
+        _ clip: AudioRef, in scene: Scene?, replace: [String] = [], assets: URL?, reusePlacedClip: Bool = false
+    ) throws -> URL {
         var c = clip
+        // Older pitch cards sometimes contain project-relative paths. Prefer
+        // the literal filename when a project actually has a nested assets folder.
+        if let assets, c.src.hasPrefix("assets/"), !c.src.contains(".."),
+            !FileManager.default.fileExists(atPath: AssetPath.url(c.src, assets: assets).path)
+        {
+            let relative = String(c.src.dropFirst("assets/".count))
+            if !relative.isEmpty, !relative.hasPrefix("/"),
+                FileManager.default.fileExists(atPath: AssetPath.url(relative, assets: assets).path)
+            {
+                c.src = relative
+            }
+        }
         var s: Scene
         var window: Range<Int>?
         if let scene {
             s = scene
             s.sounds = (s.sounds ?? []).filter { r in !replace.contains(r.id ?? "") }
             if replace.contains("audio") { s.audio = nil }
-            c.id = "candidate"
-            s.sounds?.append(c)
+            // A world card can point to a motif already orchestrated in its draft.
+            // Preserve the placed levels and timing while auditioning that mix.
+            let placed =
+                reusePlacedClip && replace.isEmpty
+                && ((s.sounds ?? []) + [s.audio].compactMap { $0 }).contains {
+                    AssetPath.url($0.src, assets: assets) == AssetPath.url(c.src, assets: assets)
+                }
+            if !placed {
+                c.id = "candidate"
+                s.sounds?.append(c)
+            }
             let len = info(c, assets: assets)
             let from = max(0, (c.offset ?? 0) - 2), to = min(s.duration, (c.offset ?? 0) + len + 1.5)
             window = Int(from * Stereo.rate)..<Int(max(from + 0.1, to) * Stereo.rate)
@@ -217,7 +240,7 @@ extension SceneMix {
             s.sounds = [c]
         }
         let rendered = render(s, assets: assets)
-        guard rendered.missing.isEmpty || !rendered.missing.contains(clip.src) else {
+        guard rendered.missing.isEmpty || !rendered.missing.contains(c.src) else {
             throw RenderError.setup("'\(clip.src)' not found in assets/")
         }
         var mix = master(rendered.mix, loudness: nil)

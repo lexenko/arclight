@@ -355,7 +355,8 @@ struct ChoiceCard: View {
         return HStack(spacing: 6) {
             Button {
                 sounds.toggle(
-                    key, sound: sound, scene: sound.scene.flatMap { frames.scene(doc, $0) }, assets: doc.assets)
+                    key, sound: sound, scene: sound.scene.flatMap { frames.scene(doc, $0) }, assets: doc.assets,
+                    world: true)
             } label: {
                 HStack(spacing: 5) {
                     if preparing {
@@ -459,7 +460,14 @@ struct ChoiceSubmission {
     let title: String
 
     init(_ choice: ChatChoice, picked: [String], comment: String, hasNotes: Bool) {
-        self.comment = comment.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = comment.trimmingCharacters(in: .whitespacesAndNewlines)
+        if choice.stage == .world, picked.isEmpty, trimmed.isEmpty, !hasNotes {
+            title = "Try new worlds"
+            self.comment = "Show me different worlds with new situations and a different sound."
+            enabled = true
+            return
+        }
+        self.comment = trimmed
         enabled = choice.options.isEmpty || !picked.isEmpty || !self.comment.isEmpty || hasNotes
         if hasNotes {
             title = "Send feedback"

@@ -208,8 +208,10 @@ struct ChoiceViewer: View {
                         Text(n).font(UI.font).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
                     }
                     if let so = c.sound {
-                        ChoiceSoundButtons(doc: doc, player: sounds, option: c, sound: so) { frames.scene(doc, $0) }
-                            .padding(.top, 2)
+                        ChoiceSoundButtons(
+                            doc: doc, player: sounds, option: c, sound: so, world: choice.stage == .world
+                        ) { frames.scene(doc, $0) }
+                        .padding(.top, 2)
                     }
                     if !reviewing, beats.count > 1 {
                         Text("Beat \(beat + 1) of \(beats.count)").font(UI.small).foregroundStyle(UI.faint)

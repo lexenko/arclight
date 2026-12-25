@@ -12,6 +12,22 @@ import Testing
             .init(id: "B", title: "Close up", visual: .init(scene: "board-b", times: [0.5, 1.5])),
         ])
 
+    @Test func newWorldsRequestRemembersUnselectedPremisesAndRespectsTypedFeedback() {
+        var card = board
+        card.stage = .world
+        card.options[0].note = "One signal echoes back."
+        let action = ChoiceSubmission(card, picked: [], comment: "", hasNotes: false)
+        #expect(action.enabled && action.title == "Try new worlds")
+        let reply = card.resultText(.init(picked: [], comment: action.comment))
+        #expect(reply.contains("One signal echoes back."))
+        #expect(reply.contains("Close up"))
+        #expect(reply.contains("different worlds"))
+        #expect(!reply.contains("stage the decisive action"))
+        let edit = ChoiceSubmission(card, picked: [], comment: "Keep the music", hasNotes: false)
+        #expect(edit.comment == "Keep the music")
+        #expect(ChoiceSubmission(card, picked: ["A"], comment: "", hasNotes: false).title == "Go with A")
+    }
+
     @Test func sidebarAndViewerUseTheSameSubmissionRules() {
         func action(_ picked: [String], _ comment: String = "", notes: Bool = false) -> ChoiceSubmission {
             ChoiceSubmission(board, picked: picked, comment: comment, hasNotes: notes)

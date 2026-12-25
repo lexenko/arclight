@@ -86,6 +86,25 @@ import Testing
         #expect(window() == actual)
     }
 
+    @Test func worldPreviewUsesPlacedMotifOnceAndSoundCandidatesStillLayer() throws {
+        let box = try TempProject()
+        defer { box.remove() }
+        let assets = box.store.assetsURL
+        try writeToneWav(to: assets.appendingPathComponent("theme.wav"), freq: 330, duration: 1, amplitude: 0.1)
+        var scene = Scene(id: "pitch", duration: 1)
+        scene.sounds = [AudioRef(src: "theme.wav")]
+        let clip = AudioRef(src: "assets/theme.wav")
+        func peak(_ world: Bool) throws -> Float {
+            let file = try SceneMix.preview(clip, in: scene, assets: assets, reusePlacedClip: world)
+            defer { try? FileManager.default.removeItem(at: file) }
+            return try Stereo.read(file).peak
+        }
+        #expect(abs(try peak(true) - 0.1) < 0.001)
+        #expect(abs(try peak(false) - 0.2) < 0.001)
+        scene.sounds = nil
+        #expect(abs(try peak(true) - 0.1) < 0.001)
+    }
+
     @Test func comparisonClockOnlyPlaysInsideSelection() {
         let range = 3.0...5.0
         #expect(SoundStudioComparison.localTime(2, window: range) == nil)

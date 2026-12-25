@@ -11,7 +11,7 @@ final class ChoiceSoundPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate
 
     deinit { for u in files.values { try? FileManager.default.removeItem(at: u) } }
 
-    func toggle(_ key: String, sound: ChatChoice.Sound, scene: Scene?, assets: URL?) {
+    func toggle(_ key: String, sound: ChatChoice.Sound, scene: Scene?, assets: URL?, world: Bool = false) {
         if active == key { stop(); return }
         stop()
         active = key
@@ -20,7 +20,8 @@ final class ChoiceSoundPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate
         preparing = true
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let result = Result {
-                try SceneMix.preview(sound.clip, in: scene, replace: sound.replace ?? [], assets: assets)
+                try SceneMix.preview(
+                    sound.clip, in: scene, replace: sound.replace ?? [], assets: assets, reusePlacedClip: world)
             }
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -62,6 +63,7 @@ struct ChoiceSoundButtons: View {
     @ObservedObject var player: ChoiceSoundPlayer
     let option: ChatChoice.Option
     let sound: ChatChoice.Sound
+    var world = false
     let scene: (String) -> Scene?
 
     var body: some View {
@@ -79,7 +81,7 @@ struct ChoiceSoundButtons: View {
     private func button(_ title: String, key: String, scene id: String?, help: String) -> some View {
         let on = player.active == key
         return Button {
-            player.toggle(key, sound: sound, scene: id.flatMap(scene), assets: doc.assets)
+            player.toggle(key, sound: sound, scene: id.flatMap(scene), assets: doc.assets, world: world)
         } label: {
             HStack(spacing: 4) {
                 if on && player.preparing {

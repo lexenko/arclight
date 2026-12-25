@@ -372,6 +372,13 @@ public struct ChatChoice: Codable, Equatable, Sendable {
                 }.joined(separator: " and ")
                 + "."
         }
+        if stage == .world, picked.isEmpty {
+            // A fresh session also needs to know which ideas were already offered.
+            let prior = options.map { [$0.title, $0.note].compactMap { $0 }.joined(separator: " — ") }
+            if let data = try? JSONEncoder().encode(prior) {
+                s += " Earlier options (unselected, context only): " + String(decoding: data, as: UTF8.self)
+            }
+        }
         if stage == .world, !picked.isEmpty {
             s += " " + Prompt.text("Runtime/Orchestration/world-selection")
         }
