@@ -6,6 +6,20 @@ import Testing
 @testable import ArclightMCP
 
 @Suite(.serialized) struct DirectorReviewTests {
+    @Test func musicDirectionOverridesGenreAndYieldsToTheCurrentRequest() {
+        let essay = "Create a philosophical essay opening."
+        let ambient = BriefPromise.extract(userTurns: [essay], musicPreference: .effects)
+        #expect(!ambient.expectsMusic && ambient.explicitSilence)
+        #expect(!ambient.promises.contains { $0.kind == .music })
+        let revised = BriefPromise.extract(userTurns: [essay, "Add music"], musicPreference: .effects)
+        #expect(revised.expectsMusic && !revised.explicitSilence)
+        #expect(!revised.promises.contains { $0.kind == .silence })
+        let chart = BriefPromise.extract(userTurns: ["Animate a bar chart"], musicPreference: .score)
+        #expect(chart.expectsMusic)
+        let quiet = BriefPromise.extract(userTurns: ["Keep it scoreless"], musicPreference: .score)
+        #expect(quiet.explicitSilence && !quiet.expectsMusic)
+    }
+
     private final class Events: @unchecked Sendable {
         private let lock = NSLock()
         private var list: [ChatEvent] = []

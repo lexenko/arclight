@@ -153,7 +153,7 @@ public struct BriefAnalysis: Codable, Equatable, Sendable {
     public var summaryText: String {
         var lines = ["Register: \(register.label)"]
         lines.append(
-            "Music expectation: \(explicitSilence ? "explicit silence" : (expectsMusic ? "score expected" : "optional/restraint"))"
+            "Music expectation: \(explicitSilence ? "no music (preserve any requested sound design)" : (expectsMusic ? "score expected" : "optional/restraint"))"
         )
         if !promises.isEmpty {
             lines.append("Explicit promises:")
@@ -183,7 +183,7 @@ extension BriefPromise {
 
     public static func extract(
         userTurns: [String], pickedWorlds: [ChatChoice.Option] = [], currentAudio: AudioSceneState? = nil,
-        resolutionsByTurn: [Int: NegationResolution] = [:]
+        resolutionsByTurn: [Int: NegationResolution] = [:], musicPreference: AudioDirection.Music? = nil
     ) -> BriefAnalysis {
         let worldText = pickedWorlds.map { option in
             let tags = (option.tags ?? []).joined(separator: " ")
@@ -201,6 +201,18 @@ extension BriefPromise {
             if !promises.contains(where: { $0.kind == promise.kind && $0.ask == promise.ask }) {
                 promises.append(promise)
             }
+        }
+
+        // Project choices take precedence over genre defaults. Explicit instructions below can override them.
+        if musicPreference == .effects {
+            explicitSilence = true
+            add(
+                BriefPromise(
+                    kind: .silence, ask: "Effects only. Keep music out and preserve environmental sound.",
+                    required: true, source: "sound direction"))
+        } else if musicPreference == .score {
+            explicitMusicAsked = true
+            add(BriefPromise(kind: .music, ask: "Include a fitting score", required: true, source: "sound direction"))
         }
 
         for (index, rawTurn) in userTurns.enumerated() {
@@ -323,7 +335,7 @@ extension BriefPromise {
             }
             if let sound = world.sound {
                 refs.append("motif \(sound.clip.src)")
-                if !explicitSilence {
+                if !explicitSilence, sound.clip.role == nil || sound.clip.role == "music" {
                     explicitMusicAsked = true
                 }
             }

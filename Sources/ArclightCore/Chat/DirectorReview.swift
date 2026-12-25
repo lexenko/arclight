@@ -373,7 +373,7 @@ public enum DirectorReview {
         let textNodes = extractTextInventory(scene: scene)
         let analysis = BriefPromise.extract(
             userTurns: request.userTurns, pickedWorlds: request.pickedWorlds, currentAudio: audioState,
-            resolutionsByTurn: request.resolutionsByTurn)
+            resolutionsByTurn: request.resolutionsByTurn, musicPreference: store.project.audioDirection?.music)
 
         return Evidence(
             sceneID: scene.id,
@@ -588,7 +588,9 @@ public enum DirectorReview {
             "Runtime/Orchestration/Review/director",
             [
                 "register": evidence.analysis.register.label,
-                "audioPolicy": evidence.analysis.register.audioPolicy,
+                "audioPolicy": evidence.analysis.explicitSilence
+                    ? "No score required. Honor any requested sound design or silence."
+                    : evidence.analysis.register.audioPolicy,
                 "audioEvidence": evidence.audioEvidenceMode,
                 "brief": evidence.brief,
                 "promises": evidence.analysis.summaryText,

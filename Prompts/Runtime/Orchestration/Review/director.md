@@ -8,7 +8,7 @@ Score each check from 0 to 5, set pass true/false, and give non-empty concrete e
 - worldLighting: for essay/cinematic/conceptual demand motivated key light, falloff, depth separation, and material honesty (no flat ambient fill or pasted effects); for data/chart and clean product promo judge visual hierarchy, contrast, and craft (never demand dark trailer lighting).
 - clarity: place, tone, and premise read cleanly in the first 3 seconds without relying on captions or chat explanation.
 - avArc: compare visible action with the timing of the mix. Which event does the audience anticipate and which actually happens? A sustained mood or a deliberately late answer can be right. The sheet and measurements establish timing and levels only. Never claim to hear a timbre or infer emotional fit from a filename.
-- music: evaluate music/score arc against the register audio policy and promises. For essay/cinematic/conceptual open briefs, a scoreless cut fails unless silence was explicitly requested. For data/chart, restraint or clean pulse/silence is valid.
+- music: evaluate music/score arc against the register audio policy and promises. Use the resolved music expectation. Effects-only and environmental sound requests can carry a scene without music. For data/chart, restraint or clean pulse/silence is valid.
 - register: strict genre-register fit. Reject dark trailer drama on a clean chart or promo; reject cute literal slapstick on a serious essay.
 
 Before judging details, describe in intent evidence what changes for the viewer across the cut. In worldLighting evidence, identify how the setting and sound enable that change. If a polished image merely illustrates the prompt, name the missing connection. Respect the chosen world and brief.
