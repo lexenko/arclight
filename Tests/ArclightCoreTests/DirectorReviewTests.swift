@@ -85,6 +85,20 @@ import Testing
             brief: brief ?? userTurns.joined(separator: "\n"))
     }
 
+    @Test func unbriefedReaderCannotFillInObscuredWordsFromInventory() {
+        let evidence = makeEvidence(
+            userTurns: ["Show a brass sundial."], audioRoles: [],
+            textNodes: [.init(id: "inscription", text: "EAST MERIDIAN", start: 1, end: 4)])
+        let blind = DirectorReview.coldReadPrompt(evidence: evidence)
+        #expect(!blind.contains("EAST MERIDIAN"))
+        #expect(!blind.contains("brass sundial"))
+        let read = DirectorVerdict.ColdRead(
+            first3s: "A disc.", expectation: "A shadow moves.", textCarried: false, evidence: "2s EAST [?]")
+        let review = DirectorReview.inspectionPrompt(evidence: evidence, coldRead: read, previous: [])
+        #expect(review.contains("EAST MERIDIAN"))
+        #expect(review.contains("2s EAST [?]"))
+    }
+
     @Test func environmentalDirectionOverridesDefaultScoreUntilMusicIsRequested() {
         for words in ["ambient sound only", "diegetic sound only", "sound effects only"] {
             let brief = "Make a short cinematic story with " + words
