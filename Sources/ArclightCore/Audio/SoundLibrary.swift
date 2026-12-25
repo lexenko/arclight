@@ -174,6 +174,9 @@ public struct SoundLibrary: Sendable {
             guard let d = item.duration else { return true }
             return d >= (minSeconds ?? 0) && d <= (maxSeconds ?? .infinity)
         }
+        if source != .online, kind != .music, let exact = Self.explicitLocalItem(term), fits(exact) {
+            return [exact]
+        }
         if source != .online, kind == .music || (kind == .any && Self.words(term).contains("music")) {
             let matches = Self.ranked(Music.allCases.map(Self.musicItem).filter(fits), query: term, requireAll: true)
             if !matches.isEmpty { return Array(matches.prefix(limit)) }

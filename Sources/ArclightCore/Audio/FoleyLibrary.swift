@@ -15,17 +15,70 @@ extension SoundLibrary {
         ).subtracting(["sound", "sfx", "foley", "effect", "a", "of", "the", "on", "in", "and", "with"])
     }
 
+    struct LocalTermRule: Sendable {
+        var term: String
+        var context: Set<String>
+    }
+
+    /// Keyword senses that mislead natural-language searches in the bundled library.
+    /// A term is ignored for its recording unless the query supplies contextual
+    /// words; an exact recording id bypasses ranking entirely.
+    static let localTermRules: [String: [LocalTermRule]] = [
+        "foley-wind": [
+            LocalTermRule(
+                term: "wind",
+                context: [
+                    "camera", "film", "advance", "ratchet", "winding", "latch", "gear", "wheel", "click", "dial",
+                    "shutter", "photo", "mechanism", "mechanical",
+                ])
+        ],
+        "foley-stream": [
+            LocalTermRule(
+                term: "stream",
+                context: ["pour", "pouring", "liquid", "bottle", "glug", "glugging", "splash", "spout"])
+        ],
+        "foley-sift": [
+            LocalTermRule(
+                term: "stream",
+                context: [
+                    "sand", "dry", "grain", "granular", "powder", "dust", "sift", "grit", "particle", "pour",
+                    "pouring",
+                ])
+        ],
+        "foley-glug": [
+            LocalTermRule(
+                term: "stream",
+                context: ["pour", "pouring", "liquid", "bottle", "glug", "glugging", "glass"])
+        ],
+        "foley-fizz": [
+            LocalTermRule(
+                term: "air", context: ["jelly", "foam", "bubble", "fizz", "crackle"])
+        ],
+    ]
+
     static func ranked(_ items: [Item], query: String, requireAll: Bool) -> [Item] {
         let terms = words(query)
         guard !terms.isEmpty else { return query.isEmpty || !requireAll ? items : [] }
         let scored = items.enumerated().compactMap { index, item -> (Int, Int, Item)? in
             let title = words(item.title)
-            let matches = terms.intersection(title.union(words(item.tags.joined(separator: " ")))).count
+            var searchable = title.union(words(item.tags.joined(separator: " ")))
+            var effectiveTitle = title
+            for rule in localTermRules[item.id] ?? [] where terms.isDisjoint(with: rule.context) {
+                searchable.remove(rule.term)
+                effectiveTitle.remove(rule.term)
+            }
+            let matches = terms.intersection(searchable).count
             if requireAll && matches < terms.count { return nil }
-            let score = matches * 3 + terms.intersection(title).count
+            let score = matches * 3 + terms.intersection(effectiveTitle).count
             return (score, index, item)
         }
         return scored.sorted { a, b in a.0 == b.0 ? a.1 < b.1 : a.0 > b.0 }.map { $0.2 }
+    }
+
+    static func explicitLocalItem(_ query: String) -> Item? {
+        let id = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !id.isEmpty else { return nil }
+        return localItems.first { $0.id.lowercased() == id }
     }
 
     static func localItem(_ row: Foley.Recording) -> Item {
@@ -80,9 +133,12 @@ extension SoundLibrary {
                 "for a texture layer use sound_phrase texture on foley-pencil; real chalk needs sound_generate {purpose:\"effect\"} after dryRun preflight or a new CC0 recording"
         ),
         SoundProxyGroup(
-            terms: ["breath", "inhale", "exhale", "sigh", "whisper", "gasp"],
+            terms: [
+                "breath", "breaths", "breathe", "breathed", "breathing", "breathless", "inhale", "inhaling", "exhale",
+                "exhaling", "sigh", "sighing", "whisper", "whispering", "gasp", "gasping", "pant", "panting",
+            ],
             summary:
-                "no human breath, inhale, exhale, sigh or whisper recording in the bundled local library (the instrument voice 'breath' is a sustained flute, not a human breath)",
+                "no human breath, breathing, inhale, exhale, sigh, whisper or gasp recording in the bundled local library (the instrument voice 'breath' is a sustained flute, not a human breath)",
             proxies: [
                 SoundProxy(
                     id: "foley-air",
@@ -95,7 +151,80 @@ extension SoundLibrary {
                     note: "soft fabric pickup and coast — close airy motion, NOT breath"),
             ],
             offlineHint:
-                "sound_phrase {voice:\"breath\"} is a recorded sustained flute (1.70 s notes); synth voices choir/drone add airy noise; no recorded human breath"
+                "use sound_synth {preset:\"breath\"} — close unvoiced inhale and softer exhale (synthesized, not a recording); sound_phrase {voice:\"breath\"} is a recorded sustained flute (1.70 s notes); synth voices choir/drone add airy noise; no recorded human breath"
+        ),
+        SoundProxyGroup(
+            terms: [
+                "wind", "winds", "windy", "breeze", "breezes", "breezy", "air", "airy", "gust", "gusts", "gusty",
+                "draft", "draught",
+            ],
+            summary:
+                "no standalone wind, breeze or open-air ambience recording in the bundled local library; foley-trees is a gentle breeze in trees with faint birds, and foley-air is a brief close stick whoosh through air",
+            proxies: [
+                SoundProxy(
+                    id: "foley-trees",
+                    note:
+                        "9.0 s gentle breeze in trees with faint high bird calls — outdoor air bed with baked birds, NOT a standalone or neutral wind"
+                ),
+                SoundProxy(
+                    id: "foley-air",
+                    note: "0.52 s close stick whoosh cutting air — brief movement, NOT wind or breeze ambience"),
+            ],
+            offlineHint:
+                "use sound_synth {preset:\"wind\"} — open outdoor wind with drifting gusts, no birds (synthesized, not a recording); a real wind/breeze location recording needs sound_generate {purpose:\"ambience\"} after dryRun preflight or a new CC0 recording"
+        ),
+        SoundProxyGroup(
+            terms: [
+                "people", "person", "crowd", "crowds", "crowded", "chatter", "chattering", "murmur", "murmuring",
+                "voice", "voices", "talk", "talking", "conversation", "babble", "audience", "spectator", "spectators",
+                "laugh", "laughing", "laughter", "cheer", "cheering", "human", "humans",
+            ],
+            summary: "no human voice, chatter, people or crowd ambience recording in the bundled local library",
+            proxies: [
+                SoundProxy(
+                    id: "foley-room",
+                    note:
+                        "9.2 s office room tone with distant traffic and low hum — background room bed, NO voices or crowd"
+                ),
+                SoundProxy(
+                    id: "foley-stride",
+                    note: "3.17 s nine uneven running footfalls and sole brushes — individual steps, NOT a crowd"),
+                SoundProxy(
+                    id: "foley-cloth",
+                    note: "3.64 s close fabric rub with two swells — cloth handling, NOT people"),
+            ],
+            offlineHint:
+                "no bundled crowd or voice walla; for a single spoken line use voice_generate with engine local, or make crowd ambience with sound_generate {purpose:\"ambience\"} after dryRun preflight or a new CC0 recording"
+        ),
+        SoundProxyGroup(
+            terms: [
+                "pool", "pools", "swimming", "swim", "swimmer", "swimmers", "poolside", "plunge", "dive", "diving",
+                "stream", "streams", "river", "rivers", "creek", "brook", "brooks", "pond", "ponds", "lake", "lakes",
+                "waterfall", "waterfalls",
+            ],
+            summary:
+                "no swimming pool, poolside or natural stream/river/lake ambience recording in the bundled local library (foley-stream is a short pouring liquid take into a container, not an outdoor watercourse)",
+            proxies: [
+                SoundProxy(
+                    id: "foley-surf",
+                    note:
+                        "8.5 s single ocean wave builds, breaks and washes back — ocean surf, NOT a pool or stream"),
+                SoundProxy(
+                    id: "foley-stream",
+                    note:
+                        "2.4 s bouncing liquid stream with distinct glugs — pouring into a container, NOT a natural stream, river or pool"
+                ),
+                SoundProxy(
+                    id: "foley-drop",
+                    note:
+                        "0.34 s small water plop with rising pitch — single drop, NOT pool or stream ambience"),
+                SoundProxy(
+                    id: "foley-foam",
+                    note:
+                        "1.23 s close cluster of soft wet bubbles dispersing — wet texture, NOT pool water"),
+            ],
+            offlineHint:
+                "for an offline synthetic water bed try sound_synth {preset:\"rain\"} (indoor rain, not a pool or stream); a real pool or stream ambience needs sound_generate {purpose:\"ambience\"} after dryRun preflight or a new CC0 recording"
         ),
         SoundProxyGroup(
             terms: ["resonant", "resonance", "bowl", "singing", "gong", "cymbal", "bowed", "bow"],
