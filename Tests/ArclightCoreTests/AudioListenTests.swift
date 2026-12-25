@@ -6,6 +6,47 @@ import Testing
 @testable import ArclightMCP
 
 struct AudioListenTests {
+    @Test func compareClosingLineWithoutRemovingHeldHarmony() throws {
+        var scene = Scene(id: "s", duration: 12)
+        let file = Stereo(
+            l: Array(repeating: 0.2, count: Int(3 * Stereo.rate)), r: Array(repeating: 0.1, count: Int(3 * Stereo.rate))
+        )
+        var bed = AudioRef(src: "room.wav")
+        bed.role = "music"
+        bed.id = "bed"
+        bed.offset = 7
+        var line = bed
+        line.id = "answer"
+        line.offset = 9.5
+        line.phrase = SoundPhrase(voice: "piano", notes: [[0, 50, -12], [0.7, 52, -13]])
+        var chord = line
+        chord.id = "chord"
+        chord.phrase = SoundPhrase(voice: "felt", notes: [[0, 48, -12], [0.01, 52, -13]])
+        scene.sounds = [bed, line, chord]
+        let stems = scene.sounds!.compactMap { SceneMix.stem($0, file: file, duration: scene.duration) }
+        let hint = try #require(MCPServer.endingComparison(scene, stems: stems, canListen: true))
+        #expect(hint.contains("start:5, duration:7"))
+        #expect(hint.contains("omit:[\"answer\"]"))
+        let offline = try #require(MCPServer.endingComparison(scene, stems: stems, canListen: false))
+        #expect(!offline.contains("audio_listen"))
+        #expect(MCPServer.endingComparison(scene, stems: [stems[0], stems[2]], canListen: true) == nil)
+        #expect(MCPServer.endingComparison(scene, stems: [stems[1]], canListen: true) == nil)
+        var leadIn = line
+        leadIn.offset = 8
+        leadIn.phrase = SoundPhrase(voice: "piano", bpm: 120, notes: [[3, 50, -12], [4.4, 52, -13]])
+        let delayed = try #require(SceneMix.stem(leadIn, file: file, duration: scene.duration))
+        #expect(MCPServer.endingComparison(scene, stems: [stems[0], delayed], canListen: true) == hint)
+        var reference = stems[1]
+        reference.isReference = true
+        #expect(MCPServer.endingComparison(scene, stems: [stems[0], reference], canListen: true) == nil)
+        var silent = stems[0]
+        silent.audio = Stereo(count: file.count)
+        #expect(MCPServer.endingComparison(scene, stems: [silent, stems[1]], canListen: true) == nil)
+        let copy = try MCPServer.auditionScene(scene, omitting: ["answer"])
+        #expect(copy.sounds == [bed, chord])
+        #expect(scene.sounds == [bed, line, chord])
+    }
+
     @Test func capabilityFollowsSelectedModel() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: file) }

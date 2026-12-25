@@ -84,6 +84,11 @@ extension MCPServer {
                 }
                 notes += Self.accentNotes(scene, stems: render.stems)
                 notes += Self.gestureNotes(scene, stems: render.stems)
+                if let ending = Self.endingComparison(
+                    scene, stems: render.stems, canListen: tools.contains { $0.name == "audio_listen" })
+                {
+                    notes.append(ending)
+                }
                 if let contrast = Self.materialComparison(scene) { notes.append(contrast) }
                 if let arc {
                     notes.append(
@@ -96,6 +101,60 @@ extension MCPServer {
             }
             return blocks + text(notes.joined(separator: "\n"))
         }
+    }
+
+    /// Suggest a reversible audition when a separate line starts in the closing
+    /// passage. Leave held chords, the reference track and the underlying cue alone.
+    static func endingComparison(_ scene: Scene, stems: [SceneMix.Stem], canListen: Bool) -> String? {
+        guard scene.duration >= 8, scene.duration <= 180 else { return nil }
+        let start = scene.duration - 7
+        let boundary = max(start + 1, scene.duration * 0.75)
+        var candidates = [String]()
+        var earlierScore = false
+        for stem in stems where stem.ref.role == "music" {
+            let ref = stem.ref
+            let begin = Double(stem.start) / Stereo.rate
+            let end = Double(stem.range.upperBound) / Stereo.rate
+            guard end > boundary else { continue }
+            // A phrase printed from scene zero can contain a long silent lead-in.
+            let written: [Double]
+            if let phrase = ref.phrase, ref.loop != true, ref.reverse != true,
+                (ref.rate ?? 1) == 1, (ref.pitch ?? 0) == 0, (ref.trim ?? 0) == 0
+            {
+                let unit = phrase.bpm.map { 60 / $0 } ?? 1
+                written = phrase.notes.compactMap { note in
+                    guard let beat = note.first else { return nil }
+                    let time = stem.clip.offset + beat * unit
+                    return time >= begin && time < end ? time : nil
+                }
+            } else {
+                written = []
+            }
+            let entry = written.min() ?? begin
+            if entry < boundary - 0.25 {
+                let from = max(0, Int(boundary * Stereo.rate) - stem.start)
+                if !earlierScore, from < stem.audio.count {
+                    earlierScore = (from..<stem.audio.count).contains {
+                        abs(stem.audio.l[$0]) > 0.0001 || abs(stem.audio.r[$0]) > 0.0001
+                    }
+                }
+                continue
+            }
+            guard !stem.isReference, let id = ref.id, !id.isEmpty, id.count <= 64,
+                entry >= boundary, written.contains(where: { $0 >= entry + 0.3 }),
+                stem.audio.peak > 0.0001
+            else { continue }
+            candidates.append(id)
+        }
+        guard earlierScore, !candidates.isEmpty, candidates.count <= 4,
+            let data = try? JSONEncoder().encode(candidates), let ids = String(data: data, encoding: .utf8)
+        else { return nil }
+        let comparison =
+            canListen
+            ? "If permitted, use audio_listen with picture:true, compare:true, start:\(Format.number(start)), duration:7, omit:\(ids)."
+            : "Compare mix_check from:\(Format.number(start)), picture:true with and without omit:\(ids). Measurements alone cannot judge the ending."
+        return
+            "Late musical entries over an earlier score. Does the return change the meaning or restart a finished phrase? \(comparison) Preserve intentional reprises."
     }
 
     /// Flag a sparse accent on a sustained action for a listen. Entirely
