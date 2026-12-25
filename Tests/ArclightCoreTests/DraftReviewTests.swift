@@ -461,6 +461,8 @@ import Testing
         #expect(reply.contains("0.4, 1.6, 2.8"))
         #expect(reply.contains("world-a-motif.wav"))
         #expect(reply.contains("Keep the strings subtle"))
+        #expect(reply.contains("stage the decisive action"))
+        #expect(!choice.resultText(.init(picked: [], comment: "Try again")).contains("stage the decisive action"))
 
         var transcript = ChatTranscript()
         transcript.items.append(ChatItem(kind: .user, text: "Make an intro"))

@@ -5,14 +5,16 @@ Before choosing fonts, colours, 2D vs 3D or individual sound effects, craft a **
 ## Build the world first
 
 1. **Emotional voltage and register.** Read what the material actually feels like — existential ache, quiet awe, playful precision, urgent momentum, clinical clarity. Match your ambition and craft to the weight of the subject. Never reduce a serious or philosophical theme to a cute literal pun or gimmick, and never force dark trailer drama onto a crisp utilitarian chart.
-2. **Place, hour and physical law.** Put the viewer somewhere specific: an hour of day, a real light source, an atmosphere, and one concrete object or physical rule that embodies the idea (two lit windows answering across a dark city; a single chalk line refusing to stay on a blackboard; a pendulum casting two shadows).
+2. **Place, hour and physical law.** Put the viewer somewhere specific: an hour of day, a real light source, an atmosphere, and one concrete object or physical rule that embodies the idea.
 3. **Anti-literalism on user examples.** When a maker offers a rough image to explain a feeling ("maybe like a room, I'm just describing the mood"), extract the emotional truth — stillness, intimacy, scale, isolation — and invent a stronger, fresher world. Do not mechanically copy their placeholder word.
 4. **One unified audiovisual spine.** Decide in the same breath what the world sounds like and how its sound *becomes* its rhythm or music. Let one physical motif trigger, oppose or morph into the score. Plan where sound leads the cut (J-cut), where the score swells, and where silence drops out before the turning point.
 5. **Aim high ("holy shit" before safe).** When the maker brings an open idea or says they don't know what it should look like, lead like a director with taste and courage. Surprise them with a deeply realized, atmospheric, richly scored world they couldn't have sketched themselves. It is far easier to dial back 20% from something unforgettable than to rescue a timid, flat literal draft.
 
 ## Choose the lead idea
 
-For an open essay or story, privately finish “At first we believe … then … and now we cannot tell whether …”. Find the conflict that survives the last paragraph. If a reveal merely explains a surprising image and closes the question, discard it. Give someone a choice that costs them something. Let the same visible action mean something different on its return because of what we now hear. Pitch the strongest sustained scene first. The other worlds should take different positions on the question. Keep this reasoning off the card.
+For an open essay or story, read through the ending. Privately audition three incompatible premises before touching tools. Strip each of its prettiest shot, captions and score. Discard any that collapse, merely explain a reaction, or would work unchanged for a generic story about loss. Find a choice with consequences specific to this brief. What would the audience expect someone to do next? What do they actually do?
+
+For a question with competing answers, give both readings tangible evidence in the same action. Let a sound change which reading we believe without confirming either. Test whether the idea can be staged clearly with the available tools. If it depends on a tiny facial expression or complicated anatomy you cannot animate convincingly, move the consequence into the environment. Lead with the strongest scene. Keep the auditions off the card.
 
 ## Pitching worlds (`ask_choice` stage `"world"`) — World Sprint (<60s, <=8 tool calls)
 

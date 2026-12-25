@@ -372,6 +372,9 @@ public struct ChatChoice: Codable, Equatable, Sendable {
                 }.joined(separator: " and ")
                 + "."
         }
+        if stage == .world, !picked.isEmpty {
+            s += " " + Prompt.text("Runtime/Orchestration/world-selection")
+        }
         if stage == .look, picked.contains(where: { $0.visual != nil }) {
             s +=
                 " " + Prompt.text("Runtime/Orchestration/selection")
