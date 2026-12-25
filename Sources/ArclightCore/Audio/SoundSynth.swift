@@ -4,7 +4,8 @@ public enum SoundSynth {
     public enum Preset: String, CaseIterable, Sendable {
         case whoosh, swipe, riser, reverse, impact, boom, hit, pop, click, tick, blip, beep, ding, chime, success,
             error, glitch, typing, sparkle, drop, bloop, sub, pad, bell,
-            swell, vacuum, tension, horizon, heartbeat, braam
+            swell, vacuum, tension, horizon, heartbeat, braam,
+            chalk, slate, breath, bowl, wind, rain, night, clockwork, thunder
 
         public var about: String {
             switch self {
@@ -41,6 +42,15 @@ public enum SoundSynth {
             case .horizon: return "vast deep resonant fifth and airy halo for awe, night skies or distance (3–12 s)"
             case .heartbeat: return "muffled intimate double pulse with low interior resonance (1.5–4 s)"
             case .braam: return "deep cinematic brass-sub resonance with dark harmonics and controlled tail (2–5 s)"
+            case .chalk: return "single brittle chalk stroke on slate with intermittent squeaks (0.2–1 s)"
+            case .slate: return "continuous chalk or graphite rub with a dusty release (1–4 s)"
+            case .breath: return "close unvoiced inhale and softer exhale (1–6 s)"
+            case .bowl: return "bowed singing bowl with a slowly beating glassy ring (3–12 s)"
+            case .wind: return "open outdoor wind with drifting gusts, no birds (5–30 s)"
+            case .rain: return "rain heard indoors, soft patter and individual drops on glass (5–30 s)"
+            case .night: return "still interior room tone with low architectural resonance (5–30 s)"
+            case .clockwork: return "mechanical escapement, alternating tick and tock over fine gear whir (1–10 s)"
+            case .thunder: return "distant rolling thunder with receding reflections (3–10 s)"
             }
         }
 
@@ -76,6 +86,13 @@ public enum SoundSynth {
             case .horizon: return 6
             case .heartbeat: return 2.4
             case .braam: return 3
+            case .chalk: return 0.55
+            case .slate: return 2
+            case .breath: return 3.5
+            case .bowl: return 6
+            case .wind, .rain, .night: return 10
+            case .clockwork: return 4
+            case .thunder: return 6
             }
         }
     }

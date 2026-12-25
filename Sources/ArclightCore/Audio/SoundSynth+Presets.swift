@@ -62,6 +62,14 @@ extension SoundSynth {
         case .horizon: renderHorizon(into: &c)
         case .heartbeat: renderHeartbeat(into: &c)
         case .braam: renderBraam(into: &c)
+        case .chalk, .slate: renderStroke(chalk: p == .chalk, into: &c)
+        case .breath: renderBreath(into: &c)
+        case .bowl: renderBowl(into: &c)
+        case .wind: renderWind(into: &c)
+        case .rain: renderRain(into: &c)
+        case .night: renderNight(into: &c)
+        case .clockwork: renderClockwork(into: &c)
+        case .thunder: renderThunder(into: &c)
         }
     }
 
@@ -100,8 +108,25 @@ extension SoundSynth {
         }
     }
 
+    // A quiet parallel pair of harmonics of the octave above the bass. Raise deeper
+    // fundamentals by another octave as needed, keeping the pair phase-locked through slides.
+    private struct BassHarmonics {
+        let radians: Double
+
+        init(_ fundamental: Double) {
+            let octave = max(1, exp2(ceil(log2(90 / fundamental))))
+            radians = 2 * .pi * octave
+        }
+
+        func sample(_ phase: Double) -> Double {
+            let angle = radians * phase
+            return sin(2 * angle) + 0.5 * sin(3 * angle)
+        }
+    }
+
     private static func renderImpact(_ p: Preset, into c: inout RenderContext) {
         let big = p != .hit
+        let harmonics = BassHarmonics(28 * c.k)
         var ph = 0.0
         var f = SVF(), f2 = SVF()
         f2.cutoff(900 * c.k, sr: c.sr, q: 0.9)
@@ -113,11 +138,13 @@ extension SoundSynth {
                     ? 28 + 70 * exp(-tt * 6) : p == .impact ? 40 + 120 * exp(-tt * 14) : 70 + 180 * exp(-tt * 30))
                 * c.k
             ph += freq / c.sr
-            let body = sin(2 * .pi * ph) * exp(-tt * decay)
+            let env = exp(-tt * decay)
+            let body = sin(2 * .pi * ph) * env
             f.cutoff((big ? 2500 : 4000) * c.k, sr: c.sr, q: 0.8)
             let crack = f.low(c.rng.noise()) * exp(-tt * (big ? 25 : 60)) * (big ? 0.9 : 0.6)
             let tail = big ? f2.band(c.rng.noise()) * 0.12 * exp(-tt * 2.5) : 0
-            c.out[i] = Float(tanh((body * 1.3 + crack + tail) * 1.4))
+            let bass = p == .boom ? 0.14 * env * min(1, tt / 0.18) * harmonics.sample(ph) : 0
+            c.out[i] = Float(tanh((body * 1.3 + crack + tail) * 1.4) + bass)
         }
     }
 
@@ -263,12 +290,14 @@ extension SoundSynth {
     }
 
     private static func renderSub(into c: inout RenderContext) {
+        let harmonics = BassHarmonics(48 * c.k)
         let vary = c.variation()
         var ph = 0.0
         for i in 0..<c.n {
             let x = c.u(i)
             ph += (48 + 22 * exp(-x * 10)) * c.k * vary.detune / c.sr
-            c.out[i] = Float(tanh(sin(2 * .pi * ph) * 1.4) * min(1, c.t(i) / 0.012) * pow(1 - x, 2))
+            let body = tanh(sin(2 * .pi * ph) * 1.4) + 0.085 * harmonics.sample(ph)
+            c.out[i] = Float(body * min(1, c.t(i) / 0.012) * pow(1 - x, 2))
         }
     }
 
@@ -399,33 +428,38 @@ extension SoundSynth {
 
     private static func renderHeartbeat(into c: inout RenderContext) {
         let vary = c.variation()
-        let beats: [(Double, Double, Double)] = [
-            (0.06, 1.0, 56.0), (0.34, 0.62, 46.0),
-            (1.26, 0.96, 56.0), (1.54, 0.58, 46.0),
-        ]
-        var flt = SVF()
-        flt.cutoff(135 * c.k, sr: c.sr, q: 0.9)
-        for beat in beats where beat.0 < c.duration - 0.1 {
-            let start = Int(beat.0 * c.sr)
-            var ph = 0.0
-            for i in start..<c.n {
-                let dt = c.t(i - start)
-                if dt > 0.45 { break }
-                let freq = (beat.2 + 34 * exp(-dt * 24)) * c.k * vary.detune
-                ph += freq / c.sr
-                let env = min(1, dt / 0.012) * exp(-dt * 11.5 * vary.decay)
-                let body = sin(2 * .pi * ph) + 0.35 * sin(4 * .pi * ph)
-                c.out[i] += Float(body * beat.1 * env)
+        // Keep the original 50 bpm. Only start another pair when both attacks fit.
+        let spacing = min(0.28, c.duration * 0.5)
+        let lead = min(0.06, c.duration * 0.1)
+        let period = Int(1.2 * c.sr)
+        let pairLength = Int((lead + spacing + 0.1) * c.sr)
+        for pair in stride(from: 0, through: max(0, c.n - pairLength), by: period) {
+            let strength = 1 + 0.04 * c.rng.noise()
+            for (offset, gain, hz) in [(lead, 1.0, 56.0), (lead + spacing, 0.62, 46.0)] {
+                let start = pair + Int(offset * c.sr)
+                let base = hz * c.k * vary.detune
+                let harmonics = BassHarmonics(base)
+                var ph = 0.0, flt = SVF()
+                flt.cutoff(135 * c.k, sr: c.sr, q: 0.9)
+                for i in start..<min(c.n, start + Int(0.45 * c.sr)) {
+                    let dt = c.t(i - start)
+                    ph += (base + 34 * exp(-dt * 24) * c.k * vary.detune) / c.sr
+                    let env = min(1, dt / 0.012) * exp(-dt * 11.5 * vary.decay) * min(1, (0.45 - dt) / 0.025)
+                    let body = sin(2 * .pi * ph) + 0.35 * sin(4 * .pi * ph)
+                    let pulse = flt.low(body * env) + 0.12 * harmonics.sample(ph) * env
+                    c.out[i] += Float(pulse * gain * strength)
+                }
             }
         }
         for i in 0..<c.n {
-            c.out[i] = Float(tanh(flt.low(Double(c.out[i])) * 1.6))
+            c.out[i] = tanh(c.out[i] * 1.6)
         }
     }
 
     private static func renderBraam(into c: inout RenderContext) {
         let vary = c.variation()
         let base = 46.25 * c.k * vary.detune
+        let harmonics = BassHarmonics(base)
         let detunes = [0.996, 1.0, 1.0045, 2.002]
         var phases = [Double](repeating: 0, count: detunes.count)
         var flt = SVF()
@@ -443,7 +477,7 @@ extension SoundSynth {
                 phases[j] += dt
                 v += blSaw(phases[j], dt) * (j == 3 ? 0.38 : 0.72)
             }
-            let sub = sin(2 * .pi * phases[1]) * 0.9
+            let sub = sin(2 * .pi * phases[1]) * 0.9 - 0.045 * harmonics.sample(phases[1])
             let grit = c.rng.noise() * exp(-tt * 9.0) * 0.14
             c.out[i] = Float(tanh((flt.low(v + grit) * 0.75 + sub * 0.55) * 1.55) * env)
         }
