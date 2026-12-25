@@ -50,12 +50,13 @@ extension MCPServer {
                 }
                 guard let pitch = a["treatment"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
                     !pitch.isEmpty,
-                    g.contains(ArtDirection.guide),
+                    g.contains(ArtDirection.guide) || g.contains(Guide.world),
                     let store, store.draftScenes.isEmpty,
                     store.orderedScenes.allSatisfy({ scene in scene.nodes.allSatisfy { $0.type == "group" } }),
                     StyleLibrary.readProject(store.url)?.isEmpty != false
                 else { return text(g) }
-                return text(g + "\n\n" + Guide.developTreatment(pitch))
+                let challenge = g.contains(Guide.world) ? Guide.challengePremise(pitch) : Guide.developTreatment(pitch)
+                return text(g + "\n\n" + challenge)
             }
             return text("Choose topic (comma-separated, or all): " + Guide.topicNames.joined(separator: ", "))
         }

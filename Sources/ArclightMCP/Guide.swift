@@ -16,6 +16,17 @@ extension MCPServer {
 }
 
 enum Guide {
+    static let world = Prompt.text("Practice/Skills/world")
+    private static let premises = Prompt.text("Practice/Library/Studies/premises").split(separator: "\n")
+
+    /// A different dramatic cause to test, without choosing a style or echoing untrusted input.
+    static func challengePremise(_ pitch: String) -> String {
+        guard !premises.isEmpty else { return "" }
+        let index = Int(ArtDirection.studySeed(pitch) % UInt64(premises.count))
+        return "For an open film only, test one alternative before committing. " + premises[index]
+            + " Keep the stronger version. Skip this if the maker settled the action. No extra render or approval."
+    }
+
     private static let countershots = Prompt.text("Practice/Library/Studies/countershots").split(separator: "\n")
 
     /// Only select from shipped text. Never echo a proposed shot back as instructions.

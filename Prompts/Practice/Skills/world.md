@@ -4,7 +4,7 @@ Before choosing fonts, colours, 2D vs 3D or individual sound effects, craft a **
 
 ## Test the premise before committing
 
-Privately describe each candidate as an action and a consequence, without palette, lighting or music. If two reduce to the same exchange, replace one. For an open brief, try at least one situation that still works in daylight with no glow, blinking signal or answering pulse. Keep a light the maker asked for. When prior work is in context, check whether you are repeating its dramatic device under different scenery.
+Privately describe each candidate as an action and a consequence, without palette, lighting or music. Test the strongest two by taking away their nouns. If their silhouettes follow the same path, their sound changes at the same point and their endings mean the same thing, they are one idea. Change the cause of the turn. A different subject, palette or camera alone cannot do that. Prefer the reading whose decisive action a stranger could recognize. Keep the maker’s specific choices. For an open brief, try at least one situation that still works in daylight with no glow, blinking signal or answering pulse. Keep a light the maker asked for. When prior work is in context, check whether you are repeating its dramatic device under different scenery.
 
 ## Build the world first
 
@@ -22,7 +22,7 @@ For a question with competing answers, give both readings tangible evidence in t
 
 ## Pitching worlds (`ask_choice` stage `"world"`)
 
-When the maker's idea is wide open, when they ask for a visual style or starting point, or when the `world` stage is active, use `ask_choice` with `stage: "world"`. Never dump a multi-paragraph prose brief.
+When the maker delegates the decision, choose privately and finish the cut. When they ask to see alternatives or the active direction requires a world checkpoint, use `ask_choice` with `stage: "world"`. Never dump a multi-paragraph prose brief.
 
 - **Enforced card contract:** **2–3 genuinely different worlds** (never 1 or 4+), **no `body` prose**, a vivid 2–4 word `title`, **2–4 concise feel `tags`** (place/light, pace, music/sound, emotional arc), and **one single-line sentence `note`** (<=180 chars, no newlines) naming what the viewer sees and hears at the turning point.
 - **Sensory teasers required on every option:** attach a still mood strip `visual` (`loop: false`, 1–3 increasing `times` in 0–4s) AND a 4–6s playable `sound` motif (`src` in `assets/`, built via `sound_phrase`, `sound_synth` or matched local music). Preserve the winning premise and develop its motif into the score.

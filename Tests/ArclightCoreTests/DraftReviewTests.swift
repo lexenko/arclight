@@ -239,6 +239,13 @@ import Testing
         #expect(try ask("direction", "   ") == Guide.direction)
         #expect(try ask("symbols", "Something") == Guide.topic("symbols"))
         let pitch = "A tired porter walks through an empty station."
+        let challenge = Guide.challengePremise(pitch)
+        #expect(challenge.contains("test one alternative"))
+        #expect(!challenge.contains(pitch))
+        #expect(try ask("world", pitch) == Guide.world + "\n\n" + challenge)
+        #expect(try ask("worlds,quickstart", pitch).hasSuffix(challenge))
+        #expect(try ask("world") == Guide.world)
+        #expect(Set((0..<64).map { Guide.challengePremise("Idea \($0)") }).count >= 4)
         let response = try ask("quickstart,storyboard", pitch)
         #expect(response.hasSuffix(Guide.developTreatment(pitch)))
         #expect(!response.contains(pitch))
@@ -253,6 +260,7 @@ import Testing
             "nodes": [["id": "title", "type": "text", "text": "Film"]],
         ])
         #expect(try ask("direction", pitch) == Guide.direction)
+        #expect(try ask("world", pitch) == Guide.world)
     }
 
     @Test func reviewRequiresEveryFullFrameOfTheCurrentRevision() throws {
