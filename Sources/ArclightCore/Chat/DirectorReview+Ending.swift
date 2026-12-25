@@ -26,7 +26,17 @@ extension DirectorReview {
             }
             return times
         }
-        let center = min(latest, max(earliest, focus.key / fps))
+        // A break and a quick return can tie. If a broad sample already shows
+        // the return, bracket the preceding break so we see all three states.
+        let latestBeat = focus.key / fps
+        var beat = latestBeat
+        if times.contains(where: { $0 >= latestBeat && $0 <= latestBeat + 0.25 }),
+            let previous = votes.filter({ $0.value == focus.value && $0.key < focus.key }).keys.max()
+        {
+            let gap = latestBeat - previous / fps
+            if gap >= 2 * pad && gap <= 0.65 { beat = previous / fps }
+        }
+        let center = min(latest, max(earliest, beat))
         let pair = [center - pad, center + pad].map { ($0 * fps).rounded() / fps }
         for t in pair where times.allSatisfy({ abs($0 - t) >= 0.05 }) {
             if times.count >= ContactSheet.maxFrames {

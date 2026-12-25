@@ -17,6 +17,19 @@ struct EndingReviewTests {
         #expect(t.count <= ContactSheet.maxFrames)
     }
 
+    @Test func tiedMarkersShowTheBreakWhenTheReturnAlreadyHasAFrame() {
+        var scene = Scene(id: "film", duration: 15)
+        scene.markers = [.init(name: "break", t: 11.7), .init(name: "return", t: 12.15)]
+        for fps in [24.0, 30, 60] {
+            let times = DirectorReview.evidenceTimes(scene: scene, fps: fps)
+            #expect(times.contains { (11.5..<11.7).contains($0) })
+            #expect(times.contains { (11.7..<12.15).contains($0) })
+            #expect(times.contains { (12.15...12.4).contains($0) })
+            #expect(times.count <= ContactSheet.maxFrames)
+            scene.markers?.reverse()
+        }
+    }
+
     @Test func samplesMatchExportedFramesIncludingPartialLastFrame() {
         for fps in [1.0, 12, 23.976, 24, 29.97, 30, 60] {
             for duration in [0.01, 0.051, 0.099, 1.21, 3.001, 3.7, 9.01, 15.0] {
