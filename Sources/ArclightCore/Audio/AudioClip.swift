@@ -12,8 +12,12 @@ public struct AudioClip: Equatable, Sendable {
     public var pan: Double
     public var duck: Double
     public var speech: [ClosedRange<Double>]
+    public var send: Double?
+    public var loop: Bool?
+    public var loopFade: Double?
 
     public static let duckAttack = 0.08, duckRelease = 0.4
+    public static let defaultLoopFade = 0.35
 
     public init(_ a: AudioRef, fileDuration: Double, sceneDuration: Double, speech: [ClosedRange<Double>] = []) {
         pan = min(1, max(-1, a.pan ?? 0))
@@ -27,11 +31,24 @@ public struct AudioClip: Equatable, Sendable {
         fadeIn = max(0, a.fadeIn ?? 0)
         fadeOut = max(0, a.fadeOut ?? 0)
         length = a.length.map { max(0, $0) }
+        send = a.send.map { min(1, max(0, $0)) }
+        loop = a.loop
+        loopFade = a.loopFade.map { max(0, $0) }
     }
+
+    public var isLooped: Bool { loop == true }
+    public var effectiveLoopFade: Double { max(0, loopFade ?? Self.defaultLoopFade) }
 
     public var start: Double { offset }
     public var fadeOutStart: Double { max(audibleStart, audibleEnd - fadeOut) }
-    public var end: Double { offset + max(0, min(fileDuration - trim, length ?? .infinity)) }
+    public var end: Double {
+        if loop == true {
+            guard fileDuration - trim > 0 else { return offset }
+            if let length { return offset + length }
+            return max(offset, sceneDuration)
+        }
+        return offset + max(0, min(fileDuration - trim, length ?? .infinity))
+    }
     public var audibleEnd: Double { min(end, sceneDuration) }
     public var audibleStart: Double { max(0, start) }
 
@@ -93,6 +110,39 @@ public struct AudioClip: Equatable, Sendable {
 
     public static func gain(fromUnitY y: Double) -> Double { min(2, max(0, y * 2)) }
     public static func unitY(gain: Double) -> Double { min(1, max(0, gain / 2)) }
+
+    public static func sampleLooped(
+        _ file: Stereo, trimSamples: Int, sampleIndex k: Int, fadeSamples requestedFade: Int
+    ) -> (l: Float, r: Float) {
+        let trim = max(0, min(file.count, trimSamples))
+        let srcCount = file.count - trim
+        guard srcCount > 0, k >= 0 else { return (0, 0) }
+        let fade = min(max(0, requestedFade), srcCount / 2)
+        guard fade > 0 else {
+            let idx = trim + (k % srcCount)
+            return (file.l[idx], file.r[idx])
+        }
+        let stride = srcCount - fade
+        if k < stride {
+            let idx = trim + k
+            return (file.l[idx], file.r[idx])
+        }
+        let m = (k - stride) % stride
+        if m < fade {
+            let u = (Double(m) + 0.5) / Double(fade)
+            let angle = u * (.pi * 0.5)
+            let wOut = Float(cos(angle))
+            let wIn = Float(sin(angle))
+            let tailIdx = trim + stride + m
+            let headIdx = trim + m
+            return (
+                wOut * file.l[tailIdx] + wIn * file.l[headIdx],
+                wOut * file.r[tailIdx] + wIn * file.r[headIdx]
+            )
+        }
+        let bodyIdx = trim + m
+        return (file.l[bodyIdx], file.r[bodyIdx])
+    }
 
     public static func dB(_ g: Double) -> String {
         guard g > 0.0001 else { return "−∞ dB" }

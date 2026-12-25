@@ -153,15 +153,32 @@ public enum SoundCompareMix {
             let b = min(Int((ctxHi * Stereo.rate).rounded()), Int((clip.audibleEnd * Stereo.rate).rounded()))
             guard b > a else { continue }
             let baseIdx = Int((ctxLo * Stereo.rate).rounded())
-            for sIdx in a..<b {
-                let t = Double(sIdx) / Stereo.rate
-                let j = Int((clip.filePosition(at: t) * Stereo.rate).rounded())
-                guard j >= 0, j < file.count else { continue }
-                let outIdx = sIdx - baseIdx
-                guard outIdx >= 0, outIdx < ctxTotal else { continue }
-                let g = Float(clip.envelope(at: t)) * stemG
-                mix.l[outIdx] += file.l[j] * g * Float(pan.l)
-                mix.r[outIdx] += file.r[j] * g * Float(pan.r)
+            if clip.isLooped {
+                let trimSamples = max(0, min(file.count, Int((clip.trim * Stereo.rate).rounded())))
+                guard file.count > trimSamples else { continue }
+                let fadeSamples = Int((clip.effectiveLoopFade * Stereo.rate).rounded())
+                for sIdx in a..<b {
+                    let t = Double(sIdx) / Stereo.rate
+                    let k = max(0, Int(((t - clip.offset) * Stereo.rate).rounded()))
+                    let outIdx = sIdx - baseIdx
+                    guard outIdx >= 0, outIdx < ctxTotal else { continue }
+                    let s = AudioClip.sampleLooped(
+                        file, trimSamples: trimSamples, sampleIndex: k, fadeSamples: fadeSamples)
+                    let g = Float(clip.envelope(at: t)) * stemG
+                    mix.l[outIdx] += s.l * g * Float(pan.l)
+                    mix.r[outIdx] += s.r * g * Float(pan.r)
+                }
+            } else {
+                for sIdx in a..<b {
+                    let t = Double(sIdx) / Stereo.rate
+                    let j = Int((clip.filePosition(at: t) * Stereo.rate).rounded())
+                    guard j >= 0, j < file.count else { continue }
+                    let outIdx = sIdx - baseIdx
+                    guard outIdx >= 0, outIdx < ctxTotal else { continue }
+                    let g = Float(clip.envelope(at: t)) * stemG
+                    mix.l[outIdx] += file.l[j] * g * Float(pan.l)
+                    mix.r[outIdx] += file.r[j] * g * Float(pan.r)
+                }
             }
         }
 

@@ -37,6 +37,8 @@ public enum SceneMix {
         var missing: [String] = []
         let total = Int((scene.duration * Stereo.rate).rounded())
         var mix = Stereo(count: total)
+        let room = scene.room
+        var sendBus = room != nil ? Stereo(count: total) : nil
         // Compute speech sidechain from the persistent audible reference BEFORE solo filtering.
         let speech = SoundAudit.speechPhrases(scene, assets: assets)
         let clips = scene.resolvedAudibleClips(soloRole: soloRole)
@@ -56,7 +58,23 @@ public enum SceneMix {
                 mix.l[stem.start + i] += stem.audio.l[i]
                 mix.r[stem.start + i] += stem.audio.r[i]
             }
+            if room != nil {
+                let send = Float(RoomBus.effectiveSend(for: ref, isReference: entry.isReference))
+                if send > 0 {
+                    for i in 0..<stem.audio.count {
+                        sendBus!.l[stem.start + i] += stem.audio.l[i] * send
+                        sendBus!.r[stem.start + i] += stem.audio.r[i] * send
+                    }
+                }
+            }
             if retainStems { stems.append(stem) }
+        }
+        if let room, let sendBus {
+            let wet = RoomBus.renderReturn(sendBus, room: room)
+            for i in 0..<total {
+                mix.l[i] += wet.l[i]
+                mix.r[i] += wet.r[i]
+            }
         }
         return Rendered(stems: stems, mix: mix, missing: missing, speech: speech)
     }
@@ -74,17 +92,33 @@ public enum SceneMix {
         let b = min(total, Int((clip.audibleEnd * Stereo.rate).rounded()))
         guard b > a else { return nil }
         var out = Stereo(count: b - a)
-        let filePos = Int((clip.filePosition(at: clip.audibleStart) * Stereo.rate).rounded())
         let applyStem = abs(stemGain - 1) > 1e-9
         let stemFactor = Float(stemGain)
-        for i in 0..<(b - a) {
-            let j = filePos + i
-            guard j >= 0, j < file.count else { continue }
-            let g = Float(clip.envelope(at: Double(a + i) / Stereo.rate))
-            let l = file.l[j] * g * Float(pan.l)
-            let r = file.r[j] * g * Float(pan.r)
-            out.l[i] = applyStem ? l * stemFactor : l
-            out.r[i] = applyStem ? r * stemFactor : r
+        if clip.isLooped {
+            let trimSamples = max(0, min(file.count, Int((clip.trim * Stereo.rate).rounded())))
+            guard file.count > trimSamples else { return nil }
+            let fadeSamples = Int((clip.effectiveLoopFade * Stereo.rate).rounded())
+            let relStart = max(0, Int(((clip.audibleStart - clip.offset) * Stereo.rate).rounded()))
+            for i in 0..<(b - a) {
+                let s = AudioClip.sampleLooped(
+                    file, trimSamples: trimSamples, sampleIndex: relStart + i, fadeSamples: fadeSamples)
+                let g = Float(clip.envelope(at: Double(a + i) / Stereo.rate))
+                let l = s.l * g * Float(pan.l)
+                let r = s.r * g * Float(pan.r)
+                out.l[i] = applyStem ? l * stemFactor : l
+                out.r[i] = applyStem ? r * stemFactor : r
+            }
+        } else {
+            let filePos = Int((clip.filePosition(at: clip.audibleStart) * Stereo.rate).rounded())
+            for i in 0..<(b - a) {
+                let j = filePos + i
+                guard j >= 0, j < file.count else { continue }
+                let g = Float(clip.envelope(at: Double(a + i) / Stereo.rate))
+                let l = file.l[j] * g * Float(pan.l)
+                let r = file.r[j] * g * Float(pan.r)
+                out.l[i] = applyStem ? l * stemFactor : l
+                out.r[i] = applyStem ? r * stemFactor : r
+            }
         }
         return Stem(
             id: isRef ? "audio" : (ref.id ?? ref.src), ref: ref, clip: clip, start: a, audio: out,
@@ -198,7 +232,9 @@ extension SceneMix {
 
     static func info(_ c: AudioRef, assets: URL?) -> Double {
         let d = SceneAudio.info(SceneAudio.url(c, assets: assets))?.duration ?? 0
-        return max(0, min(d - max(0, c.trim ?? 0), c.length ?? .infinity))
+        let avail = max(0, d - max(0, c.trim ?? 0))
+        if c.loop == true, let len = c.length { return avail > 0 ? max(0, len) : 0 }
+        return max(0, min(avail, c.length ?? .infinity))
     }
 }
 

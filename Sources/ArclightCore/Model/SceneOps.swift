@@ -85,8 +85,7 @@ public enum SceneOps {
         for k in [
             "src", "offset", "trim", "length", "gain", "fadeIn", "fadeOut", "mute", "pitch", "rate", "lowpass",
             "highpass", "reverb", "space", "reverse", "pan", "duck", "role", "follow", "minimumIntensity", "eq",
-            "width",
-            "automation",
+            "width", "automation", "send", "loop", "loopFade",
         ] {
             guard let v = o[k] else { continue }
             if k == "src", v == .null { continue }
@@ -101,6 +100,10 @@ public enum SceneOps {
         if let v = obj["reverb"]?.double, !(0...1).contains(v) { throw ModelError.invalid("reverb must be 0…1") }
         if let v = obj["pan"]?.double, !(-1...1).contains(v) { throw ModelError.invalid("pan must be −1…1") }
         if let v = obj["duck"]?.double, !(0...40).contains(v) { throw ModelError.invalid("duck must be 0…40 dB") }
+        if let v = obj["send"]?.double, !(0...1).contains(v) { throw ModelError.invalid("send must be 0…1") }
+        if let v = obj["loopFade"]?.double, !(0...5).contains(v) {
+            throw ModelError.invalid("loopFade must be 0…5 seconds")
+        }
         for k in ["lowpass", "highpass"] {
             if let v = obj[k]?.double, !(20...20000).contains(v) {
                 throw ModelError.invalid("\(k) must be 20…20000 Hz")
@@ -277,6 +280,9 @@ public enum SceneOps {
                     }
                     s.stemMix = cleaned.isEmpty ? nil : cleaned
                 }
+            }
+            if let roomVal = o["room"] {
+                s.room = roomVal == .null ? nil : try roomVal.decoded(as: RoomSpace.self).validated()
             }
             if let l = o["loudness"] {
                 if let v = l.double, !(-40 ... -6).contains(v) {

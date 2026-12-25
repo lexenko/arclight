@@ -9,13 +9,44 @@ struct ChoiceVisual: View {
     var width: Double = 320
     var times: [Double]?
     var inspectText = false
+    var moodStripCycle = false
     @State private var playbackStart: Date?
+
+    struct MoodCrossfade: Equatable {
+        let current: Int
+        let next: Int
+        let blend: Double
+    }
+
+    static let moodStepDuration: Double = 0.85
+    static let moodCrossfadeDuration: Double = 0.30
+
+    static func moodCrossfade(elapsed: Double, count: Int) -> MoodCrossfade {
+        guard count > 1, elapsed.isFinite, elapsed > 0 else {
+            return MoodCrossfade(current: 0, next: 0, blend: 0)
+        }
+        let total = elapsed / moodStepDuration
+        let step = Int(floor(total))
+        let current = step % count
+        let next = (current + 1) % count
+        let frac = total - floor(total)
+        let fadeFrac = min(0.95, max(0.05, moodCrossfadeDuration / moodStepDuration))
+        let holdFrac = 1.0 - fadeFrac
+        guard frac > holdFrac else {
+            return MoodCrossfade(current: current, next: next, blend: 0)
+        }
+        let u = min(1, max(0, (frac - holdFrac) / fadeFrac))
+        let smooth = u * u * (3 - 2 * u)
+        return MoodCrossfade(current: current, next: next, blend: smooth)
+    }
 
     var body: some View {
         Group {
             if let scene = frames.scene(doc, visual.scene) {
                 let aspect = Self.aspect(doc, scene: scene)
-                if visual.loop {
+                if moodStripCycle {
+                    moodStrip(scene, aspect, stripTimes: times ?? visual.times)
+                } else if visual.loop {
                     loop(scene, aspect)
                 } else if inspectText, visual.times.count == 1, let time = visual.times.first,
                     scene.nodes.contains(where: { $0.type == "text" })
@@ -43,6 +74,56 @@ struct ChoiceVisual: View {
             } else {
                 placeholder("Draft no longer exists", Self.aspect(doc))
             }
+        }
+    }
+
+    private func moodStrip(_ scene: Scene, _ aspect: Double, stripTimes: [Double]) -> some View {
+        let effectiveTimes = stripTimes.isEmpty ? [0.0] : stripTimes
+        return Group {
+            if playing && effectiveTimes.count > 1 {
+                SwiftUI.TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !playing)) { ctx in
+                    let imgs = effectiveTimes.map { frames.image(doc, scene, $0, width) }
+                    let elapsed = max(0, playbackStart.map { ctx.date.timeIntervalSince($0) } ?? 0)
+                    let state = Self.moodCrossfade(elapsed: elapsed, count: effectiveTimes.count)
+                    let curTime = effectiveTimes[state.current]
+                    ZStack {
+                        frame(
+                            imgs[state.current], aspect,
+                            failed: frames.isFailed(scene, curTime, width),
+                            retry: { frames.retryFrame(scene, curTime, width) })
+                        if state.blend > 0.001, let nextImg = imgs[state.next] {
+                            frame(nextImg, aspect)
+                                .opacity(state.blend)
+                        }
+                    }
+                    .overlay(alignment: .bottom) {
+                        HStack(spacing: 4) {
+                            ForEach(effectiveTimes.indices, id: \.self) { idx in
+                                let active = state.blend > 0.5 ? idx == state.next : idx == state.current
+                                Circle()
+                                    .fill(active ? Color.white : Color.white.opacity(0.4))
+                                    .frame(width: 4.5, height: 4.5)
+                            }
+                        }
+                        .padding(.horizontal, 6).padding(.vertical, 3)
+                        .background(Capsule().fill(.black.opacity(0.45)))
+                        .padding(.bottom, 5)
+                        .allowsHitTesting(false)
+                    }
+                }
+            } else {
+                HStack(spacing: 3) {
+                    ForEach(Array(effectiveTimes.enumerated()), id: \.offset) { _, t in
+                        frame(
+                            frames.image(doc, scene, t, width), aspect,
+                            failed: frames.isFailed(scene, t, width),
+                            retry: { frames.retryFrame(scene, t, width) })
+                    }
+                }
+            }
+        }
+        .onChange(of: playing, initial: true) { _, isOn in
+            playbackStart = isOn ? Date() : nil
         }
     }
 

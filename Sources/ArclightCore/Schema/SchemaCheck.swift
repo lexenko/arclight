@@ -31,6 +31,8 @@ extension Schema {
         if let a = s.audio {
             if a.src.isEmpty { out.append("audio.src is empty") }
             if let g = a.gain, g < 0 || g > 4 { out.append("audio.gain must be 0…4") }
+            if let send = a.send, !send.isFinite || send < 0 || send > 1 { out.append("audio.send must be 0…1") }
+            if let lf = a.loopFade, !lf.isFinite || lf < 0 || lf > 5 { out.append("audio.loopFade must be 0…5") }
         }
         var soundIds = Set<String>()
         for (k, a) in (s.sounds ?? []).enumerated() {
@@ -38,12 +40,23 @@ extension Schema {
             if a.src.isEmpty { out.append("\(name).src is empty") }
             if let g = a.gain, g < 0 || g > 4 { out.append("\(name).gain must be 0…4") }
             if let l = a.length, l <= 0 { out.append("\(name).length must be > 0") }
+            if let send = a.send, !send.isFinite || send < 0 || send > 1 { out.append("\(name).send must be 0…1") }
+            if let lf = a.loopFade, !lf.isFinite || lf < 0 || lf > 5 { out.append("\(name).loopFade must be 0…5") }
             if let id = a.id, !soundIds.insert(id).inserted { out.append("sounds: duplicate id '\(id)'") }
         }
         if let stemMix = s.stemMix {
             for (role, mix) in stemMix.sorted(by: { $0.key < $1.key }) {
                 if let g = mix.gain, !g.isFinite || g < 0 || g > 4 {
                     out.append("stemMix.\(role).gain must be 0…4")
+                }
+            }
+        }
+        if let room = s.room {
+            for (field, value) in [
+                ("mix", room.mix), ("size", room.size), ("damping", room.damping), ("width", room.width),
+            ] {
+                if let value, !value.isFinite || value < 0 || value > 1 {
+                    out.append("room.\(field) must be 0…1")
                 }
             }
         }

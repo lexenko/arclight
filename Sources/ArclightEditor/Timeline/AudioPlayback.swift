@@ -23,6 +23,7 @@ final class AudioPlayback {
             var s = Scene(id: source.id, duration: source.duration)
             s.loudness = source.loudness
             s.stemMix = source.stemMix
+            s.room = source.room
             if let solo, let ref = solo == EditorDocument.sceneAudioId ? source.audio : source.sound(solo) {
                 let isRef = solo == EditorDocument.sceneAudioId
                 var audible = ref

@@ -111,6 +111,22 @@ extension Schema {
             Field("color", .color, "Colour on the ruler."),
         ])
 
+    private static let room = ObjectSchema(
+        "room", "Shared stereo room space bus applied across post-stem-gain stems so instruments share one room.",
+        [
+            Field(
+                "preset", .choice(RoomSpace.Preset.allCases.map(\.rawValue)),
+                "Acoustic space preset: intimate, room, chamber, hall, cathedral or exterior.", default: "room"),
+            Field("mix", zeroToOne, "Overall wet return level (0…1). Uses the preset default when omitted."),
+            Field("size", zeroToOne, "Room scale and tail length (0…1). Uses the preset default when omitted."),
+            Field(
+                "damping", zeroToOne,
+                "High-frequency wall absorption (0 bright, 1 warm/dark). Uses the preset default when omitted."),
+            Field(
+                "width", zeroToOne,
+                "Stereo spread of the room return (0 mono, 1 full stereo). Uses the preset default when omitted."),
+        ])
+
     private static let audio = ObjectSchema(
         "audio", "Reference audio (voiceover, music): plays with the scene and is mixed into exports.",
         [
@@ -153,6 +169,15 @@ extension Schema {
             Field("eq", .vector(labels: ["low", "mid", "high"], unit: "dB"), "Three band gain, −18 to +18 dB."),
             Field("width", .number(min: 0, max: 2, step: 0.05), "Stereo width, 0 mono, 1 original.", default: 1),
             Field("automation", .json, "Gain envelope [[clip seconds, multiplier 0…4], …], strictly increasing times."),
+            Field(
+                "send", zeroToOne, "Send amount (0…1) to the scene's shared room bus when room is enabled.", default: 1),
+            Field(
+                "loop", .bool,
+                "Seamlessly loop the clip with an equal-power crossfade to fill its length or the scene.",
+                default: false),
+            Field(
+                "loopFade", .number(min: 0, max: 5, step: 0.05, unit: "s"),
+                "Equal-power cos/sin crossfade duration at each loop boundary.", default: 0.35),
             Field("mute", .bool, "Leave out of exports.", default: false),
         ])
 
@@ -189,6 +214,10 @@ extension Schema {
             "stemMix", .json,
             "Persistent per-stem mix trims keyed by role (music, ambience, sfx, voice): {gain: 0…4, mute: bool}.",
             label: "Stem mix", animatable: false),
+        Field(
+            "room", .object(room),
+            "Shared stereo room bus so multiple instruments and foley sit inside one coherent physical space.",
+            label: "Room space", animatable: false),
         Field("audio", .object(audio), "Reference audio track.", animatable: false),
         Field(
             "loudness", .number(min: -40, max: -6, step: 1, unit: "LUFS"),
