@@ -86,6 +86,24 @@ struct ScorePassageTests {
         #expect(ScorePassage.burst([1.7, 1.9, 2.1, 2.25, 2.45, 7]) == 1.7)
     }
 
+    @Test func overlappingPassageClipsUseSceneAndSourceOffsets() throws {
+        let scene = scene([3, 3.2, 3.4, 3.7])
+        let half = Int(Stereo.rate / 2)
+        let on = [Float](repeating: 0.25, count: half)
+        let off = [Float](repeating: 0, count: half)
+        var ref = AudioRef(src: "a.wav")
+        ref.role = "music"
+        ref.offset = 0.5
+        let leading = try #require(SceneMix.stem(ref, file: Stereo(l: off + on + on, r: off + on + on), duration: 14))
+        ref.offset = 1.5
+        let inverse = on.map { -$0 }
+        let trailing = try #require(SceneMix.stem(ref, file: Stereo(l: inverse + off, r: inverse + on), duration: 14))
+        let mix = SceneMix.Rendered(stems: [leading, trailing], mix: Stereo(count: 0), missing: [])
+        let passage = try #require(ScorePassage.review(scene, fps: 30, rendered: mix))
+        // The second half of the first second cancels. The next half is right only.
+        #expect(passage.text.contains("score RMS dBFS -15/-18/silent"))
+    }
+
     @Test func scorelessMotionReviewsPhysicalSoundWithoutInventingMusic() throws {
         var shot = scene([0])
         shot.nodes[0].props["x"] = .keys(

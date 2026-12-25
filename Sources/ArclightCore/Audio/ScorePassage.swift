@@ -1,3 +1,4 @@
+import Accelerate
 import Foundation
 
 /// Editing evidence only. Layer entrances can be invisible, and a held chord can change character.
@@ -68,12 +69,24 @@ public struct ScorePassage: Sendable {
         // Sample the rendered signals. A region may extend well beyond its last audible gesture.
         func level(_ stems: [SceneMix.Stem], first: Int) -> Level {
             var sum = Stereo(count: Int(Stereo.rate))
+            let window = first..<(first + sum.count)
             for stem in stems {
-                let range = stem.range.clamped(to: first..<(first + sum.count))
-                for i in range {
-                    sum.l[i - first] += stem.audio.l[i - stem.start]
-                    sum.r[i - first] += stem.audio.r[i - stem.start]
+                let range = stem.range.clamped(to: window)
+                guard !range.isEmpty else { continue }
+                let source = range.lowerBound - stem.start
+                let destination = range.lowerBound - first
+                func add(_ input: [Float], to output: inout [Float]) {
+                    // The clipped range bounds both offsets. vDSP supports an in-place sum.
+                    guard source + range.count <= input.count else { return }
+                    input.withUnsafeBufferPointer { samples in
+                        output.withUnsafeMutableBufferPointer { buffer in
+                            let dst = buffer.baseAddress! + destination
+                            vDSP_vadd(samples.baseAddress! + source, 1, dst, 1, dst, 1, vDSP_Length(range.count))
+                        }
+                    }
                 }
+                add(stem.audio.l, to: &sum.l)
+                add(stem.audio.r, to: &sum.r)
             }
             return Level(sum)
         }
