@@ -86,6 +86,39 @@ struct ScorePassageTests {
         #expect(ScorePassage.burst([1.7, 1.9, 2.1, 2.25, 2.45, 7]) == 1.7)
     }
 
+    @Test func scorelessMotionReviewsPhysicalSoundWithoutInventingMusic() throws {
+        var shot = scene([0])
+        shot.nodes[0].props["x"] = .keys(
+            [0.0, 150, 30, 170].enumerated().map {
+                Keyframe(t: Double($0.offset) * 2, v: .number($0.element))
+            })
+        let signal = Stereo(
+            l: Array(repeating: 0.25, count: Int(Stereo.rate)), r: Array(repeating: 0.25, count: Int(Stereo.rate)))
+        var fx = try #require(SceneMix.stem(AudioRef(src: "hand.wav"), file: signal, duration: 14))
+        var mix = SceneMix.Rendered(stems: [fx], mix: signal, missing: [])
+        let action = try #require(ScorePassage.review(shot, fps: 30, rendered: mix))
+        #expect(action.sampleTimes.contains(2))
+        #expect(action.sampleTimes.contains(4))
+        #expect(action.text.contains("Foley RMS dBFS -12/silent"))
+        #expect(!action.text.contains("score"))
+        #expect(!action.text.contains("note start"))
+        #expect(!action.text.contains("lead phrase"))
+        fx.ref.role = "ambience"
+        mix.stems.append(fx)
+        let layered = try #require(ScorePassage.review(shot, fps: 30, rendered: mix))
+        #expect(layered.text.contains("Ambience RMS dBFS -12/silent"))
+        #expect(layered.text.contains("Foley RMS"))
+        mix.stems = [fx]
+        let air = try #require(ScorePassage.review(shot, fps: 30, rendered: mix))
+        #expect(!air.text.contains("Foley"))
+        fx.ref.role = nil
+        fx.isReference = true
+        mix.stems = [fx]
+        #expect(ScorePassage.review(shot, fps: 30, rendered: mix) == nil)
+        mix.stems = []
+        #expect(ScorePassage.review(shot, fps: 30, rendered: mix) == nil)
+    }
+
     @Test func separateScoreFromFoleyAndInspectTheRelease() throws {
         let sc = scene([3, 3.2, 3.4, 3.7, 4.1])
         var music = AudioRef(src: "a.wav")

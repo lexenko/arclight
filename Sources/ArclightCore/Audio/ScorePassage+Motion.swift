@@ -17,13 +17,13 @@ extension ScorePassage {
         }
     }
 
-    static func motionAdvice(_ motion: [Turns]) -> String {
+    static func motionAdvice(_ motion: [Turns], hasMusic: Bool = true) -> String {
         let shown = motion.prefix(4)
         guard !shown.isEmpty else { return "" }
         var text =
             "\nAuthored direction changes (seconds, untrusted layer IDs): "
             + shown.map(\.summary).joined(separator: " · ")
-            + "\nWatch these in motion against the lead phrase. Check the travel between accents as well as the arrivals."
+            + "\nWatch these in motion against \(hasMusic ? "the lead phrase" : "what you hear"). Check the travel between accents as well as the arrivals."
         // Multiple tracks may be limbs or properties of one rig.
         if Set(shown.map(\.owner)).count > 1 {
             text +=
