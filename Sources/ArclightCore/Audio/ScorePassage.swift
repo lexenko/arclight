@@ -34,7 +34,9 @@ public struct ScorePassage: Sendable {
         guard !music.isEmpty else { return nil }
         let starts = entrances(scene, fps: fps)
         guard let peak = burst(starts) else { return nil }
-        let base = min(max(0, peak - 2), scene.duration - 4)
+        // A cascade may reach its full size well after the last layer enters.
+        let span = min(6, Int(scene.duration))
+        let base = min(max(0, peak - 2), scene.duration - Double(span))
         var notes = Set<Double>()
         let recipes = music.allSatisfy {
             $0.ref.phrase?.notes.isEmpty == false && $0.ref.loop != true && $0.ref.reverse != true
@@ -81,14 +83,14 @@ public struct ScorePassage: Sendable {
                 + (recipes ? ", written note starts " + events.joined(separator: "/") : "")
                 + ", score RMS dBFS " + levels.joined(separator: "/")
         }
-        let tail = min(6, Int(scene.duration))
+        let tail = span
         let end = scene.duration - Double(tail)
         let text =
             "Passages · successive seconds, distinct layer and note start frames, score before master. Verify against picture.\n"
-            + series(base, seconds: 4) + (scene.duration - base > 4.5 ? "\n" + series(end, seconds: tail) : "")
-            + "\nCompare buildup and release with the ending. Does the phrase develop, deliberately hold back or drift? Check both directions before adding accents."
+            + series(base, seconds: span) + (end - base > 0.5 ? "\n" + series(end, seconds: tail) : "")
+            + "\nCheck through the visible peak. More notes or level can hide static harmony or a buried lead. Compare stopping at the first resolution with the full ending. What does any return add?"
         let last = (ceil(scene.duration * fps) - 1) / fps
-        let times = [-1.0, -0.25, 0.25, 0.75, 1.25, 2.0].map { delta in
+        let times = [-1.0, -0.25, 0.25, 0.75, 1.25, 2.0, 2.5, 3.0, 3.75].map { delta in
             min(last, max(0, ((peak + delta) * fps).rounded() / fps))
         }
         return ScorePassage(text: text, sampleTimes: Set(times).sorted())
