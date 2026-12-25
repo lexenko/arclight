@@ -1,0 +1,34 @@
+import Testing
+
+@testable import ArclightCore
+
+struct EndingReviewTests {
+    @Test func samplesBothSidesOfTheCollapseAndKeepsTheLastFrame() throws {
+        var node = Node(id: "surface", type: "shape", props: [:])
+        node.end = 11.7
+        var scene = Scene(id: "film", duration: 15, nodes: [node])
+        scene.markers = [.init(name: "cut", t: 11.7), .init(name: "restart", t: 12.15)]
+        let t = DirectorReview.evidenceTimes(scene: scene, fps: 30)
+        #expect(t.contains { abs($0 - 11.6) < 0.001 })
+        #expect(t.contains { abs($0 - 11.8) < 0.001 })
+        #expect(t.last == DirectorReview.sampleTimes(duration: 15, fps: 30).last)
+        #expect(t.filter { $0 <= 3 }.count >= 5)
+        #expect(t.contains { abs($0 - 12.3) < 0.001 })
+        #expect(t.count <= ContactSheet.maxFrames)
+    }
+
+    @Test func endingSamplesStayBoundedAndOrdered() {
+        for d in [0.1, 2.99, 3.1, 4.2, 8, 15, 33, 120] {
+            for fps in [1.0, 12, 23.976, 30, 60] {
+                var scene = Scene(id: "film", duration: d)
+                for markers in [[], [Marker(name: "last", t: d * 0.9)]] {
+                    scene.markers = markers
+                    let times = DirectorReview.evidenceTimes(scene: scene, fps: fps)
+                    #expect(times.count <= ContactSheet.maxFrames)
+                    #expect(times.allSatisfy { $0 >= 0 && $0 < d })
+                    #expect(zip(times, times.dropFirst()).allSatisfy { $0 < $1 })
+                }
+            }
+        }
+    }
+}

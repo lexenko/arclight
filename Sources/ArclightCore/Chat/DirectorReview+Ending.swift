@@ -1,0 +1,40 @@
+import Foundation
+
+extension DirectorReview {
+    /// Keep both sides of a late transition in the sheet, even if the final frame is black.
+    static func evidenceTimes(scene: Scene, fps: Double) -> [Double] {
+        var times = sampleTimes(duration: scene.duration, fps: fps)
+        guard fps.isFinite, fps >= 1, let last = times.last, last > 3.5 else { return times }
+        let pad = max(0.1, 2 / fps)
+        let earliest = max(3 + pad, scene.duration * 0.65)
+        let latest = last - pad - 0.1
+        guard earliest < latest else { return times }
+        let range = earliest...latest
+        let edges = scene.nodes.flatMap { [$0.start, $0.end].compactMap { $0 } }.filter(range.contains)
+        // A group leaving as another arrives is stronger evidence than a marker alone.
+        var votes: [Double: Int] = [:]
+        for edge in edges { votes[(edge * fps).rounded(), default: 0] += 1 }
+        for marker in scene.markers ?? [] where range.contains(marker.t) {
+            votes[(marker.t * fps).rounded(), default: 0] += 2
+        }
+        guard let focus = votes.max(by: { ($0.value, $0.key) < ($1.value, $1.key) }) else {
+            // A continuous shot may have no markers. Retain a frame before its final fade.
+            let t = last - min(0.65, scene.duration * 0.09)
+            if t > 3, times.count < ContactSheet.maxFrames, times.allSatisfy({ abs($0 - t) >= 0.1 }) {
+                times.insert(t, at: times.count - 1)
+            }
+            return times
+        }
+        let center = min(latest, max(earliest, focus.key / fps))
+        let pair = [center - pad, center + pad]
+        for t in pair where times.allSatisfy({ abs($0 - t) >= 0.05 }) {
+            if times.count >= ContactSheet.maxFrames {
+                // Retain the next broad sample too. A restart may only become visible there.
+                guard times.prefix(6).allSatisfy({ $0 <= 3 }) else { continue }
+                times.remove(at: 2)
+            }
+            times.append(t)
+        }
+        return times.sorted()
+    }
+}

@@ -303,7 +303,7 @@ public enum DirectorReview {
         let scene = try store.scene(sceneID)
         let renderer = try Renderer()
         let fps = scene.fps ?? store.project.fps
-        let times = sampleTimes(duration: scene.duration, fps: fps)
+        let times = evidenceTimes(scene: scene, fps: fps)
         let (w, h) = store.project.size(for: scene)
         let scale = min(1, 1024 / Double(max(w, h)))
 
