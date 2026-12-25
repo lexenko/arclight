@@ -91,12 +91,9 @@ extension MCPServer {
         case "sound_import": return "import sound \(a["sound"]?.string ?? "")"
         case "sound_sketch": return "compare two sound sketches"
         case "sound_phrase": return "score the movement"
-<<<<<<< HEAD
         case "sound_morph": return "morph sound \(a["id"]?.string ?? "")"
         case "sound_bridge": return "bridge audio across \(a["cut"]?.string ?? "cut")"
-=======
         case "sound_score": return "compile score plan '\(a["id"]?.string ?? "score")'"
->>>>>>> cdf57a0
         case "sound_synth": return "make a \(a["preset"]?.string ?? "") sound"
         case "sound_generate":
             return "generate \(a["kind"]?.string ?? "sfx") “\((a["prompt"]?.string ?? "").prefix(60))”"
