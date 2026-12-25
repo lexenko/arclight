@@ -235,7 +235,7 @@ extension MCPServer {
         Tool(
             name: "mix_check",
             description:
-                "Render and measure scene audio: post-FX LUFS/peaks, per-clip vs voice balance, speech overlap over the whole clip, clipping/buried/click issues, levels before and after mastering. Optional arc verifies promised music, declared quiet turns and foreground masking risk on rendered PCM. One scene: full report. scenes:[ids] or [\"*\"]: compact failure-only batch plus cross-scene continuity (full:true for full reports). Run on the assembled mix and after corrections. picture:true aligns frames and sound envelopes. omit compares a temporary mute (single scene).",
+                "Render and measure scene audio: post-FX LUFS/peaks, per-clip vs voice balance, speech overlap over the whole clip, clipping/buried/click issues, levels before and after mastering. Optional arc verifies promised music, declared quiet turns and foreground masking risk on rendered PCM. Optional sync:{times:[scene seconds], ids:[audible clip ids], toleranceMs?} measures one-to-one transient attacks in the isolated rendered audio of only those clips (offsets, trims and loop placement included) against exact visual contacts, reporting signed attack minus contact ms, unmatched contacts and extra attacks around the contact series (tolerance plus 0.5s context margin); positive ms means late. It ignores other clips and does not judge ambient sound. See docs/sync-check.md. One scene: full report. scenes:[ids] or [\"*\"]: compact failure-only batch plus cross-scene continuity (full:true for full reports). Run on the assembled mix and after corrections. picture:true aligns frames and sound envelopes. omit compares a temporary mute (single scene).",
             schema: schema(
                 [
                     "scene": prop("string"),
@@ -255,6 +255,10 @@ extension MCPServer {
                         "object",
                         "Optional dramatic intent: {music:\"score\"|\"none\", required:[{role,from,to,minActive}], turns:[{marker?,from,to,quiet:\"all\"|\"music\",depthDB}], foreground:[{id,from,to}]}. minActive is the fraction of the interval audible, 0…1 (default 0.6)."
                     ),
+                    "sync": prop(
+                        "object",
+                        "Optional measured sync on one scene: {times:[exact visual contact times in scene seconds, strictly increasing], ids:[audible clip ids], toleranceMs?:1…500 (default 65)}. Isolates only those rendered clips (offsets/trims/loops included), detects transient attacks, matches contacts one-to-one, reports signed attack minus contact ms (+ = late), unmatched contacts and extra attacks in the relevant window [first−max(tolerance,0.5s), last+max(tolerance,0.5s)]. Cannot be combined with joined, scenes or omit."
+                    ),
                 ]),
             readOnly: true
         ) { [unowned self] a in
@@ -263,7 +267,14 @@ extension MCPServer {
                 guard let value = a["arc"], value != .null else { return nil }
                 return try SoundArc(json: value)
             }()
+            let sync: SoundSync? = try {
+                guard let value = a["sync"], value != .null else { return nil }
+                return try SoundSync(json: value)
+            }()
             if a["joined"]?.bool == true {
+                guard sync == nil else {
+                    throw ToolError("sync needs a single scene and cannot be combined with joined")
+                }
                 guard a.keys.allSatisfy({ $0 == "joined" || $0 == "arc" }) else {
                     throw ToolError("Use joined (with optional arc) alone for the full timeline")
                 }
@@ -296,13 +307,22 @@ extension MCPServer {
                     throw ToolError("image, picture and omit need a single scene")
                 }
                 guard arc == nil else { throw ToolError("arc needs a single scene or joined:true") }
+                guard sync == nil else {
+                    throw ToolError("sync needs a single scene and cannot be combined with scenes")
+                }
                 return try mixCheckBatch(list, a: a, store: s)
+            }
+            if sync != nil, a["omit"] != nil {
+                throw ToolError("sync cannot be combined with omit; select audible clips in sync.ids instead")
             }
             let scene = try Self.auditionScene(s.scene(try a.str("scene")), omitting: a["omit"])
             let from = max(0, a["from"]?.double ?? 0)
             let to = min(scene.duration, a["to"]?.double ?? scene.duration)
             guard to > from else { throw ToolError("'to' must be after 'from'") }
             let rendered = SceneMix.render(scene, assets: s.assetsURL)
+            let syncReport: SoundSyncReport? = try sync.map {
+                try SoundSyncMeasure.evaluate($0, scene: scene, rendered: rendered, assets: s.assetsURL)
+            }
             let context = a["omit"] == nil ? "" : "Temporary mute comparison. "
             guard !rendered.stems.isEmpty else {
                 var message =
@@ -366,6 +386,7 @@ extension MCPServer {
                 output +=
                     "\n" + SoundArcCritic.evaluate(arc: arc, scene: scene, rendered: rendered, assets: s.assetsURL).text
             }
+            if let syncReport { output += "\n" + syncReport.text }
             return blocks + text(output)
         }
     }
