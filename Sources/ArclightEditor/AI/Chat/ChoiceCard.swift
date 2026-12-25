@@ -360,10 +360,10 @@ struct ChoiceCard: View {
                 HStack(spacing: 5) {
                     if preparing {
                         ProgressView().controlSize(.mini)
-                    } else if active {
-                        Image(systemName: "stop.fill").font(.system(size: 8.5, weight: .bold))
+                    } else {
+                        Image(systemName: active ? "stop.fill" : "play.fill").font(.system(size: 8.5, weight: .bold))
                     }
-                    Text(active ? (preparing ? "Preparing…" : "Stop feel") : "▶ Play 5s feel")
+                    Text(active ? (preparing ? "Preparing…" : "Stop") : "Preview world")
                         .font(UI.small.weight(.semibold))
                 }
                 .padding(.horizontal, 10).padding(.vertical, 4.5)
@@ -374,7 +374,7 @@ struct ChoiceCard: View {
             .buttonStyle(.plain).cursor(.pointingHand)
             .help("Play this world's sound motif while crossfading its mood frames")
 
-            ChoiceSoundButtons(doc: doc, player: sounds, option: option, sound: sound) { frames.scene(doc, $0) }
+            Spacer(minLength: 0)
         }
     }
 

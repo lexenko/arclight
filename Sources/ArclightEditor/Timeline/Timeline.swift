@@ -95,12 +95,13 @@ struct TimelineView: View {
             TransportBar(doc: doc, isSoundStudio: isStudio)
             Hairline()
             GeometryReader { geo in
-                let trackW = max(geo.size.width - TL.nameW - 1, 50)
+                let names = isStudio ? min(TL.nameW, max(204, geo.size.width * 0.31)) : TL.nameW
+                let trackW = max(geo.size.width - names - 1, 50)
                 let viewH = max(geo.size.height - TL.rulerH - 1, 60)
                 VStack(spacing: 0) {
                     HStack(spacing: 0) {
                         if isStudio {
-                            SoundStudioTrackListHeader(doc: doc)
+                            SoundStudioTrackListHeader(width: names, doc: doc)
                         } else {
                             LayerListHeader(doc: doc)
                         }
@@ -110,7 +111,7 @@ struct TimelineView: View {
                     .frame(height: TL.rulerH)
                     Hairline()
                     if isStudio {
-                        soundStudioTracks(trackW: trackW, viewH: viewH)
+                        soundStudioTracks(trackW: trackW, viewH: viewH, names: names)
                     } else {
                         motionTracks(trackW: trackW, viewH: viewH)
                     }
@@ -124,7 +125,7 @@ struct TimelineView: View {
                 .onDisappear { scroll.detach() }
                 .onChange(of: geo.frame(in: .global), initial: true) { _, f in
                     scroll.region = f
-                    scroll.trackX = f.minX + TL.nameW + 1
+                    scroll.trackX = f.minX + names + 1
                     scroll.trackW = trackW
                 }
             }
@@ -132,12 +133,12 @@ struct TimelineView: View {
         .background(UI.panel)
     }
 
-    private func soundStudioTracks(trackW: CGFloat, viewH: CGFloat) -> some View {
+    private func soundStudioTracks(trackW: CGFloat, viewH: CGFloat, names: CGFloat) -> some View {
         let layout = doc.soundStemLayout(includeReference: true)
         return ScrollView(.vertical) {
             HStack(alignment: .top, spacing: 0) {
                 SoundStemHeaderColumn(doc: doc, layout: layout)
-                    .frame(width: TL.nameW, alignment: .top)
+                    .frame(width: names, alignment: .top)
                 Hairline(vertical: true)
                 SoundStemTracksView(doc: doc, layout: layout, width: trackW)
             }
@@ -203,6 +204,7 @@ struct TimelineView: View {
 }
 
 private struct SoundStudioTrackListHeader: View {
+    let width: CGFloat
     let doc: EditorDocument
 
     var body: some View {
@@ -233,7 +235,7 @@ private struct SoundStudioTrackListHeader: View {
             .help("Import audio into a stem")
         }
         .padding(.leading, 12).padding(.trailing, 6)
-        .frame(width: TL.nameW, height: TL.rulerH)
+        .frame(width: width, height: TL.rulerH)
         .background(UI.panel)
     }
 }

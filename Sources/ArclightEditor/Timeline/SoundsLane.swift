@@ -600,8 +600,12 @@ struct SoundStemTracksView: View {
                         with: .color(UI.border.opacity(0.85)))
                 }
                 if row.placements.isEmpty {
+                    let room = min(size.width, map.x(doc.scene.duration))
+                    guard room > 92 else { continue }
+                    let action = "Add " + row.role.title.lowercased()
+                    let hint = room > 265 ? action + " · Shift-drag to mark AI range" : action
                     ctx.draw(
-                        Text("Drop or import \(row.role.title.lowercased()) · Shift-drag to mark AI range")
+                        Text(hint)
                             .font(.system(size: 10)).foregroundColor(UI.faint.opacity(0.75)),
                         at: CGPoint(x: 12, y: rowRect.midY), anchor: .leading)
                 }

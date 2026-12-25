@@ -156,6 +156,8 @@ public enum EditorSnapshot {
                 Pref.store.set(v, forKey: key)
             } else if it.hasPrefix("switching:"), let ws = Workspace(rawValue: String(it.dropFirst(10))) {
                 doc.switching = ws
+            } else if it == "sound-studio" {
+                doc.setSoundStudioActive(true)
             } else if it == "ai" {
                 openAI = true
             } else if it.hasPrefix("ai:") {
