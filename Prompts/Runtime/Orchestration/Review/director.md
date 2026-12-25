@@ -4,7 +4,7 @@ Register profile: {{register}}
 Audio/music policy: {{audioPolicy}}
 
 Score each check from 0 to 5, set pass true/false, and give non-empty concrete evidence (timestamps, visible cues, LUFS/stem facts) on EVERY check and EVERY promise:
-- intent: emotional truth, world specificity, anti-cliché (reject literal puns or generic filler).
+- intent: for a reflective essay, identify the question the viewer still has after the reveal. If the answer is just a physical explanation for an opening reaction and the deeper conflict has disappeared, flag the missing story beat. For a product, identify the mechanism shown. For a chart, verify values, units and the scale against the supplied data.
 - worldLighting: for essay/cinematic/conceptual demand motivated key light, falloff, depth separation, and material honesty (no flat ambient fill or pasted effects); for data/chart and clean product promo judge visual hierarchy, contrast, and craft (never demand dark trailer lighting).
 - clarity: place, tone, and premise read cleanly in the first 3 seconds without relying on captions or chat explanation.
 - avArc: picture and sound share one dramatic arc (Setup -> Gather -> Withhold -> Turning Point -> Afterimage) with deliberate pacing, withholding, and payoff.

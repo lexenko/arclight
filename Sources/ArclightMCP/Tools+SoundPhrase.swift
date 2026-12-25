@@ -3,10 +3,17 @@ import ArclightPrompts
 import Foundation
 
 extension MCPServer {
+    private static let recordedRanges = Dictionary(grouping: InstrumentTake.all, by: \.voice)
+        .compactMap { voice, takes -> String? in
+            let roots = takes.map(\.midi)
+            guard let low = roots.min(), let high = roots.max(), high > 0 else { return nil }
+            return "\(voice) \(Format.number(low))…\(Format.number(high))"
+        }.sorted().joined(separator: ", ")
+
     static let performanceFields: [String: JSONValue] = [
         "voice": prop(
             "string",
-            "Sustained MIDI (arbitrary gate): strings, brass, drone, organ, choir, felt. Recorded MIDI: bass, bassoon, bell, bloom, breath, bubble, cello, clarinet, flute, harp, keys, marimba, piano, pizz, pluck, pulse. Relative semitones: thud, snap, wood, log, kick, snare, shaker or a local foley- or motion- id"
+            "Sustained MIDI (arbitrary gate): strings, brass, drone, organ, choir, felt. Recorded MIDI roots (stay within ±24 semitones of a root): \(recordedRanges). Relative semitones: thud, snap, wood, log, kick, snare, shaker or a local foley- or motion- id"
         ),
         "bpm": prop("number", "If set, note times, gates, attacks and dynamics times are beats. at stays in seconds."),
         "dynamics": prop(
@@ -131,7 +138,12 @@ extension MCPServer {
                 next.sounds?[index].phrase = phrase
                 let offset = next.sounds?[index].offset ?? 0
                 let source = try phrase.sample.map { try AudioReviewPreparer.assetURL($0, store: s) }
-                let audio = try phrase.render(resolvedSample: source, available: scene.duration - offset)
+                let audio: Stereo
+                do {
+                    audio = try phrase.render(resolvedSample: source, available: scene.duration - offset)
+                } catch let error as ModelError {
+                    throw ToolError("Part '\(id)': \(error)")
+                }
                 count += audio.count
                 guard count <= 180 * Int(Stereo.rate) else {
                     throw ToolError("Split this score into smaller calls (180s total stem duration per call).")

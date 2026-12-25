@@ -70,6 +70,19 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
         return [Take(url: resolvedSample, pitch: 0, contact: slice[1] - slice[0])]
     }
 
+    private func pitchError(_ pitch: Double, note: Int, sources: [Take]) -> ModelError {
+        let label = voice ?? "sample"
+        let roots = sources.map(\.pitch)
+        let advice: String
+        if let low = roots.min(), let high = roots.max(), high > 0 {
+            advice =
+                "Recorded MIDI roots span \(Format.number(low))…\(Format.number(high)). Use a pitch within 24 semitones of a root or choose a different voice."
+        } else {
+            advice = "Use a relative shift from −24 to +24 semitones. Zero plays the original recording."
+        }
+        return .invalid("\(label) note \(note), pitch \(Format.number(pitch)) is out of range. \(advice)")
+    }
+
     /// Read just the region requested, including when sampling a long music track.
     private func load(_ url: URL) throws -> Stereo {
         guard let slice else { return try Stereo.read(url) }
@@ -157,9 +170,7 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
                 let nearest = sources.min { abs($0.pitch - row[1]) < abs($1.pitch - row[1]) }!
                 let shift = row[1] - nearest.pitch
                 guard abs(shift) <= 24 else {
-                    throw ModelError.invalid(
-                        "Pitch outside range at note \(index+1). Use MIDI for instruments, relative semitones ±24 for percussion, Foley or samples."
-                    )
+                    throw pitchError(row[1], note: index + 1, sources: sources)
                 }
             }
         }
@@ -239,9 +250,7 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
                 let take = pool[Int(seeds[index] % UInt64(pool.count))]
                 let shift = row[1] - take.pitch
                 guard abs(shift) <= 24 else {
-                    throw ModelError.invalid(
-                        "Pitch outside range at note \(index+1). Use MIDI for instruments, relative semitones ±24 for percussion, Foley or samples."
-                    )
+                    throw pitchError(row[1], note: index + 1, sources: sources)
                 }
                 let speed = pow(2, shift / 12)
                 if originals[take.url] == nil { originals[take.url] = try load(take.url) }

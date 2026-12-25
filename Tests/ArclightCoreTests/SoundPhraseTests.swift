@@ -101,6 +101,15 @@ struct SoundPhraseTests {
                 "at": 0.1,
             ]
             let two: JSONValue = ["id": "reply", "voice": "wood", "notes": [[1.1, 0, -18]]]
+            let high: JSONValue = ["id": "pixels", "voice": "pulse", "notes": [[0, 72, -23]]]
+            do {
+                _ = try tool.run(["scene": "s", "parts": [one, high]])
+                Issue.record("Unexpectedly accepted a pitch beyond the recorded range")
+            } catch {
+                let message = String(describing: error)
+                #expect(message.contains("pixels") && message.contains("pulse") && message.contains("31…45.4"))
+            }
+            #expect(try store.scene("s").rev == before.rev)
             _ = try tool.run(["scene": "s", "parts": [one, two]])
             let saved = try store.scene("s")
             #expect(saved.rev == before.rev + 1)
