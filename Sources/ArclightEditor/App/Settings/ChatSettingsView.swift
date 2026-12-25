@@ -15,6 +15,7 @@ struct ChatSettingsView: View {
     @State private var gatewayModel = ChatSettings.gatewayModel
     @State private var gatewayCatalog = VercelGatewayCatalog.cached()
     @State private var loadingGateway = false
+    @State private var directorEye = ChatSettings.directorEye
     @State private var independentReview = ChatSettings.independentReview
     @State private var codexPath = ChatSettings.codexPath
     @State private var codexModel = ChatSettings.codexModel
@@ -143,6 +144,20 @@ struct ChatSettingsView: View {
         }
         Text(
             "Codex reads the frames without the brief, then checks them against it. The artist automatically makes up to three corrections. Review pauses if rejected frames repeat. Only passing drafts reach the choice card. Each review uses a separate session with your OpenAI login, without custom CLI configuration. Extra attempts use more time and account quota."
+        )
+        .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 8) {
+            ThemedSwitch(
+                isOn: Binding(
+                    get: { directorEye },
+                    set: { active in
+                        directorEye = active
+                        ChatSettings.directorEye = active
+                    }))
+            Text("Director’s Eye").font(UI.small).foregroundStyle(UI.text)
+        }
+        Text(
+            "In Make it for me, Codex checks a new cut against your request using frames and audio measurements. It can revise the cut up to twice. Reviews and revisions use extra time and account quota."
         )
         .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
         CLIDetectRow(

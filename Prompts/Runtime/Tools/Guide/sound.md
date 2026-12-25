@@ -4,6 +4,10 @@ Plan sound and picture as one organism from the first thought. Never bolt whoosh
 
 Read audioDirection, sound_notes, the edit and existing tracks. Respect explicit silence, spots, effects-only requests and protected music or speech. When the brief is open — or when drama, atmosphere or music is requested — take full compositional responsibility for the emotional score as well as the physical world. Never leave a film scoreless with the excuse of "not biasing the viewer" or "leaving room for future narration" unless silence was asked for. Narration and external paid generation need their own mandate.
 
+## Keep a place audible across edits
+
+When one physical gesture should grow into harmony, audition sound_morph and keep its attack recognizable. Use sound_bridge for a motivated overlap across a joined scene cut. Recheck its timing after picture changes. For sources sharing a location, set scene room (preset intimate, room, chamber, hall, cathedral or exterior, mix 0–1), then adjust clip send. Keep important speech close. A seamless bed can use loop:true with loopFade in seconds and optional length. Check the seam and the room tail in the full mix, especially before intended silence.
+
 ## Read the room
 
 Treat unset preferences as open. Effects means no added music. Pulse lets the action carry rhythm. Score invites a musical line. Natural keeps a believable source, tactile brings out touch, stylized allows a new instrument. Close keeps detail near, room gives reflections a place, wide lets a gesture travel. Intensity sets the initial arrangement via scene.soundIntensity and optional parts via minimumIntensity. Keep the central action clear even at sparse. The brief and protected tracks take precedence. These choices never authorize paid work.

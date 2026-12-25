@@ -34,7 +34,7 @@ import Testing
             $0.send = 0
         }
         #expect(doc.saveNow().succeeded)
-        let saved = try project.store.scene("loops")
+        let saved = try ProjectStore(url: project.url).scene("loops")
         #expect(saved.duration == 8)
         #expect(saved.audio?.length == 3)
         #expect(saved.audio?.loop == true)

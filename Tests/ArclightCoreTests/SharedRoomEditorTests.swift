@@ -25,9 +25,9 @@ import Testing
         #expect(doc.scene.room == nil)
         doc.undo()
         #expect(doc.saveNow().succeeded)
-        #expect(try project.store.scene("studio").room == customized)
+        #expect(try ProjectStore(url: project.url).scene("studio").room == customized)
         doc.redo()
         #expect(doc.saveNow().succeeded)
-        #expect(try project.store.scene("studio").room == nil)
+        #expect(try ProjectStore(url: project.url).scene("studio").room == nil)
     }
 }
