@@ -16,14 +16,17 @@ For an open essay or story, read through the ending. Privately audition three in
 
 For a question with competing answers, give both readings tangible evidence in the same action. Let a sound change which reading we believe without confirming either. Test whether the idea can be staged clearly with the available tools. If it depends on a tiny facial expression or complicated anatomy you cannot animate convincingly, move the consequence into the environment. Lead with the strongest scene. Keep the auditions off the card.
 
-## Pitching worlds (`ask_choice` stage `"world"`) — World Sprint (<60s, <=8 tool calls)
+## Pitching worlds (`ask_choice` stage `"world"`)
 
 When the maker's idea is wide open, when they ask for a visual style or starting point, or when the `world` stage is active, run a **World Sprint** via `ask_choice` with `stage: "world"`. Never dump a multi-paragraph prose brief.
 
 - **Enforced card contract:** **2–3 genuinely different worlds** (never 1 or 4+), **no `body` prose**, a vivid 2–4 word `title`, **2–4 concise feel `tags`** (place/light, pace, music/sound, emotional arc), and **one single-line sentence `note`** (<=180 chars, no newlines) naming what the viewer sees and hears at the turning point.
-- **Sensory teasers required on every option:** attach a still mood strip `visual` (`loop: false`, 1–3 increasing `times` in 0–4s on a lightweight draft scene) AND a 4–6s playable `sound` motif (`src` in `assets/`, built via `sound_phrase`, `sound_synth` or matched local music). Carry the winning world's draft scene and motif directly into the build.
+- **Sensory teasers required on every option:** attach a still mood strip `visual` (`loop: false`, 1–3 increasing `times` in 0–4s) AND a 4–6s playable `sound` motif (`src` in `assets/`, built via `sound_phrase`, `sound_synth` or matched local music). Preserve the winning premise and develop its motif into the score.
 - **Vary fundamentally:** different metaphor, physical law and musical DNA, never palette swaps. For charts and promos, register fit dominates drama — inherit the product's design system via `read_page` before pitching worlds.
-- **Speed budget (<60s, <=8 tool calls before `ask_choice`):** build lightweight draft scenes and motifs in one pass, render each mood strip once, and pitch immediately. Skip generated-image sweeps, `audio_listen`, `review_cut`, `mix_check` and region polish until a world is chosen.
+- **World Sprint** for quick sketches, charts and straightforward motion work. Aim for under a minute. Use lightweight draft scenes, one render per mood strip and no polish passes.
+- **For an open film, reflective essay or cinematic starting point**, spend the pitch on two convincing film stills and their sound. Give each world a place someone inhabits, a source of light that makes action legible, and a choice whose consequences reach beyond one object. Compare a different scale and a different social situation. Choose the story before estimating drawing effort. Favor the most affecting scene you can stage convincingly. A diagram of a metaphor rarely communicates what it feels like to live through it.
+- Make one representative shot per world at the intended finish. Use available approved image tools for detailed artwork when useful, including one paired generation with separate crops if supported. With procedural art, build the depth, atmosphere and light into the frame. Inspect both at viewing size. Use only available permissions. Save full scene construction for the chosen direction.
+- Let us hear the place and its music together in each teaser. Give an environmental sound a dramatic role, choose instrumentation specific to the situation and let the arrangement change within the excerpt. A lone preset playing a few notes needs a dramatic reason. Keep the pitch concise.
 
 ## The 3-second clarity and finish bar
 
