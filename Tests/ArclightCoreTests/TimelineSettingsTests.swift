@@ -123,7 +123,8 @@ extension TimelineSettingsTests {
         let old = try p.store.scene("spot")
         _ = try tool.run([
             "audioDirection": [
-                "music": "effects", "character": "tactile", "space": "close", "intensity": "sparse",
+                "music": "effects", "character": "tactile", "space": "close", "perspective": "subject",
+                "intensity": "sparse",
                 "externalMusic": false,
             ]
         ])
@@ -131,6 +132,11 @@ extension TimelineSettingsTests {
         let preference = try #require(disk.project.audioDirection)
         #expect(preference.music == .effects && preference.character == .tactile)
         #expect(preference.intensity == .sparse && preference.space == .close)
+        #expect(preference.perspective == .subject)
+        #expect(server.soundBrief().contains("subject"))
+        #expect(ProjectScript.orientation(disk, scene: "spot").contains("subject"))
+        #expect(throws: (any Error).self) { _ = try tool.run(["audioDirection": ["perspective": "wrong"]]) }
+        #expect(try ProjectStore(url: p.url).project.audioDirection == preference)
         #expect(preference.externalMusic == false)
         #expect(try disk.scene("spot") == old)
         #expect(server.soundBrief().contains("tactile"))

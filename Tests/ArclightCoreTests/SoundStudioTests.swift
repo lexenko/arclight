@@ -429,6 +429,12 @@ import Testing
         try writeToneWav(
             to: box.store.assetsURL.appendingPathComponent("score.wav"), freq: 220, duration: 8, amplitude: 0.2)
 
+        var project = box.store.project
+        var direction = AudioDirection()
+        direction.perspective = .observer
+        direction.space = .close
+        project.audioDirection = direction
+        try box.store.update(project: project)
         let doc = try EditorDocument(url: box.url)
         doc.setSoundStudioActive(true)
         #expect(doc.soundStudio.active)
@@ -463,6 +469,9 @@ import Testing
 
         let match = SoundTimelinePrompt.compose(action: .matchPicture, target: target)
         #expect(match.reference.contains("scope stems=music,ambience,sfx keep=voice"))
+        #expect(match.reference.contains("space=close"))
+        #expect(match.reference.contains("perspective=observer"))
+        #expect(match.reference.contains(AudioDirection.Perspective.observer.guidance))
         #expect(match.instruction.contains("audio_listen picture:true"))
         #expect(match.instruction.contains("Keep Voice untouched"))
         doc.draftSoundTimelineAction(.matchPicture, target: target)

@@ -44,6 +44,9 @@ struct SoundDirectionEditor: View {
             option("Music", $value.music, options: AudioDirection.Music.allCases)
             option("Character", $value.character, options: AudioDirection.Character.allCases)
             option("Space", $value.space, options: AudioDirection.Space.allCases)
+            option("Listening perspective", $value.perspective, options: AudioDirection.Perspective.allCases)
+            Text(value.perspective?.guidance ?? "Let the director choose whose experience we hear.")
+                .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
             option("AI intensity", $value.intensity, options: SoundIntensity.allCases)
             TextField(
                 "Keep, avoid or leave silent…",
@@ -57,8 +60,9 @@ struct SoundDirectionEditor: View {
             Hairline()
             HStack {
                 Button("Reset choices") {
-                    value.music = nil; value.space = nil; value.character = nil; value.intensity = nil
-                }.help("Reset these four choices and keep your notes")
+                    value.perspective = nil; value.music = nil; value.space = nil; value.character = nil;
+                    value.intensity = nil
+                }.help("Reset choices and keep your notes")
                 Spacer()
                 Button("Cancel", action: close)
                 Button("Save") { save() }.buttonStyle(PillButtonStyle(primary: true))
@@ -111,6 +115,7 @@ struct SoundDirectionStrip: View {
         if let m = d.music { out.append("Music: \(m.rawValue.capitalized)") }
         if let c = d.character { out.append("Character: \(c.rawValue.capitalized)") }
         if let s = d.space { out.append("Space: \(s.rawValue.capitalized)") }
+        if let p = d.perspective { out.append("Listener: \(p.rawValue.capitalized)") }
         if let i = d.intensity { out.append("AI intensity: \(i.rawValue.capitalized)") }
         return out
     }
@@ -124,7 +129,7 @@ struct SoundDirectionStrip: View {
             .fixedSize()
 
             if summaryParts.isEmpty && (direction?.notes?.isEmpty ?? true) {
-                Text("No project direction set · Music, Character, Space & AI intensity")
+                Text("Auto · Choose music, space or whose experience we hear")
                     .font(UI.small).foregroundStyle(UI.faint).lineLimit(1).truncationMode(.tail)
             } else {
                 Text(summaryParts.joined(separator: " · "))

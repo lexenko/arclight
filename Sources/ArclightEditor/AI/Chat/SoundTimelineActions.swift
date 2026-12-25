@@ -293,6 +293,7 @@ extension EditorDocument {
             if let m = d.music { parts.append("music=\(m.rawValue)") }
             if let c = d.character { parts.append("character=\(c.rawValue)") }
             if let sp = d.space { parts.append("space=\(sp.rawValue)") }
+            if let p = d.perspective { parts.append("perspective=\(p.rawValue) (\(p.guidance))") }
             if let i = d.intensity { parts.append("aiIntensity=\(i.rawValue)") }
             return parts.isEmpty ? nil : parts.joined(separator: ", ")
         }

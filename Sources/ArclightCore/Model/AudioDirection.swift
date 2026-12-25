@@ -5,6 +5,18 @@ public struct AudioDirection: Codable, Equatable, Sendable {
     public enum Music: String, Codable, Sendable, CaseIterable { case effects, pulse, score }
     public enum Character: String, Codable, Sendable, CaseIterable { case natural, tactile, stylized }
     public enum Space: String, Codable, Sendable, CaseIterable { case close, room, wide }
+    public enum Perspective: String, Codable, Sendable, CaseIterable {
+        case subject, observer, shift
+
+        public var guidance: String {
+            switch self {
+            case .subject: "Hear what the main character notices, even in a wide shot."
+            case .observer: "Hear the scene as a bystander in the space would."
+            case .shift: "Move between the two perspectives when the story turns."
+            }
+        }
+    }
+    public var perspective: Perspective?
     public var music: Music?
     public var character: Character?
     public var space: Space?
