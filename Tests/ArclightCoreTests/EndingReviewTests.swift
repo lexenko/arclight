@@ -17,6 +17,25 @@ struct EndingReviewTests {
         #expect(t.count <= ContactSheet.maxFrames)
     }
 
+    @Test func samplesMatchExportedFramesIncludingPartialLastFrame() {
+        for fps in [1.0, 12, 23.976, 24, 29.97, 30, 60] {
+            for duration in [0.01, 0.051, 0.099, 1.21, 3.001, 3.7, 9.01, 15.0] {
+                var scene = Scene(id: "clip", duration: duration)
+                scene.markers = [.init(name: "turn", t: duration * 0.83)]
+                let times = DirectorReview.evidenceTimes(scene: scene, fps: fps)
+                let frameCount = ProjectTimeline(scenes: [scene], fps: fps).counts[0]
+                #expect(times.last == Double(frameCount - 1) / fps)
+                #expect(times.allSatisfy { abs($0 * fps - ($0 * fps).rounded()) < 1e-8 })
+                let repair = DirectorReview.repairTimes(duration: duration, fps: fps, at: duration)
+                #expect(repair.last == times.last)
+                #expect(repair.count == min(7, frameCount))
+                #expect(repair.allSatisfy { abs($0 * fps - ($0 * fps).rounded()) < 1e-8 })
+                #expect(times.count <= frameCount)
+                #expect(zip(times, times.dropFirst()).allSatisfy { $0 < $1 })
+            }
+        }
+    }
+
     @Test func endingSamplesStayBoundedAndOrdered() {
         for d in [0.1, 2.99, 3.1, 4.2, 8, 15, 33, 120] {
             for fps in [1.0, 12, 23.976, 30, 60] {

@@ -241,16 +241,17 @@ public enum DirectorReview {
 
     /// Dense opening (0–3s) plus whole-arc samples, strictly increasing and capped at ContactSheet.maxFrames (12).
     public static func sampleTimes(duration: Double, fps: Double) -> [Double] {
-        let safeDuration = max(0.05, duration.isFinite ? duration : 1)
+        let safeDuration = max(0, duration.isFinite ? duration : 1)
         let safeFPS = max(1, fps.isFinite ? fps : 30)
-        let lastFrame = max(0, safeDuration - 1 / safeFPS)
+        // Match export even when the shot ends partway through a frame.
+        let lastFrame = max(0, ceil(safeDuration * safeFPS) - 1) / safeFPS
 
         var candidates: [Double] = []
         if safeDuration <= 3.0 {
             let count = min(6, max(2, Int(ceil(safeDuration * 2))))
             for i in 0..<count {
                 let frac = Double(i) / Double(max(1, count - 1))
-                candidates.append((frac * lastFrame).rounded(places: 2))
+                candidates.append(frac * lastFrame)
             }
         } else {
             // Dense opening (0–3s) every ~0.5s.
@@ -259,22 +260,30 @@ public enum DirectorReview {
             // Whole-arc beats from 3s to ending.
             let tailFractions = [0.35, 0.50, 0.65, 0.82]
             for frac in tailFractions {
-                let t = (safeDuration * frac).rounded(places: 2)
+                let t = safeDuration * frac
                 if t > 2.95 && t < lastFrame - 0.1 {
                     candidates.append(t)
                 }
             }
-            candidates.append(lastFrame.rounded(places: 2))
+            candidates.append(lastFrame)
         }
 
         var unique: [Double] = []
         for t in candidates.sorted() {
-            let clamped = min(lastFrame, max(0, t))
-            if let prev = unique.last, abs(clamped - prev) < 0.05 { continue }
+            let clamped = min(lastFrame, max(0, (t * safeFPS).rounded() / safeFPS))
+            if let prev = unique.last, clamped == prev { continue }
             unique.append(clamped)
             if unique.count == ContactSheet.maxFrames { break }
         }
         return unique.isEmpty ? [0] : unique
+    }
+
+    static func repairTimes(duration: Double, fps: Double, at: Double) -> [Double] {
+        let last = max(0, ceil(duration * fps) - 1)
+        let step = min(max(1, 0.35 * fps), last / 6)
+        let start = min(max(0, at * fps - 2 * step), max(0, last - 6 * step))
+        let frames = (0...6).map { (start + Double($0) * step).rounded() }
+        return Set(frames).sorted().map { $0 / fps }
     }
 
     // Keep the broad samples stable for comparisons. A gesture between them can
@@ -284,10 +293,7 @@ public enum DirectorReview {
         let store = try ProjectStore(url: project)
         let scene = try store.scene(sceneID)
         let fps = max(1, scene.fps ?? store.project.fps)
-        let last = max(0, scene.duration - 1 / fps)
-        let step = min(0.35, last / 6)
-        let start = min(max(0, at - 2 * step), max(0, last - 6 * step))
-        let times = step > 0 ? (0...6).map { min(last, start + Double($0) * step) } : [0]
+        let times = repairTimes(duration: scene.duration, fps: fps, at: at)
         let (w, h) = store.project.size(for: scene)
         let sheet = try ContactSheet.render(
             renderer: Renderer(), scene: scene, project: store.project, assets: store.assetsURL,

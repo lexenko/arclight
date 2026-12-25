@@ -19,14 +19,15 @@ extension DirectorReview {
         }
         guard let focus = votes.max(by: { ($0.value, $0.key) < ($1.value, $1.key) }) else {
             // A continuous shot may have no markers. Retain a frame before its final fade.
-            let t = last - min(0.65, scene.duration * 0.09)
+            let t = ((last - min(0.65, scene.duration * 0.09)) * fps).rounded() / fps
             if t > 3, times.count < ContactSheet.maxFrames, times.allSatisfy({ abs($0 - t) >= 0.1 }) {
-                times.insert(t, at: times.count - 1)
+                times.append(t)
+                times.sort()
             }
             return times
         }
         let center = min(latest, max(earliest, focus.key / fps))
-        let pair = [center - pad, center + pad]
+        let pair = [center - pad, center + pad].map { ($0 * fps).rounded() / fps }
         for t in pair where times.allSatisfy({ abs($0 - t) >= 0.05 }) {
             if times.count >= ContactSheet.maxFrames {
                 // Retain the next broad sample too. A restart may only become visible there.
