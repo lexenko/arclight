@@ -13,7 +13,7 @@ extension MCPServer {
                     "scene": prop("string"),
                     "arc": prop(
                         "object",
-                        "Optional dramatic intent: {music:\"score\"|\"none\", required:[{role,from,to,minActive}], turns:[{marker?,from,to,quiet:\"all\"|\"music\",depthDB}], foreground:[{id,from,to}]}"
+                        "Optional dramatic intent: {music:\"score\"|\"none\", required:[{role,from,to,minActive}], turns:[{marker?,from,to,quiet:\"all\"|\"music\",depthDB}], foreground:[{id,from,to}]}. minActive is the fraction of the interval audible, 0…1 (default 0.6)."
                     ),
                 ], required: ["scene"]), readOnly: true
         ) { [unowned self] a in

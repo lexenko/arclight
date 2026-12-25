@@ -70,6 +70,16 @@ import Testing
             brief: brief ?? userTurns.joined(separator: "\n"))
     }
 
+    @Test func environmentalDirectionOverridesDefaultScoreUntilMusicIsRequested() {
+        for words in ["ambient sound only", "diegetic sound only", "sound effects only"] {
+            let brief = "Make a short cinematic story with " + words
+            let quiet = makeEvidence(userTurns: [brief], audioRoles: ["ambience"])
+            #expect(!quiet.analysis.expectsMusic)
+            let turn = makeEvidence(userTurns: [brief, "Add music"], audioRoles: ["ambience"])
+            #expect(turn.analysis.expectsMusic)
+        }
+    }
+
     @Test func musicPromiseFailsOnScorelessSceneAndExplicitSilencePasses() throws {
         // Open dramatic essay brief without music -> hard fail even if reviewer says "pass".
         let scorelessEssay = makeEvidence(

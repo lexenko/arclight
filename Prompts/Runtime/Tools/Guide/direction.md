@@ -4,10 +4,10 @@ Read project_get, style_get, script_get and existing references. Follow only ena
 
 {{artDirection}}
 
-For a film with sound, start from a single world (`guide("world")`): place, light, physical law, emotional arc and acoustic/musical voice on one shared clock. Carry one audible motif through the board, timing and final cut — its first appearance, transformation, swelling build and sudden absence before the turning point. Compare the decisive beat in silence and with a rough phrase before committing the timing. Reuse existing approvals. Stay silent only when requested.
+For a film with sound, start from a single world (`guide("world")`): place, light, physical law, emotional arc and acoustic/musical voice on one shared clock. Carry an identifying sound through the board and cut when useful. A repeated sound can stay perfectly regular while the audience’s understanding changes. Earn a swell or drop through action, point of view or expectation. Compare the decisive beat in silence and with a rough phrase before committing the timing. Reuse existing approvals. Stay silent only when requested.
 
 ## World
-Use stage `"world"` with 2–3 genuinely distinct audiovisual worlds (never palette swaps, never a wall of prose). Give each option a vivid 2–4 word `title`, 3–4 short feel `tags` (place/light, pace, music/sound, emotional arc) and one sharp sentence in `note` naming what the viewer sees and hears at the turning point. When fast and helpful, attach a 4–6s playable sonic motif (`sound`) and/or mood keyframe (`visual`) so the maker can feel each world immediately.
+Use stage `"world"` with 2–3 genuinely distinct audiovisual worlds (never palette swaps, never a wall of prose). Give each option a vivid 2–4 word `title`, 2–4 short feel `tags` (place/light, pace, music/sound, emotional arc) and one sharp sentence in `note` naming what the viewer sees and hears at the turning point. Attach both a 4–6s playable sonic motif (`sound`) and a mood keyframe (`visual`) so the maker can feel each world immediately.
 
 ## Brief
 Legacy text-only summary; prefer `world` for open creative work. If `brief` is explicitly enabled, use stage `"brief"` with no options and three short bold-labeled paragraphs in the user's language covering intent and mood, story beats, then delivery constraints.

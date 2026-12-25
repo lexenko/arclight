@@ -37,7 +37,7 @@ public enum GenreRegister: String, Codable, CaseIterable, Sendable {
         switch self {
         case .essay, .cinematic, .conceptual:
             return
-                "Open dramatic brief: expects a composed or matched music score with arc (Setup -> Gather -> Withhold -> Turning Point -> Afterimage) unless silence was explicitly requested."
+                "Open dramatic brief: expects a composed or matched music score that fits the action unless the maker asks for silence or only environmental sound."
         case .dataChart:
             return
                 "Data/chart register: restraint is the score. Clean pulse/click/tonal bed or crisp silence is valid; never demand dark orchestral drama."
@@ -382,7 +382,8 @@ extension BriefPromise {
             "silence only", "pure silence", "complete silence", "explicit silence", "intentional silence",
             "keep it scoreless", "stay scoreless", "scoreless", "no music please", "without any music",
             "no soundtrack please", "silent cut", "silent film", "silent opening", "hush only",
-            "ambience only", "foley only", "no score please",
+            "ambience only", "foley only", "no score please", "ambient sound only", "diegetic sound only",
+            "only environmental sound", "only natural sound", "sound effects only", "just the room tone",
         ]
         if let hit = silencePhrases.first(where: { lower.contains($0) }) {
             return NegationResolution(
