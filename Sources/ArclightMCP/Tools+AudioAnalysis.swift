@@ -376,7 +376,8 @@ extension MCPServer {
         }
         if let last = lastMixAudition, last.project == project, last.scene == scene.id {
             if last.rev == scene.rev {
-                return "\nLatest scene mix returned to this client at rev \(last.rev): \(last.ranges)."
+                let context = last.withPicture ? "with picture" : "audio only"
+                return "\nLatest scene mix returned to this client at rev \(last.rev): \(last.ranges) (\(context))."
             }
             return
                 "\nLast scene mix returned at rev \(last.rev), before this edit. Recheck changed moments with scope mix if permitted."

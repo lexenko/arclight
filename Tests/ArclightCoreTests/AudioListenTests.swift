@@ -245,3 +245,26 @@ extension AudioListenTests {
         }
     }
 }
+
+extension AudioListenTests {
+    @Test(.requiresMetal) func draftMixPairsPictureWithAudioUnlessOptedOut() async throws {
+        try await offPool {
+            var scene = Scene(id: "pitch", duration: 1, nodes: [Node(id: "a", type: "shape")])
+            scene.draft = true
+            let project = try TempProject("paired", scenes: [scene])
+            defer { project.remove() }
+            let server = MCPServer(projectPath: project.url.path, chat: true, audioInput: true)
+            let listen = try #require(server.tools.first { $0.name == "audio_listen" })
+            let place = try #require(server.tools.first { $0.name == "sound_import" })
+            _ = try place.run(["sound": "foley-pad", "scene": "pitch", "at": 0, "id": "touch"])
+            let paired = try listen.run(["scene": "pitch"])
+            #expect(paired.contains { $0["type"] == "image" })
+            #expect(server.lastMixAudition?.withPicture == true)
+            let alone = try listen.run(["scene": "pitch", "picture": false])
+            #expect(!alone.contains { $0["type"] == "image" })
+            #expect(alone.last?["data"] == paired.last?["data"])
+            #expect(server.lastMixAudition?.withPicture == false)
+            #expect(alone.first?["text"]?.string?.contains("Audio alone") == true)
+        }
+    }
+}

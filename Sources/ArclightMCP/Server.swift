@@ -23,7 +23,7 @@ public final class MCPServer {
     let listeningConnection = UUID()
     // Only full-scene-mix excerpts returned in this connection. The client
     // may still be unable to play them. Never treat this as a quality verdict.
-    var lastMixAudition: (project: URL, scene: String, rev: Int, ranges: String)?
+    var lastMixAudition: (project: URL, scene: String, rev: Int, ranges: String, withPicture: Bool)?
     var draftReviews: [String: DraftReview] = [:]
     var reviewedScenes: Set<String> = []
     var tools: [Tool] = []

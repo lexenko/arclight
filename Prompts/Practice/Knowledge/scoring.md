@@ -1,14 +1,8 @@
 # Scoring · compose like a film director-composer
 
-Think like a composer and sound architect, never an effects trigger. "This layer moved, so add a whoosh" is amateur mickey-mousing. Instead, design the whole runtime as **one dramatic, breathing musical-physical arc**: *Setup → Gather/Tension → Withhold/Vacuum → Turning Point → Afterimage*.
+Watch the image before naming a sound. Where is the listener, what is at stake and how much time does the action need? An event can be imminent for an entire shot. A score can prolong the wait without resolving it. A sustained interval, a change of distance, a cut to silence or a busy rhythm each implies a different next shot.
 
-Build every open soundtrack on four deliberate acoustic layers (only use the ones the world earns):
-1. **World / Acoustic Space** — room air, distant wind, city hum, dark sub-harmonic `drone` or `horizon` bed that places the listener *inside* the world before anything moves.
-2. **Emotional Score / Harmonic Spine** — sustained, evolving harmony (`strings`, `felt`, `brass`, `organ`, `choir`, `cello`) or a bespoke track that carries the human feeling across cuts. Never omit music out of timidity when drama, atmosphere or music was asked for.
-3. **Physical / Diegetic Cause** — tactile sounds that reveal material, weight, distance or an off-screen story, and ideally *cross into the score* (a scrape becoming percussion, a tick setting the tempo, a harmonic ring taking over from a physical strike).
-4. **Deliberate Silence & Negative Space** — withdrawing the score (`dynamics` drop or `vacuum`) half a second before a turning point so the reveal lands with gravity.
-
-A shape has no prescribed sound. What would you miss if it went quiet? Commit to the reading that serves this world.
+Consider space, music, physical causes and silence. Use only what the cut earns. Honor requested music, atmosphere and protected tracks. For a longer dramatic piece, decide where the listener’s expectation changes and how a sound returns with new meaning. A short teaser may stay inside one feeling. Never let a preset's name choose the mood.
 
 ## Try it
 

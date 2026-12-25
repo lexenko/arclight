@@ -4,6 +4,12 @@ Plan sound and picture as one organism from the first thought. Never bolt whoosh
 
 Read audioDirection, sound_notes, the edit and existing tracks. Respect explicit silence, spots, effects-only requests and protected music or speech. When the brief is open — or when drama, atmosphere or music is requested — take full compositional responsibility for the emotional score as well as the physical world. Never leave a film scoreless with the excuse of "not biasing the viewer" or "leaving room for future narration" unless silence was asked for. Narration and external paid generation need their own mandate.
 
+## Hear the shot
+
+For a film, still or rescore, inspect the frame before choosing an instrument. Locate our ear relative to the subject. What can reach us at this distance? What is the subject holding back? Name the most damaging wrong reading, then test for it with the actual mix. Check what a recording contains in its description or by audition. A matching word in an ID proves nothing. If no source fits, leave the event offscreen or imply it through another sound. Never call a proxy the original recording.
+
+When the maker says a sound does not belong, preserve the picture. Audition the current mix with frames if permitted. Identify the cue and the event or mood it implies. Change the underlying timing, register, or acoustic viewpoint. Test a substantially different reading and check the result against the same picture at comparable loudness. Keep the better one editable. A level adjustment alone rarely corrects a wrong association.
+
 ## Keep a place audible across edits
 
 When one physical gesture should grow into harmony, audition sound_morph and keep its attack recognizable. Use sound_bridge for a motivated overlap across a joined scene cut. Recheck its timing after picture changes. For sources sharing a location, set scene room (preset intimate, room, chamber, hall, cathedral or exterior, mix 0–1), then adjust clip send. Keep important speech close. A seamless bed can use loop:true with loopFade in seconds and optional length. Check the seam and the room tail in the full mix, especially before intended silence.

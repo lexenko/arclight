@@ -44,7 +44,9 @@ extension MCPServer {
                     "With scene and omit, hear the full mix then the muted version loudness matched. Omit frames with picture=false. One 0.5–7s window. Requires approval."
                 ),
                 "picture": prop(
-                    "boolean", "Include frames labelled with corresponding WAV and scene times. Scene only."),
+                    "boolean",
+                    "Include frames labelled with WAV and scene times. Defaults on for visual draft mixes in chat. Set false for audio alone. Scene only."
+                ),
                 "phrase": schema(Self.performanceFields, required: ["voice"]),
                 "take": prop("string", "Local sound_search id, without scene"),
                 "scene": prop("string", "Scene id, without take"),
@@ -136,7 +138,8 @@ extension MCPServer {
                 let cuts = try ListeningCuts(args["windows"], start: start, duration: duration, scene: scene)
                 let master = try AudioReviewPreparer.sceneMaster(selected, assets: assets)
                 clip = try cuts.excerpt(master, scene: scene)
-                if args["picture"] == .bool(true) {
+                let draftMix = chat && scene.isDraft && !scene.nodes.isEmpty && scope == "mix"
+                if args["picture"]?.bool ?? draftMix {
                     let renderer = try renderer()
                     let (w, h) = store.project.size(for: scene)
                     let scale = min(1, 320.0 / Double(max(w, h)))
@@ -156,6 +159,12 @@ extension MCPServer {
                     try authorizeListening(scene, store: store, detail: "\(clip.sourceLabel), \(cuts.ranges)")
                 }
                 label = "Scene \(id) rev \(scene.rev) · " + (scope == "foley" ? "Bundled Foley solo" : "Scene mix")
+                if draftMix {
+                    label +=
+                        frames.isEmpty
+                        ? " · Audio alone. Check this against the proposed frame before pitching."
+                        : " · Judge these together. What does the sound make you think happened? Check the visible action, distance and tone. Recast any unintended implication before pitching."
+                }
                 if scope == "foley" {
                     let excluded = scene.audibleClips.compactMap { ref -> String? in
                         if ref == scene.audio { return selected.audio == nil ? "scene audio" : nil }
@@ -171,7 +180,7 @@ extension MCPServer {
                     }
                 }
                 if scope == "mix", args["omit"] == nil {
-                    lastMixAudition = (store.url, scene.id, scene.rev, cuts.ranges)
+                    lastMixAudition = (store.url, scene.id, scene.rev, cuts.ranges, !frames.isEmpty)
                 }
                 if args["windows"] != nil { label += " · Scene cuts \(cuts.ranges), separated by 0.15s. Reel" }
             default: throw ToolError("Choose exactly one of phrase, take or scene.")
