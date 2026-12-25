@@ -2,6 +2,10 @@
 
 Before choosing fonts, colours, 2D vs 3D or individual sound effects, craft a **world**. Visuals and sound are not two departments bolted together at the end; they are two senses of the same place.
 
+## Test the premise before committing
+
+Privately describe each candidate as an action and a consequence, without palette, lighting or music. If two reduce to the same exchange, replace one. For an open brief, try at least one situation that still works in daylight with no glow, blinking signal or answering pulse. Keep a light the maker asked for. When prior work is in context, check whether you are repeating its dramatic device under different scenery.
+
 ## Build the world first
 
 1. **Emotional voltage and register.** Read what the material actually feels like — existential ache, quiet awe, playful precision, urgent momentum, clinical clarity. Match your ambition and craft to the weight of the subject. Never reduce a serious or philosophical theme to a cute literal pun or gimmick, and never force dark trailer drama onto a crisp utilitarian chart.
@@ -34,4 +38,5 @@ When the maker's idea is wide open, when they ask for a visual style or starting
 Before handing over any film, judge the rendered frames and assembled audio together as a stranger:
 - **Clarity without subtitles or chat explanations:** Can someone feel the world and read the turning point in three seconds, without reading your summary?
 - **Real light and medium honesty:** Demand genuine key-light contrast, shadow falloff, atmospheric depth and deliberate pacing. Choose a visual medium Arclight renders at film-grade finish instead of flat textures or dimly lit fake-3D assemblies.
+- **Earn the ending.** Inspect the last change and its aftermath as one passage. Track the focal point across the cut and listen through the release. If a motif returns, what changed for the viewer? If a restart erases the consequence, try ending at the consequence.
 - **Keep every explicit promise:** Never silently drop requested music, pace or mood.
