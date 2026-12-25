@@ -247,6 +247,11 @@ import Testing
             ])
         scene.nodes[0].start = 1.0
         scene.nodes[0].end = 5.5
+        for i in 0..<4 {
+            var layer = Node(id: "entry-\(i)", type: "shape")
+            layer.start = 7.5 + Double(i) * 0.1
+            scene.nodes.append(layer)
+        }
         scene.background = .value("#121418")
         var motif = AudioRef(src: "motif.wav")
         motif.id = "score-bed"
@@ -271,6 +276,11 @@ import Testing
             let data = try Data(contentsOf: URL(fileURLWithPath: path))
             #expect(data.count > 100)
         }
+        let strip = try #require(evidence.passageSheetPath)
+        #expect(evidence.allImagePaths.contains(strip))
+        #expect(!evidence.coldReadImagePaths.contains(strip))
+        #expect(evidence.mixReportText.contains("timestamped passage strip"))
+        #expect(FileManager.default.fileExists(atPath: strip))
         let sheetPath = try #require(evidence.audioSheetPath)
         #expect(FileManager.default.fileExists(atPath: sheetPath))
         #expect((try Data(contentsOf: URL(fileURLWithPath: sheetPath))).count > 500)

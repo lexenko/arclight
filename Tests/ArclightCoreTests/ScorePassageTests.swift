@@ -142,3 +142,23 @@ struct ScorePassageTests {
         #expect(ScorePassage.review(sc, fps: 30, rendered: mix) == nil)
     }
 }
+
+extension ScorePassageTests {
+    @Test func sustainedBalanceChangesAreListeningQuestions() {
+        func level(_ value: Float, count: Int = 100) -> ScorePassage.Level {
+            var audio = Stereo(count: 100)
+            for i in 0..<count { audio.l[i] = value; audio.r[i] = value }
+            return ScorePassage.Level(audio)
+        }
+        let quiet = level(0), bed = level(0.05), soft = level(0.01), hit = level(0.7, count: 10)
+        let music = Array(repeating: level(0.2), count: 4)
+        func cue(_ fx: [ScorePassage.Level]) -> String? { ScorePassage.balanceCue(start: 3, score: music, effects: fx) }
+        #expect(cue([bed, bed, quiet, bed])?.contains("5.00–6.00s") == true)
+        #expect(cue([bed, bed, soft, soft])?.contains("relative to the score") == true)
+        #expect(cue([hit, hit, quiet, hit]) == nil)
+        #expect(cue([bed, bed, quiet, quiet]) == nil)
+        #expect(cue([bed, bed, soft, bed]) == nil)
+        #expect(
+            ScorePassage.balanceCue(start: 3, score: [bed, bed, soft, soft], effects: [bed, bed, soft, soft]) == nil)
+    }
+}

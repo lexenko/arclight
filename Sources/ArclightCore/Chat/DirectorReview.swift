@@ -188,6 +188,7 @@ public enum DirectorReview {
         public var frameTimes: [Double]
         public var openingFrameCount: Int
         public var framePaths: [String]
+        public var passageSheetPath: String? = nil
         public var audioSheetPath: String?
         public var mixReportText: String
         public var stems: [StemSummary]
@@ -220,7 +221,7 @@ public enum DirectorReview {
         }
 
         public var allImagePaths: [String] {
-            framePaths + (audioSheetPath.map { [$0] } ?? [])
+            framePaths + (passageSheetPath.map { [$0] } ?? []) + (audioSheetPath.map { [$0] } ?? [])
         }
 
         public var coldReadImagePaths: [String] {
@@ -329,12 +330,31 @@ public enum DirectorReview {
         let audioState = AudioSceneState(roles: Set(stems.map(\.role)), clipCount: stems.count)
         var mixReportText: String
         var audioSheetPath: String?
+        var passageSheetPath: String?
 
         if let rendered = audio.rendered {
             var reportScene = scene
             if audio.masteredScene { reportScene.loudness = nil }
             mixReportText = MixReport.make(reportScene, rendered: rendered).text
-            if let passage = ScorePassage.review(scene, fps: fps, rendered: rendered) {
+            if stems.count != rendered.stems.count {
+                mixReportText =
+                    "Full mix includes all stems. Per-clip measurements omit \(stems.count-rendered.stems.count) project stems. Passage comparison unavailable.\n"
+                    + mixReportText
+            } else if let passage = ScorePassage.review(scene, fps: fps, rendered: rendered) {
+                try Task.checkCancellation()
+                if let strip = try? ContactSheet.render(
+                    renderer: renderer, scene: scene, project: store.project, assets: store.assetsURL,
+                    times: passage.sampleTimes, scale: min(1, 320 / Double(max(w, h)))),
+                    let jpeg = ContactSheet.jpeg(strip, quality: 0.9)
+                {
+                    let path = directory.appendingPathComponent("director-passage.jpg")
+                    try jpeg.write(to: path)
+                    digest.update(data: jpeg)
+                    passageSheetPath = path.path
+                    mixReportText =
+                        "Image #\(framePaths.count+1) is a timestamped passage strip. Check the movement between accents.\n"
+                        + mixReportText
+                }
                 mixReportText = passage.text + "\n" + mixReportText
             }
             let sheetAudio =
@@ -349,6 +369,17 @@ public enum DirectorReview {
             }
             for stem in stems.dropFirst(lanes.count) {
                 lanes.append(.init(label: "\(stem.role):\(stem.id)", from: stem.from, to: stem.to))
+            }
+            if lanes.count > AudioSheet.maxLanes {
+                mixReportText +=
+                    "\nAudio sheet shows \(AudioSheet.maxLanes) of \(lanes.count) lanes. See the full stem inventory."
+                // Keep quieter roles visible in a dense orchestration.
+                var seen = Set<String>()
+                var first = [AudioSheet.Lane](), rest = [AudioSheet.Lane]()
+                for (lane, stem) in zip(lanes, stems) {
+                    if seen.insert(stem.role).inserted { first.append(lane) } else { rest.append(lane) }
+                }
+                lanes = first + rest
             }
             let marks = (scene.markers ?? []).map { (name: $0.name, t: $0.t) }
             let pictures: [CGImage]
@@ -378,7 +409,7 @@ public enum DirectorReview {
             userTurns: request.userTurns, pickedWorlds: request.pickedWorlds, currentAudio: audioState,
             resolutionsByTurn: request.resolutionsByTurn, musicPreference: store.project.audioDirection?.music)
 
-        return Evidence(
+        var evidence = Evidence(
             sceneID: scene.id,
             revisions: [scene.id: scene.rev],
             fingerprint: Data(digest.finalize()),
@@ -392,7 +423,10 @@ public enum DirectorReview {
             audioState: audioState,
             analysis: analysis,
             brief: request.brief,
-            audioEvidenceMode: "sheet+stats")
+            audioEvidenceMode: audioSheetPath != nil
+                ? "sheet+stats" : (audio.rendered == nil ? "inventory only" : "stats only"))
+        evidence.passageSheetPath = passageSheetPath
+        return evidence
     }
 
     public static func extractTextInventory(scene: Scene) -> [TextSummary] {

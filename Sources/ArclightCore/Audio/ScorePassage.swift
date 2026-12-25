@@ -60,7 +60,7 @@ public struct ScorePassage: Sendable {
             SoundStemRole.resolve($0.ref.role, isReference: $0.isReference) == .sfx
         }
         // Sample the rendered signals. A region may extend well beyond its last audible gesture.
-        func level(_ stems: [SceneMix.Stem], first: Int) -> String {
+        func level(_ stems: [SceneMix.Stem], first: Int) -> Level {
             var sum = Stereo(count: Int(Stereo.rate))
             for stem in stems {
                 let range = stem.range.clamped(to: first..<(first + sum.count))
@@ -69,15 +69,11 @@ public struct ScorePassage: Sendable {
                     sum.r[i - first] += stem.audio.r[i - stem.start]
                 }
             }
-            var power = 0.0
-            for i in 0..<sum.count {
-                let l = Double(sum.l[i]), r = Double(sum.r[i])
-                power += l * l + r * r
-            }
-            return power > 0 ? String(format: "%.0f", 10 * log10(power / (2 * Stereo.rate))) : "silent"
+            return Level(sum)
         }
+        var cue: String?
         func series(_ start: Double, seconds: Int) -> String {
-            var levels = [String](), fxLevels = [String](), entries = [String](), events = [String]()
+            var levels = [Level](), fxLevels = [Level](), entries = [String](), events = [String]()
             for step in 0..<seconds {
                 let t = start + Double(step)
                 let window = t..<(t + 1)
@@ -87,20 +83,25 @@ public struct ScorePassage: Sendable {
                 levels.append(level(music, first: first))
                 if !effects.isEmpty { fxLevels.append(level(effects, first: first)) }
             }
+            if cue == nil { cue = balanceCue(start: start, score: levels, effects: fxLevels) }
             return String(format: "%.2f–%.2fs", start, start + Double(seconds)) + " entrances "
                 + entries.joined(separator: "/")
                 + (recipes ? ", written note starts " + events.joined(separator: "/") : "")
-                + ", score RMS dBFS " + levels.joined(separator: "/")
-                + (fxLevels.isEmpty ? "" : ", Foley RMS dBFS " + fxLevels.joined(separator: "/"))
+                + ", score RMS dBFS " + levels.map(\.label).joined(separator: "/")
+                + (fxLevels.isEmpty ? "" : ", Foley RMS dBFS " + fxLevels.map(\.label).joined(separator: "/"))
         }
         let tail = span
         let end = scene.duration - Double(tail)
+        let rows = series(base, seconds: span) + (end - base > 0.5 ? "\n" + series(end, seconds: tail) : "")
         let text =
             "Passages · successive seconds, distinct layer and note start frames, stem levels before room and master. Verify against picture.\n"
-            + series(base, seconds: span) + (end - base > 0.5 ? "\n" + series(end, seconds: tail) : "")
+            + rows
             + motionAdvice(motion)
             + (effects.isEmpty
-                ? "" : "\nCheck Foley gaps and re-entries against ongoing action. A quiet interval may be deliberate.")
+                ? ""
+                : "\n"
+                    + (cue
+                        ?? "Check Foley gaps and re-entries against ongoing action. A quiet interval may be deliberate."))
             + "\nCheck through the visible peak. More notes or level can hide static harmony or a buried lead. Compare stopping at the first resolution with the full ending. What does any return add?"
         let last = (ceil(scene.duration * fps) - 1) / fps
         let times = [-1.0, -0.25, 0.25, 0.75, 1.25, 2.0, 2.5, 3.0, 3.75].map { delta in

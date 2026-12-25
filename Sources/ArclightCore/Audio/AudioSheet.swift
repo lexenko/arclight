@@ -4,6 +4,7 @@ import CoreText
 import Foundation
 
 public enum AudioSheet {
+    static let maxLanes = 28
     public struct Lane: Sendable {
         public var label: String
         public var from: Double
@@ -28,7 +29,7 @@ public enum AudioSheet {
     ) throws -> CGImage {
         let W = 1400, left = 112, right = 12
         let specH = 240, loudH = 110, axisH = 22, laneH = 16
-        let shown = Array(lanes.prefix(28))
+        let shown = Array(lanes.prefix(maxLanes))
         let pictureH = pictures.isEmpty ? 0 : 124
         let H = pictureH + specH + loudH + axisH + shown.count * laneH + (shown.isEmpty ? 0 : 8) + 8
         guard let ctx = ImageData.context(W, H) else { throw RenderError.readback }
