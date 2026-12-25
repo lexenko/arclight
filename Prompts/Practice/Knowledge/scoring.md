@@ -30,7 +30,7 @@ For an intimate or atmospheric score, audition the exposed notes first. A piano 
 
 When a buildup feels like two starts, listen across the handoff. Overlap one moving voice before the previous one releases. If the score already feels complete, lock it and check when the visible motion actually reverses, including secondary layers. Preserve an expressive delay if it reads as an answer.
 
-When bringing a theme forward, recheck what the score covers up. Listen between the attacks. Can you still follow the moving subject through its arc, hear it change direction, and tell where it arrives? A moving sound may be a note changing position, pressure or colour. For a recurring figure, let a middle action develop its rhythm before the final statement. If the tip stalls as the camera moves, watch the path against a fixed background and check the handoff.
+When bringing a theme forward, recheck what the score covers up. Listen between the attacks. Can you still follow the moving subject through its arc, hear it change direction, and tell where it arrives? A moving sound may be a note changing position, pressure or colour. If the film seems to start at the climax, stop playback halfway. Can you already tap the defining figure? Try a clear early statement in the register that gives it weight, develop it through a middle action, and save the fullest orchestration for the payoff. Preserve a deliberate late reveal. If the tip stalls as the camera moves, watch the path against a fixed background and check the handoff. When two subjects become one, scrub through contact. Check for doubled tips, a stray attack or a tail that keeps moving independently.
 
 ## Perform
 

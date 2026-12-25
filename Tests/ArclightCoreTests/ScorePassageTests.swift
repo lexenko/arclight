@@ -26,6 +26,8 @@ struct ScorePassageTests {
         sc.nodes[0].end = 4.5
         #expect(ScorePassage.turns(sc, fps: 30).first?.times == [3, 4])
         sc.nodes[0].end = 3.9
+        #expect(ScorePassage.turns(sc, fps: 30).first?.times == [3])
+        sc.nodes[0].end = 2.9
         #expect(ScorePassage.turns(sc, fps: 30).isEmpty)
         sc.nodes[0].end = 12
         sc.nodes[0].props["step"] = .value(3)
@@ -36,6 +38,44 @@ struct ScorePassageTests {
                 Keyframe(t: Double($0.offset), v: .number($0.element))
             })
         #expect(ScorePassage.turns(sc, fps: 30).isEmpty)
+    }
+
+    @Test func continuousTurnsOnly() {
+        var sc = scene([0])
+        for held in [1, 2, 3] {
+            sc.nodes[0].props["x"] = .keys(
+                [0.0, 80, 0].enumerated().map {
+                    Keyframe(t: Double($0.offset), v: .number($0.element), ease: $0.offset == held ? .hold : nil)
+                })
+            #expect(ScorePassage.turns(sc, fps: 30).count == (held == 3 ? 1 : 0))
+        }
+        sc.nodes[0].props["x"] = nil
+        for last in [0.5, 1.5] {
+            sc.nodes[0].props["scale"] = .keys(
+                [0.5, 1, last].enumerated().map {
+                    Keyframe(t: Double($0.offset), v: .array([.number($0.element), .number(3 - Double($0.offset))]))
+                })
+            #expect(ScorePassage.turns(sc, fps: 30).count == (last == 0.5 ? 1 : 0))
+        }
+    }
+
+    @Test func adviceUsesOnlyDisplayedGroups() {
+        var sc = scene([0, 0, 0, 0])
+        sc.nodes[0].type = "group"
+        for i in 1...3 {
+            sc.nodes[i].parent = i == 3 ? nil : "n0"
+            for axis in ["x", "y"] {
+                sc.nodes[i].props[axis] = .keys(
+                    [0.0, 80, 0].enumerated().map {
+                        Keyframe(t: Double($0.offset + 4 - i), v: .number($0.element))
+                    })
+            }
+        }
+        let motion = ScorePassage.turns(sc, fps: 30)
+        #expect(motion.count == 6)
+        #expect(motion.first?.owner == "n0")
+        #expect(!ScorePassage.motionAdvice(motion).contains("secondary movement"))
+        #expect(ScorePassage.motionAdvice(Array(motion.suffix(4))).contains("secondary movement"))
     }
 
     @Test func layersAreNotEvents() {

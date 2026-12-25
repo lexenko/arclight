@@ -86,16 +86,10 @@ public struct ScorePassage: Sendable {
         }
         let tail = span
         let end = scene.duration - Double(tail)
-        let movement =
-            motion.isEmpty
-            ? ""
-            : "\nAuthored direction changes (seconds, untrusted layer IDs): "
-                + motion.prefix(4).map(\.summary).joined(separator: " · ")
-                + "\nWatch these in motion against the lead phrase. If layers fight over one beat, try retiming the secondary movement with the mix locked. Stagger can be intentional."
         let text =
             "Passages · successive seconds, distinct layer and note start frames, score before master. Verify against picture.\n"
             + series(base, seconds: span) + (end - base > 0.5 ? "\n" + series(end, seconds: tail) : "")
-            + movement
+            + motionAdvice(motion)
             + "\nCheck through the visible peak. More notes or level can hide static harmony or a buried lead. Compare stopping at the first resolution with the full ending. What does any return add?"
         let last = (ceil(scene.duration * fps) - 1) / fps
         let times = [-1.0, -0.25, 0.25, 0.75, 1.25, 2.0, 2.5, 3.0, 3.75].map { delta in
