@@ -24,6 +24,12 @@ extension AudioRef {
             throw ModelError.invalid("Unknown soundtrack role")
         }
         if let width, !(0...2).contains(width) { throw ModelError.invalid("Stereo width must be 0…2") }
+        if let send, !send.isFinite || !(0...1).contains(send) {
+            throw ModelError.invalid("Room send must be 0…1")
+        }
+        if let loopFade, !loopFade.isFinite || !(0...5).contains(loopFade) {
+            throw ModelError.invalid("Loop fade must be 0…5 seconds")
+        }
         if let eq, eq.count != 3 || !eq.allSatisfy({ (-18...18).contains($0) }) {
             throw ModelError.invalid("EQ expects three gains in −18…18 dB")
         }

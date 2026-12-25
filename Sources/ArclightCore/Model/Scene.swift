@@ -70,6 +70,7 @@ public struct Scene: Codable, Equatable, Sendable {
     public var loudness: Double?
     public var soundIntensity: SoundIntensity?
     public var stemMix: [String: SoundStemMix]?
+    public var room: RoomSpace?
     public var nodes: [Node]
     public var draft: Bool?
     public var theme: [String: JSONValue]?
@@ -82,7 +83,7 @@ public struct Scene: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, name, duration, size, fps, background, camera, fog, ambientSky, ambientGround, post, markers, audio,
             sounds, loudness,
-            soundIntensity, stemMix, nodes,
+            soundIntensity, stemMix, room, nodes,
             draft, theme,
             rev
     }
@@ -105,6 +106,7 @@ public struct Scene: Codable, Equatable, Sendable {
         sounds = try c.decodeIfPresent([AudioRef].self, forKey: .sounds)
         soundIntensity = try c.decodeIfPresent(SoundIntensity.self, forKey: .soundIntensity)
         stemMix = try c.decodeIfPresent([String: SoundStemMix].self, forKey: .stemMix)
+        room = try c.decodeIfPresent(RoomSpace.self, forKey: .room)
         loudness = try c.decodeIfPresent(Double.self, forKey: .loudness)
         nodes = try c.decodeIfPresent([Node].self, forKey: .nodes) ?? []
         draft = try c.decodeIfPresent(Bool.self, forKey: .draft)
@@ -183,6 +185,9 @@ public struct AudioRef: Codable, Equatable, Sendable {
     public var eq: [Double]?
     public var width: Double?
     public var automation: [[Double]]?
+    public var send: Double?
+    public var loop: Bool?
+    public var loopFade: Double?
     public init(src: String) { self.src = src }
 }
 

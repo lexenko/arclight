@@ -139,14 +139,28 @@ public enum ProjectSound {
             let b = min(total, Int((clip.audibleEnd * rate).rounded()))
             guard b > a else { continue }
             any = true
-            let filePos = Int((clip.filePosition(at: clip.audibleStart) * rate).rounded())
             let pan = clip.panGains
-            for i in 0..<(b - a) {
-                let j = filePos + i
-                guard j >= 0, j < file.count else { continue }
-                let g = Float(clip.envelope(at: Double(a + i) / rate))
-                mix.l[a + i] += file.l[j] * g * Float(pan.l)
-                mix.r[a + i] += file.r[j] * g * Float(pan.r)
+            if clip.isLooped {
+                let trimSamples = max(0, min(file.count, Int((clip.trim * rate).rounded())))
+                guard file.count > trimSamples else { continue }
+                let fadeSamples = Int((clip.effectiveLoopFade * rate).rounded())
+                let relStart = max(0, Int(((clip.audibleStart - clip.offset) * rate).rounded()))
+                for i in 0..<(b - a) {
+                    let s = AudioClip.sampleLooped(
+                        file, trimSamples: trimSamples, sampleIndex: relStart + i, fadeSamples: fadeSamples)
+                    let g = Float(clip.envelope(at: Double(a + i) / rate))
+                    mix.l[a + i] += s.l * g * Float(pan.l)
+                    mix.r[a + i] += s.r * g * Float(pan.r)
+                }
+            } else {
+                let filePos = Int((clip.filePosition(at: clip.audibleStart) * rate).rounded())
+                for i in 0..<(b - a) {
+                    let j = filePos + i
+                    guard j >= 0, j < file.count else { continue }
+                    let g = Float(clip.envelope(at: Double(a + i) / rate))
+                    mix.l[a + i] += file.l[j] * g * Float(pan.l)
+                    mix.r[a + i] += file.r[j] * g * Float(pan.r)
+                }
             }
         }
 

@@ -24,6 +24,19 @@ struct ChoiceCard: View {
     private var isBrief: Bool { choice.stage == .brief }
     private var isWorld: Bool { choice.stage == .world }
     private var answered: ChatChoice.Answer? { choice.answer }
+
+    static func shouldShowBody(for choice: ChatChoice) -> Bool {
+        choice.stage != .world && !(choice.body ?? "").isEmpty
+    }
+
+    static func noteLineLimit(for stage: ChatChoice.Stage, reviewingLooks: Bool) -> Int? {
+        if stage == .world { return 2 }
+        return reviewingLooks ? nil : 3
+    }
+
+    static func feelPlaybackKey(for optionID: String) -> String {
+        "\(optionID):feel"
+    }
     private var waiting: Bool { answered == nil && chat.transcript.pendingChoice?.id == choice.id }
     private var wide: Bool {
         isWorld || choice.options.contains { $0.visual.map { !$0.loop && $0.times.count > 1 } ?? false }
@@ -65,7 +78,7 @@ struct ChoiceCard: View {
                 .font(isBrief ? .system(size: 14, weight: .semibold) : UI.font.weight(.medium))
                 .lineSpacing(isBrief ? 2 : 0).foregroundStyle(UI.text)
                 .fixedSize(horizontal: false, vertical: true)
-            if let body = choice.body, !body.isEmpty {
+            if Self.shouldShowBody(for: choice), let body = choice.body {
                 if isBrief {
                     ChatMarkdown(text: body, brief: true)
                 } else {
@@ -231,13 +244,18 @@ struct ChoiceCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 if showVisual, let v = o.visual {
                     if hasLiveScene {
-                        let playing = answered == nil || hoveredOption == o.id
+                        let feelKey = Self.feelPlaybackKey(for: o.id)
+                        let playing =
+                            isWorld
+                            ? (sounds.active == feelKey && !sounds.preparing)
+                            : (answered == nil || hoveredOption == o.id)
                         ChoiceVisual(
                             doc: doc, frames: frames, visual: v, playing: playing,
-                            width: reviewingLooks && !v.loop ? 640 : 320, inspectText: reviewingLooks
+                            width: reviewingLooks && !v.loop ? 640 : 320, inspectText: reviewingLooks,
+                            moodStripCycle: isWorld
                         )
                         .overlay(alignment: .bottomLeading) {
-                            if v.loop && !playing {
+                            if !isWorld && v.loop && !playing {
                                 HStack(spacing: 3) {
                                     Image(systemName: "play.fill").font(.system(size: 7.5, weight: .bold))
                                     Text("Hover to play").font(.system(size: 9.5, weight: .medium))
@@ -305,12 +323,17 @@ struct ChoiceCard: View {
                 }
                 if let n = o.note, !n.isEmpty {
                     Text(n).font(UI.small).foregroundStyle(isWorld ? UI.label2 : UI.dim)
-                        .lineLimit(reviewingLooks || isWorld ? nil : 3)
+                        .lineLimit(Self.noteLineLimit(for: choice.stage, reviewingLooks: reviewingLooks))
+                        .truncationMode(.tail)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let so = o.sound {
-                    ChoiceSoundButtons(doc: doc, player: sounds, option: o, sound: so) { frames.scene(doc, $0) }
+                    if isWorld {
+                        worldFeelControls(o, sound: so)
+                    } else {
+                        ChoiceSoundButtons(doc: doc, player: sounds, option: o, sound: so) { frames.scene(doc, $0) }
+                    }
                 }
             }
             .padding(8)
@@ -323,6 +346,36 @@ struct ChoiceCard: View {
         .buttonStyle(.plain)
         .cursor(waiting ? .pointingHand : .arrow)
         .help(waiting ? "Pick \(o.title)" : o.title)
+    }
+
+    private func worldFeelControls(_ option: ChatChoice.Option, sound: ChatChoice.Sound) -> some View {
+        let key = Self.feelPlaybackKey(for: option.id)
+        let active = sounds.active == key
+        let preparing = active && sounds.preparing
+        return HStack(spacing: 6) {
+            Button {
+                sounds.toggle(
+                    key, sound: sound, scene: sound.scene.flatMap { frames.scene(doc, $0) }, assets: doc.assets)
+            } label: {
+                HStack(spacing: 5) {
+                    if preparing {
+                        ProgressView().controlSize(.mini)
+                    } else if active {
+                        Image(systemName: "stop.fill").font(.system(size: 8.5, weight: .bold))
+                    }
+                    Text(active ? (preparing ? "Preparing…" : "Stop feel") : "▶ Play 5s feel")
+                        .font(UI.small.weight(.semibold))
+                }
+                .padding(.horizontal, 10).padding(.vertical, 4.5)
+                .background(Capsule().fill(active ? UI.ai : UI.ai.opacity(0.18)))
+                .overlay(Capsule().stroke(UI.ai, lineWidth: 1))
+                .foregroundStyle(active ? Color.white : UI.ai)
+            }
+            .buttonStyle(.plain).cursor(.pointingHand)
+            .help("Play this world's sound motif while crossfading its mood frames")
+
+            ChoiceSoundButtons(doc: doc, player: sounds, option: option, sound: sound) { frames.scene(doc, $0) }
+        }
     }
 
     private var controls: some View {
