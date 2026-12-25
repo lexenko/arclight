@@ -40,6 +40,13 @@ extension Schema {
             if let l = a.length, l <= 0 { out.append("\(name).length must be > 0") }
             if let id = a.id, !soundIds.insert(id).inserted { out.append("sounds: duplicate id '\(id)'") }
         }
+        if let stemMix = s.stemMix {
+            for (role, mix) in stemMix.sorted(by: { $0.key < $1.key }) {
+                if let g = mix.gain, !g.isFinite || g < 0 || g > 4 {
+                    out.append("stemMix.\(role).gain must be 0…4")
+                }
+            }
+        }
         return out
     }
 

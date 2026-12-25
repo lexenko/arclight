@@ -23,6 +23,7 @@ extension EditorDocument {
         timelineUI.focused = false
         selection = nil; selectedSound = nil; multiSelection = []; soloIds = []; workArea = nil; flashIds = []
         marquee = nil; aiPrompt = nil
+        resetSoundStudioForTarget()
         playing = false; time = 0
         zoomToFit(animated: false)
     }

@@ -41,6 +41,9 @@ struct TopBar: View {
             if thumbnails || doc.isThumbnail {
                 WorkspaceSwitch(doc: doc).fixedSize().layoutPriority(3)
             }
+            if doc.canOpenSoundStudio {
+                SoundStudioToggle(doc: doc, compact: density == .compact).fixedSize().layoutPriority(3)
+            }
             if !doc.isEmptyWorkspace {
                 Text("/").foregroundStyle(UI.faint)
                 SceneNameRename(doc: doc)
@@ -243,7 +246,9 @@ private struct PanelToggles: View {
             PanelToggleButton(
                 symbol: "sidebar.trailing",
                 active: rightVisible,
-                help: rightVisible ? "Hide properties inspector (⌥⌘I)" : "Show properties inspector (⌥⌘I)"
+                help: doc.soundStudio.active
+                    ? (rightVisible ? "Hide Mix Console (⌥⌘I)" : "Show Mix Console (⌥⌘I)")
+                    : (rightVisible ? "Hide properties inspector (⌥⌘I)" : "Show properties inspector (⌥⌘I)")
             ) { withMotion(Motion.snappy) { rightVisible.toggle() } }
         }
         .padding(2)
@@ -322,5 +327,36 @@ struct WorkspaceSwitch: View {
         .padding(2)
         .background(RoundedRectangle(cornerRadius: 8).fill(UI.panel))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(UI.border))
+    }
+}
+
+struct SoundStudioToggle: View {
+    let doc: EditorDocument
+    var compact = false
+    @State private var hover = false
+
+    private var active: Bool { doc.soundStudio.active }
+
+    var body: some View {
+        Button {
+            ClickTrace.fired("sound studio toggle")
+            doc.toggleSoundStudio()
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "waveform.badge.magnifyingglass")
+                    .font(.system(size: 11, weight: .medium))
+                if !compact {
+                    Text("Sound Studio")
+                        .font(.system(size: 12, weight: active ? .semibold : .regular))
+                        .lineLimit(1)
+                }
+            }
+            .outlinedChip(hover: hover, on: active, padding: compact ? 7 : 9, height: 26, cornerRadius: 7)
+        }
+        .buttonStyle(.plain).cursor(.pointingHand)
+        .onHover { hover = $0 }
+        .accessibilityLabel("Sound Studio")
+        .accessibilityValue(active ? "On" : "Off")
+        .help(active ? "Exit Sound Studio (⌘3 or ⌘1)" : "Open Sound Studio (⌘3)")
     }
 }

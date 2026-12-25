@@ -44,7 +44,7 @@ struct SoundDirectionEditor: View {
             option("Music", $value.music, options: AudioDirection.Music.allCases)
             option("Character", $value.character, options: AudioDirection.Character.allCases)
             option("Space", $value.space, options: AudioDirection.Space.allCases)
-            option("Intensity", $value.intensity, options: SoundIntensity.allCases)
+            option("AI intensity", $value.intensity, options: SoundIntensity.allCases)
             TextField(
                 "Keep, avoid or leave silent…",
                 text: Binding(get: { value.notes ?? "" }, set: { value.notes = $0.isEmpty ? nil : $0 }), axis: .vertical
@@ -95,5 +95,60 @@ struct SoundDirectionEditor: View {
             }
             close()
         } catch { self.error = String(describing: error) }
+    }
+}
+
+/// Always-visible Sound Direction strip rendered directly above the Sound Studio timeline.
+struct SoundDirectionStrip: View {
+    let doc: EditorDocument
+    @State private var editing = false
+
+    private var direction: AudioDirection? { doc.project.audioDirection }
+
+    private var summaryParts: [String] {
+        guard let d = direction else { return [] }
+        var out: [String] = []
+        if let m = d.music { out.append("Music: \(m.rawValue.capitalized)") }
+        if let c = d.character { out.append("Character: \(c.rawValue.capitalized)") }
+        if let s = d.space { out.append("Space: \(s.rawValue.capitalized)") }
+        if let i = d.intensity { out.append("AI intensity: \(i.rawValue.capitalized)") }
+        return out
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 5) {
+                Image(systemName: "waveform").font(.system(size: 11, weight: .semibold)).foregroundStyle(UI.accent)
+                Text("Sound Direction").font(UI.small.weight(.semibold)).foregroundStyle(UI.text)
+            }
+            .fixedSize()
+
+            if summaryParts.isEmpty && (direction?.notes?.isEmpty ?? true) {
+                Text("No project direction set · Music, Character, Space & AI intensity")
+                    .font(UI.small).foregroundStyle(UI.faint).lineLimit(1).truncationMode(.tail)
+            } else {
+                Text(summaryParts.joined(separator: " · "))
+                    .font(UI.small).foregroundStyle(UI.label2).lineLimit(1).truncationMode(.tail)
+                if let notes = direction?.notes, !notes.isEmpty {
+                    Text("“\(notes)”")
+                        .font(UI.small).foregroundStyle(UI.dim).lineLimit(1).truncationMode(.tail)
+                }
+            }
+
+            Spacer(minLength: 6)
+
+            Button("Edit") { editing.toggle() }
+                .buttonStyle(PillButtonStyle(compact: true))
+                .fastPopover(isPresented: $editing, edge: .bottom, align: .trailing) {
+                    SoundDirectionEditor(doc: doc) { editing = false }
+                }
+        }
+        .padding(.horizontal, 12).frame(height: 32)
+        .background(UI.panel)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Sound Direction")
+        .accessibilityValue(
+            summaryParts.isEmpty ? "Not set" : summaryParts.joined(separator: ", ")
+        )
     }
 }

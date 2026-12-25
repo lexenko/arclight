@@ -1,0 +1,166 @@
+import AVFoundation
+import ArclightCore
+import QuartzCore
+
+/// Coordinates matched-loudness A/B comparison playback for Sound Studio.
+/// Prepares both rendered mixes off-main with generation checks and switches monitor-only
+/// with a short fade at the exact same timeline position.
+final class SoundStudioComparison {
+    private weak var doc: EditorDocument?
+    private static let queue = DispatchQueue(label: "arclight.sound.compare", qos: .userInitiated)
+    private var generation = 0
+    private var work: DispatchWorkItem?
+    private var fileA: ProjectMix?
+    private var fileB: ProjectMix?
+    private var playerA: AVAudioPlayer?
+    private var playerB: AVAudioPlayer?
+    private var window: ClosedRange<Double> = 0...1
+    private var matchResult: SoundCompareMix.MatchResult?
+
+    init(doc: EditorDocument) {
+        self.doc = doc
+    }
+
+    deinit {
+        work?.cancel()
+        stopPlayers()
+    }
+
+    var isReady: Bool {
+        playerA != nil && playerB != nil
+    }
+
+    func prepare() {
+        guard let doc, let sceneA = doc.soundStudio.comparison.baselineScene else { return }
+        let sceneB = doc.soundStudio.comparison.candidateScene ?? doc.scene
+        let range = doc.soundStudio.comparison.window ?? doc.effectiveCompareWindow()
+        let assets = doc.assets
+
+        generation += 1
+        let token = generation
+        work?.cancel()
+        doc.soundStudio.comparison.preparing = true
+        doc.soundStudio.comparison.error = nil
+        doc.soundStudio.comparison.window = range
+
+        let job = DispatchWorkItem { [weak self] in
+            let resA = SoundCompareMix.renderWindow(sceneA, assets: assets, range: range)
+            let resB = SoundCompareMix.renderWindow(sceneB, assets: assets, range: range)
+            let match = SoundCompareMix.matchGains(a: resA.audio, b: resB.audio)
+
+            let built = Result<(ProjectMix, AVAudioPlayer, ProjectMix, AVAudioPlayer), Error> {
+                let mixA = try ProjectMix(resA.audio, includePeaks: false)
+                let mixB = try ProjectMix(resB.audio, includePeaks: false)
+                let pA = try AVAudioPlayer(contentsOf: mixA.url)
+                let pB = try AVAudioPlayer(contentsOf: mixB.url)
+                pA.isMeteringEnabled = true
+                pB.isMeteringEnabled = true
+                pA.prepareToPlay()
+                pB.prepareToPlay()
+                return (mixA, pA, mixB, pB)
+            }
+
+            DispatchQueue.main.async { [weak self] in
+                guard let self, token == self.generation, let doc = self.doc else { return }
+                self.work = nil
+                doc.soundStudio.comparison.preparing = false
+                doc.soundStudio.comparison.isWindowPreview = resA.isWindowPreview || resB.isWindowPreview
+                doc.soundStudio.comparison.match = match
+                self.window = range
+                self.matchResult = match
+                switch built {
+                case .success(let (mA, pA, mB, pB)):
+                    self.stopPlayers()
+                    self.fileA = mA
+                    self.fileB = mB
+                    self.playerA = pA
+                    self.playerB = pB
+                    self.applyVolumes(fade: false)
+                    if doc.playing && doc.soundStudio.comparison.active {
+                        self.play(at: doc.playTime)
+                    }
+                case .failure(let error):
+                    doc.soundStudio.comparison.error = error.localizedDescription
+                }
+            }
+        }
+        work = job
+        Self.queue.async(execute: job)
+    }
+
+    func switchSide(_ side: SoundComparisonSide) {
+        applyVolumes(fade: true)
+    }
+
+    func play(at sceneTime: Double) {
+        guard let doc, let pA = playerA, let pB = playerB else { return }
+        let local = max(0, min(window.upperBound - window.lowerBound, sceneTime - window.lowerBound))
+        pA.currentTime = local
+        pB.currentTime = local
+        applyVolumes(fade: false)
+        let startAt = pA.deviceCurrentTime + 0.01
+        pA.play(atTime: startAt)
+        pB.play(atTime: startAt)
+        _ = doc
+    }
+
+    func sync(to sceneTime: Double) {
+        guard let pA = playerA, let pB = playerB else { return }
+        let local = max(0, min(window.upperBound - window.lowerBound, sceneTime - window.lowerBound))
+        if abs(pA.currentTime - local) > 0.06 {
+            pA.currentTime = local
+            pB.currentTime = local
+        }
+        applyVolumes(fade: false)
+    }
+
+    func pause() {
+        playerA?.pause()
+        playerB?.pause()
+    }
+
+    func stop() {
+        generation += 1
+        work?.cancel()
+        work = nil
+        stopPlayers()
+    }
+
+    func sampleMeter() -> (left: Double, right: Double, peakL: Double, peakR: Double)? {
+        guard let doc else { return nil }
+        let activePlayer = doc.soundStudio.comparison.side == .a ? playerA : playerB
+        guard let p = activePlayer, p.isPlaying else { return nil }
+        p.updateMeters()
+        let l = Double(p.averagePower(forChannel: 0))
+        let r = Double(p.averagePower(forChannel: p.numberOfChannels > 1 ? 1 : 0))
+        let pl = Double(p.peakPower(forChannel: 0))
+        let pr = Double(p.peakPower(forChannel: p.numberOfChannels > 1 ? 1 : 0))
+        return (l, r, pl, pr)
+    }
+
+    private func stopPlayers() {
+        playerA?.stop()
+        playerB?.stop()
+        playerA = nil
+        playerB = nil
+        fileA = nil
+        fileB = nil
+    }
+
+    private func applyVolumes(fade: Bool) {
+        guard let doc, let pA = playerA, let pB = playerB else { return }
+        let base = doc.monitorVolume
+        let useMatched = !doc.soundStudio.comparison.originalLevels && (matchResult?.status.isMatched == true)
+        let gA = Float(useMatched ? (matchResult?.gainA ?? 1) : 1) * base
+        let gB = Float(useMatched ? (matchResult?.gainB ?? 1) : 1) * base
+        let targetA: Float = doc.soundStudio.comparison.side == .a ? gA : 0
+        let targetB: Float = doc.soundStudio.comparison.side == .b ? gB : 0
+        if fade {
+            pA.setVolume(targetA, fadeDuration: 0.015)
+            pB.setVolume(targetB, fadeDuration: 0.015)
+        } else {
+            pA.volume = targetA
+            pB.volume = targetB
+        }
+    }
+}

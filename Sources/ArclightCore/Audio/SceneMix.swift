@@ -9,6 +9,7 @@ public enum SceneMix {
         public var start: Int
         public var audio: Stereo
         public var isReference: Bool
+        public var stemGain: Double = 1
         public var range: Range<Int> { start..<(start + audio.count) }
     }
 
@@ -28,21 +29,27 @@ public enum SceneMix {
         return result
     }
 
-    public static func render(_ scene: Scene, assets: URL?, retainStems: Bool = true) -> Rendered {
+    public static func render(
+        _ scene: Scene, assets: URL?, retainStems: Bool = true, soloRole: SoundStemRole? = nil
+    ) -> Rendered {
         var files: [URL: Stereo] = [:]
         var stems: [Stem] = []
         var missing: [String] = []
         let total = Int((scene.duration * Stereo.rate).rounded())
         var mix = Stereo(count: total)
+        // Compute speech sidechain from the persistent audible reference BEFORE solo filtering.
         let speech = SoundAudit.speechPhrases(scene, assets: assets)
-        var clips: [(AudioRef, Bool)] = []
-        if let a = scene.audio { clips.append((a, true)) }
-        clips += scene.arrangedSounds.map { ($0, false) }
-        for (ref, isRef) in clips where ref.mute != true && !ref.src.isEmpty {
+        let clips = scene.resolvedAudibleClips(soloRole: soloRole)
+        for entry in clips {
+            let ref = entry.ref
             let url = SceneAudio.url(ref, assets: assets)
             if files[url] == nil { files[url] = try? Stereo.read(url) }
             guard let file = files[url], file.count > 0 else { missing.append(ref.src); continue }
-            guard let stem = stem(ref, file: file, duration: scene.duration, isRef: isRef, speech: speech) else {
+            guard
+                let stem = stem(
+                    ref, file: file, duration: scene.duration, isRef: entry.isReference, speech: speech,
+                    stemGain: entry.stemGain)
+            else {
                 continue
             }
             for i in 0..<stem.audio.count {
@@ -57,7 +64,7 @@ public enum SceneMix {
     /// Placement uses this same slice before ducking so attenuation under speech is never made up by auto gain.
     public static func stem(
         _ ref: AudioRef, file: Stereo, duration: Double, isRef: Bool = false,
-        speech: [ClosedRange<Double>] = []
+        speech: [ClosedRange<Double>] = [], stemGain: Double = 1
     ) -> Stem? {
         let total = Int((duration * Stereo.rate).rounded())
         let clip = AudioClip(
@@ -68,16 +75,20 @@ public enum SceneMix {
         guard b > a else { return nil }
         var out = Stereo(count: b - a)
         let filePos = Int((clip.filePosition(at: clip.audibleStart) * Stereo.rate).rounded())
+        let applyStem = abs(stemGain - 1) > 1e-9
+        let stemFactor = Float(stemGain)
         for i in 0..<(b - a) {
             let j = filePos + i
             guard j >= 0, j < file.count else { continue }
             let g = Float(clip.envelope(at: Double(a + i) / Stereo.rate))
-            out.l[i] = file.l[j] * g * Float(pan.l)
-            out.r[i] = file.r[j] * g * Float(pan.r)
+            let l = file.l[j] * g * Float(pan.l)
+            let r = file.r[j] * g * Float(pan.r)
+            out.l[i] = applyStem ? l * stemFactor : l
+            out.r[i] = applyStem ? r * stemFactor : r
         }
         return Stem(
             id: isRef ? "audio" : (ref.id ?? ref.src), ref: ref, clip: clip, start: a, audio: out,
-            isReference: isRef)
+            isReference: isRef, stemGain: stemGain)
     }
 }
 
@@ -206,6 +217,7 @@ public struct MixReport: Sendable {
         public var speechOverlap: Double = 0
         public var overVoice: Double?
         public var duck: Double = 0
+        public var stemGain: Double = 1
     }
 
     var listeningNote: String?
@@ -295,7 +307,7 @@ public struct MixReport: Sendable {
                 peakAt: AudioAnalysis.round2(peakAt), level: r1(bestLevel), rest: r1(Loudness.level(rest)),
                 reference: refHere.flatMap { v in refLufs.map { v > $0 - 20 } == true ? r1(v) : nil },
                 isReference: stem.isReference, marker: marker, speechOverlap: ov.seconds, overVoice: ov.overVoice,
-                duck: stem.clip.duck)
+                duck: stem.clip.duck, stemGain: stem.stemGain)
             rows.append(row)
 
             let name = stem.isReference ? "the scene audio" : "'\(stem.id)'"
@@ -393,6 +405,7 @@ public struct MixReport: Sendable {
                 if let d = r.overVoice { l += " (worst \(Format.number(d)) dB vs voice)" }
                 if r.duck > 0 { l += ", ducked \(Format.number(r.duck)) dB" }
             }
+            if abs(r.stemGain - 1) > 1e-4 { l += "  stem \(AudioClip.dB(r.stemGain))" }
             if let m = r.marker { l += "  starts at \(m)" }
             lines.append(l)
         }

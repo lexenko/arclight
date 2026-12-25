@@ -16,26 +16,43 @@ final class AudioPlayback {
 
     struct Input: Equatable {
         let scene: Scene
+        let soloStem: SoundStemRole?
         let stamps: [Double]
 
-        init(_ source: Scene, solo: String?, assets: URL) {
+        init(_ source: Scene, solo: String?, soloStem: SoundStemRole? = nil, assets: URL) {
             var s = Scene(id: source.id, duration: source.duration)
             s.loudness = source.loudness
+            s.stemMix = source.stemMix
             if let solo, let ref = solo == EditorDocument.sceneAudioId ? source.audio : source.sound(solo) {
+                let isRef = solo == EditorDocument.sceneAudioId
                 var audible = ref
                 audible.mute = nil
-                if solo == EditorDocument.sceneAudioId { s.audio = audible } else { s.sounds = [audible] }
+                let role = SoundStemRole.resolve(ref.role, isReference: isRef)
+                if var map = s.stemMix, var entry = map[role.rawValue], entry.isMuted {
+                    entry.mute = nil
+                    if entry.isNeutral { map.removeValue(forKey: role.rawValue) } else { map[role.rawValue] = entry }
+                    s.stemMix = map.isEmpty ? nil : map
+                }
+                if isRef { s.audio = audible } else { s.sounds = [audible] }
+                self.soloStem = nil
             } else {
                 s.audio = source.audio
                 s.sounds = source.arrangedSounds
+                self.soloStem = soloStem
             }
             scene = s
-            stamps = Set(s.audibleClips.map(\.src)).sorted().map {
+            let activeClips = s.resolvedAudibleClips(soloRole: self.soloStem).map(\.ref)
+            stamps = Set(activeClips.map(\.src)).sorted().map {
                 FileStamp.of(AssetPath.url($0, assets: assets).path)
             }
         }
+
+        var hasAudibleOutput: Bool {
+            !scene.resolvedAudibleClips(soloRole: soloStem).isEmpty
+        }
+
         func render(assets: URL) throws -> (file: ProjectMix, missing: Bool) {
-            let result = SceneMix.render(scene, assets: assets, retainStems: false)
+            let result = SceneMix.render(scene, assets: assets, retainStems: false, soloRole: soloStem)
             return (
                 try ProjectMix(SceneMix.master(result.mix, loudness: scene.loudness), includePeaks: false),
                 !result.missing.isEmpty
@@ -54,6 +71,7 @@ final class AudioPlayback {
         case streaming(StreamingMonitor)
     }
     private var timer: Timer?
+    private var meterTick = 0
     private var lastScrub = 0.0
     private var pendingScrub = false
     private static let queue = DispatchQueue(label: "arclight.monitor", qos: .userInitiated)
@@ -65,8 +83,27 @@ final class AudioPlayback {
         watches = [
             Watch({ [weak doc] in doc?.playing }) { [weak self] in self?.sync() },
             Watch({ [weak doc] in doc?.rate }) { [weak self] in self?.sync() },
-            Watch({ [weak doc] in doc.map { Input($0.scene, solo: $0.soloSound, assets: $0.assets) } }) {
-                [weak self] in self?.sync()
+            Watch({ [weak doc] in doc?.monitorVolume }) { [weak self] in self?.refreshMeterStatus() },
+            Watch({ [weak doc] in doc?.soundStudio.comparison.active }) { [weak self] in self?.sync() },
+            Watch({ [weak doc] in doc?.soundStudio.comparison.originalLevels }) { [weak self] in
+                guard let doc = self?.doc, doc.soundStudio.comparison.active else { return }
+                doc.soundStudio.comparisonController?.switchSide(doc.soundStudio.comparison.side)
+            },
+            Watch({ [weak doc] in
+                doc.map {
+                    Input(
+                        $0.scene, solo: $0.soloSound,
+                        soloStem: $0.soundStudio.comparison.active ? nil : $0.soundStudio.soloStem,
+                        assets: $0.assets)
+                }
+            }) {
+                [weak self] in
+                if let doc = self?.doc, doc.soundStudio.comparison.active,
+                    doc.soundStudio.comparison.candidateScene == nil
+                {
+                    doc.prepareSoundComparison()
+                }
+                self?.sync()
             },
         ]
         sync()
@@ -78,7 +115,8 @@ final class AudioPlayback {
         guard let doc else { return }
         stop()
         pendingScrub = false
-        let next = Input(doc.scene, solo: doc.soloSound, assets: doc.assets)
+        let effectiveSoloStem = doc.soundStudio.comparison.active ? nil : doc.soundStudio.soloStem
+        let next = Input(doc.scene, solo: doc.soloSound, soloStem: effectiveSoloStem, assets: doc.assets)
         if next != input {
             generation += 1
             work?.cancel()
@@ -89,25 +127,36 @@ final class AudioPlayback {
             input = next
             doc.preparingAudio = false
         }
-        guard !next.scene.audibleClips.isEmpty else { return }
+        if doc.soundStudio.comparison.active, doc.soundStudio.comparisonController?.isReady == true {
+            if doc.playing && doc.rate == 1 { play() } else { refreshMeterStatus() }
+            return
+        }
+        guard next.hasAudibleOutput else {
+            doc.soundStudio.meter.reset(status: .noAudibleClips)
+            return
+        }
         if player != nil || stream != nil {
-            play()
+            if doc.playing && doc.rate == 1 { play() } else { refreshMeterStatus() }
         } else if work == nil && (doc.playing || next.scene.duration <= 180) {
             prepare(next)
+        } else {
+            refreshMeterStatus()
         }
     }
 
     private func prepare(_ next: Input) {
         guard let doc else { return }
         doc.preparingAudio = true
+        doc.soundStudio.meter.reset(status: .preparing)
         let assets = doc.assets, token = generation
         let job = DispatchWorkItem { [weak self] in
             let result = Result<Prepared, Error> {
                 if next.scene.duration > 180 {
-                    return .streaming(StreamingMonitor(scene: next.scene, assets: assets))
+                    return .streaming(StreamingMonitor(scene: next.scene, assets: assets, soloStem: next.soloStem))
                 }
                 let (file, missing) = try next.render(assets: assets)
                 let player = try AVAudioPlayer(contentsOf: file.url)
+                player.isMeteringEnabled = true
                 player.prepareToPlay()
                 return .mixed(file, player, missing)
             }
@@ -129,8 +178,10 @@ final class AudioPlayback {
                     }
                     if missing { doc.flash("Some audio files could not be read") }
                     if self.pendingScrub && !doc.playing { self.scrub() } else { self.play() }
+                    if !doc.playing { self.refreshMeterStatus() }
                 } catch {
                     doc.flash("Could not prepare audio · \(error.localizedDescription)")
+                    self.refreshMeterStatus()
                 }
             }
         }
@@ -143,10 +194,25 @@ final class AudioPlayback {
         timer = nil
         player?.pause()
         stream?.pause()
+        doc?.soundStudio.comparisonController?.pause()
+        refreshMeterStatus()
+    }
+
+    private func refreshMeterStatus() {
+        guard let doc else { return }
+        if doc.preparingAudio || doc.soundStudio.comparison.preparing {
+            doc.soundStudio.meter.reset(status: .preparing)
+        } else if doc.monitorVolume <= 0.001 {
+            doc.soundStudio.meter.reset(status: .muted)
+        } else if input?.hasAudibleOutput == false && !doc.soundStudio.comparison.active {
+            doc.soundStudio.meter.reset(status: .noAudibleClips)
+        } else if !doc.playing {
+            doc.soundStudio.meter.reset(status: .paused)
+        }
     }
 
     private func scrub() {
-        guard let doc, let input, !input.scene.audibleClips.isEmpty else { return }
+        guard let doc, let input, input.hasAudibleOutput else { return }
         guard player != nil || stream != nil else {
             pendingScrub = true
             if work == nil { prepare(input) }
@@ -167,13 +233,18 @@ final class AudioPlayback {
 
     private func play() {
         guard let doc, doc.playing, doc.rate == 1 else { return }
-        if let player {
+        let useCompare = doc.soundStudio.comparison.active && doc.soundStudio.comparisonController?.isReady == true
+        if useCompare {
+            doc.soundStudio.comparisonController?.play(at: doc.playTime)
+        } else if let player {
             player.volume = doc.monitorVolume
             player.currentTime = doc.playTime
             guard player.play() else { doc.flash("Could not start audio playback"); return }
+        } else {
+            stream?.update(time: doc.playTime, volume: doc.monitorVolume)
         }
-        stream?.update(time: doc.playTime, volume: doc.monitorVolume)
         doc.lastTick = CACurrentMediaTime()
+        meterTick = 0
         let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.update() }
         timer = t
         RunLoop.main.add(t, forMode: .common)
@@ -183,11 +254,53 @@ final class AudioPlayback {
         guard let doc, doc.playing, doc.rate == 1 else { stop(); return }
         let time = doc.tick()
         guard doc.playing else { stop(); return }
-        guard let player else { stream?.update(time: time, volume: doc.monitorVolume); return }
+
+        meterTick += 1
+        let sampleMeter = meterTick % 3 == 0  // ~20 Hz metering
+
+        if doc.soundStudio.comparison.active, let cmp = doc.soundStudio.comparisonController, cmp.isReady {
+            cmp.sync(to: time)
+            if sampleMeter {
+                if doc.monitorVolume <= 0.001 {
+                    doc.soundStudio.meter.reset(status: .muted)
+                } else if let m = cmp.sampleMeter() {
+                    doc.soundStudio.meter.update(
+                        leftDB: m.left, rightDB: m.right, peakLeft: m.peakL, peakRight: m.peakR, status: .playing)
+                }
+            }
+            return
+        }
+
+        guard let player else {
+            stream?.update(time: time, volume: doc.monitorVolume)
+            if sampleMeter {
+                if doc.monitorVolume <= 0.001 {
+                    doc.soundStudio.meter.reset(status: .muted)
+                } else if let est = stream?.estimatedLevels(at: time, volume: doc.monitorVolume) {
+                    doc.soundStudio.meter.update(
+                        leftDB: est.left, rightDB: est.right, peakLeft: est.left, peakRight: est.right,
+                        status: .estimated)
+                }
+            }
+            return
+        }
         if player.volume != doc.monitorVolume { player.volume = doc.monitorVolume }
         if abs(time - player.currentTime) > 0.06 {
             player.currentTime = time
             if !player.isPlaying { player.play() }
+        }
+        if sampleMeter {
+            if doc.monitorVolume <= 0.001 {
+                doc.soundStudio.meter.reset(status: .muted)
+            } else {
+                player.updateMeters()
+                let l = Double(player.averagePower(forChannel: 0))
+                let r = Double(player.averagePower(forChannel: player.numberOfChannels > 1 ? 1 : 0))
+                let pl = Double(player.peakPower(forChannel: 0))
+                let pr = Double(player.peakPower(forChannel: player.numberOfChannels > 1 ? 1 : 0))
+                doc.soundStudio.meter.update(
+                    leftDB: l, rightDB: r, peakLeft: pl, peakRight: pr, status: .playing)
+            }
         }
     }
 }

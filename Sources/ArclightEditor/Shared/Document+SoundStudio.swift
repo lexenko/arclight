@@ -1,0 +1,350 @@
+import ArclightCore
+import Foundation
+
+extension EditorDocument {
+    var canOpenSoundStudio: Bool {
+        !isThumbnail && !isEmptyWorkspace && !cinema && !viewerOnly && overview == nil
+    }
+
+    func toggleSoundStudio() {
+        setSoundStudioActive(!soundStudio.active)
+    }
+
+    func setSoundStudioActive(_ on: Bool) {
+        if on {
+            guard !isThumbnail, !isEmptyWorkspace else { return }
+            if cinema { cinema = false }
+            if viewerOnly { viewerOnly = false }
+            soundStudio.active = true
+        } else {
+            endSoundComparison()
+            soundStudio.active = false
+            soundStudio.showCompactInspector = false
+            soundStudio.showAIActionsPopover = false
+        }
+    }
+
+    func resetSoundStudioForTarget() {
+        soundStudio.resetTransient()
+        soundStudio.rangeFPS = fps
+        if isThumbnail || isEmptyWorkspace {
+            soundStudio.active = false
+        }
+    }
+
+    func reconcileSoundStudio() {
+        soundStudio.rangeFPS = fps
+        let maxFrame = max(1, Int((scene.duration * fps).rounded()))
+        if let lo = soundStudio.rangeStartFrame, let hi = soundStudio.rangeEndFrameExclusive {
+            let clampedLo = min(max(0, lo), maxFrame - 1)
+            let clampedHi = min(max(clampedLo + 1, hi), maxFrame)
+            if clampedHi <= clampedLo {
+                clearSoundRange()
+            } else if clampedLo != lo || clampedHi != hi {
+                soundStudio.rangeStartFrame = clampedLo
+                soundStudio.rangeEndFrameExclusive = clampedHi
+            }
+        }
+        if let baseline = soundStudio.comparison.baselineScene, baseline.id != scene.id {
+            endSoundComparison()
+        }
+    }
+
+    // MARK: - Stable Clip Identification & Safe ID-Based Edits
+
+    func soundClipKey(forSelection id: String?) -> SoundClipKey? {
+        guard let id else { return nil }
+        if id == Self.sceneAudioId { return scene.audio != nil ? .reference : nil }
+        if scene.sound(id) != nil { return .sound(id: id) }
+        return nil
+    }
+
+    func soundRef(_ key: SoundClipKey) -> AudioRef? {
+        switch key {
+        case .reference: return scene.audio
+        case .sound(let id): return scene.sound(id)
+        case .legacy(let index, let src):
+            guard let list = scene.sounds, list.indices.contains(index), list[index].src == src else { return nil }
+            return list[index]
+        }
+    }
+
+    func selectSoundClip(_ key: SoundClipKey?) {
+        guard let key else {
+            selectedSound = nil
+            return
+        }
+        selection = nil
+        multiSelection = []
+        switch key {
+        case .reference:
+            if scene.audio != nil { selectedSound = Self.sceneAudioId }
+        case .sound(let id):
+            if scene.sound(id) != nil { selectedSound = id }
+        case .legacy(let index, let src):
+            // Promote a legacy clip without a unique ID on selection/edit only when edited;
+            // if it happens to have an ID now, select it.
+            if let list = scene.sounds, list.indices.contains(index), list[index].src == src,
+                let id = list[index].id, !id.isEmpty
+            {
+                selectedSound = id
+            }
+        }
+    }
+
+    /// Safe ID-based clip edit helper. Promotes legacy nil/duplicate IDs to a unique `SceneOps` ID
+    /// within the same undoable transaction and transfers its cached timeline slot.
+    @discardableResult
+    func editSoundClip(
+        _ key: SoundClipKey,
+        grow: Bool = false,
+        _ mutate: (inout AudioRef) -> Void
+    ) -> SoundClipKey? {
+        var resultingKey: SoundClipKey?
+        switch key {
+        case .reference:
+            guard scene.audio != nil else { return nil }
+            edit(grow: grow) { s in
+                guard var a = s.audio else { return }
+                mutate(&a)
+                s.audio = a
+            }
+            resultingKey = .reference
+        case .sound(let id):
+            guard scene.sounds?.contains(where: { $0.id == id }) == true else { return nil }
+            edit(grow: grow) { s in
+                guard var list = s.sounds, let idx = list.firstIndex(where: { $0.id == id }) else { return }
+                mutate(&list[idx])
+                s.sounds = list
+            }
+            resultingKey = .sound(id: id)
+        case .legacy(let index, let src):
+            guard let current = scene.sounds, current.indices.contains(index), current[index].src == src else {
+                return nil
+            }
+            let assignedId = SceneOps.uniqueSoundId(src, in: current)
+            edit(grow: grow) { s in
+                guard var list = s.sounds, list.indices.contains(index), list[index].src == src else { return }
+                list[index].id = assignedId
+                mutate(&list[index])
+                s.sounds = list
+            }
+            let newKey = SoundClipKey.sound(id: assignedId)
+            soundStudio.slotCache.transfer(from: key, to: newKey)
+            selectedSound = assignedId
+            resultingKey = newKey
+        }
+        return resultingKey
+    }
+
+    func assignSoundRole(_ key: SoundClipKey, role: SoundStemRole) {
+        let updated = editSoundClip(key, grow: false) { ref in
+            ref.role = role.rawValue
+        }
+        if let updated {
+            soundStudio.slotCache.remove(updated, except: role)
+            soundStudio.focusedStem = role
+        }
+    }
+
+    // MARK: - Persistent Stem Mix & Transient Solo
+
+    func stemMix(_ role: SoundStemRole) -> SoundStemMix {
+        scene.stemMix(for: role) ?? SoundStemMix()
+    }
+
+    func setStemGain(_ role: SoundStemRole, gain: Double?) {
+        if let gain {
+            guard gain.isFinite, (0...4).contains(gain) else { return }
+        }
+        let cleaned = gain.map { min(4, max(0, ($0 * 1000).rounded() / 1000)) }
+        edit(grow: false) { s in
+            var map = s.stemMix ?? [:]
+            var entry = map[role.rawValue] ?? SoundStemMix()
+            entry.gain = SoundStemMix.normalizedGain(cleaned)
+            if entry.isNeutral {
+                map.removeValue(forKey: role.rawValue)
+            } else {
+                map[role.rawValue] = entry
+            }
+            s.stemMix = map.isEmpty ? nil : map
+        }
+    }
+
+    func toggleStemMute(_ role: SoundStemRole) {
+        edit(grow: false) { s in
+            var map = s.stemMix ?? [:]
+            var entry = map[role.rawValue] ?? SoundStemMix()
+            entry.mute = entry.isMuted ? nil : true
+            if entry.isNeutral {
+                map.removeValue(forKey: role.rawValue)
+            } else {
+                map[role.rawValue] = entry
+            }
+            s.stemMix = map.isEmpty ? nil : map
+        }
+    }
+
+    func toggleStemSolo(_ role: SoundStemRole) {
+        if soundStudio.soloStem == role {
+            soundStudio.soloStem = nil
+        } else {
+            soloSound = nil
+            soundStudio.soloStem = role
+            soundStudio.focusedStem = role
+        }
+    }
+
+    func toggleClipSolo(_ id: String) {
+        if soloSound == id {
+            soloSound = nil
+        } else {
+            soundStudio.soloStem = nil
+            selection = nil
+            multiSelection = []
+            selectedSound = id
+            soloSound = id
+        }
+    }
+
+    func clearAnySolo() {
+        soundStudio.soloStem = nil
+        soloSound = nil
+    }
+
+    func setSoundIntensity(_ level: SoundIntensity) {
+        edit(grow: false) { s in
+            s.soundIntensity = level == .full ? nil : level
+        }
+    }
+
+    // MARK: - AI Timeline Range (independent of playback loop workArea)
+
+    func setSoundRange(from a: Double, to b: Double) {
+        let safeFPS = fps > 0 && fps.isFinite ? fps : 30
+        let loSec = max(0, min(scene.duration, min(a, b)))
+        let hiSec = max(0, min(scene.duration, max(a, b)))
+        let startF = Int((loSec * safeFPS).rounded())
+        let endF = max(startF + 1, Int((hiSec * safeFPS).rounded()))
+        let maxF = max(1, Int((scene.duration * safeFPS).rounded()))
+        soundStudio.rangeFPS = safeFPS
+        soundStudio.rangeStartFrame = min(startF, maxF - 1)
+        soundStudio.rangeEndFrameExclusive = min(endF, maxF)
+    }
+
+    func setSoundRange(frames start: Int, endExclusive: Int) {
+        let safeFPS = fps > 0 && fps.isFinite ? fps : 30
+        let maxF = max(1, Int((scene.duration * safeFPS).rounded()))
+        let lo = min(max(0, start), maxF - 1)
+        let hi = min(max(lo + 1, endExclusive), maxF)
+        soundStudio.rangeFPS = safeFPS
+        soundStudio.rangeStartFrame = lo
+        soundStudio.rangeEndFrameExclusive = hi
+    }
+
+    func markSoundRangeBoundary(isStart: Bool) {
+        let safeFPS = fps > 0 && fps.isFinite ? fps : 30
+        let maxF = max(1, Int((scene.duration * safeFPS).rounded()))
+        let currentF = min(max(0, Int((viewTime * safeFPS).rounded())), maxF)
+        soundStudio.rangeFPS = safeFPS
+        if isStart {
+            let clampedStart = min(currentF, maxF - 1)
+            soundStudio.rangeStartFrame = clampedStart
+            if let hi = soundStudio.rangeEndFrameExclusive, hi <= clampedStart {
+                soundStudio.rangeEndFrameExclusive = min(maxF, clampedStart + max(1, Int(safeFPS.rounded())))
+            } else if soundStudio.rangeEndFrameExclusive == nil {
+                soundStudio.rangeEndFrameExclusive = maxF
+            }
+            flash("Range start f\(clampedStart)")
+        } else {
+            let clampedEnd = max(1, min(currentF, maxF))
+            soundStudio.rangeEndFrameExclusive = clampedEnd
+            if let lo = soundStudio.rangeStartFrame, lo >= clampedEnd {
+                soundStudio.rangeStartFrame = max(0, clampedEnd - max(1, Int(safeFPS.rounded())))
+            } else if soundStudio.rangeStartFrame == nil {
+                soundStudio.rangeStartFrame = 0
+            }
+            flash("Range end f\(clampedEnd)")
+        }
+    }
+
+    func clearSoundRange() {
+        soundStudio.rangeStartFrame = nil
+        soundStudio.rangeEndFrameExclusive = nil
+    }
+
+    func loopSoundRange() {
+        guard let r = soundStudio.range else { return }
+        workArea = r.closedRange
+        loopEnabled = true
+        playing = false
+        time = clampedTime(r.startSeconds)
+        followPlayhead()
+        flash("Looping \(TransportBar.timecode(r.startSeconds))–\(TransportBar.timecode(r.endSeconds))")
+    }
+
+    // MARK: - Matched-Loudness A/B Comparison
+
+    func effectiveCompareWindow() -> ClosedRange<Double> {
+        let dur = max(0.05, scene.duration)
+        if let r = soundStudio.range {
+            let lo = max(0, min(dur, r.startSeconds))
+            let hi = max(lo, min(dur, r.endSeconds))
+            if dur > 180, hi - lo > 30 {
+                return lo...min(dur, lo + 30)
+            }
+            if hi > lo { return lo...hi }
+        }
+        if let w = workArea, w.upperBound > w.lowerBound {
+            let lo = max(0, min(dur, w.lowerBound))
+            let hi = max(lo, min(dur, w.upperBound))
+            if dur > 180, hi - lo > 30 {
+                return lo...min(dur, lo + 30)
+            }
+            if hi > lo { return lo...hi }
+        }
+        if dur <= 180 {
+            return 0...dur
+        }
+        let lo = max(0, min(dur - 30, viewTime - 5))
+        return lo...min(dur, lo + 30)
+    }
+
+    func captureSoundBaseline(label: String = "Snapshot A") {
+        soundStudio.comparison.baselineScene = scene
+        soundStudio.comparison.baselineLabel = label
+        soundStudio.comparison.candidateScene = nil
+        soundStudio.comparison.candidateLabel = nil
+        soundStudio.comparison.window = effectiveCompareWindow()
+        soundStudio.comparison.active = true
+        soundStudio.comparison.side = .b
+        soundStudio.comparison.error = nil
+        prepareSoundComparison()
+        flash("Captured A (\(label)) · switch A / B to compare at matched loudness")
+    }
+
+    func setSoundCompareSide(_ side: SoundComparisonSide) {
+        guard soundStudio.comparison.hasBaseline else { return }
+        soundStudio.comparison.side = side
+        soundStudio.comparison.active = true
+        soundStudio.comparisonController?.switchSide(side)
+    }
+
+    func toggleSoundCompareSide() {
+        guard soundStudio.comparison.active, soundStudio.comparison.hasBaseline else { return }
+        setSoundCompareSide(soundStudio.comparison.side == .a ? .b : .a)
+    }
+
+    func endSoundComparison() {
+        soundStudio.comparisonController?.stop()
+        soundStudio.comparison.reset()
+    }
+
+    func prepareSoundComparison() {
+        guard soundStudio.comparison.hasBaseline else { return }
+        if soundStudio.comparisonController == nil {
+            soundStudio.comparisonController = SoundStudioComparison(doc: self)
+        }
+        soundStudio.comparisonController?.prepare()
+    }
+}

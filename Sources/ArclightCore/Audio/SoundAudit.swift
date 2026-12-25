@@ -5,7 +5,9 @@ public enum SoundAudit {
     private static var phraseCache: [String: [ClosedRange<Double>]] = [:]
 
     public static func speechPhrases(_ scene: Scene, assets: URL?) -> [ClosedRange<Double>] {
-        guard let a = scene.audio, a.role == nil || a.role == "voice", a.mute != true, !a.src.isEmpty else { return [] }
+        guard let a = scene.audio, a.role == nil || a.role == "voice", a.mute != true, !a.src.isEmpty,
+            !scene.isStemMuted(for: a, isReference: true)
+        else { return [] }
         let u = SceneAudio.url(a, assets: assets)
         let key = "\(u.path)|\(FileStamp.of(u.path))"
         lock.lock()

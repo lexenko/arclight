@@ -184,6 +184,7 @@ extension EditorDocument {
     func showProject() {
         guard !isThumbnail, !scene.isDraft, !scenes.isEmpty else { return }
         playing = false
+        endSoundComparison()
         guard saveNow().succeeded else { return }
         overview = ProjectPlayback(scenes: scenes, project: project, assets: assets, current: scene.id, time: time)
         overview?.cache = playbackCache

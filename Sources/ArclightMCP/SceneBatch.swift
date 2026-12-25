@@ -97,8 +97,12 @@ enum SceneBatch {
         guard var o = try? JSONValue(encoding: sc).object else { return .object([:]) }
         switch section {
         case .nodes: o = o.filter { ["id", "rev", "nodes"].contains($0.key) }
-        case .sounds: o = o.filter { ["id", "rev", "audio", "sounds", "loudness", "soundIntensity"].contains($0.key) }
-        case .meta: o = o.filter { !["nodes", "audio", "sounds", "loudness", "soundIntensity"].contains($0.key) }
+        case .sounds:
+            o = o.filter { ["id", "rev", "audio", "sounds", "loudness", "soundIntensity", "stemMix"].contains($0.key) }
+        case .meta:
+            o = o.filter {
+                !["nodes", "audio", "sounds", "loudness", "soundIntensity", "stemMix"].contains($0.key)
+            }
         case nil: break
         }
         return .object(o)
@@ -141,6 +145,13 @@ enum SceneBatch {
         }
         if let a = sc.audio { out.append("audio: \(a.src)@\(Format.number(a.offset ?? 0))" + extras(a)) }
         if let level = sc.soundIntensity { out.append("soundIntensity: \(level.rawValue)") }
+        if let mix = sc.stemMix, !mix.isEmpty {
+            let parts = SoundStemRole.ordered.compactMap { r -> String? in
+                guard let m = mix[r.rawValue], !m.isNeutral else { return nil }
+                return "\(r.rawValue)=\(m.isMuted ? "muted" : AudioClip.dB(m.effectiveGain))"
+            }
+            if !parts.isEmpty { out.append("stemMix: \(parts.joined(separator: ", "))") }
+        }
         if let l = sc.loudness { out.append("loudness: \(Format.number(l)) LUFS") }
         for r in sc.sounds ?? [] {
             out.append("sound \(r.id ?? "?")=\(r.src)@\(Format.number(r.offset ?? 0))" + extras(r))

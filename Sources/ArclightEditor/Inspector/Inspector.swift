@@ -4,6 +4,7 @@ import SwiftUI
 
 struct InspectorView: View {
     let doc: EditorDocument
+    var soundOnly = false
     @State private var query = ""
 
     var body: some View {
@@ -21,7 +22,15 @@ struct InspectorView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if let id = doc.selectedSound, doc.selection == nil {
+        if soundOnly {
+            if let id = doc.selectedSound {
+                SoundInspector(doc: doc, id: id)
+            } else {
+                Text("Select a sound clip on the timeline to inspect its tone, space, pan, fades, and DSP.")
+                    .font(UI.small).foregroundStyle(UI.dim)
+                    .padding(UI.inset)
+            }
+        } else if let id = doc.selectedSound, doc.selection == nil {
             SoundInspector(doc: doc, id: id)
         } else if doc.selectedLayerIds.count > 1 {
             MultiSelectionInspector(doc: doc)

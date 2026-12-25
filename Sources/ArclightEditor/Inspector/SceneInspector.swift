@@ -19,7 +19,7 @@ struct SceneInspector: View {
                 return nil
             }
             switch f.name {
-            case "camera", "fog", "post": return nil
+            case "camera", "fog", "post", "stemMix": return nil
             case "size" where doc.isThumbnail:
                 return Field(
                     f.name, f.kind, "Artboard size in pixels (YouTube thumbnails: 1280×720).", label: "Size",

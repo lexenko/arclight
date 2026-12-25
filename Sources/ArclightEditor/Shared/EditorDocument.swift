@@ -62,6 +62,7 @@ import QuartzCore
     var selectedSound: String? {
         didSet { if selectedSound != soloSound { soloSound = nil } }
     }
+    let soundStudio = SoundStudioState()
     static let sceneAudioId = "@audio"
     let exportJob = ExportJob()
     @ObservationIgnored var onCinemaChange: ((Bool) -> Void)?

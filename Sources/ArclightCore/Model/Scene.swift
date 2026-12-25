@@ -67,6 +67,7 @@ public struct Scene: Codable, Equatable, Sendable {
     public var sounds: [AudioRef]?
     public var loudness: Double?
     public var soundIntensity: SoundIntensity?
+    public var stemMix: [String: SoundStemMix]?
     public var nodes: [Node]
     public var draft: Bool?
     public var theme: [String: JSONValue]?
@@ -78,7 +79,7 @@ public struct Scene: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case id, name, duration, size, fps, background, camera, fog, post, markers, audio, sounds, loudness,
-            soundIntensity, nodes,
+            soundIntensity, stemMix, nodes,
             draft, theme,
             rev
     }
@@ -98,6 +99,7 @@ public struct Scene: Codable, Equatable, Sendable {
         audio = try c.decodeIfPresent(AudioRef.self, forKey: .audio)
         sounds = try c.decodeIfPresent([AudioRef].self, forKey: .sounds)
         soundIntensity = try c.decodeIfPresent(SoundIntensity.self, forKey: .soundIntensity)
+        stemMix = try c.decodeIfPresent([String: SoundStemMix].self, forKey: .stemMix)
         loudness = try c.decodeIfPresent(Double.self, forKey: .loudness)
         nodes = try c.decodeIfPresent([Node].self, forKey: .nodes) ?? []
         draft = try c.decodeIfPresent(Bool.self, forKey: .draft)
@@ -128,7 +130,10 @@ public struct Scene: Codable, Equatable, Sendable {
     public var arrangedSounds: [AudioRef] { (sounds ?? []).filter(includesSound) }
 
     public var audibleClips: [AudioRef] {
-        ([audio].compactMap { $0 } + arrangedSounds).filter { $0.mute != true && !$0.src.isEmpty }
+        var out: [AudioRef] = []
+        if let audio, isClipPersistentlyAudible(audio, isReference: true) { out.append(audio) }
+        out += arrangedSounds.filter { isClipPersistentlyAudible($0, isReference: false) }
+        return out
     }
 
     public func sound(_ id: String) -> AudioRef? { sounds?.first { $0.id == id } }

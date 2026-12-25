@@ -26,6 +26,16 @@ public enum Outline {
             out += "audio: \(a.src) at \(Format.number(a.offset ?? 0))s\(extras(a))\n"
         }
         if let l = s.loudness { out += "loudness: export at \(Format.number(l)) LUFS\n" }
+        if let mix = s.stemMix, !mix.isEmpty {
+            let parts = SoundStemRole.ordered.compactMap { role -> String? in
+                guard let entry = mix[role.rawValue], !entry.isNeutral else { return nil }
+                var desc: [String] = []
+                if let g = entry.gain { desc.append(AudioClip.dB(g)) }
+                if entry.isMuted { desc.append("muted") }
+                return "\(role.rawValue)(\(desc.joined(separator: ", ")))"
+            }
+            if !parts.isEmpty { out += "stemMix: \(parts.joined(separator: ", "))\n" }
+        }
         if let ss = s.sounds, !ss.isEmpty {
             out +=
                 "sounds:\n"
