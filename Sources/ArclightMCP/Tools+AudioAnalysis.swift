@@ -235,7 +235,7 @@ extension MCPServer {
         Tool(
             name: "mix_check",
             description:
-                "Render and measure scene audio: post-FX LUFS/peaks, per-clip vs voice balance, speech overlap over the whole clip, clipping/buried/click issues, levels before and after mastering. One scene: full report. scenes:[ids] or [\"*\"]: compact failure-only batch plus cross-scene continuity (full:true for full reports). Run on the assembled mix and after corrections. picture:true aligns frames and sound envelopes. omit compares a temporary mute (single scene).",
+                "Render and measure scene audio: post-FX LUFS/peaks, per-clip vs voice balance, speech overlap over the whole clip, clipping/buried/click issues, levels before and after mastering. Optional arc verifies promised music, declared quiet turns and foreground masking risk on rendered PCM. One scene: full report. scenes:[ids] or [\"*\"]: compact failure-only batch plus cross-scene continuity (full:true for full reports). Run on the assembled mix and after corrections. picture:true aligns frames and sound envelopes. omit compares a temporary mute (single scene).",
             schema: schema(
                 [
                     "scene": prop("string"),
@@ -244,37 +244,58 @@ extension MCPServer {
                     "from": prop("number", "s"),
                     "to": prop("number", "s"),
                     "joined": prop(
-                        "boolean", "Measure the exported timeline including any soundtrack and tails. Use alone."),
+                        "boolean",
+                        "Measure the exported timeline including any soundtrack and tails. Use alone (arc allowed)."),
                     "full": prop("boolean", "Batch: full report per scene (default false)"),
                     "picture": prop(
                         "boolean", "Show 8 frame samples aligned to audio. Narrow from/to for precise gestures."),
                     "omit": Self.omitSounds,
                     "image": prop("boolean", "Lane image (default false)"),
+                    "arc": prop(
+                        "object",
+                        "Optional dramatic intent: {music:\"score\"|\"none\", required:[{role,from,to,minActive}], turns:[{marker?,from,to,quiet:\"all\"|\"music\",depthDB}], foreground:[{id,from,to}]}"
+                    ),
                 ]),
             readOnly: true
         ) { [unowned self] a in
             let s = try requireStore()
+            let arc: SoundArc? = try {
+                guard let value = a["arc"], value != .null else { return nil }
+                return try SoundArc(json: value)
+            }()
             if a["joined"]?.bool == true {
-                guard a.count == 1 else { throw ToolError("Use joined alone for the full timeline") }
+                guard a.keys.allSatisfy({ $0 == "joined" || $0 == "arc" }) else {
+                    throw ToolError("Use joined (with optional arc) alone for the full timeline")
+                }
                 let scenes = s.orderedScenes
                 guard let first = scenes.first else {
                     throw ToolError("Joined analysis requires at least one scene")
                 }
                 let fps = first.fps ?? s.project.fps
                 let counts = scenes.map { max(1, Int(($0.duration * fps).rounded(.up))) }
-                guard
-                    let mix = try ProjectSound.exportMix(
-                        scenes: scenes, counts: counts, fps: fps, project: s.project, assets: s.assetsURL)
-                else { return text("Joined mix has no audible clips") }
-                let level = Loudness.integrated(Loudness.kWeighted(mix))
-                let peak = Loudness.truePeak(mix).db
-                return text(String(format: "Joined master %.2fs · %.1f LUFS · %.1f dBTP", mix.duration, level, peak))
+                var lines: [String]
+                if let mix = try ProjectSound.exportMix(
+                    scenes: scenes, counts: counts, fps: fps, project: s.project, assets: s.assetsURL)
+                {
+                    let level = Loudness.integrated(Loudness.kWeighted(mix))
+                    let peak = Loudness.truePeak(mix).db
+                    lines = [String(format: "Joined master %.2fs · %.1f LUFS · %.1f dBTP", mix.duration, level, peak)]
+                } else {
+                    lines = ["Joined mix has no audible clips"]
+                }
+                if let arc {
+                    let report = try SoundArcCritic.evaluateJoined(
+                        arc: arc, scenes: scenes, counts: counts, fps: fps, project: s.project, assets: s.assetsURL)
+                    lines.append(report.text)
+                }
+                return text(lines.joined(separator: "\n"))
             }
             if let list = a["scenes"]?.array?.compactMap(\.string) {
                 guard a["scene"] == nil else { throw ToolError("Use scene or scenes") }
                 guard a["image"]?.bool != true, a["picture"]?.bool != true, a["omit"] == nil else {
                     throw ToolError("image, picture and omit need a single scene")
                 }
+                guard arc == nil else { throw ToolError("arc needs a single scene or joined:true") }
                 return try mixCheckBatch(list, a: a, store: s)
             }
             let scene = try Self.auditionScene(s.scene(try a.str("scene")), omitting: a["omit"])
@@ -284,10 +305,16 @@ extension MCPServer {
             let rendered = SceneMix.render(scene, assets: s.assetsURL)
             let context = a["omit"] == nil ? "" : "Temporary mute comparison. "
             guard !rendered.stems.isEmpty else {
-                return text(
+                var message =
                     "\(context)\(scene.id) has no sound"
-                        + (rendered.missing.isEmpty
-                            ? "" : " (files not found: \(rendered.missing.joined(separator: ", ")))"))
+                    + (rendered.missing.isEmpty
+                        ? "" : " (files not found: \(rendered.missing.joined(separator: ", ")))")
+                if let arc {
+                    message +=
+                        "\n"
+                        + SoundArcCritic.evaluate(arc: arc, scene: scene, rendered: rendered, assets: s.assetsURL).text
+                }
+                return text(message)
             }
             let whole = from <= 0 && to >= scene.duration
             let report = MixReport.make(scene, rendered: rendered, from: whole ? nil : from, to: whole ? nil : to)
@@ -332,10 +359,14 @@ extension MCPServer {
             let hidden = (scene.sounds ?? []).filter { !scene.includesSound($0) }.compactMap(\.id)
             let arrangement = hidden.isEmpty ? "" : "Excluded by sound intensity: \(hidden.joined(separator:", "))\n"
             let scope = whole ? "" : "Scene-wide levels and whole clips overlapping this range.\n"
-            return blocks
-                + text(
-                    "\(context)\(scene.id) rev \(scene.rev), \(Format.number(from))–\(Format.number(to))s\n"
-                        + arrangement + scope + report.text + listeningStatus(scene, project: s.url))
+            var output =
+                "\(context)\(scene.id) rev \(scene.rev), \(Format.number(from))–\(Format.number(to))s\n"
+                + arrangement + scope + report.text + listeningStatus(scene, project: s.url)
+            if let arc {
+                output +=
+                    "\n" + SoundArcCritic.evaluate(arc: arc, scene: scene, rendered: rendered, assets: s.assetsURL).text
+            }
+            return blocks + text(output)
         }
     }
 

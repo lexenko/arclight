@@ -15,10 +15,16 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
     public let notes: [[Double]]
     public let texture: SoundTexture?
     public let dynamics: [[Double]]?
+    public let effort: Double?
+    public let glideMs: Double?
+    public let legato: Bool?
+    public let translate: String?
+    public let seed: Int?
 
     public init(
         voice: String? = nil, sample: String? = nil, slice: [Double]? = nil, bpm: Double? = nil, notes: [[Double]],
-        texture: SoundTexture? = nil, dynamics: [[Double]]? = nil
+        texture: SoundTexture? = nil, dynamics: [[Double]]? = nil, effort: Double? = nil, glideMs: Double? = nil,
+        legato: Bool? = nil, translate: String? = nil, seed: Int? = nil
     ) {
         self.voice = voice
         self.sample = sample
@@ -27,6 +33,16 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
         self.notes = notes
         self.texture = texture
         self.dynamics = dynamics
+        self.effort = effort
+        self.glideMs = glideMs
+        self.legato = legato
+        self.translate = translate
+        self.seed = seed
+    }
+
+    /// Map a note's peak dBFS (−40…−4) onto a continuous effort 0…1.
+    public static func effort(forPeakDB db: Double) -> Double {
+        min(1, max(0, (db + 40) / 36))
     }
 
     private struct Take {
@@ -94,7 +110,13 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
                 throw ModelError.invalid(
                     "Use texture with a Foley or motion voice or sample and slice, without notes or bpm.")
             }
-            return try texture.render(load(take.url), available: available)
+            try validatePerformance()
+            let dynCurve = try parsedDynamics(unit: 1, available: min(available, 30))
+            let audio = try texture.render(load(take.url), available: available, dynamics: dynCurve)
+            guard audio.peak > 0.00001, audio.peak.isFinite else {
+                throw ModelError.invalid("Silent texture. Check source, pressure and dynamics.")
+            }
+            return audio
         }
         guard available.isFinite, available > 0, (1...Self.maximumNotes).contains(notes.count),
             bpm.map({ (25...320).contains($0) }) ?? true
@@ -103,18 +125,19 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
                 "A phrase needs 1…\(Self.maximumNotes) notes (received \(notes.count)), room to play and optional bpm 25…320."
             )
         }
+        try validatePerformance()
         let unit = bpm.map { 60 / $0 } ?? 1
         let dynCurve = try parsedDynamics(unit: unit, available: min(available, 60))
         let synthVoice = sample == nil && slice == nil ? voice.flatMap(SynthVoice.init(rawValue:)) : nil
         let sources: [Take] = synthVoice == nil ? try takes(resolvedSample: resolvedSample) : []
         let limit = Int((min(available, 60) * Stereo.rate).rounded())
         var output = Stereo(count: 0)
-        var repeats: [Int: Int] = [:]
         var originals: [URL: Stereo] = [:]
         // Reuse identical transpositions within this part. Bound both cache memory and total work.
         var tuned: [URL: [Double: Stereo]] = [:]
         var remainingCache = Int(24 * Stereo.rate)
         var budget = Int(480 * Stereo.rate)
+        // Validate every row before allocating or synthesising anything.
         for (index, row) in notes.enumerated() {
             guard (3...6).contains(row.count), row.allSatisfy({ $0.isFinite }), row[0] >= 0,
                 row[0] * unit < min(available, 60), (-60 ... -1).contains(row[2]),
@@ -125,6 +148,69 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
                     "Note \(index+1) needs [time, pitch, peak dBFS −60…−1, optional gate, optional pan ±1, optional attack] inside the scene and first 60s of the part."
                 )
             }
+            if let sv = synthVoice, !sv.pitchRange.contains(row[1]) {
+                throw ModelError.invalid(
+                    "Pitch \(row[1]) outside \(sv.rawValue) range \(Int(sv.pitchRange.lowerBound))…\(Int(sv.pitchRange.upperBound)) at note \(index+1)."
+                )
+            }
+            if synthVoice == nil {
+                let nearest = sources.min { abs($0.pitch - row[1]) < abs($1.pitch - row[1]) }!
+                let shift = row[1] - nearest.pitch
+                guard abs(shift) <= 24 else {
+                    throw ModelError.invalid(
+                        "Pitch outside range at note \(index+1). Use MIDI for instruments, relative semitones ±24 for percussion, Foley or samples."
+                    )
+                }
+            }
+        }
+        // Stable per-event seeds: an earlier inserted note must not reseed later events.
+        let baseSeed = UInt64(bitPattern: Int64(seed ?? 0))
+        var seeds = [UInt64](repeating: 0, count: notes.count)
+        var occurrences: [UInt64: Int] = [:]
+        for (index, row) in notes.enumerated() {
+            let beat = Int((row[0] * unit * Stereo.rate).rounded())
+            let gateSamples = row.count >= 4 && row[3] > 0 ? Int((row[3] * unit * Stereo.rate).rounded()) : 0
+            let key = Self.eventHash(
+                voice: synthVoice?.rawValue ?? voice ?? "sample", beat: beat, pitch: row[1], gate: gateSamples)
+            let ordinal = occurrences[key, default: 0]
+            occurrences[key] = ordinal + 1
+            seeds[index] = Self.eventSeed(
+                base: baseSeed, voice: synthVoice?.rawValue ?? voice ?? "sample", beat: beat, pitch: row[1],
+                gate: gateSamples, ordinal: ordinal)
+        }
+        // Smooth pitch glides between connected monophonic events of the same part.
+        var glideFrom = [Double?](repeating: nil, count: notes.count)
+        var glideSeconds = [Double](repeating: 0, count: notes.count)
+        if let sv = synthVoice, glideMs != nil || legato == true {
+            let order = notes.indices.sorted {
+                let a = notes[$0][0], b = notes[$1][0]
+                return a == b ? $0 < $1 : a < b
+            }
+            for (position, index) in order.enumerated() {
+                let row = notes[index]
+                let time = row[0] * unit
+                let gateSelf = row.count >= 4 && row[3] > 0 ? row[3] * unit : sv.defaultDuration
+                guard position > 0 else { continue }
+                var previous: Int?
+                for earlier in stride(from: position - 1, through: 0, by: -1) {
+                    let other = notes[order[earlier]]
+                    if abs(other[0] * unit - time) < 1e-6 { continue }
+                    if abs(other[1] - row[1]) < 1e-6 { continue }
+                    previous = order[earlier]
+                    break
+                }
+                guard let prevIndex = previous else { continue }
+                let prev = notes[prevIndex]
+                let prevGate = prev.count >= 4 && prev[3] > 0 ? prev[3] * unit : sv.defaultDuration
+                let gap = time - prev[0] * unit
+                guard gap > 0, gap <= prevGate + 0.15 else { continue }
+                let ms = glideMs ?? (legato == true ? 55 : 0)
+                guard ms > 0 else { continue }
+                glideFrom[index] = prev[1]
+                glideSeconds[index] = min(ms / 1000, max(0.005, gateSelf * 0.9))
+            }
+        }
+        for (index, row) in notes.enumerated() {
             let beat = Int((row[0] * unit * Stereo.rate).rounded())
             let pan = row.count > 4 ? row[4] : 0
             let customAttack = row.count > 5 && row[5] > 0 ? row[5] * unit : nil
@@ -133,18 +219,15 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
             let count: Int
             let audio: Stereo
             if let sv = synthVoice {
-                guard sv.pitchRange.contains(row[1]) else {
-                    throw ModelError.invalid(
-                        "Pitch \(row[1]) outside \(sv.rawValue) range \(Int(sv.pitchRange.lowerBound))…\(Int(sv.pitchRange.upperBound)) at note \(index+1)."
-                    )
-                }
                 let gateSec = row.count >= 4 && row[3] > 0 ? row[3] * unit : sv.defaultDuration
                 let maxSec = Double(limit - beat) / Stereo.rate
                 guard maxSec > 0.01 else { throw ModelError.invalid("Note \(index+1) misses the clip.") }
                 let clampedGate = min(gateSec, maxSec)
+                let noteEffort = effort ?? Self.effort(forPeakDB: row[2])
                 let synthAudio = Self.renderSynthNote(
                     sv, midi: row[1], gateSeconds: clampedGate, attackSeconds: customAttack,
-                    seed: UInt64(index &+ 1))
+                    seed: seeds[index], effort: noteEffort, glideFrom: glideFrom[index],
+                    glideSeconds: glideSeconds[index], translate: translate)
                 pre = 0
                 start = beat
                 count = min(synthAudio.count, limit - start)
@@ -153,8 +236,7 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
                 let nearest = sources.min { abs($0.pitch - row[1]) < abs($1.pitch - row[1]) }!
                 let root = Int(nearest.pitch.rounded())
                 let pool = sources.filter { Int($0.pitch.rounded()) == root }
-                let take = pool[repeats[root, default: 0] % pool.count]
-                repeats[root, default: 0] += 1
+                let take = pool[Int(seeds[index] % UInt64(pool.count))]
                 let shift = row[1] - take.pitch
                 guard abs(shift) <= 24 else {
                     throw ModelError.invalid(
@@ -227,6 +309,44 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
             throw ModelError.invalid("Silent phrase. Check gate and contact.")
         }
         return output.peak > SceneMix.ceiling ? SceneMix.master(output) : output
+    }
+
+    private func validatePerformance() throws {
+        if let effort, !(effort.isFinite && (0...1).contains(effort)) {
+            throw ModelError.invalid("effort needs 0…1.")
+        }
+        if let glideMs, !(glideMs.isFinite && (0...2000).contains(glideMs)) {
+            throw ModelError.invalid("glideMs needs 0…2000 ms.")
+        }
+        if let translate, translate != "small" {
+            throw ModelError.invalid("translate supports only \"small\".")
+        }
+    }
+
+    private static func eventHash(voice: String, beat: Int, pitch: Double, gate: Int) -> UInt64 {
+        var h: UInt64 = 0xCBF2_9CE4_8422_2325
+        func mix(_ value: UInt64) {
+            h ^= value
+            h = h &* 0x0000_0100_0000_01B3
+            h ^= h >> 29
+        }
+        for byte in voice.utf8 { mix(UInt64(byte)) }
+        mix(UInt64(bitPattern: Int64(beat)))
+        mix(UInt64(bitPattern: Int64((pitch * 1000).rounded())))
+        mix(UInt64(bitPattern: Int64(gate)))
+        return h
+    }
+
+    private static func eventSeed(
+        base: UInt64, voice: String, beat: Int, pitch: Double, gate: Int, ordinal: Int
+    ) -> UInt64 {
+        var h = eventHash(voice: voice, beat: beat, pitch: pitch, gate: gate) ^ base
+        h = h &* 0x9E37_79B9_7F4A_7C15
+        h ^= UInt64(bitPattern: Int64(ordinal)) &* 0xBF58_476D_1CE4_E5B9
+        h ^= h >> 31
+        h = h &* 0x94D0_49BB_1331_11EB
+        h ^= h >> 29
+        return h == 0 ? 1 : h
     }
 
     private func parsedDynamics(unit: Double, available: Double) throws -> [(Double, Double)] {

@@ -16,7 +16,8 @@ extension MCPServer {
     }
 
     static let soundTools: Set<String> = [
-        "sound_fit", "sound_synth", "sound_sketch", "sound_phrase", "sound_morph", "sound_bridge", "sound_search",
+        "sound_fit", "sound_synth", "sound_sketch", "sound_phrase", "sound_score", "sound_morph", "sound_bridge",
+        "sound_search",
         "sound_import", "sound_generate", "voice_generate",
     ]
 
@@ -228,7 +229,7 @@ extension MCPServer {
         [
             soundFitTool(), soundSearchTool(),
             soundImportTool(),
-            soundSketchTool(), soundPhraseTool(), soundMorphTool(), soundBridgeTool(),
+            soundSketchTool(), soundPhraseTool(), soundScoreTool(), soundMorphTool(), soundBridgeTool(),
             soundSynthTool(),
             soundGenerateTool(),
             voiceGenerateTool(),
