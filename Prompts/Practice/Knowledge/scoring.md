@@ -24,6 +24,8 @@ What should the listener expect the second time? Keep a recognizable interval, r
 
 Choose a foreground. Give it body, space and contrast. Let concurrent layers fuse into one cause. If another voice joins, what can it say that the first cannot? Check whether doubling every visible event makes the piece hurry. A held line can give fast cuts a single direction. Shape individual lengths and velocities like a player. When a performer returns, consider changing register, articulation or distance. Preserve the detail that made the sketch work.
 
+Check the busiest transformation in both directions. Watch it muted and mark where the motion changes character. Listen without the picture and mark where the music changes direction. Compare the two. A held chord can miss a growing pattern even when its first attack lands exactly. Try varying the line inside that chord, passing it between instruments or shortening the gaps between a few notes as the pattern grows. If an accent seems to come from nowhere, move it, soften it or make its purpose clear in the picture. Keep purposeful counterpoint.
+
 ## Perform
 
 Use sound_phrase for short scored lines, repeated gestures or transforming an existing sound. No fee or network. Use sound_import for a single recording. Respect scope for music. Use an existing or authorised generated performance for sustained, expressive playing that individual notes cannot deliver.
