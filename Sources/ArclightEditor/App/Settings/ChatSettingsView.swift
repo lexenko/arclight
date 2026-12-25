@@ -296,6 +296,7 @@ struct ChatSettingsView: View {
 
     private func question(_ stage: ChatChoice.Stage) -> String {
         switch stage {
+        case .world: "Pitch 2–3 distinct audiovisual worlds before building"
         case .brief: "Confirm the goal and audience"
         case .look: "Show stills or short motion studies so I can pick a style"
         case .storyboard: "Show the scenes in order before animating"

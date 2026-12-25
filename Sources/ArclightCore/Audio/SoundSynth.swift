@@ -3,7 +3,8 @@ import Foundation
 public enum SoundSynth {
     public enum Preset: String, CaseIterable, Sendable {
         case whoosh, swipe, riser, reverse, impact, boom, hit, pop, click, tick, blip, beep, ding, chime, success,
-            error, glitch, typing, sparkle, drop, bloop, sub, pad, bell
+            error, glitch, typing, sparkle, drop, bloop, sub, pad, bell,
+            swell, vacuum, tension, horizon, heartbeat, braam
 
         public var about: String {
             switch self {
@@ -33,6 +34,13 @@ public enum SoundSynth {
             case .sub: return "soft sub thump felt more than heard, ~55 Hz, no click (0.5–1 s)"
             case .pad: return "warm dark sustained chord that swells in and out, a bed under a moment (2–8 s)"
             case .bell: return "soft low felt-mallet bell, warm, slow ring (1.5–3 s)"
+            case .swell: return "warm orchestral harmonic crescendo that blooms into a peak and breathes out (2–8 s)"
+            case .vacuum:
+                return "reverse breath and sub suction that snaps to silence at its end before a cut (0.8–3 s)"
+            case .tension: return "dark bowed harmonic shimmer over a low beating drone for suspense (3–10 s)"
+            case .horizon: return "vast deep resonant fifth and airy halo for awe, night skies or distance (3–12 s)"
+            case .heartbeat: return "muffled intimate double pulse with low interior resonance (1.5–4 s)"
+            case .braam: return "deep cinematic brass-sub resonance with dark harmonics and controlled tail (2–5 s)"
             }
         }
 
@@ -62,6 +70,12 @@ public enum SoundSynth {
             case .sub: return 0.7
             case .pad: return 4
             case .bell: return 2.2
+            case .swell: return 4
+            case .vacuum: return 1.6
+            case .tension: return 5
+            case .horizon: return 6
+            case .heartbeat: return 2.4
+            case .braam: return 3
             }
         }
     }

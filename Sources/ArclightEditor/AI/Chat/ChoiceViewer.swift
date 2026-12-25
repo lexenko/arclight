@@ -5,6 +5,7 @@ struct ChoiceViewer: View {
     let doc: EditorDocument
     let chat: ChatController
     @ObservedObject var frames: ChoiceFrames
+    @StateObject private var sounds = ChoiceSoundPlayer()
     let choice: ChatChoice
     @Binding var picked: [String]
     @Binding var comment: String
@@ -56,7 +57,11 @@ struct ChoiceViewer: View {
         .frame(minWidth: 880, idealWidth: 1180, minHeight: 640, idealHeight: 820)
         .background(UI.panel)
         .onAppear { stageFocused = true }
-        .onChange(of: index) { _, _ in beat = 0 }
+        .onChange(of: index) { _, _ in
+            beat = 0
+            sounds.stop()
+        }
+        .onDisappear { sounds.stop() }
     }
 
     private var header: some View {
@@ -185,10 +190,26 @@ struct ChoiceViewer: View {
                 Text(c.id).font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundStyle(UI.ai)
                     .padding(.horizontal, 7).padding(.vertical, 3)
                     .background(RoundedRectangle(cornerRadius: 5).fill(UI.ai.opacity(0.12)))
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(c.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(UI.text)
+                    if let tags = c.tags, !tags.isEmpty {
+                        FlowLayout(spacing: 4) {
+                            ForEach(tags, id: \.self) { tag in
+                                Text(tag)
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundStyle(UI.label2)
+                                    .padding(.horizontal, 7).padding(.vertical, 2)
+                                    .background(Capsule().fill(UI.raised))
+                                    .overlay(Capsule().stroke(UI.border, lineWidth: 0.75))
+                            }
+                        }
+                    }
                     if let n = c.note, !n.isEmpty {
                         Text(n).font(UI.font).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let so = c.sound {
+                        ChoiceSoundButtons(doc: doc, player: sounds, option: c, sound: so) { frames.scene(doc, $0) }
+                            .padding(.top, 2)
                     }
                     if !reviewing, beats.count > 1 {
                         Text("Beat \(beat + 1) of \(beats.count)").font(UI.small).foregroundStyle(UI.faint)

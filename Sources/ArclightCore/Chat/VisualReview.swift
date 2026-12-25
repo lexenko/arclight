@@ -32,6 +32,17 @@ extension ChatTranscript {
             if choice.stage == .brief, let body = choice.body, !answer.picked.isEmpty || answer.comment.isEmpty {
                 notes.append(String(body.prefix(1600)))
             }
+            if choice.stage == .world {
+                let pickedWorlds = answer.picked.compactMap { id in choice.options.first { $0.id == id } }
+                for world in pickedWorlds {
+                    var summary = "World: \(world.title)"
+                    if let tags = world.tags, !tags.isEmpty {
+                        summary += " (\(tags.joined(separator: ", ")))"
+                    }
+                    if let note = world.note, !note.isEmpty { summary += " — \(note)" }
+                    notes.append(String(summary.prefix(800)))
+                }
+            }
             if !answer.comment.isEmpty { notes.append(String(answer.comment.prefix(800))) }
             for note in answer.frameNotes ?? [] {
                 notes.append("Option \(note.optionID), frame \(note.beat + 1): \(note.text.prefix(300))")

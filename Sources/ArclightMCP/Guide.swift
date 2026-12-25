@@ -46,7 +46,8 @@ enum Guide {
     static let knowledge = knowledgeSections.flatMap(\.chapters)
 
     static let skills = [
-        "references", "composition", "colour", "timing", "editing", "typography", "data", "product", "critique",
+        "world", "references", "composition", "colour", "timing", "editing", "typography", "data", "product",
+        "critique",
     ]
 
     static var topicNames: [String] {
@@ -82,6 +83,9 @@ enum Guide {
         "storyboard": ["direction"],
         "styleframes": ["direction"],
         "look": ["direction"],
+        "worlds": ["world"],
+        "concept": ["world"],
+        "pitch": ["world"],
         "audio": ["sound"],
         "music": ["sound"],
         "sfx": ["sound"],

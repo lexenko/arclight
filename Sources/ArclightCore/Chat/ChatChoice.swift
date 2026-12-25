@@ -3,12 +3,13 @@ import Foundation
 
 public struct ChatChoice: Codable, Equatable, Sendable {
     public enum Stage: String, Codable, CaseIterable, Sendable {
-        case brief, look, storyboard, motion, sound
+        case world, brief, look, storyboard, motion, sound
 
-        public static let direction: [Stage] = [.brief, .look, .storyboard, .motion]
+        public static let direction: [Stage] = [.world, .look, .storyboard, .motion]
 
         public var label: String {
             switch self {
+            case .world: return "Worlds"
             case .brief: return "Brief"
             case .look: return "Look"
             case .storyboard: return "Storyboard"
@@ -57,11 +58,16 @@ public struct ChatChoice: Codable, Equatable, Sendable {
         public var id: String
         public var title: String
         public var note: String?
+        public var tags: [String]?
         public var visual: Visual?
         public var sound: Sound?
 
-        public init(id: String, title: String, note: String? = nil, visual: Visual? = nil, sound: Sound? = nil) {
-            self.id = id; self.title = title; self.note = note; self.visual = visual; self.sound = sound
+        public init(
+            id: String, title: String, note: String? = nil, tags: [String]? = nil, visual: Visual? = nil,
+            sound: Sound? = nil
+        ) {
+            self.id = id; self.title = title; self.note = note; self.tags = tags; self.visual = visual
+            self.sound = sound
         }
     }
 
@@ -132,7 +138,14 @@ public struct ChatChoice: Codable, Equatable, Sendable {
                 "id": ["type": "string", "description": "Short badge shown next to the title, e.g. A or B"],
                 "title": ["type": "string", "description": "2–4 words"],
                 "note": [
-                    "type": "string", "description": "One short sentence on the difference the viewer can judge.",
+                    "type": "string",
+                    "description":
+                        "One sharp sentence on the turning point or difference the viewer can judge (what we see and hear).",
+                ],
+                "tags": [
+                    "type": "array", "items": ["type": "string"], "maxItems": 5,
+                    "description":
+                        "Optional 2–4 short feel chips (e.g. for world pitches: place/light, pace, music, emotional arc).",
                 ],
                 "visual": visual,
                 "sound": [
@@ -178,7 +191,7 @@ public struct ChatChoice: Codable, Equatable, Sendable {
 
     public static func parse(id: String, input: [String: JSONValue]) throws -> ChatChoice {
         guard let s = input["stage"]?.string, let stage = Stage(rawValue: s) else {
-            throw ChatChoiceError("stage must be one of brief, look, storyboard, motion, sound")
+            throw ChatChoiceError("stage must be one of world, brief, look, storyboard, motion, sound")
         }
         guard let q = input["question"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !q.isEmpty else {
             throw ChatChoiceError("question is required")
@@ -227,7 +240,14 @@ public struct ChatChoice: Codable, Equatable, Sendable {
                 }
                 sound = Sound(clip: clip, scene: scene, replace: replace)
             }
-            options.append(Option(id: oid, title: title, note: o["note"]?.string, visual: visual, sound: sound))
+            let rawTags = o["tags"]?.array?.compactMap { $0.string?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            let tags = rawTags.flatMap { $0.isEmpty ? nil : Array($0.prefix(5)) }
+            options.append(
+                Option(id: oid, title: title, note: o["note"]?.string, tags: tags, visual: visual, sound: sound))
+        }
+        if stage == .world, options.count < 2 {
+            throw ChatChoiceError("world pitches need at least 2 distinct options")
         }
         if stage == .storyboard, options.isEmpty || options.contains(where: { $0.visual?.loop != false }) {
             throw ChatChoiceError("each storyboard needs a visual with still times")
@@ -286,6 +306,14 @@ public struct ChatChoice: Codable, Equatable, Sendable {
                 "\(stage.label): the user picked "
                 + picked.map { option in
                     let title = "\(option.id) (“\(option.title)”)"
+                    if stage == .world {
+                        var parts = [title]
+                        if let tags = option.tags, !tags.isEmpty {
+                            parts.append("[\(tags.joined(separator: " · "))]")
+                        }
+                        if let note = option.note, !note.isEmpty { parts.append("— \(note)") }
+                        return parts.joined(separator: " ")
+                    }
                     guard stage == .look, let visual = option.visual, let time = visual.times.first else {
                         return title
                     }

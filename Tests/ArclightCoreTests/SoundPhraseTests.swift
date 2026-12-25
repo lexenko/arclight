@@ -142,4 +142,45 @@ struct SoundPhraseTests {
             #expect(swapped.sound("line")?.phrase == nil)
         }
     }
+
+    @Test func sustainedVoicesSupportLongSwellsAndDynamicsCurves() throws {
+        for voice in SoundPhrase.SynthVoice.allCases {
+            let midi = (voice.pitchRange.lowerBound + voice.pitchRange.upperBound) / 2
+            let phrase = SoundPhrase(
+                voice: voice.rawValue,
+                notes: [[0, midi, -12, 3.5, 0, 0.8]],
+                dynamics: [[0, 0.15], [2.4, 1.0], [3.2, 0.0]])
+            let audio = try phrase.render(available: 5)
+            #expect(audio.duration >= 3.5, "\(voice) sustained duration")
+            #expect(audio.peak > 0.05 && audio.peak <= SceneMix.ceiling, "\(voice) peak")
+            #expect(audio.l.allSatisfy(\.isFinite) && audio.r.allSatisfy(\.isFinite), "\(voice) finite")
+            // Check crescendo shape on sustained voices and natural decay + subito silence on all voices.
+            let early = audio.l[0..<24000].map(abs).max() ?? 0
+            let swell = audio.l[96000..<120000].map(abs).max() ?? 0
+            let drop = audio.l[156000..<min(audio.count, 168000)].map(abs).max() ?? 0
+            if voice != .felt {
+                #expect(swell > early * 2, "\(voice) crescendo \(early) -> \(swell)")
+            } else {
+                #expect(swell > 0.03, "felt piano keeps singing sustain at 2s")
+            }
+            #expect(drop < 0.001, "\(voice) subito silence \(drop)")
+        }
+        // 6th-column attack swell works on recorded sustained instruments too.
+        let celloSwell = SoundPhrase(voice: "cello", notes: [[0, 57, -12, 1.8, 0, 0.9]])
+        let celloAudio = try celloSwell.render(available: 3)
+        let celloStart = celloAudio.l[0..<4800].map(abs).max() ?? 0
+        let celloMid = celloAudio.l[36000..<56000].map(abs).max() ?? 0
+        #expect(celloMid > celloStart * 4)
+        // Reject invalid dynamics or out-of-range synth pitches.
+        #expect(throws: (any Error).self) {
+            try SoundPhrase(voice: "strings", notes: [[0, 12, -12, 2]]).render(available: 3)
+        }
+        #expect(throws: (any Error).self) {
+            try SoundPhrase(voice: "strings", notes: [[0, 60, -12, 2]], dynamics: [[0, 1]]).render(available: 3)
+        }
+        #expect(throws: (any Error).self) {
+            try SoundPhrase(voice: "strings", notes: [[0, 60, -12, 2]], dynamics: [[1, 0.5], [0.5, 1]]).render(
+                available: 3)
+        }
+    }
 }

@@ -22,10 +22,11 @@ struct ChoiceCard: View {
 
     private var frameNotes: [ChatChoice.FrameNote] { chat.frameNotes.notes(for: choice) }
     private var isBrief: Bool { choice.stage == .brief }
+    private var isWorld: Bool { choice.stage == .world }
     private var answered: ChatChoice.Answer? { choice.answer }
     private var waiting: Bool { answered == nil && chat.transcript.pendingChoice?.id == choice.id }
     private var wide: Bool {
-        choice.options.contains { $0.visual.map { !$0.loop && $0.times.count > 1 } ?? false }
+        isWorld || choice.options.contains { $0.visual.map { !$0.loop && $0.times.count > 1 } ?? false }
             || choice.options.count == 1
     }
 
@@ -281,14 +282,30 @@ struct ChoiceCard: View {
                         .background(RoundedRectangle(cornerRadius: 4).fill(on ? UI.ai.opacity(0.16) : UI.raised))
                         .fixedSize()
                     Text(o.title)
-                        .font(UI.small.weight(.semibold))
+                        .font(isWorld ? UI.font.weight(.semibold) : UI.small.weight(.semibold))
                         .foregroundStyle(UI.text)
-                        .lineLimit(reviewingLooks ? nil : 2)
+                        .lineLimit(reviewingLooks || isWorld ? nil : 2)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if let tags = o.tags, !tags.isEmpty {
+                    FlowLayout(spacing: 4) {
+                        ForEach(tags, id: \.self) { tag in
+                            Text(tag)
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(on ? UI.ai : UI.label2)
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background(
+                                    Capsule().fill(on ? UI.ai.opacity(0.14) : UI.raised)
+                                )
+                                .overlay(
+                                    Capsule().stroke(on ? UI.ai.opacity(0.35) : UI.border, lineWidth: 0.75))
+                        }
+                    }
+                }
                 if let n = o.note, !n.isEmpty {
-                    Text(n).font(UI.small).foregroundStyle(UI.dim).lineLimit(reviewingLooks ? nil : 3)
+                    Text(n).font(UI.small).foregroundStyle(isWorld ? UI.label2 : UI.dim)
+                        .lineLimit(reviewingLooks || isWorld ? nil : 3)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -372,6 +389,7 @@ struct ChoiceCard: View {
 
     static func symbol(_ s: ChatChoice.Stage) -> String {
         switch s {
+        case .world: return "globe.americas"
         case .brief: return "text.alignleft"
         case .look: return "paintpalette"
         case .storyboard: return "rectangle.split.3x1"

@@ -1,6 +1,14 @@
-# Scoring · give the movement a voice
+# Scoring · compose like a film director-composer
 
-A shape has no prescribed sound. What would you miss if it went quiet? Imagine a way to play its movement. The same action might feel like a thumb catching a string or a weight gathering speed. Commit to the reading that serves this piece.
+Think like a composer and sound architect, never an effects trigger. "This layer moved, so add a whoosh" is amateur mickey-mousing. Instead, design the whole runtime as **one dramatic, breathing musical-physical arc**: *Setup → Gather/Tension → Withhold/Vacuum → Turning Point → Afterimage*.
+
+Build every open soundtrack on four deliberate acoustic layers (only use the ones the world earns):
+1. **World / Acoustic Space** — room air, distant wind, city hum, dark sub-harmonic `drone` or `horizon` bed that places the listener *inside* the world before anything moves.
+2. **Emotional Score / Harmonic Spine** — sustained, evolving harmony (`strings`, `felt`, `brass`, `organ`, `choir`, `cello`) or a bespoke track that carries the human feeling across cuts. Never omit music out of timidity when drama, atmosphere or music was asked for.
+3. **Physical / Diegetic Cause** — tactile sounds that reveal material, weight, distance or an off-screen story, and ideally *cross into the score* (a scrape becoming percussion, a tick setting the tempo, a harmonic ring taking over from a physical strike).
+4. **Deliberate Silence & Negative Space** — withdrawing the score (`dynamics` drop or `vacuum`) half a second before a turning point so the reveal lands with gravity.
+
+A shape has no prescribed sound. What would you miss if it went quiet? Commit to the reading that serves this world.
 
 ## Try it
 
@@ -24,11 +32,13 @@ Choose a foreground. Give it body, space and contrast. Let concurrent layers fus
 
 Use sound_phrase for short scored lines, repeated gestures or transforming an existing sound. No fee or network. Use sound_import for a single recording. Respect scope for music. Use an existing or authorised generated performance for sustained, expressive playing that individual notes cannot deliver.
 
-- Supply scene and parts. One part = one named sound with id, voice, notes, optional at in scene seconds and optional role (music or sfx). Place independent lines together. Use replace:true with the same id and full revised notes for an existing phrase. To recast it keep id, replace:true and voice alone. Read the phrase in scene_get section sounds detail full. Clip mix controls persist. Leave the reference track alone.
-- Notes are [time, pitch, peak dBFS, gate, pan]. Last two optional. Time starts at part at (default 0). Gate 0 plays the natural decay. Times and gates are seconds unless the part has bpm, then both are beats. Simultaneous pitches form chords. Note times mark attacks. Prefer a short natural gesture to a chopped tail. A part can use gain, reverb, space, lowpass, highpass, duck and automation on the printed sound.
-- MIDI pitch (60 = middle C). Natural registers: bass 31–52, pizz cello 43–74, pluck violin 60–81, harp 45–79, piano 45–85, marimba 41–96, flute 69–88, clarinet 53–77 and bassoon 38–67 in short articulated notes, bell 84–91. For held lines try breath 60–84 (expressive flute, about 1.7s) or cello 36–77 (bowed section, about 2.3s). Extreme shifts change the apparent size. A gate can shorten but cannot sustain them.
-- Designed instruments from recordings, also MIDI. keys 45–77 warm detuned upright, pulse 31–45 deep rounded bass, bloom 53–69 swelling harmonic wash with a slow attack, bubble 48–83 exaggerated comic pitch fall. Choose for character. Test a short figure in context before extending.
-- Relative semitones (0 = original) for thud (tight low drum), snap (woody backbeat), wood, log, kick, snare, shaker or a local foley- id. To play a selected fragment from an existing project asset use sample instead of voice with slice [start,contact,end] in original seconds. Tune by ear against the score. Each note resamples the take, changing speed and pitch together.
+- Supply scene and parts. One part = one named sound with id, voice, notes, optional at in scene seconds, optional dynamics curve and optional role (music, ambience or sfx). Place independent lines together. Use replace:true with the same id and full revised notes for an existing phrase. To recast it keep id, replace:true and voice alone. Read the phrase in scene_get section sounds detail full. Clip mix controls persist. Leave the reference track alone.
+- Notes are [time, pitch, peak dBFS, gate, pan, attack]. Last three optional. Time starts at part at (default 0). Gate 0 plays the natural duration. Attack (seconds or beats) shapes a smooth raised-cosine crescendo swell from silence into full weight. Times, gates, attacks and dynamics times are seconds unless the part has bpm, then all are beats. Simultaneous pitches form chords. Note times mark attacks.
+- Phrase-wide expression: add `dynamics: [[time, level], ...]` (2–48 points, level 0…2) for true orchestral crescendos, breathing swells (`pp → ff`) or sudden drops to silence (`subito` vacuum) right before a cut.
+- **Sustained cinematic voices (arbitrary gate up to 60s, full stereo, natural release):** `strings` 36–88 (lush bowed orchestral ensemble), `brass` 28–76 (deep warm French horns / low brass swell), `drone` 24–64 (dark evolving sub-harmonic atmospheric bed), `organ` 31–88 (haunting intimate pipe organ), `choir` 45–84 (ethereal dark vocal formant pad), `felt` 28–96 (warm muted felt-hammer piano with long singing sustain). Pair with `reverb` (`0.25–0.55`) and `space` (`"hall"` or `"cathedral"`) for genuine cinematic depth.
+- **Recorded MIDI instruments:** bass 31–52, pizz cello 43–74, pluck violin 60–81, harp 45–79, piano 45–85, marimba 41–96, flute 69–88, clarinet 53–77 and bassoon 38–67 in short articulated notes, bell 84–91. Held recorded takes: breath 60–84 (expressive flute, ~1.7s), cello 36–77 (bowed section, ~2.3s). Designed recorded voices: keys 45–77, pulse 31–45, bloom 53–69, bubble 48–83. Break out of the marimba/keys/pulse habit — cast instruments for the world's emotional register.
+- **Relative semitones (0 = original)** for thud, snap, wood, log, kick, snare, shaker or a local foley- / motion- id. To play a selected fragment from an existing project asset use sample instead of voice with slice [start,contact,end] in original seconds. Tune by ear against the score. Each note resamples the take, changing speed and pitch together.
+- **Cinematic `sound_synth` gestures:** `swell` (warm orchestral chord crescendo), `vacuum` (reverse breath & sub suction snapping to dead silence at its end — place its end on the cut), `tension` (dark bowed shimmer + low beating drone), `horizon` (vast resonant fifth & airy halo), `heartbeat` (muffled interior double pulse), `braam` (deep cinematic brass-sub resonance).
 - Peak dBFS sets the level of one event before mixing. More negative is softer. Set foreground and background deliberately. Leave headroom when stacking. Check at listening level, including the quiet details. The mix can be clean yet musically empty.
 
 ## Play a surface

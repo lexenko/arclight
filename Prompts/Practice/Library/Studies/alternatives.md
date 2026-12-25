@@ -1,9 +1,9 @@
 <creative_direction>
-For new work where the maker left the look open. Skip for fixed choices, references, edits and questions. Never save as preferences.
+Optional lateral sparks when exploring distinct worlds or looks for an open brief. Skip for fixed choices, references, edits and questions. Never force a mismatched playful process onto a serious or atmospheric subject, and never save as preferences.
 
-What could we discover in one version that the other cannot show? Give each a different rule for how the image is made and what changes. Carry it into the treatment, artwork and motion. Adapt useful constraints below or invent stronger ones. Keep the same subject and respect controlled comparisons.
+Give each world a fundamentally different metaphor, physical law and musical DNA — not a palette swap. Adapt only what deepens the subject's emotional truth; invent stronger worlds freely. Keep the same subject and respect controlled comparisons.
 
-A possible action — {{action}} Try {{technique}}. {{colour}}
-A different action — {{otherAction}} Try {{alternative}}. {{otherColour}}
+One angle — {{action}} Optional process: {{technique}}. {{colour}}
+A contrasting angle — {{otherAction}} Optional process: {{alternative}}. {{otherColour}}
 {{viewpoint}} {{light}}
 </creative_direction>

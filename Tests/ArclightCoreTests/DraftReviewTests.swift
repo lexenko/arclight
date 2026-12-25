@@ -401,4 +401,54 @@ import Testing
         #expect(!reply.contains("water"))
         #expect(!choice.resultText(.init(comment: "Start over")).contains("scene ink"))
     }
+
+    @Test func worldStageAndGuideSupportAudiovisualWorldPitches() throws {
+        let worldGuide = try #require(Guide.topic("world"))
+        #expect(worldGuide.contains("craft a **world**"))
+        #expect(Guide.topic("worlds") == worldGuide)
+        #expect(Guide.topic("concept") == worldGuide)
+        #expect(Guide.topic("pitch") == worldGuide)
+        #expect(ChatChoice.Stage.direction.first == .world)
+
+        // Requires at least 2 distinct worlds.
+        #expect(throws: ChatChoiceError.self) {
+            try ChatChoice.parse(
+                id: "w1",
+                input: [
+                    "stage": "world", "question": "Which world?",
+                    "options": [["id": "A", "title": "Lonely City"]],
+                ])
+        }
+
+        let choice = try ChatChoice.parse(
+            id: "w2",
+            input: [
+                "stage": "world", "question": "Which world fits your essay?",
+                "options": [
+                    [
+                        "id": "A", "title": "3am Rain Windows",
+                        "tags": ["Dark city", "Slow strings", "Single glow"],
+                        "note": "Two lit windows answer across a wet skyline while strings swell and drop.",
+                    ],
+                    [
+                        "id": "B", "title": "Empty Observatory",
+                        "tags": ["Cold brass", "Ticking dome", "Vast silence"],
+                        "note": "A dome opens onto fog while a felt piano motif slows to a halt.",
+                    ],
+                ],
+            ])
+        #expect(choice.stage == .world)
+        #expect(choice.options[0].tags == ["Dark city", "Slow strings", "Single glow"])
+        let reply = choice.resultText(.init(picked: ["A"], comment: "Keep the strings subtle"))
+        #expect(reply.contains("3am Rain Windows"))
+        #expect(reply.contains("Slow strings"))
+        #expect(reply.contains("Keep the strings subtle"))
+
+        var transcript = ChatTranscript()
+        transcript.items.append(ChatItem(kind: .user, text: "Make an intro"))
+        var answered = choice
+        answered.answer = ChatChoice.Answer(picked: ["A"])
+        transcript.items.append(ChatItem(kind: .choice, text: "", choice: answered))
+        #expect(transcript.visualBrief.contains("World: 3am Rain Windows"))
+    }
 }

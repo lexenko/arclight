@@ -56,6 +56,12 @@ extension SoundSynth {
         case .sub: renderSub(into: &c)
         case .pad: renderPad(into: &c)
         case .bell: renderBell(into: &c)
+        case .swell: renderSwell(into: &c)
+        case .vacuum: renderVacuum(into: &c)
+        case .tension: renderTension(into: &c)
+        case .horizon: renderHorizon(into: &c)
+        case .heartbeat: renderHeartbeat(into: &c)
+        case .braam: renderBraam(into: &c)
         }
     }
 
@@ -301,6 +307,145 @@ extension SoundSynth {
                 v += sin(2 * .pi * f * tt) * a * exp(-tt * partial.2 * vary.decay)
             }
             c.out[i] = Float(v * min(1, tt / 0.012))
+        }
+    }
+
+    private static func renderSwell(into c: inout RenderContext) {
+        let vary = c.variation()
+        // Minor ninth cinematic voicing (D2, A2, D3, F3, A3, E4) transposed by pitch.
+        let freqs = [73.42, 110.0, 146.83, 174.61, 220.0, 329.63].map { $0 * c.k * vary.detune }
+        var phases = [Double](repeating: 0, count: freqs.count * 2)
+        var flt = SVF()
+        let peakPos = 0.72
+        for i in 0..<c.n {
+            let x = c.u(i)
+            let rise = x < peakPos ? pow(x / peakPos, 1.9) : pow(max(0, (1.0 - x) / (1.0 - peakPos)), 1.4)
+            let cut = (260 + 2800 * rise) * c.k
+            flt.cutoff(cut, sr: c.sr, q: 0.85)
+            var v = 0.0
+            for (j, f) in freqs.enumerated() {
+                let dtA = f / c.sr, dtB = (f * 1.0055) / c.sr
+                phases[j * 2] += dtA; phases[j * 2 + 1] += dtB
+                let saw = blSaw(phases[j * 2], dtA) + blSaw(phases[j * 2 + 1], dtB)
+                let body = sin(2 * .pi * phases[j * 2])
+                v += (saw * 0.45 + body * 0.55) / Double(j + 2)
+            }
+            c.out[i] = Float(tanh(flt.low(v) * 1.4) * rise)
+        }
+    }
+
+    private static func renderVacuum(into c: inout RenderContext) {
+        let vary = c.variation()
+        var air = SVF(), subFlt = SVF()
+        var ph = 0.0
+        for i in 0..<c.n {
+            let x = c.u(i)
+            let suck = pow(x, 2.8)
+            let cutOff = x > 0.96 ? max(0, (1.0 - x) / 0.04) : 1.0
+            air.cutoff((2400 - 2050 * x * x) * c.k, sr: c.sr, q: 1.4)
+            let f = (120 * pow(0.32, x)) * c.k * vary.detune
+            ph += f / c.sr
+            subFlt.cutoff(240, sr: c.sr, q: 0.7)
+            let n = air.band(c.rng.noise()) * 0.65 + subFlt.low(sin(2 * .pi * ph)) * 0.75
+            c.out[i] = Float(tanh(n * 1.4) * suck * cutOff)
+        }
+    }
+
+    private static func renderTension(into c: inout RenderContext) {
+        let vary = c.variation()
+        let base = 65.41 * c.k * vary.detune
+        var ph0 = 0.0, ph1 = 0.0, bow = 0.0, bow2 = 0.0
+        var flt = SVF(), shimmer = SVF()
+        let edge = min(c.duration * 0.28, 1.2)
+        for i in 0..<c.n {
+            let tt = c.t(i), x = c.u(i)
+            let env = min(1, tt / edge) * min(1, (c.duration - tt) / edge)
+            let pulse = 0.7 + 0.3 * sin(2 * .pi * 0.85 * tt)
+            ph0 += base / c.sr
+            ph1 += (base * 1.012) / c.sr
+            let bowFreq = base * 7.04 * (1 + 0.015 * x)
+            bow += bowFreq / c.sr
+            bow2 += (bowFreq * 1.007) / c.sr
+            flt.cutoff((220 + 520 * x) * c.k, sr: c.sr, q: 1.1)
+            shimmer.cutoff(min(4800, bowFreq * 1.4), sr: c.sr, q: 3.5)
+            let low = sin(2 * .pi * ph0) + sin(2 * .pi * ph1) * 0.85
+            let metal = shimmer.band(
+                blSaw(bow, bowFreq / c.sr) + blSaw(bow2, bowFreq * 1.007 / c.sr) + c.rng.noise() * 0.25)
+            c.out[i] = Float(tanh((flt.low(low) * 0.65 * pulse + metal * 0.24 * pow(x, 0.7)) * 1.3) * env)
+        }
+    }
+
+    private static func renderHorizon(into c: inout RenderContext) {
+        let vary = c.variation()
+        let freqs = [55.0, 82.41, 110.0, 164.81, 220.0, 329.63].map { $0 * c.k * vary.detune }
+        var phases = [Double](repeating: 0, count: freqs.count)
+        var halo = SVF(), lowF = SVF()
+        let edge = min(c.duration * 0.35, 1.8)
+        for i in 0..<c.n {
+            let tt = c.t(i)
+            let env = min(1, tt / edge) * min(1, (c.duration - tt) / edge)
+            let swell = 0.5 - 0.5 * cos(.pi * c.u(i))
+            var v = 0.0
+            for (j, f) in freqs.enumerated() {
+                phases[j] += f * (1 + 0.0015 * sin(2 * .pi * 0.12 * tt + Double(j))) / c.sr
+                v += sin(2 * .pi * phases[j]) / Double(j + 1)
+            }
+            lowF.cutoff((340 + 480 * swell) * c.k, sr: c.sr, q: 0.7)
+            halo.cutoff((1400 + 900 * swell) * c.k, sr: c.sr, q: 1.6)
+            let air = halo.band(c.rng.noise()) * 0.08 * swell
+            c.out[i] = Float(tanh((lowF.low(v) * 0.9 + air) * 1.2) * env)
+        }
+    }
+
+    private static func renderHeartbeat(into c: inout RenderContext) {
+        let vary = c.variation()
+        let beats: [(Double, Double, Double)] = [
+            (0.06, 1.0, 56.0), (0.34, 0.62, 46.0),
+            (1.26, 0.96, 56.0), (1.54, 0.58, 46.0),
+        ]
+        var flt = SVF()
+        flt.cutoff(135 * c.k, sr: c.sr, q: 0.9)
+        for beat in beats where beat.0 < c.duration - 0.1 {
+            let start = Int(beat.0 * c.sr)
+            var ph = 0.0
+            for i in start..<c.n {
+                let dt = c.t(i - start)
+                if dt > 0.45 { break }
+                let freq = (beat.2 + 34 * exp(-dt * 24)) * c.k * vary.detune
+                ph += freq / c.sr
+                let env = min(1, dt / 0.012) * exp(-dt * 11.5 * vary.decay)
+                let body = sin(2 * .pi * ph) + 0.35 * sin(4 * .pi * ph)
+                c.out[i] += Float(body * beat.1 * env)
+            }
+        }
+        for i in 0..<c.n {
+            c.out[i] = Float(tanh(flt.low(Double(c.out[i])) * 1.6))
+        }
+    }
+
+    private static func renderBraam(into c: inout RenderContext) {
+        let vary = c.variation()
+        let base = 46.25 * c.k * vary.detune
+        let detunes = [0.996, 1.0, 1.0045, 2.002]
+        var phases = [Double](repeating: 0, count: detunes.count)
+        var flt = SVF()
+        for i in 0..<c.n {
+            let tt = c.t(i), x = c.u(i)
+            let atk = min(1, tt / 0.085)
+            let decay = pow(max(0, 1.0 - x), 1.35)
+            let env = atk * decay
+            let cut = (260 + 1850 * pow(max(0, 1.0 - x), 1.8) * atk) * c.k
+            flt.cutoff(cut, sr: c.sr, q: 1.25)
+            var v = 0.0
+            for (j, mult) in detunes.enumerated() {
+                let f = base * mult
+                let dt = f / c.sr
+                phases[j] += dt
+                v += blSaw(phases[j], dt) * (j == 3 ? 0.38 : 0.72)
+            }
+            let sub = sin(2 * .pi * phases[1]) * 0.9
+            let grit = c.rng.noise() * exp(-tt * 9.0) * 0.14
+            c.out[i] = Float(tanh((flt.low(v + grit) * 0.75 + sub * 0.55) * 1.55) * env)
         }
     }
 }

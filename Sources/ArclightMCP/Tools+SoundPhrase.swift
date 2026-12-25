@@ -6,9 +6,13 @@ extension MCPServer {
     static let performanceFields: [String: JSONValue] = [
         "voice": prop(
             "string",
-            "MIDI: bass, bassoon, bell, bloom, breath, bubble, cello, clarinet, flute, harp, keys, marimba, piano, pizz, pluck, pulse. Relative semitones: thud, snap, wood, log, kick, snare, shaker or a local foley- or motion- id"
+            "Sustained MIDI (arbitrary gate): strings, brass, drone, organ, choir, felt. Recorded MIDI: bass, bassoon, bell, bloom, breath, bubble, cello, clarinet, flute, harp, keys, marimba, piano, pizz, pluck, pulse. Relative semitones: thud, snap, wood, log, kick, snare, shaker or a local foley- or motion- id"
         ),
-        "bpm": prop("number", "If set, note times and gates are beats. at stays in seconds."),
+        "bpm": prop("number", "If set, note times, gates, attacks and dynamics times are beats. at stays in seconds."),
+        "dynamics": prop(
+            "array",
+            "Optional phrase-wide expression curve: 2–48 [time, level 0…2] pairs for crescendos, swells or sudden drops to silence.",
+            extra: ["items": ["type": "array", "minItems": 2, "maxItems": 2, "items": ["type": "number"]]]),
         "texture": schema(
             [
                 "grain": prop("number", "Seconds per fragment, 0.006–0.18"),
@@ -21,10 +25,10 @@ extension MCPServer {
             ], required: ["grain", "density", "peak", "curve"]),
         "notes": prop(
             "array",
-            "[time from at, MIDI pitch or relative semitones for percussion/Foley/sample, peak dBFS −60…−1, gate (0 natural), pan]. Last two optional. Up to \(SoundPhrase.maximumNotes). Simultaneous notes form chords.",
+            "[time from at, MIDI pitch or relative semitones for percussion/Foley/sample, peak dBFS −60…−1, gate (0 natural), pan, attack (swell s/beats)]. Last three optional. Up to \(SoundPhrase.maximumNotes). Simultaneous notes form chords.",
             extra: [
                 "minItems": 1, "maxItems": .number(Double(SoundPhrase.maximumNotes)),
-                "items": ["type": "array", "minItems": 3, "maxItems": 5, "items": ["type": "number"]],
+                "items": ["type": "array", "minItems": 3, "maxItems": 6, "items": ["type": "number"]],
             ]),
     ]
 
@@ -35,11 +39,11 @@ extension MCPServer {
             score["notes"] = .array([])
         }
         guard score["notes"] != nil else { throw ToolError("Supply notes or texture.") }
-        // Some clients pad optional gate and pan columns with null. Their defaults are both zero.
+        // Some clients pad optional gate, pan and attack columns with null. Their defaults are zero.
         if let notes = fields["notes"]?.array {
             score["notes"] = .array(
                 notes.map { note in
-                    guard var row = note.array, (4...5).contains(row.count) else { return note }
+                    guard var row = note.array, (4...6).contains(row.count) else { return note }
                     for i in 3..<row.count where row[i] == .null { row[i] = 0 }
                     return .array(row)
                 })
@@ -94,7 +98,9 @@ extension MCPServer {
                     else {
                         throw ToolError("To change instrumentation give voice only, otherwise supply the full notes.")
                     }
-                    phrase = SoundPhrase(voice: voice, bpm: saved.bpm, notes: saved.notes, texture: saved.texture)
+                    phrase = SoundPhrase(
+                        voice: voice, bpm: saved.bpm, notes: saved.notes, texture: saved.texture,
+                        dynamics: saved.dynamics)
                 } else {
                     phrase = try Self.performance(part)
                 }
