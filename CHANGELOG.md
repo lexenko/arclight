@@ -8,8 +8,9 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
-## [0.2.2] - Unreleased
+## [0.2.3] - Unreleased
 
+- **Product direction.** The agent is prompted to demonstrate benefits and check specifications against the brief before including them in an ad.
 - **Mask fades.** Fading a 2D mask to zero keeps the image hidden. Fading out the last masked layer no longer reveals the mask itself.
 - **Direct a first cut.** Give the agent a feeling and let it choose a direction, or compare short World previews with sound. Optional Director’s Eye in Codex checks the cut against your brief and can request repairs. Additional reviews use quota.
 - **Sound Studio.** Compare a saved mix with the current edit, loop a selected range, shape fades and balance Score, Ambience, Foley and Voice. Ask for a change from the timeline with the selected passage and comparison context.
@@ -588,7 +589,7 @@ Found while preparing the release and fixed before it:
 - The project format may still change before 1.0. Old projects will keep loading.
 
 [Unreleased]: https://github.com/xndrpr/arclight/compare/v0.2.1...HEAD
-[0.2.2]: https://github.com/xndrpr/arclight/compare/v0.2.1...HEAD
+[0.2.3]: https://github.com/xndrpr/arclight/compare/v0.2.1...HEAD
 [0.2.1]: https://github.com/xndrpr/arclight/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/xndrpr/arclight/compare/v0.2.0-rc.1...v0.2.0
 [0.2.0-rc.1]: https://github.com/xndrpr/arclight/compare/v0.2.0-beta.3...v0.2.0-rc.1

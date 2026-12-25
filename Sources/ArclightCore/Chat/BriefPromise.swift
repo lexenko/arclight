@@ -469,6 +469,7 @@ extension BriefPromise {
         let promoSignals: [(String, Int)] = [
             ("landing page", 4), ("product promo", 4), ("product launch", 4), ("launch video", 4),
             ("app promo", 4), ("feature demo", 3), ("product demo", 3), ("brand video", 3), ("commercial", 3),
+            ("sell me", 2), ("advertisement", 3), ("ad for", 3),
             ("https://", 3), ("http://", 3), ("saas", 3), ("call to action", 2), ("cta", 2),
             ("sign up", 2), ("waitlist", 2), ("pricing", 2), ("startup", 2), ("promo", 3), ("walkthrough", 2),
         ]

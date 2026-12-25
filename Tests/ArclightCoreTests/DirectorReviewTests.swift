@@ -168,6 +168,9 @@ import Testing
     @Test func registerProfileRejectsTrailerDramaOnCleanChartAndCuteClayOnEssay() throws {
         #expect(BriefPromise.classifyRegister("Clean quarterly revenue bar chart Q1–Q4") == .dataChart)
         #expect(BriefPromise.classifyRegister("Product launch promo for https://arclight.dev") == .productPromo)
+        #expect(BriefPromise.classifyRegister("Sell me on a pocket umbrella. 15 seconds.") == .productPromo)
+        #expect(BriefPromise.classifyRegister("An ad for a folding notebook") == .productPromo)
+        #expect(BriefPromise.classifyRegister("A short film about a salesman trying to sell me a clock") == .cinematic)
         #expect(BriefPromise.classifyRegister("Existential philosophical video essay about longing") == .essay)
         #expect(
             BriefPromise.classifyRegister("Visual piece on the technological singularity and entropy") == .conceptual)
