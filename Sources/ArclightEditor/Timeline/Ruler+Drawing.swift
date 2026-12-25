@@ -47,6 +47,19 @@ extension Ruler {
         }
     }
 
+    func drawAIRange(_ ctx: GraphicsContext, _ size: CGSize, _ map: TimeMap, _ r: ClosedRange<Double>) {
+        let a = map.x(r.lowerBound), b = map.x(r.upperBound)
+        let band = CGRect(x: a, y: TL.markerBandH + 1, width: max(b - a, 2), height: size.height - TL.markerBandH - 1)
+        ctx.fill(Path(band), with: .color(UI.ai.opacity(0.18)))
+        let bar = CGRect(x: a, y: TL.markerBandH + 1, width: max(b - a, 2), height: 2.5)
+        ctx.fill(Path(bar), with: .color(UI.ai))
+        for x in [a, b] {
+            ctx.fill(
+                Path(TimelineInk.lineRect(x, y: TL.markerBandH + 1, width: 1.5, height: size.height)),
+                with: .color(UI.ai))
+        }
+    }
+
     func drawEnd(_ ctx: GraphicsContext, _ size: CGSize, _ map: TimeMap, _ d: Double) {
         let ex = map.x(d)
         let active = drag == .end || hoverEnd

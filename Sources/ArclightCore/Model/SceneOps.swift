@@ -261,6 +261,23 @@ public enum SceneOps {
             if let level = o["soundIntensity"] {
                 s.soundIntensity = level == .null ? nil : try level.decoded(as: SoundIntensity.self)
             }
+            if let mixVal = o["stemMix"] {
+                if mixVal == .null {
+                    s.stemMix = nil
+                } else {
+                    let decoded = try mixVal.decoded(as: [String: SoundStemMix].self)
+                    var cleaned: [String: SoundStemMix] = [:]
+                    for (role, entry) in decoded {
+                        let valid = try entry.validated(role: role)
+                        if !valid.isNeutral {
+                            cleaned[role] = SoundStemMix(
+                                gain: SoundStemMix.normalizedGain(valid.gain),
+                                mute: valid.mute == true ? true : nil)
+                        }
+                    }
+                    s.stemMix = cleaned.isEmpty ? nil : cleaned
+                }
+            }
             if let l = o["loudness"] {
                 if let v = l.double, !(-40 ... -6).contains(v) {
                     throw ModelError.invalid("loudness must be −40…−6 LUFS")
@@ -311,8 +328,42 @@ public enum SceneOps {
             s.markers = list.isEmpty ? nil : list
             return []
 
+        case "stem_mix":
+            guard let roleRaw = o["role"]?.string, SoundStemRole(rawValue: roleRaw) != nil else {
+                throw ModelError.invalid(
+                    "role must be one of \(SoundStemRole.ordered.map(\.rawValue).joined(separator: ", "))")
+            }
+            var map = s.stemMix ?? [:]
+            var entry = map[roleRaw] ?? SoundStemMix()
+            if let gVal = o["gain"] {
+                if gVal == .null {
+                    entry.gain = nil
+                } else {
+                    guard let g = gVal.double, g.isFinite, (0...4).contains(g) else {
+                        throw ModelError.invalid("gain must be a finite number in 0…4")
+                    }
+                    entry.gain = SoundStemMix.normalizedGain(g)
+                }
+            }
+            if let mVal = o["mute"] {
+                if mVal == .null {
+                    entry.mute = nil
+                } else {
+                    guard let m = mVal.bool else { throw ModelError.invalid("mute must be true, false, or null") }
+                    entry.mute = m ? true : nil
+                }
+            }
+            if entry.isNeutral {
+                map.removeValue(forKey: roleRaw)
+            } else {
+                map[roleRaw] = entry
+            }
+            s.stemMix = map.isEmpty ? nil : map
+            return ["stem:\(roleRaw)"]
+
         default:
-            throw ModelError.invalid("unknown op (add, set, key, remove, move, duplicate, shift, scene, marker, sound)")
+            throw ModelError.invalid(
+                "unknown op (add, set, key, remove, move, duplicate, shift, scene, marker, sound, stem_mix)")
         }
     }
 }

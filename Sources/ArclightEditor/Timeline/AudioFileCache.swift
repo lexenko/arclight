@@ -85,4 +85,5 @@ final class LaneMemo {
 
     var audio: (key: Key, value: (clip: AudioClip, ref: AudioRef, entry: AudioFileCache.Entry)?)?
     var sounds: [String: (key: Key, value: [EditorDocument.SoundRow])] = [:]
+    var speech: [String: [ClosedRange<Double>]] = [:]
 }

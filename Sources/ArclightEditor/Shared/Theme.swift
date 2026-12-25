@@ -26,6 +26,19 @@ enum UI {
     static var isDark: Bool { p.isDark }
     static var scheme: ColorScheme { p.isDark ? .dark : .light }
 
+    static func stemTint(_ role: SoundStemRole) -> Color {
+        switch (role, isDark) {
+        case (.music, true): return Color(hex: 0x818CF8)
+        case (.music, false): return Color(hex: 0x4F46E5)
+        case (.ambience, true): return Color(hex: 0x2DD4BF)
+        case (.ambience, false): return Color(hex: 0x0D9488)
+        case (.sfx, true): return Color(hex: 0xFBBF24)
+        case (.sfx, false): return Color(hex: 0xD97706)
+        case (.voice, true): return Color(hex: 0xFB7185)
+        case (.voice, false): return Color(hex: 0xE11D48)
+        }
+    }
+
     static let font = Font.system(size: 12.5)
     static let small = Font.system(size: 11.5)
     static let label = Font.system(size: 10.5, weight: .semibold)

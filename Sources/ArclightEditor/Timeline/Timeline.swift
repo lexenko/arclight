@@ -9,6 +9,11 @@ struct TLRow: Identifiable {
     var id: String { prop.map { "\(node.id).\($0)" } ?? node.id }
 }
 
+enum TimelinePresentation: Equatable {
+    case motion
+    case soundStudio
+}
+
 enum TL {
     static let nameW: CGFloat = 250
     static var rowH: CGFloat {
@@ -21,6 +26,11 @@ enum TL {
     static var audioH: CGFloat { laneHeight(Pref.audioLaneHeight, default: 46) }
     static var soundsRowH: CGFloat { laneHeight(Pref.soundsLaneHeight, default: 34) }
     static func soundsH(rows: Int) -> CGFloat { soundsRowH * CGFloat(max(rows, 1)) + 4 }
+    static let stemRowH: CGFloat = 54
+    static func stemSlotH(expanded: Bool) -> CGFloat { expanded ? stemRowH * 1.75 : stemRowH }
+    static func stemLayoutHeight(_ layout: SoundStemLayout) -> CGFloat {
+        max(layout.totalHeight, stemRowH * 4)
+    }
     static let laneRange: ClosedRange<CGFloat> = 28...240
 
     private static func clamp(_ v: CGFloat, _ r: ClosedRange<CGFloat>) -> CGFloat {
@@ -76,75 +86,34 @@ struct TimeMap {
 
 struct TimelineView: View {
     let doc: EditorDocument
+    var presentation: TimelinePresentation = .motion
     @State private var scroll = TimelineScrollMonitor()
 
     var body: some View {
-        let rows = doc.layerRows()
-        let expanded = !doc.timelineUI.soundsCollapsed
-        let soundsH = TL.soundsH(rows: expanded ? doc.soundRowCount + 1 : 1)
+        let isStudio = presentation == .soundStudio
         VStack(spacing: 0) {
-            TransportBar(doc: doc)
+            TransportBar(doc: doc, isSoundStudio: isStudio)
             Hairline()
             GeometryReader { geo in
                 let trackW = max(geo.size.width - TL.nameW - 1, 50)
                 let viewH = max(geo.size.height - TL.rulerH - 1, 60)
-                let lanesH =
-                    (doc.scene.audio != nil ? TL.audioH + 1 : 0)
-                    + (doc.scene.sounds?.isEmpty == false ? soundsH + 1 : 0)
-                let rowsH = max(viewH - lanesH, 60)
                 VStack(spacing: 0) {
                     HStack(spacing: 0) {
-                        LayerListHeader(doc: doc)
+                        if isStudio {
+                            SoundStudioTrackListHeader(doc: doc)
+                        } else {
+                            LayerListHeader(doc: doc)
+                        }
                         Hairline(vertical: true)
-                        Ruler(doc: doc, width: trackW)
+                        Ruler(doc: doc, width: trackW, isSoundStudio: isStudio)
                     }
                     .frame(height: TL.rulerH)
                     Hairline()
-                    ScrollView(.vertical) {
-                        VStack(spacing: 0) {
-                            if doc.scene.audio != nil {
-                                HStack(spacing: 0) {
-                                    AudioLaneHeader(doc: doc).frame(width: TL.nameW)
-                                    Hairline(vertical: true)
-                                    AudioLane(doc: doc, width: trackW)
-                                }
-                                .frame(height: TL.audioH)
-                                .reportsLane(Pref.audioLaneHeight, to: scroll)
-                                Hairline()
-                            }
-                            if doc.scene.sounds?.isEmpty == false {
-                                HStack(spacing: 0) {
-                                    SoundsLaneHeader(doc: doc).frame(width: TL.nameW)
-                                    Hairline(vertical: true)
-                                    VStack(spacing: 0) {
-                                        SoundOverview(doc: doc, width: trackW)
-                                        if expanded { SoundsLane(doc: doc, width: trackW) }
-                                    }
-                                }
-                                .frame(height: soundsH)
-                                .reportsLane(Pref.soundsLaneHeight, to: scroll)
-                                Hairline()
-                            }
-                            HStack(alignment: .top, spacing: 0) {
-                                NamesColumn(doc: doc, rows: rows).frame(width: TL.nameW, alignment: .top)
-                                    .frame(minHeight: rowsH, alignment: .top)
-                                    .overlay(alignment: .bottom) {
-                                        let room = rowsH - CGFloat(rows.count) * TL.rowH
-                                        if room >= 56,
-                                            doc.scene.nodes.isEmpty
-                                                || (!doc.layerUI.filter.isEmpty
-                                                    && rows.allSatisfy({ LayerTree.isPinned($0.node.id) }))
-                                        {
-                                            EmptyTimelineNote(doc: doc).frame(height: room).allowsHitTesting(false)
-                                        }
-                                    }
-                                Hairline(vertical: true)
-                                Tracks(doc: doc, rows: rows, width: trackW, minHeight: rowsH, viewportHeight: viewH)
-                            }
-                            .frame(minHeight: max(CGFloat(rows.count) * TL.rowH, rowsH), alignment: .top)
-                        }
+                    if isStudio {
+                        soundStudioTracks(trackW: trackW, viewH: viewH)
+                    } else {
+                        motionTracks(trackW: trackW, viewH: viewH)
                     }
-                    .scrollIndicators(.never)
                 }
                 .onAppear { scroll.attach(doc) }
                 .onChange(of: doc.scene) { _, s in
@@ -160,6 +129,111 @@ struct TimelineView: View {
                 }
             }
         }
+        .background(UI.panel)
+    }
+
+    private func soundStudioTracks(trackW: CGFloat, viewH: CGFloat) -> some View {
+        let layout = doc.soundStemLayout(includeReference: true)
+        return ScrollView(.vertical) {
+            HStack(alignment: .top, spacing: 0) {
+                SoundStemHeaderColumn(doc: doc, layout: layout)
+                    .frame(width: TL.nameW, alignment: .top)
+                Hairline(vertical: true)
+                SoundStemTracksView(doc: doc, layout: layout, width: trackW)
+            }
+            .frame(minHeight: max(TL.stemLayoutHeight(layout), viewH), alignment: .top)
+        }
+        .scrollIndicators(.never)
+    }
+
+    private func motionTracks(trackW: CGFloat, viewH: CGFloat) -> some View {
+        let rows = doc.layerRows()
+        let expanded = !doc.timelineUI.soundsCollapsed
+        let soundsH = TL.soundsH(rows: expanded ? doc.soundRowCount + 1 : 1)
+        let lanesH =
+            (doc.scene.audio != nil ? TL.audioH + 1 : 0)
+            + (doc.scene.sounds?.isEmpty == false ? soundsH + 1 : 0)
+        let rowsH = max(viewH - lanesH, 60)
+        return ScrollView(.vertical) {
+            VStack(spacing: 0) {
+                if doc.scene.audio != nil {
+                    HStack(spacing: 0) {
+                        AudioLaneHeader(doc: doc).frame(width: TL.nameW)
+                        Hairline(vertical: true)
+                        AudioLane(doc: doc, width: trackW)
+                    }
+                    .frame(height: TL.audioH)
+                    .reportsLane(Pref.audioLaneHeight, to: scroll)
+                    Hairline()
+                }
+                if doc.scene.sounds?.isEmpty == false {
+                    HStack(spacing: 0) {
+                        SoundsLaneHeader(doc: doc).frame(width: TL.nameW)
+                        Hairline(vertical: true)
+                        VStack(spacing: 0) {
+                            SoundOverview(doc: doc, width: trackW)
+                            if expanded { SoundsLane(doc: doc, width: trackW) }
+                        }
+                    }
+                    .frame(height: soundsH)
+                    .reportsLane(Pref.soundsLaneHeight, to: scroll)
+                    Hairline()
+                }
+                HStack(alignment: .top, spacing: 0) {
+                    NamesColumn(doc: doc, rows: rows).frame(width: TL.nameW, alignment: .top)
+                        .frame(minHeight: rowsH, alignment: .top)
+                        .overlay(alignment: .bottom) {
+                            let room = rowsH - CGFloat(rows.count) * TL.rowH
+                            if room >= 56,
+                                doc.scene.nodes.isEmpty
+                                    || (!doc.layerUI.filter.isEmpty
+                                        && rows.allSatisfy({ LayerTree.isPinned($0.node.id) }))
+                            {
+                                EmptyTimelineNote(doc: doc).frame(height: room).allowsHitTesting(false)
+                            }
+                        }
+                    Hairline(vertical: true)
+                    Tracks(doc: doc, rows: rows, width: trackW, minHeight: rowsH, viewportHeight: viewH)
+                }
+                .frame(minHeight: max(CGFloat(rows.count) * TL.rowH, rowsH), alignment: .top)
+            }
+        }
+        .scrollIndicators(.never)
+    }
+}
+
+private struct SoundStudioTrackListHeader: View {
+    let doc: EditorDocument
+
+    var body: some View {
+        HStack(spacing: 6) {
+            SmallCapsLabel("Stems")
+            Spacer(minLength: 4)
+            IconButton(
+                symbol: "point.topleft.down.to.point.bottomright.curvepath",
+                help: doc.soundStudio.showsAutomation ? "Hide automation curves" : "Show automation curves",
+                active: doc.soundStudio.showsAutomation
+            ) {
+                doc.soundStudio.showsAutomation.toggle()
+            }
+            TimelineMenu(title: "Import audio", symbol: "plus") { dismiss in
+                PopoverMenuSection("Import into stem")
+                ForEach(SoundStemRole.ordered) { role in
+                    PopoverMenuRow(title: role.title, symbol: SoundStemStyle.symbol(for: role)) {
+                        dismiss()
+                        doc.importSound(role: role)
+                    }
+                }
+                PopoverMenuDivider()
+                PopoverMenuRow(title: "Scene reference audio…", symbol: "waveform") {
+                    dismiss()
+                    doc.importAudio()
+                }
+            }
+            .help("Import audio into a stem")
+        }
+        .padding(.leading, 12).padding(.trailing, 6)
+        .frame(width: TL.nameW, height: TL.rulerH)
         .background(UI.panel)
     }
 }

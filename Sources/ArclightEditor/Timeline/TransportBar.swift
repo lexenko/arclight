@@ -4,8 +4,10 @@ import SwiftUI
 
 struct TransportBar: View {
     let doc: EditorDocument
+    var isSoundStudio = false
 
     @AppStorage("timeline.detailedControls") private var detailed = false
+    @State private var showAIActions = false
 
     enum Density { case full, compact, tight }
 
@@ -21,6 +23,11 @@ struct TransportBar: View {
         .clipped()
         .onAppear {
             AudioPlayback.attach(doc)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .openSoundStudioAIActions)) { n in
+            if isSoundStudio, (n.object as? EditorDocument) === doc {
+                showAIActions = true
+            }
         }
     }
 
@@ -57,7 +64,13 @@ struct TransportBar: View {
                 info(duration: false, frame: false, chips: false)
             }
             Spacer(minLength: 4)
-            if d != .tight || doc.monitorVolume != 1 || doc.soloSound != nil {
+            if isSoundStudio {
+                if let r = doc.soundStudio.range {
+                    SoundRangeChip(doc: doc, range: r).fixedSize()
+                }
+                DirectWithAIButton(doc: doc, isPresented: $showAIActions, compact: d == .tight).fixedSize()
+            }
+            if d != .tight || doc.monitorVolume != 1 || doc.soloSound != nil || doc.soundStudio.soloStem != nil {
                 MonitorButton(doc: doc)
             }
             Button {
@@ -197,5 +210,120 @@ private struct TimelineOptions: View {
                     }
                 }.padding(6).frame(width: 250)
             }
+    }
+}
+
+struct SoundRangeChip: View {
+    let doc: EditorDocument
+    let range: SoundTimelineRange
+    @State private var editing = false
+    @State private var hoverClear = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button {
+                editing.toggle()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "selection.pin.in.out").font(.system(size: 8.5, weight: .semibold))
+                        .foregroundStyle(UI.ai)
+                    Text(
+                        "\(TransportBar.timecode(range.startSeconds))–\(TransportBar.timecode(range.endSeconds))"
+                    )
+                    .font(UI.monoSmall).foregroundStyle(UI.text)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).cursor(.pointingHand)
+            .help("AI range (f\(range.startFrame)–f\(range.endFrameExclusive)) · click to edit or loop")
+            .fastPopover(isPresented: $editing, edge: .top, align: .trailing) {
+                SoundRangeEditor(doc: doc, range: range) { editing = false }
+            }
+
+            Button {
+                doc.clearSoundRange()
+            } label: {
+                Image(systemName: "xmark").font(.system(size: 7.5, weight: .bold))
+                    .foregroundStyle(hoverClear ? UI.text : UI.dim)
+                    .frame(width: 14, height: 16).hitArea()
+            }
+            .buttonStyle(.plain).onHover { hoverClear = $0 }.cursor(.pointingHand)
+            .help("Clear AI range (⌥X)")
+        }
+        .padding(.horizontal, 6).frame(height: 22)
+        .background(RoundedRectangle(cornerRadius: 5).fill(UI.ai.opacity(0.12)))
+        .overlay(RoundedRectangle(cornerRadius: 5).stroke(UI.ai.opacity(0.45), lineWidth: 1))
+    }
+}
+
+struct SoundRangeEditor: View {
+    let doc: EditorDocument
+    let range: SoundTimelineRange
+    let dismiss: () -> Void
+    @State private var startText = ""
+    @State private var endText = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SmallCapsLabel("AI Sound Range")
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Start (s)").font(UI.small).foregroundStyle(UI.dim)
+                    FieldBox { TextField("0.00", text: $startText) }
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("End (s)").font(UI.small).foregroundStyle(UI.dim)
+                    FieldBox { TextField("2.00", text: $endText) }
+                }
+            }
+            Text("Frames f\(range.startFrame)–f\(range.endFrameExclusive) · \(fmt(range.fps)) fps")
+                .font(UI.monoSmall).foregroundStyle(UI.faint)
+            HStack {
+                Button("Loop this range") {
+                    doc.loopSoundRange()
+                    dismiss()
+                }
+                Spacer()
+                Button("Apply") {
+                    if let s = Double(startText), let e = Double(endText), e > s {
+                        doc.setSoundRange(from: s, to: e)
+                    }
+                    dismiss()
+                }
+                .buttonStyle(PillButtonStyle(primary: true, compact: true))
+            }.buttonStyle(PillButtonStyle(compact: true))
+        }
+        .popoverChrome(width: 240)
+        .onAppear {
+            startText = String(format: "%.3f", range.startSeconds)
+            endText = String(format: "%.3f", range.endSeconds)
+        }
+    }
+}
+
+struct DirectWithAIButton: View {
+    let doc: EditorDocument
+    @Binding var isPresented: Bool
+    var compact = false
+
+    var body: some View {
+        Button {
+            isPresented.toggle()
+        } label: {
+            if compact {
+                Image(systemName: "sparkles").font(.system(size: 11, weight: .semibold))
+            } else {
+                Label("Direct with AI", systemImage: "sparkles").font(.system(size: 11.5, weight: .medium))
+            }
+        }
+        .buttonStyle(PillButtonStyle(primary: true, compact: true))
+        .help("Direct audio with AI at the selected range or playhead (⇧R)")
+        .fastPopover(isPresented: $isPresented, edge: .top, align: .trailing) {
+            TimelinePanel {
+                SoundAIActionMenu(doc: doc, target: doc.makeSoundTimelineTarget()) {
+                    isPresented = false
+                }
+            }
+        }
     }
 }

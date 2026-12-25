@@ -68,7 +68,7 @@ public struct ClipFX: Equatable, Sendable {
         return base + " eq\(eqKey) w\(width.map { String(format: "%.2f", $0) } ?? "-") a\(autoKey)"
     }
 
-    func automationGain(at t: Double) -> Double {
+    public func automationGain(at t: Double) -> Double {
         guard let first = automation.first else { return 1 }
         if t <= first.0 { return first.1 }
         for k in 1..<automation.count {

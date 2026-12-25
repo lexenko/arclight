@@ -94,9 +94,14 @@ enum Shortcuts {
         (
             "AI & panels",
             [
+                (["⌘3"], "Toggle Sound Studio (⌘1 returns to Motion)"),
+                (["I", "O"], "Sound Studio · mark AI range start / end (⌥X clears)"),
+                (["⇧ drag"], "Sound Studio · drag an AI range on the ruler or tracks"),
+                (["⇧R"], "Sound Studio · open Direct with AI actions"),
+                (["⇧⌘B"], "Sound Studio · switch matched-loudness A / B"),
                 (["⌥⌘L"], "Show / hide the left sidebar"),
                 (["⌥⌘T"], "Show / hide the timeline"),
-                (["⌥⌘I"], "Show / hide the properties inspector"),
+                (["⌥⌘I"], "Show / hide the properties inspector / Mix Console"),
                 (["⌥⌘A"], "Show / hide the AI panel (chat & activity)"),
                 (["click name"], "Rename project or scene · ↩ or click away saves · Esc cancels"),
             ]

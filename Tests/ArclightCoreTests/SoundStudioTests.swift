@@ -1,0 +1,353 @@
+import Foundation
+import Testing
+
+@testable import ArclightCore
+@testable import ArclightEditor
+
+@Suite(.serialized) struct SoundStudioTests {
+    private func writeToneWav(to url: URL, freq: Double, duration: Double, amplitude: Float) throws {
+        let count = Int((duration * Stereo.rate).rounded())
+        var l = [Float](repeating: 0, count: count)
+        var r = [Float](repeating: 0, count: count)
+        for i in 0..<count {
+            let s = sin(2.0 * .pi * freq * Double(i) / Stereo.rate)
+            l[i] = Float(s) * amplitude
+            r[i] = Float(s) * amplitude
+        }
+        try SceneMix.write(Stereo(l: l, r: r), to: url)
+    }
+
+    @Test func stemMixJSONRoundTripAndPCMParity() throws {
+        let box = try TempProject()
+        defer { box.remove() }
+        let assets = box.store.assetsURL
+        let musicURL = assets.appendingPathComponent("score.wav")
+        let sfxURL = assets.appendingPathComponent("tap.wav")
+        try writeToneWav(to: musicURL, freq: 220, duration: 1.5, amplitude: 0.3)
+        try writeToneWav(to: sfxURL, freq: 880, duration: 1.5, amplitude: 0.25)
+
+        var musicRef = AudioRef(src: "score.wav")
+        musicRef.id = "bed"
+        musicRef.role = "music"
+        musicRef.gain = 0.8
+        var sfxRef = AudioRef(src: "tap.wav")
+        sfxRef.id = "tap"
+        sfxRef.role = "sfx"
+
+        var legacyScene = Scene(id: "s1", duration: 1.5)
+        legacyScene.sounds = [musicRef, sfxRef]
+
+        // JSON round-trip preserves nil stemMix and unknown keys when present.
+        let encodedLegacy = try JSONEncoder().encode(legacyScene)
+        let decodedLegacy = try JSONDecoder().decode(Scene.self, from: encodedLegacy)
+        #expect(decodedLegacy.stemMix == nil)
+
+        // Exact PCM parity when stemMix is nil vs empty / neutral.
+        let baselinePCM = SceneMix.render(legacyScene, assets: assets).mix
+        var neutralScene = legacyScene
+        neutralScene.stemMix = ["music": SoundStemMix(gain: 1, mute: nil)]
+        let neutralPCM = SceneMix.render(neutralScene, assets: assets).mix
+        #expect(baselinePCM == neutralPCM)
+
+        // Non-neutral stem gain & mute apply cleanly across SceneMix, ProjectSound, and AudioPlayback.Input.
+        var mixedScene = legacyScene
+        mixedScene.stemMix = [
+            "music": SoundStemMix(gain: 0.5, mute: nil),
+            "sfx": SoundStemMix(gain: nil, mute: true),
+            "custom_role": SoundStemMix(gain: 1.25, mute: nil),
+        ]
+        let roundTripped = try JSONDecoder().decode(Scene.self, from: try JSONEncoder().encode(mixedScene))
+        #expect(roundTripped.stemMix?["music"]?.gain == 0.5)
+        #expect(roundTripped.stemMix?["sfx"]?.isMuted == true)
+        #expect(roundTripped.stemMix?["custom_role"]?.gain == 1.25)
+
+        // Stem mute hides sfx from audibleClips while preserving clip-level mute == nil.
+        #expect(roundTripped.audibleClips.map(\.id) == ["bed"])
+        #expect(roundTripped.sound("tap")?.mute == nil)
+
+        // Monitor input matches export PCM sample-for-sample.
+        let exportPCM = try #require(
+            try ProjectSound.exportMix(
+                scenes: [roundTripped], counts: [45], fps: 30, project: box.store.project, assets: assets))
+        let monitorInput = AudioPlayback.Input(roundTripped, solo: nil, assets: assets)
+        let monitorMix = try monitorInput.render(assets: assets)
+        let monitorWav = try Stereo.read(monitorMix.file.url)
+        #expect(monitorWav.count == exportPCM.count)
+        #expect(zip(monitorWav.l, exportPCM.l).allSatisfy { abs($0 - $1) < 0.0001 })
+        #expect(zip(monitorWav.r, exportPCM.r).allSatisfy { abs($0 - $1) < 0.0001 })
+
+        // Verify 0.5 gain reduced music amplitude by half (~6 dB) relative to music-only baseline.
+        var musicOnly = Scene(id: "m", duration: 1.5)
+        musicOnly.sounds = [musicRef]
+        let musicFull = SceneMix.render(musicOnly, assets: assets).mix
+        let mixedRendered = SceneMix.render(roundTripped, assets: assets).mix
+        #expect(abs(mixedRendered.peak - musicFull.peak * 0.5) < 0.0001)
+    }
+
+    @Test func stemMixSceneOpAndValidation() throws {
+        var scene = Scene(id: "ops", duration: 5)
+        let r1 = try SceneOps.apply(
+            [["op": "stem_mix", "role": "music", "gain": 0.5, "mute": false]], to: scene)
+        scene = r1.scene
+        #expect(scene.stemMix?["music"]?.gain == 0.5)
+        #expect(scene.stemMix?["music"]?.mute == nil)
+        #expect(Schema.checkScene(scene).isEmpty)
+
+        // Patch mute only, keeping gain intact.
+        let r2 = try SceneOps.apply([["op": "stem_mix", "role": "music", "mute": true]], to: scene)
+        scene = r2.scene
+        #expect(scene.stemMix?["music"]?.gain == 0.5)
+        #expect(scene.stemMix?["music"]?.isMuted == true)
+
+        // Reset both to neutral -> entry and stemMix dictionary omitted.
+        let r3 = try SceneOps.apply([["op": "stem_mix", "role": "music", "gain": .null, "mute": .null]], to: scene)
+        #expect(r3.scene.stemMix == nil)
+
+        // Reject invalid role and out-of-range gain.
+        #expect(throws: ModelError.self) {
+            _ = try SceneOps.apply([["op": "stem_mix", "role": "drums", "gain": 0.5]], to: scene)
+        }
+        #expect(throws: ModelError.self) {
+            _ = try SceneOps.apply([["op": "stem_mix", "role": "sfx", "gain": 4.5]], to: scene)
+        }
+        #expect(throws: ModelError.self) {
+            _ = try SceneOps.apply([["op": "stem_mix", "role": "sfx", "gain": -0.1]], to: scene)
+        }
+
+        // SchemaCheck catches manually corrupted out-of-range stemMix.
+        var bad = Scene(id: "bad", duration: 5)
+        bad.stemMix = ["voice": SoundStemMix(gain: 9.0, mute: nil)]
+        #expect(Schema.checkScene(bad).contains { $0.contains("stemMix.voice.gain") })
+    }
+
+    @Test @MainActor func stableStemLayoutPreventsRowJumping() throws {
+        var scene = Scene(id: "layout", duration: 10)
+        var vo = AudioRef(src: "voice.wav")
+        vo.offset = 0
+        scene.audio = vo  // Untagged reference audio -> Voice
+
+        var sfxA = AudioRef(src: "tap.wav")
+        sfxA.id = "tap-a"
+        sfxA.offset = 0.0
+        sfxA.length = 1.0  // Untagged extra clip -> Foley
+
+        var sfxB = AudioRef(src: "tap.wav")
+        sfxB.id = "tap-b"
+        sfxB.offset = 0.5  // Overlaps sfxA -> slot 1
+        sfxB.length = 1.0
+
+        var sfxC = AudioRef(src: "tap.wav")
+        sfxC.id = "tap-c"
+        sfxC.offset = 1.0  // Abuts sfxA at 1.0 -> shares slot 0!
+        sfxC.length = 1.0
+
+        scene.sounds = [sfxA, sfxB, sfxC]
+
+        let box = try TempProject(scenes: [scene])
+        defer { box.remove() }
+        try writeToneWav(
+            to: box.store.assetsURL.appendingPathComponent("voice.wav"), freq: 300, duration: 2, amplitude: 0.3)
+        try writeToneWav(
+            to: box.store.assetsURL.appendingPathComponent("tap.wav"), freq: 600, duration: 2, amplitude: 0.3)
+
+        let doc = try EditorDocument(url: box.url)
+        let layout1 = doc.soundStemLayout(includeReference: true)
+
+        // Fixed 4 stem rows in exact display order: Score, Ambience, Foley, Voice.
+        #expect(layout1.rows.map(\.role) == [.music, .ambience, .sfx, .voice])
+        #expect(layout1.rows.map(\.role.title) == ["Score", "Ambience", "Foley", "Voice"])
+        #expect(layout1.row(for: .music)?.placements.isEmpty == true)
+        #expect(layout1.row(for: .ambience)?.placements.isEmpty == true)
+        #expect(layout1.row(for: .voice)?.placements.count == 1)
+        #expect(layout1.row(for: .voice)?.placements.first?.isReference == true)
+        #expect(layout1.row(for: .voice)?.placements.first?.isRoleInferred == true)
+
+        let foley1 = try #require(layout1.row(for: .sfx))
+        let slotA1 = foley1.placements.first { $0.ref.id == "tap-a" }?.slot
+        let slotB1 = foley1.placements.first { $0.ref.id == "tap-b" }?.slot
+        let slotC1 = foley1.placements.first { $0.ref.id == "tap-c" }?.slot
+        #expect(slotA1 == 0)
+        #expect(slotB1 == 1)
+        #expect(slotC1 == 0)
+
+        // Move tap-b past tap-c so it no longer overlaps tap-a; cached slot MUST remain 1 (no row jumping!).
+        doc.editSoundClip(.sound(id: "tap-b"), grow: false) { $0.offset = 4.0 }
+        let layout2 = doc.soundStemLayout(includeReference: true)
+        let foley2 = try #require(layout2.row(for: .sfx))
+        #expect(foley2.placements.first { $0.ref.id == "tap-b" }?.slot == 1)
+
+        // Reassigning tap-b to Score moves only tap-b to Score slot 0.
+        doc.assignSoundRole(.sound(id: "tap-b"), role: .music)
+        let layout3 = doc.soundStemLayout(includeReference: true)
+        #expect(layout3.row(for: .music)?.placements.map(\.ref.id) == ["tap-b"])
+        #expect(layout3.row(for: .music)?.placements.first?.slot == 0)
+        #expect(layout3.row(for: .sfx)?.placements.compactMap(\.ref.id).sorted() == ["tap-a", "tap-c"])
+    }
+
+    @Test func soundClipMacrosRoundTripAndCustomPreservation() {
+        var ref = AudioRef(src: "synth.wav")
+        ref.rate = 1.25
+        ref.pitch = -3
+        ref.reverse = true
+        ref.pan = -0.4
+        ref.duck = 9
+        ref.automation = [[0, 1], [1, 0.5]]
+
+        // Neutral starts at 0.
+        #expect(SoundClipMacros.recognizeTone(ref) == .macro(0))
+        #expect(SoundClipMacros.recognizeSpace(ref) == .preset(.dry))
+
+        // Warm macro round-trip & unrelated DSP preservation.
+        SoundClipMacros.applyTone(-0.6, to: &ref)
+        if case .macro(let recognized) = SoundClipMacros.recognizeTone(ref) {
+            #expect(abs(recognized - (-0.6)) < 0.03)
+        } else {
+            Issue.record("Expected recognized warm tone macro")
+        }
+        #expect(ref.lowpass != nil && ref.highpass == nil)
+        #expect(ref.rate == 1.25 && ref.pitch == -3 && ref.reverse == true && ref.pan == -0.4 && ref.duck == 9)
+        #expect(ref.automation?.count == 2)
+
+        // Bright macro round-trip.
+        SoundClipMacros.applyTone(0.75, to: &ref)
+        if case .macro(let recognized) = SoundClipMacros.recognizeTone(ref) {
+            #expect(abs(recognized - 0.75) < 0.03)
+        } else {
+            Issue.record("Expected recognized bright tone macro")
+        }
+        #expect(ref.highpass != nil && ref.lowpass == nil)
+
+        // Zero clears tone fields.
+        SoundClipMacros.applyTone(0, to: &ref)
+        #expect(ref.lowpass == nil && ref.highpass == nil && ref.eq == nil)
+        #expect(SoundClipMacros.recognizeTone(ref) == .macro(0))
+
+        // Manual custom EQ/filter combination is recognized as Custom (never overwritten on read).
+        ref.lowpass = 6000
+        ref.eq = [0, 5, 0]
+        #expect(SoundClipMacros.recognizeTone(ref) == .custom)
+
+        // Space presets round-trip and preserve Tone & other DSP fields.
+        for preset in SoundClipMacros.SpacePreset.allCases {
+            SoundClipMacros.applySpace(preset, to: &ref)
+            #expect(SoundClipMacros.recognizeSpace(ref) == .preset(preset))
+            #expect(ref.lowpass == 6000 && ref.eq == [0, 5, 0])
+        }
+
+        // Plate or custom reverb is recognized as Custom.
+        ref.reverb = 0.25
+        ref.space = "plate"
+        ref.width = 1.0
+        #expect(SoundClipMacros.recognizeSpace(ref) == .custom)
+    }
+
+    @Test func soundCompareMixLoudnessMatchingAndCeiling() {
+        // Construct two 1.0 s signals differing by ~12 dB.
+        let count = Int(Stereo.rate)
+        var loudL = [Float](repeating: 0, count: count)
+        var quietL = [Float](repeating: 0, count: count)
+        for i in 0..<count {
+            let s = Float(sin(2.0 * .pi * 440.0 * Double(i) / Stereo.rate))
+            loudL[i] = s * 0.6
+            quietL[i] = s * 0.15
+        }
+        let a = Stereo(l: loudL, r: loudL)
+        let b = Stereo(l: quietL, r: quietL)
+
+        let match = SoundCompareMix.matchGains(a: a, b: b)
+        #expect(match.status.isMatched)
+        let scaledA = SoundCompareMix.scaled(a, by: match.gainA)
+        let scaledB = SoundCompareMix.scaled(b, by: match.gainB)
+        let lufsA = Loudness.integrated(Loudness.kWeighted(scaledA))
+        let lufsB = Loudness.integrated(Loudness.kWeighted(scaledB))
+        #expect(abs(lufsA - lufsB) <= 0.5)
+        #expect(Loudness.truePeak(scaledA).db <= -0.95)
+        #expect(Loudness.truePeak(scaledB).db <= -0.95)
+
+        // Short range (< 400 ms) falls back cleanly to Short-range match.
+        let shortN = Int(0.15 * Stereo.rate)
+        let shortA = Stereo(l: Array(loudL.prefix(shortN)), r: Array(loudL.prefix(shortN)))
+        let shortB = Stereo(l: Array(quietL.prefix(shortN)), r: Array(quietL.prefix(shortN)))
+        let shortMatch = SoundCompareMix.matchGains(a: shortA, b: shortB)
+        if case .shortRange = shortMatch.status {
+            // Expected
+        } else {
+            Issue.record("Expected shortRange match status for < 400ms buffer")
+        }
+
+        // Silent side produces Match unavailable.
+        let silence = Stereo(count: count)
+        let silentMatch = SoundCompareMix.matchGains(a: a, b: silence)
+        #expect(!silentMatch.status.isMatched)
+    }
+
+    @Test @MainActor func timelineAIActionsFrameAccuratePromptAndDocumentWiring() throws {
+        var scene = Scene(id: "launch", duration: 10)
+        scene.fps = 29.97
+        scene.rev = 17
+        scene.soundIntensity = .balanced
+        scene.markers = [Marker(name: "lock", t: 7.874541207874541)]
+        var bed = AudioRef(src: "score.wav")
+        bed.id = "score-rise"
+        bed.role = "music"
+        bed.offset = 2
+        bed.length = 7
+        scene.sounds = [bed]
+
+        let box = try TempProject(scenes: [scene])
+        defer { box.remove() }
+        try writeToneWav(
+            to: box.store.assetsURL.appendingPathComponent("score.wav"), freq: 220, duration: 8, amplitude: 0.2)
+
+        let doc = try EditorDocument(url: box.url)
+        doc.setSoundStudioActive(true)
+        #expect(doc.soundStudio.active)
+
+        // Set exact half-open frame range [126, 236) at 29.97 fps.
+        doc.setSoundRange(frames: 126, endExclusive: 236)
+        let range = try #require(doc.soundStudio.range)
+        #expect(range.startFrame == 126)
+        #expect(range.endFrameExclusive == 236)
+        #expect(abs(range.startSeconds - 126.0 / 29.97) < 1e-12)
+        #expect(abs(range.endSeconds - 236.0 / 29.97) < 1e-12)
+
+        let target = doc.makeSoundTimelineTarget(at: range.endSeconds, stem: .music, marker: scene.markers?.first)
+        let composed = SoundTimelinePrompt.compose(action: .dropToSilence, target: target)
+
+        #expect(composed.reference.contains("[Sound Studio · scene launch · rev "))
+        #expect(composed.reference.contains("fps 29.97"))
+        #expect(composed.reference.contains("range startFrame=126"))
+        #expect(composed.reference.contains("endFrameExclusive=236"))
+        #expect(composed.reference.contains("cut marker=lock"))
+        #expect(composed.reference.contains("scope stems=music,ambience,sfx keep=voice"))
+        #expect(composed.reference.contains("score-rise (music)"))
+        #expect(composed.reference.contains("scene intensity=balanced"))
+
+        // Drafting into doc.chat appends an annotation without clobbering existing draft text.
+        doc.chat.draft = "leave the spoken line in"
+        doc.draftSoundTimelineAction(.dropToSilence, target: target)
+        #expect(doc.chat.draft == "leave the spoken line in")
+        #expect(doc.chat.annotations.count == 1)
+        #expect(doc.chat.composedText.contains("range startFrame=126"))
+        #expect(doc.chat.composedText.contains("leave the spoken line in"))
+
+        // Solo mutual exclusion between stem solo and clip solo.
+        doc.toggleStemSolo(.music)
+        #expect(doc.soundStudio.soloStem == .music)
+        #expect(doc.soloSound == nil)
+        doc.toggleClipSolo("score-rise")
+        #expect(doc.soloSound == "score-rise")
+        #expect(doc.soundStudio.soloStem == nil)
+
+        // Single undo restores stem fader gesture.
+        let beforeUndoCount = doc.undoStack.count
+        doc.beginGesture()
+        doc.setStemGain(.music, gain: 0.7)
+        doc.setStemGain(.music, gain: 0.5)
+        doc.endGesture()
+        #expect(doc.undoStack.count == beforeUndoCount + 1)
+        #expect(doc.stemMix(.music).gain == 0.5)
+        doc.undo()
+        #expect(doc.scene.stemMix == nil)
+    }
+}

@@ -16,6 +16,7 @@ struct EditorView: View {
     @State private var liveChatWidth: Double?
     @State private var showExport = false
     @State private var showShortcuts = false
+    @State private var showSoundClipPopover = false
     @State private var notes = NotePresenter()
     @State private var pill: CGRect = .zero
 
@@ -110,6 +111,11 @@ struct EditorView: View {
         .onReceive(NotificationCenter.default.publisher(for: .showShortcuts)) { n in
             if (n.object as? EditorDocument) === doc { showShortcuts = true }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .showSoundStudioChat)) { n in
+            if (n.object as? EditorDocument) === doc, Pref.panelEnabled {
+                withMotion(Motion.snappy) { aiOpen = true }
+            }
+        }
     }
 
     private struct PanelAnimKey: Equatable {
@@ -117,10 +123,14 @@ struct EditorView: View {
         let right: Bool
         let timeline: Bool
         let ai: Bool
+        let soundStudio: Bool
     }
 
     private func panels(_ w: PanelWidths) -> some View {
-        HStack(spacing: 0) {
+        let isSoundStudio = doc.soundStudio.active && !doc.isThumbnail && !doc.isEmptyWorkspace
+        let showTimeline = !doc.isThumbnail && !doc.isEmptyWorkspace && (timelineVisible || isSoundStudio)
+        let effectiveTimelineH = isSoundStudio ? max(timelineH, 290) : timelineH
+        return HStack(spacing: 0) {
             if w.left > 0 {
                 VStack(spacing: 0) {
                     VSplit(
@@ -149,15 +159,29 @@ struct EditorView: View {
                     ViewportView(doc: doc)
                         .overlay { if doc.isEmptyWorkspace { EmptyWorkspaceView(doc: doc) } }
                 }
-                let showTimeline = !doc.isThumbnail && !doc.isEmptyWorkspace && timelineVisible
+                if isSoundStudio && w.right == 0 {
+                    Hairline()
+                    SoundMixCompactTray(doc: doc) { showSoundClipPopover.toggle() }
+                        .fastPopover(isPresented: $showSoundClipPopover, edge: .top, align: .trailing) {
+                            InspectorView(doc: doc, soundOnly: true)
+                                .frame(width: 340, height: 420)
+                        }
+                }
+                if isSoundStudio {
+                    Hairline()
+                    SoundDirectionStrip(doc: doc)
+                }
                 if showTimeline { ResizeHandle(height: $timelineH) }
                 if !doc.isEmptyWorkspace {
-                    Parked(parked: !showTimeline) { TimelineView(doc: doc).environment(\.notePresenter, notes) }
-                        .frame(height: showTimeline ? timelineH : 0)
-                        .opacity(showTimeline ? 1 : 0)
-                        .allowsHitTesting(showTimeline)
-                        .accessibilityHidden(!showTimeline)
-                        .clipped()
+                    Parked(parked: !showTimeline) {
+                        TimelineView(doc: doc, presentation: isSoundStudio ? .soundStudio : .motion)
+                            .environment(\.notePresenter, notes)
+                    }
+                    .frame(height: showTimeline ? effectiveTimelineH : 0)
+                    .opacity(showTimeline ? 1 : 0)
+                    .allowsHitTesting(showTimeline)
+                    .accessibilityHidden(!showTimeline)
+                    .clipped()
                 }
             }
             .frame(minWidth: PanelWidths.minCenter)
@@ -165,10 +189,17 @@ struct EditorView: View {
             if w.right > 0 {
                 SideResizeHandle(width: $rightW, range: 300...640, growsRight: false, defaultWidth: 360)
                     .background(UI.panel).zIndex(11)
-                InspectorView(doc: doc).frame(width: w.right).background(UI.panel)
-                    .clipped()
-                    .zIndex(2)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                Group {
+                    if isSoundStudio {
+                        SoundMixConsole(doc: doc)
+                    } else {
+                        InspectorView(doc: doc)
+                    }
+                }
+                .frame(width: w.right).background(UI.panel)
+                .clipped()
+                .zIndex(2)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
             }
             if w.ai > 0 {
                 SideResizeHandle(
@@ -190,7 +221,8 @@ struct EditorView: View {
         .animation(
             Motion.snappy,
             value: PanelAnimKey(
-                left: leftVisible, right: rightVisible, timeline: timelineVisible, ai: aiOpen && !aiFloating)
+                left: leftVisible, right: rightVisible, timeline: timelineVisible, ai: aiOpen && !aiFloating,
+                soundStudio: isSoundStudio)
         )
         .overlay {
             if aiFloating || w.autoFloat { FloatingAIPanel(doc: doc, pill: pill) }

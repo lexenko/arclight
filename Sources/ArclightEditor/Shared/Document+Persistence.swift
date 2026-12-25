@@ -190,6 +190,7 @@ extension EditorDocument {
         if let area = workArea, area.upperBound > scene.duration {
             workArea = area.lowerBound < scene.duration ? area.lowerBound...scene.duration : nil
         }
+        reconcileSoundStudio()
     }
 
     func flashLayers(_ ids: Set<String>) {

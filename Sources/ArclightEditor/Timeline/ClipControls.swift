@@ -3,7 +3,7 @@ import SwiftUI
 
 extension EditorDocument {
     var monitoredClips: [AudioRef] {
-        guard let soloSound else { return scene.audibleClips }
+        guard let soloSound else { return scene.resolvedAudibleClips(soloRole: soundStudio.soloStem).map(\.ref) }
         let clip = soloSound == Self.sceneAudioId ? scene.audio : scene.sound(soloSound)
         guard var clip else { return scene.audibleClips }
         clip.mute = nil
@@ -48,6 +48,38 @@ extension EditorDocument {
     }
 }
 
+struct SoundFollowLayerPicker: View {
+    let doc: EditorDocument
+    let id: String
+    let clip: AudioRef
+
+    var body: some View {
+        HStack {
+            Text("Follow layer").font(UI.small).foregroundStyle(UI.label2)
+            Spacer(minLength: 6)
+            TimelineMenu(
+                title: clip.follow.flatMap { doc.scene.node($0)?.name ?? $0 } ?? "Independent", stretch: true,
+                align: .trailing
+            ) { dismiss in
+                PopoverMenuRow(title: "Independent", checked: clip.follow == nil) {
+                    dismiss(); link(nil)
+                }
+                PopoverMenuDivider()
+                ForEach(doc.scene.nodes, id: \.id) { node in
+                    PopoverMenuRow(title: node.name ?? node.id, checked: clip.follow == node.id) {
+                        dismiss(); link(node.id)
+                    }
+                }
+            }
+            .help("Keep this sound’s timing relative to the layer when its start moves.")
+        }
+    }
+
+    private func link(_ target: String?) {
+        doc.apply([["op": "sound", "id": .string(id), "follow": target.map(JSONValue.string) ?? .null]])
+    }
+}
+
 struct ClipControls: View {
     @Bindable var doc: EditorDocument
     let id: String
@@ -64,7 +96,7 @@ struct ClipControls: View {
                 Button("+6") { doc.nudgeSound(6) }
             }.help("Move by frames · ⌥← / → one frame · ⇧⌥← / → six frames")
             HStack {
-                Button(doc.soloSound == id ? "Unsolo" : "Solo") { doc.soloSound = doc.soloSound == id ? nil : id }
+                Button(doc.soloSound == id ? "Unsolo" : "Solo") { doc.toggleClipSolo(id) }
                     .help("Monitor this clip alone until you change selection. Export stays unchanged.")
                 Button("Loop clip") { doc.loopSound(clip) }
                 if id != EditorDocument.sceneAudioId {
@@ -72,53 +104,51 @@ struct ClipControls: View {
                 }
             }
             if id != EditorDocument.sceneAudioId {
-                HStack {
-                    Text("Follow").font(UI.small).foregroundStyle(UI.dim)
-                    TimelineMenu(
-                        title: clip.follow.flatMap { doc.scene.node($0)?.name ?? $0 } ?? "Independent", stretch: true,
-                        align: .trailing
-                    ) { dismiss in
-                        PopoverMenuRow(title: "Independent", checked: clip.follow == nil) {
-                            dismiss(); link(nil)
-                        }
-                        PopoverMenuDivider()
-                        ForEach(doc.scene.nodes, id: \.id) { node in
-                            PopoverMenuRow(title: node.name ?? node.id, checked: clip.follow == node.id) {
-                                dismiss(); link(node.id)
-                            }
-                        }
-                    }
-                    .help("Keep this sound’s timing relative to the layer when its start moves.")
-                }
+                SoundFollowLayerPicker(doc: doc, id: id, clip: clip)
             }
         }.buttonStyle(PillButtonStyle(compact: true)).padding(10)
-    }
-
-    private func link(_ target: String?) {
-        doc.apply([["op": "sound", "id": .string(id), "follow": target.map(JSONValue.string) ?? .null]])
     }
 }
 
 struct MonitorButton: View {
     @Bindable var doc: EditorDocument
     @State private var shown = false
+
+    private var hasSolo: Bool { doc.soloSound != nil || doc.soundStudio.soloStem != nil }
+
     var body: some View {
         IconButton(
-            symbol: doc.soloSound != nil ? "headphones" : doc.monitorVolume == 0 ? "speaker.slash" : "speaker.wave.2",
-            help: "Monitor volume · export stays unchanged", active: doc.soloSound != nil || doc.monitorVolume != 1
+            symbol: hasSolo ? "headphones" : doc.monitorVolume == 0 ? "speaker.slash" : "speaker.wave.2",
+            help: soloHelp, active: hasSolo || doc.monitorVolume != 1
         ) { shown.toggle() }
         .fastPopover(isPresented: $shown, edge: .top, align: .trailing) {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Monitor · \(Int(doc.monitorVolume * 100))%").font(UI.font)
+                if let stem = doc.soundStudio.soloStem {
+                    Label("Solo: \(stem.title) stem", systemImage: "headphones")
+                        .font(UI.small.weight(.medium)).foregroundStyle(UI.stemTint(stem))
+                } else if let clip = doc.soloSound {
+                    Label(
+                        "Solo: \(clip == EditorDocument.sceneAudioId ? "Scene audio" : clip)", systemImage: "headphones"
+                    )
+                    .font(UI.small.weight(.medium)).foregroundStyle(UI.accent)
+                }
                 Toggle("Audio scrubbing", isOn: $doc.scrubAudio).font(UI.small).help(
                     "Hear a short preview when dragging the playhead or stepping through frames.")
                 Slider(value: $doc.monitorVolume, in: 0...1).accessibilityLabel("Monitor volume")
                 HStack {
                     Button("Mute") { doc.monitorVolume = 0 }
                     Button("Reset") { doc.monitorVolume = 1 }
-                    if doc.soloSound != nil { Button("Unsolo") { doc.soloSound = nil } }
+                    if hasSolo { Button("Clear solo") { doc.clearAnySolo() } }
                 }.buttonStyle(PillButtonStyle(compact: true))
-            }.popoverChrome(width: 216)
+            }.popoverChrome(width: 224)
         }
+    }
+
+    private var soloHelp: String {
+        if let stem = doc.soundStudio.soloStem {
+            return "Monitoring \(stem.title) solo · export stays unchanged"
+        }
+        return "Monitor volume · export stays unchanged"
     }
 }

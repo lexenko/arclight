@@ -8,6 +8,7 @@ final class StreamingMonitor {
     struct Source {
         let url: URL
         let clip: AudioClip
+        let stemGain: Double
     }
 
     private let sources: [Source]
@@ -15,17 +16,18 @@ final class StreamingMonitor {
     private var anchor: Double?
     private(set) var missing = false
 
-    init(scene: Scene, assets: URL) {
+    init(scene: Scene, assets: URL, soloStem: SoundStemRole? = nil) {
         let speech = SceneAudio.speech(scene, assets: assets)
         var entries: [Source] = []
         var durations: [URL: Double] = [:]
-        for ref in scene.audibleClips {
+        for entry in scene.resolvedAudibleClips(soloRole: soloStem) {
+            let ref = entry.ref
             let url = SceneAudio.url(ref, assets: assets)
             guard let duration = durations[url] ?? SceneAudio.info(url)?.duration else { missing = true; continue }
             durations[url] = duration
             let clip = AudioClip(
-                ref, fileDuration: duration, sceneDuration: scene.duration, speech: ref == scene.audio ? [] : speech)
-            entries.append(Source(url: url, clip: clip))
+                ref, fileDuration: duration, sceneDuration: scene.duration, speech: entry.isReference ? [] : speech)
+            entries.append(Source(url: url, clip: clip, stemGain: entry.stemGain))
         }
         sources = entries
     }
@@ -46,7 +48,7 @@ final class StreamingMonitor {
                 voices.removeValue(forKey: i)?.stop()
                 continue
             }
-            let gain = Float(clip.envelope(at: max(time, clip.audibleStart))) * volume
+            let gain = Float(clip.envelope(at: max(time, clip.audibleStart)) * source.stemGain) * volume
             if let player = voices[i] {
                 player.volume = gain
             } else if let player = try? AVAudioPlayer(contentsOf: source.url) {
@@ -59,5 +61,22 @@ final class StreamingMonitor {
                 voices[i] = player
             }
         }
+    }
+
+    /// Estimate stereo output level in dBFS from currently active voices and their envelopes.
+    func estimatedLevels(at time: Double, volume: Float) -> (left: Double, right: Double) {
+        var sumL = 0.0
+        var sumR = 0.0
+        for source in sources {
+            let c = source.clip
+            guard time >= c.audibleStart, time < c.audibleEnd else { continue }
+            let env = c.envelope(at: time) * source.stemGain * Double(volume)
+            let pan = c.panGains
+            sumL += env * pan.l * 0.25
+            sumR += env * pan.r * 0.25
+        }
+        let lDB = sumL > 1e-4 ? 20 * log10(min(1.5, sumL)) : -60
+        let rDB = sumR > 1e-4 ? 20 * log10(min(1.5, sumR)) : -60
+        return (lDB, rDB)
     }
 }

@@ -156,8 +156,25 @@ enum KeyCommands {
         case ("l", false): doc.toggleLoop(); return nil
         case ("/", _), ("?", _): NotificationCenter.default.post(name: .showShortcuts, object: doc); return nil
         case ("0", false): doc.postBoard(.fitArtboard); return nil
-        case ("1", false): doc.switchWorkspace(.motion); return nil
+        case ("1", false):
+            if doc.soundStudio.active {
+                doc.setSoundStudioActive(false)
+            } else {
+                doc.switchWorkspace(.motion)
+            }
+            return nil
         case ("2", false) where Pref.thumbnailsEnabled: doc.switchWorkspace(.thumbnail); return nil
+        case ("3", false):
+            if doc.canOpenSoundStudio {
+                doc.toggleSoundStudio()
+            } else if doc.isThumbnail {
+                doc.switchWorkspace(.motion)
+                doc.setSoundStudioActive(true)
+            }
+            return nil
+        case ("b", true) where doc.soundStudio.active && doc.soundStudio.comparison.active:
+            doc.toggleSoundCompareSide()
+            return nil
         default: return e
         }
     }
@@ -184,6 +201,14 @@ enum KeyCommands {
         case 51, 117: if !doc.deleteSelectedKeys() { doc.deleteSelection() }; return nil
         case 53:
             if AIPanelState.handleEscape(in: NSApp.keyWindow) { return nil }
+            if doc.soundStudio.active && doc.soundStudio.comparison.active {
+                doc.endSoundComparison()
+                return nil
+            }
+            if doc.soundStudio.active && doc.soundStudio.range != nil {
+                doc.clearSoundRange()
+                return nil
+            }
             if doc.cinema {
                 setCinema(false)
             } else if doc.viewerOnly {
@@ -198,9 +223,26 @@ enum KeyCommands {
         case "j": doc.shuttle(-1)
         case "k": doc.shuttle(0)
         case "l": doc.shuttle(1)
-        case "i": doc.setInOut(isIn: true)
-        case "o": doc.setInOut(isIn: false)
-        case "x" where opt: doc.clearInOut()
+        case "i":
+            if doc.soundStudio.active && (doc.timelineUI.focused || doc.selection == nil) {
+                doc.markSoundRangeBoundary(isStart: true)
+            } else {
+                doc.setInOut(isIn: true)
+            }
+        case "o":
+            if doc.soundStudio.active && (doc.timelineUI.focused || doc.selection == nil) {
+                doc.markSoundRangeBoundary(isStart: false)
+            } else {
+                doc.setInOut(isIn: false)
+            }
+        case "x" where opt:
+            if doc.soundStudio.active && (doc.timelineUI.focused || doc.selection == nil) {
+                doc.clearSoundRange()
+            } else {
+                doc.clearInOut()
+            }
+        case "r" where shift && doc.soundStudio.active:
+            NotificationCenter.default.post(name: .openSoundStudioAIActions, object: doc)
         case "d": doc.toggleEnabled()
         case "m" where !shift && !opt: doc.addMarkerAtPlayhead()
         case "n": doc.snapping.toggle(); doc.flash("Snapping \(doc.snapping ? "on" : "off")")

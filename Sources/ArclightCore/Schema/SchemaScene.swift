@@ -185,6 +185,10 @@ extension Schema {
             "soundIntensity", .choice(SoundIntensity.allCases.map(\.rawValue)),
             "Choose which supporting layers play. Full restores the whole arrangement. Independent of mute and gain.",
             label: "Intensity", default: "full", animatable: false),
+        Field(
+            "stemMix", .json,
+            "Persistent per-stem mix trims keyed by role (music, ambience, sfx, voice): {gain: 0…4, mute: bool}.",
+            label: "Stem mix", animatable: false),
         Field("audio", .object(audio), "Reference audio track.", animatable: false),
         Field(
             "loudness", .number(min: -40, max: -6, step: 1, unit: "LUFS"),

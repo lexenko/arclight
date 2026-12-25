@@ -5,8 +5,9 @@ import SwiftUI
 struct Ruler: View {
     let doc: EditorDocument
     let width: CGFloat
+    var isSoundStudio = false
 
-    enum Drag: Equatable { case scrub, end, marker(String, Double), work(Double) }
+    enum Drag: Equatable { case scrub, end, marker(String, Double), work(Double), aiRange(Double) }
     @State var drag: Drag?
     @State private var press = PressTracker()
     private var moved: Bool { press.dragging }
@@ -23,6 +24,7 @@ struct Ruler: View {
         Canvas { ctx, size in
             drawRuler(ctx, size, map)
             if let w = doc.workArea { drawWorkArea(ctx, size, map, w) }
+            if isSoundStudio, let r = doc.soundStudio.range { drawAIRange(ctx, size, map, r.closedRange) }
             drawEnd(ctx, size, map, d)
             drawMarkers(ctx, size, map)
         }
@@ -88,6 +90,8 @@ struct Ruler: View {
             let t0 = map.t(g.startLocation.x)
             if NSEvent.modifierFlags.contains(.option) {
                 drag = .work(doc.snapTime(t0, tolerance: tol))
+            } else if isSoundStudio && NSEvent.modifierFlags.contains(.shift) {
+                drag = .aiRange(max(0, min(d, doc.snapTime(t0, tolerance: tol))))
             } else if let m = markerHit(g.startLocation, map), let mk = doc.scene.marker(m) {
                 drag = .marker(m, mk.t); doc.beginGesture()
             } else if endHit(g.startLocation, map, d) {
@@ -113,6 +117,10 @@ struct Ruler: View {
             guard moved else { return }
             let b = max(0, doc.snapTime(t, tolerance: tol))
             if abs(b - a) >= 1 / doc.fps { doc.workArea = min(a, b)...max(a, b) }
+        case .aiRange(let a):
+            guard moved else { return }
+            let b = max(0, min(d, doc.snapTime(t, tolerance: tol)))
+            if abs(b - a) >= 1 / doc.fps { doc.setSoundRange(from: a, to: b) }
         }
     }
 
@@ -140,6 +148,13 @@ struct Ruler: View {
                 doc.flash(
                     "Work area \(fmt((w.lowerBound * 100).rounded() / 100))–\(fmt((w.upperBound * 100).rounded() / 100))s"
                 )
+            }
+        case .aiRange?:
+            if !wasDrag {
+                doc.clearSoundRange(); doc.flash("AI range cleared")
+            } else if let r = doc.soundStudio.range {
+                doc.flash(
+                    "AI range \(TransportBar.timecode(r.startSeconds))–\(TransportBar.timecode(r.endSeconds))")
             }
         default: break
         }
@@ -200,6 +215,10 @@ struct Ruler: View {
             }
             PopoverMenuRow(title: "Move Playhead Here", symbol: "arrow.right.to.line") {
                 dismiss(); doc.time = doc.clampedTime(m.t)
+            }
+            if isSoundStudio {
+                PopoverMenuDivider()
+                SoundAIActionMenu(doc: doc, target: doc.makeSoundTimelineTarget(at: m.t, marker: m), dismiss: dismiss)
             }
             PopoverMenuDivider()
             PopoverMenuRow(title: "Delete Marker", symbol: "trash", destructive: true) {
