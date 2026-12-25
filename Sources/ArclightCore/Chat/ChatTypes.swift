@@ -85,6 +85,8 @@ public struct ChatItem: Codable, Equatable, Identifiable, Sendable {
     public var historyCount: Int?
     public var preservesChoice: Bool?
     public var reviewHold: ReviewHold?
+    /// Interpret short audio feedback against the cut the user actually saw.
+    public var audioFeedback: NegationResolution?
 
     public init(
         id: String = UUID().uuidString, kind: Kind, text: String, tool: String? = nil, input: String? = nil,
@@ -98,6 +100,6 @@ public struct ChatItem: Codable, Equatable, Identifiable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case id, kind, text, tool, input, ok, choice, approval, attachments, started, duration, created, checkpoint
-        case historyCount, preservesChoice, sceneRevisionsAfter, reviewHold
+        case historyCount, preservesChoice, sceneRevisionsAfter, reviewHold, audioFeedback
     }
 }

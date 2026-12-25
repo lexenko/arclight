@@ -474,6 +474,21 @@ import Testing
         #expect(lookSeed?.contains("<creative_direction>") == true)
     }
 
+    @Test func reviewKeepsFeedbackMeaningAfterAnAudioRepair() throws {
+        for hadScore in [true, false] {
+            var transcript = ChatTranscript()
+            let scored = AudioSceneState(roles: ["music"])
+            let quiet = AudioSceneState()
+            var feedback = ChatItem(kind: .user, text: "No music")
+            feedback.audioFeedback = BriefPromise.resolveNegation(feedback.text, against: hadScore ? scored : quiet)
+            transcript.items = [ChatItem(kind: .user, text: "Make an essay opening"), feedback]
+            let saved = try JSONDecoder().decode(ChatTranscript.self, from: JSONEncoder().encode(transcript))
+            let analysis = BriefPromise.extract(from: saved, currentAudio: hadScore ? quiet : scored)
+            #expect(analysis.expectsMusic == !hadScore)
+            #expect(analysis.explicitSilence == hadScore)
+        }
+    }
+
     @Test func negativeFeedbackIsResolvedAgainstCurrentCutState() {
         let scoreless = AudioSceneState(roles: ["sfx", "ambience"], clipCount: 3)
         let scored = AudioSceneState(roles: ["music", "sfx"], clipCount: 2)

@@ -157,6 +157,16 @@ extension ChatController {
             !disconnected && setup.identity == backendConfig && (backend as? ACPChatBackend)?.disconnected != true
             ? backend : nil
         let editor = note()
+        if let item, let state = editor?.audioState,
+            let index = transcript.items.lastIndex(where: { $0.id == item && $0.kind == .user }),
+            transcript.items[index].audioFeedback == nil,
+            let feedback = BriefPromise.resolveNegation(
+                transcript.items[index].text, against: state,
+                isInitialBrief: !transcript.items[..<index].contains { $0.kind == .user })
+        {
+            transcript.items[index].audioFeedback = feedback
+            persist()
+        }
         let established = editor?.hasEstablishedLook(style) == true
         let configured = ChatSettings.directionStages
         let stages =

@@ -5,6 +5,7 @@ struct ChatEditorNote {
     let text: String
     let hasArtwork: Bool
     let blankMotionProject: Bool
+    var audioState: AudioSceneState? = nil
 
     func creativeDirection(_ style: StyleProfile?, transcript: ChatTranscript, exploreLooks: Bool = true) -> String? {
         guard blankMotionProject, style?.isEmpty != false else { return nil }
@@ -54,7 +55,8 @@ extension EditorDocument {
         let hasArtwork = store.orderedScenes.contains { scene in scene.nodes.contains { $0.type != "group" } }
         return ChatEditorNote(
             text: text, hasArtwork: hasArtwork,
-            blankMotionProject: workspace == .motion && !hasArtwork && store.draftScenes.isEmpty)
+            blankMotionProject: workspace == .motion && !hasArtwork && store.draftScenes.isEmpty,
+            audioState: AudioSceneState(scene: scene, project: project))
     }
 
     func pinSelectionToChat(_ layers: [String]? = nil) {

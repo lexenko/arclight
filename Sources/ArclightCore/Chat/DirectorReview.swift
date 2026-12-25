@@ -6,6 +6,7 @@ import Foundation
 public struct DirectorRequest: Sendable {
     public var brief: String
     public var userTurns: [String]
+    public var resolutionsByTurn: [Int: NegationResolution] = [:]
     public var pickedWorlds: [ChatChoice.Option]
 
     public init(brief: String, userTurns: [String] = [], pickedWorlds: [ChatChoice.Option] = []) {
@@ -25,7 +26,10 @@ public struct DirectorRequest: Sendable {
             if item.kind == .user {
                 if item.text == retryRequest { continue }
                 let trimmed = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmed.isEmpty { turns.append(trimmed) }
+                if !trimmed.isEmpty {
+                    resolutionsByTurn[turns.count] = item.audioFeedback
+                    turns.append(trimmed)
+                }
                 continue
             }
             if let choice = item.choice, choice.stage == .world, let answer = choice.answer {
@@ -374,7 +378,8 @@ public enum DirectorReview {
 
         let textNodes = extractTextInventory(scene: scene)
         let analysis = BriefPromise.extract(
-            userTurns: request.userTurns, pickedWorlds: request.pickedWorlds, currentAudio: audioState)
+            userTurns: request.userTurns, pickedWorlds: request.pickedWorlds, currentAudio: audioState,
+            resolutionsByTurn: request.resolutionsByTurn)
 
         return Evidence(
             sceneID: scene.id,

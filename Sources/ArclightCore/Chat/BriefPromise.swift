@@ -63,9 +63,11 @@ public struct AudioSceneState: Equatable, Sendable {
     }
 
     public init(scene: Scene, project: Project? = nil) {
-        var clips = scene.audibleClips
+        var clips = scene.resolvedAudibleClips().filter {
+            $0.stemGain > 0 && ($0.ref.gain ?? 1) > 0 && ($0.ref.offset ?? 0) < scene.duration
+        }.map(\.ref)
         if let soundtrack = project?.soundtrack {
-            clips += soundtrack.filter { $0.mute != true && !$0.src.isEmpty }
+            clips += soundtrack.filter { $0.mute != true && !$0.src.isEmpty && ($0.gain ?? 1) > 0 }
         }
         var collected = Set<String>()
         for clip in clips {
@@ -173,33 +175,15 @@ extension BriefPromise {
     public static func extract(
         from transcript: ChatTranscript, currentAudio: AudioSceneState? = nil
     ) -> BriefAnalysis {
-        var userTurns: [String] = []
-        var pickedWorlds: [ChatChoice.Option] = []
-        var retryRequest: String?
-        for item in transcript.items {
-            if let hold = item.reviewHold { retryRequest = hold.dismissed ? nil : hold.retryRequest }
-            if item.kind == .choice { retryRequest = nil }
-            if item.kind == .user {
-                if item.text == retryRequest { continue }
-                let trimmed = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmed.isEmpty { userTurns.append(trimmed) }
-                continue
-            }
-            if let choice = item.choice, choice.stage == .world, let answer = choice.answer {
-                for id in answer.picked {
-                    if let option = choice.options.first(where: { $0.id == id }) {
-                        pickedWorlds.append(option)
-                    }
-                }
-                let comment = answer.comment.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !comment.isEmpty { userTurns.append(comment) }
-            }
-        }
-        return extract(userTurns: userTurns, pickedWorlds: pickedWorlds, currentAudio: currentAudio)
+        let request = DirectorRequest(transcript: transcript)
+        return extract(
+            userTurns: request.userTurns, pickedWorlds: request.pickedWorlds, currentAudio: currentAudio,
+            resolutionsByTurn: request.resolutionsByTurn)
     }
 
     public static func extract(
-        userTurns: [String], pickedWorlds: [ChatChoice.Option] = [], currentAudio: AudioSceneState? = nil
+        userTurns: [String], pickedWorlds: [ChatChoice.Option] = [], currentAudio: AudioSceneState? = nil,
+        resolutionsByTurn: [Int: NegationResolution] = [:]
     ) -> BriefAnalysis {
         let worldText = pickedWorlds.map { option in
             let tags = (option.tags ?? []).joined(separator: " ")
@@ -226,8 +210,9 @@ extension BriefPromise {
             let source = index == 0 ? "initial brief" : "user feedback #\(index)"
 
             // 1. Check silence / negative audio feedback first.
-            if let resolution = resolveNegation(
-                trimmed, against: currentAudio ?? AudioSceneState(), isInitialBrief: index == 0)
+            if let resolution = resolutionsByTurn[index]
+                ?? resolveNegation(
+                    trimmed, against: currentAudio ?? AudioSceneState(), isInitialBrief: index == 0)
             {
                 resolutions.append(resolution)
                 switch resolution.meaning {
