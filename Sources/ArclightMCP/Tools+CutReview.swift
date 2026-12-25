@@ -140,7 +140,10 @@ extension MCPServer {
                 }
                 continue
             }
-            guard !stem.isReference, let id = ref.id, !id.isEmpty, id.count <= 64,
+            // A part that cuts off well before the end may be driving the
+            // climax rather than opening another phrase over the tail.
+            guard end >= scene.duration - 0.75,
+                !stem.isReference, let id = ref.id, !id.isEmpty, id.count <= 64,
                 entry >= boundary, written.contains(where: { $0 >= entry + 0.3 }),
                 stem.audio.peak > 0.0001
             else { continue }

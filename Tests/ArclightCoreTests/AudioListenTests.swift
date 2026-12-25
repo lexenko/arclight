@@ -32,10 +32,14 @@ struct AudioListenTests {
         #expect(MCPServer.endingComparison(scene, stems: [stems[0], stems[2]], canListen: true) == nil)
         #expect(MCPServer.endingComparison(scene, stems: [stems[1]], canListen: true) == nil)
         var leadIn = line
-        leadIn.offset = 8
-        leadIn.phrase = SoundPhrase(voice: "piano", bpm: 120, notes: [[3, 50, -12], [4.4, 52, -13]])
+        leadIn.offset = 8.5
+        leadIn.phrase = SoundPhrase(voice: "piano", bpm: 120, notes: [[2, 50, -12], [3.4, 52, -13]])
         let delayed = try #require(SceneMix.stem(leadIn, file: file, duration: scene.duration))
         #expect(MCPServer.endingComparison(scene, stems: [stems[0], delayed], canListen: true) == hint)
+        var climax = line
+        climax.length = 1.25
+        let brief = try #require(SceneMix.stem(climax, file: file, duration: scene.duration))
+        #expect(MCPServer.endingComparison(scene, stems: [stems[0], brief], canListen: true) == nil)
         var reference = stems[1]
         reference.isReference = true
         #expect(MCPServer.endingComparison(scene, stems: [stems[0], reference], canListen: true) == nil)

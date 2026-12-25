@@ -30,6 +30,8 @@ For an intimate or atmospheric score, audition the exposed notes first. A piano 
 
 When a buildup feels like two starts, listen across the handoff. Overlap one moving voice before the previous one releases. If the score already feels complete, lock it and check when the visible motion actually reverses, including secondary layers. Preserve an expressive delay if it reads as an answer.
 
+When bringing a theme forward, recheck what the score covers up. Listen between the attacks. Can you still follow the moving subject through its arc, hear it change direction, and tell where it arrives? A moving sound may be a note changing position, pressure or colour. For a recurring figure, let a middle action develop its rhythm before the final statement. If the tip stalls as the camera moves, watch the path against a fixed background and check the handoff.
+
 ## Perform
 
 Use sound_phrase for short scored lines, repeated gestures or transforming an existing sound. No fee or network. Use sound_import for a single recording. Respect scope for music. Use an existing or authorised generated performance for sustained, expressive playing that individual notes cannot deliver.
