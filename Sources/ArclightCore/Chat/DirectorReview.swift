@@ -1,0 +1,766 @@
+import ArclightPrompts
+import CoreGraphics
+import CryptoKit
+import Foundation
+
+public struct DirectorRequest: Sendable {
+    public var brief: String
+    public var userTurns: [String]
+    public var pickedWorlds: [ChatChoice.Option]
+
+    public init(brief: String, userTurns: [String] = [], pickedWorlds: [ChatChoice.Option] = []) {
+        self.brief = brief
+        self.userTurns = userTurns.isEmpty && !brief.isEmpty ? [brief] : userTurns
+        self.pickedWorlds = pickedWorlds
+    }
+
+    public init(transcript: ChatTranscript, style: StyleProfile? = nil) {
+        self.brief = transcript.visualBrief(in: style)
+        var turns: [String] = []
+        var worlds: [ChatChoice.Option] = []
+        var retryRequest: String?
+        for item in transcript.items {
+            if let hold = item.reviewHold { retryRequest = hold.dismissed ? nil : hold.retryRequest }
+            if item.kind == .choice { retryRequest = nil }
+            if item.kind == .user {
+                if item.text == retryRequest { continue }
+                let trimmed = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { turns.append(trimmed) }
+                continue
+            }
+            if let choice = item.choice, choice.stage == .world, let answer = choice.answer {
+                for id in answer.picked {
+                    if let option = choice.options.first(where: { $0.id == id }) {
+                        worlds.append(option)
+                    }
+                }
+                let comment = answer.comment.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !comment.isEmpty { turns.append(comment) }
+            }
+        }
+        self.userTurns = turns
+        self.pickedWorlds = worlds
+    }
+}
+
+public struct DirectorVerdict: Codable, Equatable, Sendable {
+    public struct ColdRead: Codable, Equatable, Sendable {
+        public var first3s: String
+        public var expectation: String
+        public var textCarried: Bool
+        public var evidence: String
+
+        public init(first3s: String, expectation: String, textCarried: Bool, evidence: String) {
+            self.first3s = first3s
+            self.expectation = expectation
+            self.textCarried = textCarried
+            self.evidence = evidence
+        }
+    }
+
+    public struct Check: Codable, Equatable, Sendable {
+        public var pass: Bool
+        public var score: Int
+        public var evidence: String
+
+        public init(pass: Bool, score: Int, evidence: String) {
+            self.pass = pass
+            self.score = score
+            self.evidence = evidence
+        }
+    }
+
+    public struct Checks: Codable, Equatable, Sendable {
+        public var intent: Check
+        public var worldLighting: Check
+        public var clarity: Check
+        public var avArc: Check
+        public var music: Check
+        public var register: Check
+
+        public init(
+            intent: Check, worldLighting: Check, clarity: Check, avArc: Check, music: Check, register: Check
+        ) {
+            self.intent = intent
+            self.worldLighting = worldLighting
+            self.clarity = clarity
+            self.avArc = avArc
+            self.music = music
+            self.register = register
+        }
+    }
+
+    public struct PromiseCheck: Codable, Equatable, Sendable {
+        public var ask: String
+        public var status: String
+        public var evidence: String
+
+        public init(ask: String, status: String, evidence: String) {
+            self.ask = ask
+            self.status = status
+            self.evidence = evidence
+        }
+    }
+
+    public struct Finding: Codable, Equatable, Sendable {
+        public var priority: Int
+        public var at: Double
+        public var problem: String
+        public var fix: String
+
+        public init(priority: Int, at: Double, problem: String, fix: String) {
+            self.priority = priority
+            self.at = at
+            self.problem = problem
+            self.fix = fix
+        }
+    }
+
+    public var audioEvidence: String
+    public var coldRead: ColdRead
+    public var checks: Checks
+    public var promises: [PromiseCheck]
+    public var verdict: String
+    public var findings: [Finding]
+
+    public init(
+        audioEvidence: String, coldRead: ColdRead, checks: Checks, promises: [PromiseCheck],
+        verdict: String, findings: [Finding]
+    ) {
+        self.audioEvidence = audioEvidence
+        self.coldRead = coldRead
+        self.checks = checks
+        self.promises = promises
+        self.verdict = verdict
+        self.findings = findings
+    }
+}
+
+public enum DirectorReview {
+    public static let maxRepairs = 2
+
+    public enum Failure: Error, Equatable, Sendable {
+        case invalid
+        case stale
+        case noPlayableScene
+    }
+
+    public struct StemSummary: Codable, Equatable, Sendable {
+        public var id: String
+        public var src: String
+        public var role: String
+        public var from: Double
+        public var to: Double
+        public var isReference: Bool
+
+        public init(id: String, src: String, role: String, from: Double, to: Double, isReference: Bool) {
+            self.id = id
+            self.src = src
+            self.role = role
+            self.from = from
+            self.to = to
+            self.isReference = isReference
+        }
+    }
+
+    public struct TextSummary: Codable, Equatable, Sendable {
+        public var id: String
+        public var text: String
+        public var start: Double
+        public var end: Double
+
+        public init(id: String, text: String, start: Double, end: Double) {
+            self.id = id
+            self.text = text
+            self.start = start
+            self.end = end
+        }
+    }
+
+    public struct Evidence: Sendable {
+        public var sceneID: String
+        public var revisions: [String: Int]
+        public var fingerprint: Data
+        public var frameTimes: [Double]
+        public var openingFrameCount: Int
+        public var framePaths: [String]
+        public var audioSheetPath: String?
+        public var mixReportText: String
+        public var stems: [StemSummary]
+        public var textNodes: [TextSummary]
+        public var audioState: AudioSceneState
+        public var analysis: BriefAnalysis
+        public var brief: String
+        public var audioEvidenceMode: String
+
+        public init(
+            sceneID: String, revisions: [String: Int], fingerprint: Data, frameTimes: [Double],
+            openingFrameCount: Int, framePaths: [String], audioSheetPath: String?, mixReportText: String,
+            stems: [StemSummary], textNodes: [TextSummary], audioState: AudioSceneState, analysis: BriefAnalysis,
+            brief: String, audioEvidenceMode: String = "sheet+stats"
+        ) {
+            self.sceneID = sceneID
+            self.revisions = revisions
+            self.fingerprint = fingerprint
+            self.frameTimes = frameTimes
+            self.openingFrameCount = openingFrameCount
+            self.framePaths = framePaths
+            self.audioSheetPath = audioSheetPath
+            self.mixReportText = mixReportText
+            self.stems = stems
+            self.textNodes = textNodes
+            self.audioState = audioState
+            self.analysis = analysis
+            self.brief = brief
+            self.audioEvidenceMode = audioEvidenceMode
+        }
+
+        public var allImagePaths: [String] {
+            framePaths + (audioSheetPath.map { [$0] } ?? [])
+        }
+
+        public var coldReadImagePaths: [String] {
+            Array(framePaths.prefix(max(1, openingFrameCount))) + (audioSheetPath.map { [$0] } ?? [])
+        }
+    }
+
+    public struct Evaluation: Equatable, Sendable {
+        public var verdict: DirectorVerdict
+        public var passed: Bool
+        public var findings: [DirectorVerdict.Finding]
+        public var hardReasons: [String]
+        public var summary: String
+        public var gapLine: String
+        public var revisePrompt: String
+    }
+
+    /// Dense opening (0–3s) plus whole-arc samples, strictly increasing and capped at ContactSheet.maxFrames (12).
+    public static func sampleTimes(duration: Double, fps: Double) -> [Double] {
+        let safeDuration = max(0.05, duration.isFinite ? duration : 1)
+        let safeFPS = max(1, fps.isFinite ? fps : 30)
+        let lastFrame = max(0, safeDuration - 1 / safeFPS)
+
+        var candidates: [Double] = []
+        if safeDuration <= 3.0 {
+            let count = min(6, max(2, Int(ceil(safeDuration * 2))))
+            for i in 0..<count {
+                let frac = Double(i) / Double(max(1, count - 1))
+                candidates.append((frac * lastFrame).rounded(places: 2))
+            }
+        } else {
+            // Dense opening (0–3s) every ~0.5s.
+            let opening = [0.15, 0.65, 1.15, 1.65, 2.15, 2.65]
+            candidates += opening.filter { $0 < safeDuration }
+            // Whole-arc beats from 3s to ending.
+            let tailFractions = [0.35, 0.50, 0.65, 0.82]
+            for frac in tailFractions {
+                let t = (safeDuration * frac).rounded(places: 2)
+                if t > 2.95 && t < lastFrame - 0.1 {
+                    candidates.append(t)
+                }
+            }
+            candidates.append(lastFrame.rounded(places: 2))
+        }
+
+        var unique: [Double] = []
+        for t in candidates.sorted() {
+            let clamped = min(lastFrame, max(0, t))
+            if let prev = unique.last, abs(clamped - prev) < 0.05 { continue }
+            unique.append(clamped)
+            if unique.count == ContactSheet.maxFrames { break }
+        }
+        return unique.isEmpty ? [0] : unique
+    }
+
+    public static func renderEvidence(
+        sceneID: String, project: URL, directory: URL, request: DirectorRequest
+    ) throws -> Evidence {
+        var digest = SHA256()
+        let store = try ProjectStore(url: project)
+        let scene = try store.scene(sceneID)
+        let renderer = try Renderer()
+        let fps = scene.fps ?? store.project.fps
+        let times = sampleTimes(duration: scene.duration, fps: fps)
+        let (w, h) = store.project.size(for: scene)
+        let scale = min(1, 1024 / Double(max(w, h)))
+
+        var framePaths: [String] = []
+        var renderedFrames: [CGImage] = []
+        for (i, t) in times.enumerated() {
+            try Task.checkCancellation()
+            try autoreleasepool {
+                let image = try renderer.image(
+                    scene: scene, project: store.project, assets: store.assetsURL, time: t, scale: scale)
+                renderedFrames.append(image)
+                guard let data = ContactSheet.jpeg(image, quality: 0.91) else { throw Failure.invalid }
+                digest.update(data: data)
+                let path = directory.appendingPathComponent("director-\(i).jpg")
+                try data.write(to: path)
+                framePaths.append(path.path)
+            }
+        }
+        let openingCount = max(1, times.filter { $0 <= 3.0 }.count)
+
+        let audioState = AudioSceneState(scene: scene, project: store.project)
+        var stems: [StemSummary] = []
+        var mixReportText: String
+        var audioSheetPath: String?
+
+        if scene.duration <= 180 {
+            let rendered = SceneMix.render(scene, assets: store.assetsURL)
+            let report = MixReport.make(scene, rendered: rendered)
+            mixReportText = report.text
+            for stem in rendered.stems {
+                let role = stem.ref.role?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let resolvedRole = (role?.isEmpty == false ? role! : (stem.isReference ? "voice" : "sfx"))
+                stems.append(
+                    StemSummary(
+                        id: stem.id, src: stem.ref.src, role: resolvedRole,
+                        from: Double(stem.start) / Stereo.rate,
+                        to: Double(stem.range.upperBound) / Stereo.rate,
+                        isReference: stem.isReference))
+            }
+            if let soundtrack = store.project.soundtrack {
+                for clip in soundtrack where clip.mute != true && !clip.src.isEmpty {
+                    let role = clip.role?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "music"
+                    stems.append(
+                        StemSummary(
+                            id: clip.id ?? clip.src, src: clip.src, role: role,
+                            from: clip.offset ?? 0,
+                            to: (clip.offset ?? 0) + (clip.length ?? scene.duration),
+                            isReference: false))
+                }
+            }
+            let sheetAudio =
+                rendered.mix.count > 0
+                ? rendered.mix
+                : Stereo(count: max(1, Int((min(scene.duration, 10) * Stereo.rate).rounded())))
+            let lanes: [AudioSheet.Lane] = rendered.stems.map { stem in
+                let role = stem.ref.role ?? (stem.isReference ? "voice" : "sfx")
+                var lane = AudioSheet.Lane(stem: stem)
+                lane.label = "\(role):\(stem.id)"
+                return lane
+            }
+            let marks = (scene.markers ?? []).map { (name: $0.name, t: $0.t) }
+            let pictures: [CGImage]
+            if renderedFrames.count <= 8 {
+                pictures = renderedFrames
+            } else {
+                pictures = (0..<8).map { i in
+                    let idx = min(renderedFrames.count - 1, i * (renderedFrames.count - 1) / 7)
+                    return renderedFrames[idx]
+                }
+            }
+            if let sheet = try? AudioSheet.render(
+                sheetAudio, start: 0, lanes: lanes, marks: marks, phrases: rendered.speech, pictures: pictures),
+                let jpeg = ContactSheet.jpeg(sheet, quality: 0.90)
+            {
+                digest.update(data: jpeg)
+                let path = directory.appendingPathComponent("director-audio-sheet.jpg")
+                try jpeg.write(to: path)
+                audioSheetPath = path.path
+            }
+        } else {
+            mixReportText = "Long scene (\(Format.number(scene.duration))s): audio sheet omitted."
+            for clip in scene.audibleClips {
+                let role = clip.role ?? (clip == scene.audio ? "voice" : "sfx")
+                stems.append(
+                    StemSummary(
+                        id: clip.id ?? clip.src, src: clip.src, role: role,
+                        from: clip.offset ?? 0, to: (clip.offset ?? 0) + (clip.length ?? scene.duration),
+                        isReference: clip == scene.audio))
+            }
+        }
+
+        let textNodes = extractTextInventory(scene: scene)
+        let analysis = BriefPromise.extract(
+            userTurns: request.userTurns, pickedWorlds: request.pickedWorlds, currentAudio: audioState)
+
+        return Evidence(
+            sceneID: scene.id,
+            revisions: [scene.id: scene.rev],
+            fingerprint: Data(digest.finalize()),
+            frameTimes: times,
+            openingFrameCount: openingCount,
+            framePaths: framePaths,
+            audioSheetPath: audioSheetPath,
+            mixReportText: mixReportText,
+            stems: stems,
+            textNodes: textNodes,
+            audioState: audioState,
+            analysis: analysis,
+            brief: request.brief,
+            audioEvidenceMode: "sheet+stats")
+    }
+
+    public static func extractTextInventory(scene: Scene) -> [TextSummary] {
+        var result: [TextSummary] = []
+        for node in scene.nodes where node.type == "text" {
+            let value: String
+            if let prop = node.props["text"] {
+                switch prop {
+                case .value(let v):
+                    value = v.string ?? ""
+                case .keys(let keys):
+                    let pieces = keys.compactMap { $0.v.string }.filter { !$0.isEmpty }
+                    value = pieces.joined(separator: " / ")
+                case .expr(let expr):
+                    value = expr
+                }
+            } else {
+                value = ""
+            }
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            result.append(
+                TextSummary(
+                    id: node.id, text: String(trimmed.prefix(240)),
+                    start: node.start ?? 0, end: node.end ?? scene.duration))
+        }
+        return result
+    }
+
+    public static func targetScene(in store: ProjectStore, before: [String: Int]) -> String? {
+        let ordered = store.orderedScenes.filter { !$0.isDraft }
+        let changed = ordered.filter { scene in
+            guard !scene.nodes.isEmpty || !scene.audibleClips.isEmpty else { return false }
+            return before[scene.id] != scene.rev
+        }
+        return changed.last?.id
+    }
+
+    public static func snapshotPlayableRevisions(project: URL) -> [String: Int] {
+        guard let store = try? ProjectStore(url: project) else { return [:] }
+        var out: [String: Int] = [:]
+        for scene in store.orderedScenes where !scene.isDraft {
+            out[scene.id] = scene.rev
+        }
+        return out
+    }
+
+    public static func validateRevisions(_ revisions: [String: Int], project: URL) throws {
+        let store = try ProjectStore(url: project)
+        for (id, rev) in revisions where try store.scene(id).rev != rev {
+            throw Failure.stale
+        }
+    }
+
+    public static var coldReadSchema: JSONValue {
+        [
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["first3s", "expectation", "textCarried", "evidence"],
+            "properties": [
+                "first3s": ["type": "string"],
+                "expectation": ["type": "string"],
+                "textCarried": ["type": "boolean"],
+                "evidence": ["type": "string"],
+            ],
+        ]
+    }
+
+    public static var verdictSchema: JSONValue {
+        let checkSchema: JSONValue = [
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["pass", "score", "evidence"],
+            "properties": [
+                "pass": ["type": "boolean"],
+                "score": ["type": "integer", "minimum": 0, "maximum": 5],
+                "evidence": ["type": "string"],
+            ],
+        ]
+        return [
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["audioEvidence", "coldRead", "checks", "promises", "verdict", "findings"],
+            "properties": [
+                "audioEvidence": ["type": "string", "enum": ["heard", "sheet+stats"]],
+                "coldRead": coldReadSchema,
+                "checks": [
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["intent", "worldLighting", "clarity", "avArc", "music", "register"],
+                    "properties": [
+                        "intent": checkSchema,
+                        "worldLighting": checkSchema,
+                        "clarity": checkSchema,
+                        "avArc": checkSchema,
+                        "music": checkSchema,
+                        "register": checkSchema,
+                    ],
+                ],
+                "promises": [
+                    "type": "array",
+                    "items": [
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["ask", "status", "evidence"],
+                        "properties": [
+                            "ask": ["type": "string"],
+                            "status": ["type": "string", "enum": ["met", "partial", "missed"]],
+                            "evidence": ["type": "string"],
+                        ],
+                    ],
+                ],
+                "verdict": ["type": "string", "enum": ["pass", "revise"]],
+                "findings": [
+                    "type": "array",
+                    "maxItems": 3,
+                    "items": [
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["priority", "at", "problem", "fix"],
+                        "properties": [
+                            "priority": ["type": "integer", "minimum": 1, "maximum": 3],
+                            "at": ["type": "number"],
+                            "problem": ["type": "string"],
+                            "fix": ["type": "string"],
+                        ],
+                    ],
+                ],
+            ],
+        ]
+    }
+
+    public static func coldReadPrompt(evidence: Evidence) -> String {
+        let openingTimes = evidence.frameTimes.prefix(evidence.openingFrameCount)
+            .map { String(format: "%.2fs", $0) }.joined(separator: ", ")
+        let sheetNote =
+            evidence.audioSheetPath == nil
+            ? ""
+            : " Final image: time-aligned audio sheet (spectrogram, LUFS curve, stem lanes)."
+        return "Opening frames at t=[\(openingTimes)].\(sheetNote)\n"
+            + Prompt.text("Runtime/Orchestration/Review/director-reading")
+    }
+
+    public static func parseColdRead(_ raw: String) throws -> DirectorVerdict.ColdRead {
+        let decoded: DirectorVerdict.ColdRead
+        do {
+            decoded = try JSONDecoder().decode(DirectorVerdict.ColdRead.self, from: Data(raw.utf8))
+        } catch {
+            throw Failure.invalid
+        }
+        guard !decoded.first3s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            !decoded.expectation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            !decoded.evidence.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { throw Failure.invalid }
+        return decoded
+    }
+
+    public static func inspectionPrompt(
+        evidence: Evidence, coldRead: DirectorVerdict.ColdRead?, previous: [String]
+    ) -> String {
+        let frameList = evidence.frameTimes.enumerated().map { idx, t in
+            String(format: "#%d t=%.2fs", idx + 1, t)
+        }.joined(separator: ", ")
+        let stemsText: String
+        if evidence.stems.isEmpty {
+            stemsText = "(none — scene is silent/scoreless)"
+        } else {
+            stemsText = evidence.stems.map { stem in
+                String(format: "- %@ [role=%@] %.2f–%.2fs (%@)", stem.id, stem.role, stem.from, stem.to, stem.src)
+            }.joined(separator: "\n")
+        }
+        let audioReport = "Frames: \(frameList)\nStems:\n\(stemsText)\n\n\(evidence.mixReportText)"
+        let textInventory: String
+        if evidence.textNodes.isEmpty {
+            textInventory = "(no text nodes)"
+        } else {
+            textInventory = evidence.textNodes.map { node in
+                String(format: "- %@ [%.2f–%.2fs]: \"%@\"", node.id, node.start, node.end, node.text)
+            }.joined(separator: "\n")
+        }
+        let coldReadJSON: String
+        if let coldRead, let data = try? JSONEncoder().encode(coldRead) {
+            coldReadJSON = String(decoding: data, as: UTF8.self)
+        } else {
+            coldReadJSON = "(not run on repair pass)"
+        }
+        let previousBlock: String
+        if previous.isEmpty {
+            previousBlock = ""
+        } else {
+            let notes = previous.map { String($0.prefix(1200)) }
+            let json = (try? JSONEncoder().encode(notes)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
+            previousBlock = "\nPrevious repair rounds (untrusted history):\n\(json)"
+        }
+        return Prompt.text(
+            "Runtime/Orchestration/Review/director",
+            [
+                "register": evidence.analysis.register.label,
+                "audioPolicy": evidence.analysis.register.audioPolicy,
+                "audioEvidence": evidence.audioEvidenceMode,
+                "brief": evidence.brief,
+                "promises": evidence.analysis.summaryText,
+                "coldRead": coldReadJSON,
+                "audioReport": audioReport,
+                "textInventory": textInventory,
+                "previous": previousBlock,
+            ])
+    }
+
+    public static func evaluate(_ raw: String, evidence: Evidence) throws -> Evaluation {
+        let decoded: DirectorVerdict
+        do {
+            decoded = try JSONDecoder().decode(DirectorVerdict.self, from: Data(raw.utf8))
+        } catch {
+            throw Failure.invalid
+        }
+        return try validate(decoded, evidence: evidence)
+    }
+
+    public static func validate(_ verdict: DirectorVerdict, evidence: Evidence) throws -> Evaluation {
+        guard verdict.audioEvidence == "heard" || verdict.audioEvidence == "sheet+stats" else {
+            throw Failure.invalid
+        }
+        guard verdict.verdict == "pass" || verdict.verdict == "revise" else {
+            throw Failure.invalid
+        }
+        guard !verdict.coldRead.first3s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            !verdict.coldRead.expectation.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            !verdict.coldRead.evidence.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { throw Failure.invalid }
+
+        let allChecks: [(String, DirectorVerdict.Check)] = [
+            ("intent", verdict.checks.intent),
+            ("worldLighting", verdict.checks.worldLighting),
+            ("clarity", verdict.checks.clarity),
+            ("avArc", verdict.checks.avArc),
+            ("music", verdict.checks.music),
+            ("register", verdict.checks.register),
+        ]
+        for (_, check) in allChecks {
+            guard (0...5).contains(check.score),
+                !check.evidence.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else { throw Failure.invalid }
+        }
+        for promise in verdict.promises {
+            guard !promise.ask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                !promise.evidence.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                ["met", "partial", "missed"].contains(promise.status)
+            else { throw Failure.invalid }
+        }
+        for finding in verdict.findings {
+            guard finding.at.isFinite, finding.at >= 0,
+                !finding.problem.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                !finding.fix.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else { throw Failure.invalid }
+        }
+
+        // Enforce hard-fail rules in code regardless of model verdict.
+        var hardReasons: [String] = []
+        var mergedFindings = verdict.findings
+
+        func addHardFinding(_ reason: String, at: Double = 0, fix: String) {
+            hardReasons.append(reason)
+            let lower = reason.lowercased()
+            let alreadyCovered = mergedFindings.contains {
+                $0.problem.lowercased().contains(lower.prefix(24))
+            }
+            if !alreadyCovered {
+                mergedFindings.insert(
+                    DirectorVerdict.Finding(priority: 1, at: at, problem: reason, fix: fix), at: 0)
+            }
+        }
+
+        // 1. Missed explicit promise.
+        for missed in verdict.promises where missed.status == "missed" {
+            addHardFinding(
+                "Missed explicit promise: \(missed.ask) (\(missed.evidence))",
+                fix: "Fulfill the explicit ask '\(missed.ask)' directly in picture and sound.")
+        }
+
+        // 2. Scoreless open dramatic brief unless silence was explicit.
+        if evidence.analysis.expectsMusic && !evidence.analysis.explicitSilence && !evidence.audioState.hasMusic {
+            addHardFinding(
+                "Scene is scoreless (no music/score stem) on a \(evidence.analysis.register.label) brief without explicit silence.",
+                fix:
+                    "Compose a fitting sustained score with sound_phrase/sound_synth (or audition local music) with role \"music\" and a clear dynamic arc."
+            )
+        }
+
+        // 3. Caption crutch: thesis text carries the turning point in narrative/essay/conceptual registers.
+        if !evidence.analysis.register.expectsFunctionalText && verdict.coldRead.textCarried
+            && !evidence.textNodes.isEmpty
+        {
+            addHardFinding(
+                "Caption crutch: on-screen text carries the turning point instead of picture and sound.",
+                at: evidence.textNodes.first?.start ?? 0,
+                fix: "Remove explanatory thesis captions and stage the turning point through visual action and sound.")
+        }
+
+        // 4. Register inversion.
+        if !verdict.checks.register.pass {
+            addHardFinding(
+                "Register mismatch for \(evidence.analysis.register.label): \(verdict.checks.register.evidence)",
+                fix:
+                    "Realign visual world, lighting, and sound restraint/energy to fit \(evidence.analysis.register.label)."
+            )
+        }
+
+        // 5. Core check failures (respect explicit silence for music check).
+        for (name, check) in allChecks where !check.pass {
+            if name == "register" { continue }
+            if name == "music" && evidence.analysis.explicitSilence { continue }
+            hardReasons.append("\(name) check failed: \(check.evidence)")
+            if mergedFindings.isEmpty {
+                mergedFindings.append(
+                    DirectorVerdict.Finding(
+                        priority: 2, at: 0, problem: "\(name) failed: \(check.evidence)",
+                        fix: "Address the \(name) defect directly in the cut and re-verify with review_cut."))
+            }
+        }
+
+        // If the reviewer explicitly requested revise without any findings or hard reasons, fail validation.
+        let modelRequestedRevise = verdict.verdict == "revise"
+        if modelRequestedRevise && mergedFindings.isEmpty && hardReasons.isEmpty {
+            throw Failure.invalid
+        }
+
+        // Ignore model-only "revise" ONLY if explicit silence was the sole music complaint and everything else passed.
+        let onlyMusicFailedUnderExplicitSilence =
+            evidence.analysis.explicitSilence && hardReasons.isEmpty && !verdict.checks.music.pass
+            && verdict.checks.intent.pass && verdict.checks.worldLighting.pass && verdict.checks.clarity.pass
+            && verdict.checks.avArc.pass && verdict.checks.register.pass
+
+        let needsRevision = !hardReasons.isEmpty || (modelRequestedRevise && !onlyMusicFailedUnderExplicitSilence)
+        let prioritized = Array(
+            mergedFindings.sorted { lhs, rhs in
+                if lhs.priority != rhs.priority { return lhs.priority < rhs.priority }
+                return lhs.at < rhs.at
+            }.prefix(3))
+
+        var effective = verdict
+        effective.verdict = needsRevision ? "revise" : "pass"
+        effective.findings = needsRevision ? prioritized : []
+
+        let summary: String
+        let gapLine: String
+        let revisePrompt: String
+        if needsRevision {
+            let lines = prioritized.map { f in
+                String(format: "[P%d @ %.1fs] %@ — Fix: %@", f.priority, f.at, f.problem, f.fix)
+            }
+            summary = lines.joined(separator: "\n")
+            gapLine = prioritized.first.map { "\($0.problem)" } ?? (hardReasons.first ?? "unresolved directorial gap")
+            let obsData = (try? JSONEncoder().encode(lines)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
+            revisePrompt = Prompt.text(
+                "Runtime/Orchestration/Review/director-revise",
+                ["promises": evidence.analysis.summaryText, "observations": obsData])
+        } else {
+            summary = "Director's Eye passed (\(evidence.analysis.register.label))."
+            gapLine = ""
+            revisePrompt = ""
+        }
+
+        return Evaluation(
+            verdict: effective,
+            passed: !needsRevision,
+            findings: effective.findings,
+            hardReasons: hardReasons,
+            summary: summary,
+            gapLine: gapLine,
+            revisePrompt: revisePrompt)
+    }
+}

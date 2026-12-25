@@ -11,6 +11,14 @@ extension ChatController {
         }
     }
 
+    static func creativeDirection(
+        editor: ChatEditorNote?, style: StyleProfile?, transcript: ChatTranscript, stages: [ChatChoice.Stage]
+    ) -> String? {
+        stages.contains(.look)
+            ? editor?.creativeDirection(style, transcript: transcript, exploreLooks: true)
+            : nil
+    }
+
     static let allowImages = ChatApproval.Option(
         id: "allow_chat_images", name: "Allow images for this chat", kind: "allow_session")
 
@@ -162,8 +170,8 @@ extension ChatController {
             editorNote: editor?.text, projectNotes: ChatPrompt.projectNote(ProjectNotes.read(project)),
             style: ChatPrompt.styleNote(style, project: project),
             sound: ChatPrompt.soundNote(SoundNotes.read(project)), direction: direction,
-            creativeDirection: editor?.creativeDirection(
-                style, transcript: transcript, exploreLooks: stages.contains(.look)))
+            creativeDirection: Self.creativeDirection(
+                editor: editor, style: style, transcript: transcript, stages: stages))
         let context = [
             needsHandoff ? handoff : nil,
             transcript.plan.flatMap { $0.current == nil ? nil : $0 }.map {
@@ -199,11 +207,17 @@ extension ChatController {
                     codex.earlyCompactionWindow =
                         UserDefaults.standard.bool(forKey: "chat.codexEarlyCompaction") ? window : nil
                 }
-                if let codex = b as? CodexChatBackend, ChatSettings.independentReview {
+                let directorRequest: DirectorRequest? =
+                    firstCut && ChatSettings.directorEye
+                    ? DirectorRequest(transcript: transcript, style: style)
+                    : nil
+                if let codex = b as? CodexChatBackend, ChatSettings.independentReview || directorRequest != nil {
                     try await codex.send(
                         text, attachments: attachments, context: context,
-                        reviewBrief: transcript.visualBrief(in: style), priorReview: transcript.pendingReview,
-                        heldRevisions: transcript.heldReviewRevisions, onEvent: emit)
+                        reviewBrief: ChatSettings.independentReview ? transcript.visualBrief(in: style) : nil,
+                        priorReview: ChatSettings.independentReview ? transcript.pendingReview : nil,
+                        heldRevisions: ChatSettings.independentReview ? transcript.heldReviewRevisions : nil,
+                        directorReview: directorRequest, onEvent: emit)
                 } else {
                     try await b.send(text, attachments: attachments, context: context, onEvent: emit)
                 }

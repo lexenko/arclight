@@ -14,6 +14,7 @@ public enum ChatSettings {
         var chatModels: [String: String]?
         var gatewayModel: String?
         var independentReview: Bool?
+        var directorEye: Bool?
         var codexPath: String?
         var codexModel: String?
         var direction: [ChatChoice.Stage]?
@@ -72,6 +73,16 @@ public enum ChatSettings {
     public static var independentReview: Bool {
         get { read().independentReview ?? false }
         set { update { $0.independentReview = newValue } }
+    }
+
+    public static var directorEye: Bool {
+        get { directorEye(environment: ProcessInfo.processInfo.environment) }
+        set { update { $0.directorEye = newValue } }
+    }
+
+    public static func directorEye(environment: [String: String]) -> Bool {
+        if let stored = read().directorEye { return stored }
+        return environment["ARCLIGHT_DIRECTOR_EYE"] == "1"
     }
 
     public static var webSearch: Bool {

@@ -173,6 +173,10 @@ extension MCPServer {
         let study = values ? try DraftImages.valueStudy(samples.map { $0.1 }) : nil
         let result = try sheetReturn(img, caption: caption, study: study, save: a["save"]?.string, store: s)
         recordPreview(scene, times: times)
+        let totalFrames = max(1, Int(ceil(scene.duration * (scene.fps ?? s.project.fps))))
+        if times.count >= 4 || times.count >= totalFrames {
+            reviewedScenes.insert(scene.id)
+        }
         return result
     }
 
@@ -308,10 +312,14 @@ extension MCPServer {
         guard let crop = ImageData.crop(full, rect) else { throw ToolError("crop failed") }
         if let path = a["save"]?.string { try ImageFile.exportPNG(crop, to: outputURL(path, in: s)) }
         guard let png = ImageData.png(crop) else { throw ToolError("encode failed") }
-        let note =
+        var note =
             "\(id) rev \(scene.rev) t=\(String(format: "%g", time)) \(what) "
             + "[\(Int(rect.minX)),\(Int(rect.minY)),\(Int(rect.width)),\(Int(rect.height))] "
             + "\(crop.width)x\(crop.height) native 1:1 PNG" + detail
+        if a["region"] != nil, !scene.isDraft, scene.rev <= 3, !reviewedScenes.contains(scene.id) {
+            note +=
+                "\nHint: finish a complete playable cut and run review_cut (macro check) before polishing detail regions."
+        }
         recordPreview(scene, times: [])
         return [
             ["type": "image", "data": .string(png.base64EncodedString()), "mimeType": "image/png"],

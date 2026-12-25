@@ -1,5 +1,14 @@
 # Diagnose before revising
 
+## Scope triage first
+
+Classify feedback scope before inspecting pixels or cropping regions:
+- **Concept** ("don't like the idea/plot") → re-pitch or change the world; do not inspect a detail crop.
+- **World** (wrong mood, atmosphere or register) → change place, light or physical law.
+- **Craft** (pacing, lighting, score arc, staging) → fix execution as a whole; **Detail** (a mask edge, single frame) → fix the pixel.
+
+Read short negative feedback against the current cut's state: if the cut lacks what the maker names (e.g. "No music" on a scoreless cut), they mean it is missing; if the cut already has it, they want it removed or reduced.
+
 Locate the first frame or interval where the reading diverges. What did you see first? What should you have seen? What visible relationship explains the difference?
 
 For a layout concern use guide("composition"). State what the arrangement makes possible and what it costs. Keep an uncomfortable frame if it conveys the intended pressure and the action remains legible.
