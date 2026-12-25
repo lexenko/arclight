@@ -7,16 +7,18 @@ final class ChoiceSoundPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate
     @Published private(set) var preparing = false
     @Published private(set) var failed: String?
     private var player: AVAudioPlayer?
-    private var files: [String: URL] = [:]
+    private var generation = 0
+    private var file: URL?
 
-    deinit { for u in files.values { try? FileManager.default.removeItem(at: u) } }
+    deinit { if let file { try? FileManager.default.removeItem(at: file) } }
 
     func toggle(_ key: String, sound: ChatChoice.Sound, scene: Scene?, assets: URL?, world: Bool = false) {
         if active == key { stop(); return }
         stop()
         active = key
         failed = nil
-        if let u = files[key] { start(u, key); return }
+        // A card can outlive a remix. Prepare the current assets on every play.
+        let request = generation
         preparing = true
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let result = Result {
@@ -24,14 +26,17 @@ final class ChoiceSoundPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate
                     sound.clip, in: scene, replace: sound.replace ?? [], assets: assets, reusePlacedClip: world)
             }
             DispatchQueue.main.async {
-                guard let self else { return }
+                guard let self, self.generation == request else {
+                    if case .success(let url) = result { try? FileManager.default.removeItem(at: url) }
+                    return
+                }
                 self.preparing = false
                 switch result {
                 case .success(let u):
-                    self.files[key] = u
-                    if self.active == key { self.start(u, key) }
+                    self.file = u
+                    self.start(u)
                 case .failure(let e):
-                    if self.active == key { self.active = nil }
+                    self.active = nil
                     self.failed = "\(e)"
                 }
             }
@@ -39,18 +44,22 @@ final class ChoiceSoundPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate
     }
 
     func stop() {
+        generation &+= 1
+        preparing = false
         player?.stop()
         player = nil
+        if let file { try? FileManager.default.removeItem(at: file) }
+        file = nil
         active = nil
     }
 
-    private func start(_ url: URL, _ key: String) {
+    private func start(_ url: URL) {
         guard let p = try? AVAudioPlayer(contentsOf: url) else {
             active = nil; failed = "can't play the preview"; return
         }
         p.delegate = self
         player = p
-        p.play()
+        if !p.play() { stop(); failed = "can’t play the preview" }
     }
 
     func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {

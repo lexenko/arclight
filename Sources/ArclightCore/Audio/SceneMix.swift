@@ -223,16 +223,21 @@ extension SceneMix {
             // Preserve the placed levels and timing while auditioning that mix.
             let placed =
                 reusePlacedClip && replace.isEmpty
-                && ((s.sounds ?? []) + [s.audio].compactMap { $0 }).contains {
+                ? ((s.sounds ?? []) + [s.audio].compactMap { $0 }).first {
                     AssetPath.url($0.src, assets: assets) == AssetPath.url(c.src, assets: assets)
-                }
-            if !placed {
+                } : nil
+            if let placed {
+                c = placed
+            } else {
                 c.id = "candidate"
                 s.sounds?.append(c)
             }
-            let len = info(c, assets: assets)
-            let from = max(0, (c.offset ?? 0) - 2), to = min(s.duration, (c.offset ?? 0) + len + 1.5)
-            window = Int(from * Stereo.rate)..<Int(max(from + 0.1, to) * Stereo.rate)
+            // Keep a short world on its original clock, including setup and release.
+            if !reusePlacedClip || s.duration > 15 {
+                let len = info(c, assets: assets)
+                let from = max(0, (c.offset ?? 0) - 2), to = min(s.duration, (c.offset ?? 0) + len + 1.5)
+                window = Int(from * Stereo.rate)..<Int(max(from + 0.1, to) * Stereo.rate)
+            }
         } else {
             c.offset = 0
             c.id = "candidate"
@@ -243,7 +248,7 @@ extension SceneMix {
         guard rendered.missing.isEmpty || !rendered.missing.contains(c.src) else {
             throw RenderError.setup("'\(clip.src)' not found in assets/")
         }
-        var mix = master(rendered.mix, loudness: nil)
+        var mix = master(rendered.mix, loudness: reusePlacedClip ? s.loudness : nil)
         if let w = window?.clamped(to: 0..<mix.count), !w.isEmpty {
             mix = Stereo(l: Array(mix.l[w]), r: Array(mix.r[w]))
         }

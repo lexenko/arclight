@@ -101,6 +101,17 @@ import Testing
         }
         #expect(abs(try peak(true) - 0.1) < 0.001)
         #expect(abs(try peak(false) - 0.2) < 0.001)
+        scene.duration = 6
+        scene.sounds?[0].offset = 4
+        scene.loudness = -19
+        let file = try SceneMix.preview(clip, in: scene, assets: assets, reusePlacedClip: true)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let preview = try Stereo.read(file)
+        let reviewed = SceneMix.master(SceneMix.render(scene, assets: assets).mix, loudness: scene.loudness)
+        #expect(preview.count == reviewed.count)
+        #expect(preview.peak > 0)
+        #expect(zip(preview.l, reviewed.l).allSatisfy { abs($0 - $1) < 0.00005 })
+        scene.loudness = nil
         scene.sounds = nil
         #expect(abs(try peak(true) - 0.1) < 0.001)
     }
