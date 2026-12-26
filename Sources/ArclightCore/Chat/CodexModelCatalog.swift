@@ -141,7 +141,7 @@ public enum CodexModelCatalog {
             else { continue }
             let display = entry["display_name"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines)
             let desc = entry["description"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let ctx = entry["context_window"]?.double.map(Int.init)
+            let ctx = entry["context_window"]?.chatCount
             out.append(
                 CodexModelOption(
                     id: slug,

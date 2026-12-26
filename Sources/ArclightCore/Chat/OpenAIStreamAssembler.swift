@@ -51,7 +51,7 @@ struct OpenAIStreamAssembler {
         if event["done"]?.bool == true, finishReason == nil { finishReason = "stop" }
         guard let choices = event["choices"]?.array else { return [] }
         var events: [ChatEvent] = []
-        for choice in choices where (choice["index"]?.double.map(Int.init) ?? 0) == 0 {
+        for choice in choices where (choice["index"]?.double ?? 0) == 0 {
             if let finish = choice["finish_reason"], finish != .null, let reason = finish.string, !reason.isEmpty {
                 finishReason = reason
             }
@@ -162,22 +162,16 @@ struct OpenAIStreamAssembler {
     }
 
     private static func tokens(from usage: JSONValue) -> ChatTokens {
-        func count(_ value: JSONValue?) -> Int? {
-            guard let raw = value?.double, let n = Int(exactly: raw), (0...Int(Int32.max)).contains(n) else {
-                return nil
-            }
-            return n
-        }
-        func int(_ key: String) -> Int? { count(usage[key]) }
+        func int(_ key: String) -> Int? { usage[key]?.chatCount }
         let promptRaw = int("prompt_tokens")
         let prompt = promptRaw ?? int("input_tokens") ?? 0
         let completion = int("completion_tokens") ?? int("output_tokens") ?? 0
         let details = usage["prompt_tokens_details"]
         let cached =
-            count(details?["cached_tokens"])
+            details?["cached_tokens"]?.chatCount
             ?? int("cache_read_input_tokens") ?? int("prompt_cache_hit_tokens") ?? 0
         let cacheWrite =
-            count(details?["cache_write_tokens"])
+            details?["cache_write_tokens"]?.chatCount
             ?? int("cache_creation_input_tokens") ?? 0
         let input = promptRaw != nil ? max(0, prompt - cached - cacheWrite) : prompt
         return ChatTokens(input: input, output: completion, cacheRead: cached, cacheWrite: cacheWrite)

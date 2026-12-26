@@ -122,26 +122,25 @@ struct CLIStreamParser {
     }
 
     static func turnUsage(_ v: JSONValue, model: String?) -> ChatUsage? {
-        func int(_ x: JSONValue?) -> Int? { x?.double.map { Int($0) } }
         let since = v["model_usage_since_last_result"]?.object
         let all = v["modelUsage"]?.object
         var u = ChatUsage(scope: .turn, model: model)
         if let since {
             for (_, m) in since.sorted(by: { $0.key < $1.key }) {
                 u.tokens += ChatTokens(cliModelUsage: m)
-                u.webSearches += int(m["webSearchRequests"]) ?? 0
+                u.webSearches += m["webSearchRequests"]?.chatCount ?? 0
                 if let c = m["costUSD"]?.double { u.cost = (u.cost ?? 0) + c }
             }
         } else if let usage = v["usage"], usage.object != nil {
             u.tokens.merge(api: usage)
-            u.webSearches = int(usage["server_tool_use"]?["web_search_requests"]) ?? 0
+            u.webSearches = usage["server_tool_use"]?["web_search_requests"]?.chatCount ?? 0
         }
         u.sessionCost = v["total_cost_usd"]?.double
-        u.requests = int(v["num_turns"])
+        u.requests = v["num_turns"]?.chatCount
         u.modelTime = v["duration_api_ms"]?.double.map { $0 / 1000 }
         if let main = mainModel(since ?? [:], model: model) ?? mainModel(all ?? [:], model: model) {
             if u.model == nil { u.model = main.id }
-            u.contextWindow = int(main.usage["contextWindow"])
+            u.contextWindow = main.usage["contextWindow"]?.chatCount
         }
         guard !u.tokens.isEmpty || u.cost != nil || u.sessionCost != nil || u.requests != nil else { return nil }
         return u

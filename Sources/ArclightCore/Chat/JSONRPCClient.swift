@@ -125,8 +125,16 @@ final class JSONRPCClient: @unchecked Sendable {
             onNotification?(method, msg["params"])
             return
         }
-        guard let numId = id?.double else { return }
-        let c = lock.withLock { pending.removeValue(forKey: Int(numId)) }
+        // Match only our integer request IDs. Coercing booleans or truncating
+        // fractions can deliver a response to a different pending request.
+        let responseID: Int?
+        switch id {
+        case .number(let number): responseID = Int(exactly: number)
+        case .string(let text): responseID = Int(text)
+        default: return
+        }
+        guard let numId = responseID else { return }
+        let c = lock.withLock { pending.removeValue(forKey: numId) }
         guard let c else { return }
         if let err = msg["error"] {
             c.resume(throwing: makeServerError(err["message"]?.string ?? "server error"))

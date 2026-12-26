@@ -137,10 +137,10 @@ struct HermesUpdateParser {
     }
 
     private mutating func feedUsage(_ update: JSONValue) -> [ChatEvent] {
-        if let size = update["size"]?.double.map(Int.init), size > 0 {
+        if let size = update["size"]?.chatCount, size > 0 {
             contextWindow = size
         }
-        if let used = update["used"]?.double.map(Int.init), used > 0 {
+        if let used = update["used"]?.chatCount, used > 0 {
             return [
                 .usage(
                     ChatUsage(

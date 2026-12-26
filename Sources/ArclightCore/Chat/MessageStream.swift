@@ -50,7 +50,7 @@ public struct MessageAssembler {
         }
         switch type {
         case "content_block_start":
-            guard let i = ev["index"]?.double.map(Int.init), let b = ev["content_block"] else { return nil }
+            guard let i = ev["index"]?.chatCount, let b = ev["content_block"] else { return nil }
             blocks[i] = b
             if let t = b["type"]?.string, t == "web_search_tool_result" || t == "web_fetch_tool_result",
                 let id = b["tool_use_id"]?.string
@@ -58,7 +58,7 @@ public struct MessageAssembler {
                 return Self.serverResult(id: id, block: b)
             }
         case "content_block_delta":
-            guard let i = ev["index"]?.double.map(Int.init), let d = ev["delta"], var b = blocks[i]?.object else {
+            guard let i = ev["index"]?.chatCount, let d = ev["delta"], var b = blocks[i]?.object else {
                 return nil
             }
             switch d["type"]?.string {
@@ -81,7 +81,7 @@ public struct MessageAssembler {
                 break
             }
         case "content_block_stop":
-            guard let i = ev["index"]?.double.map(Int.init) else { return nil }
+            guard let i = ev["index"]?.chatCount else { return nil }
             finish(i)
             if let b = blocks[i], b["type"]?.string == "server_tool_use", let id = b["id"]?.string {
                 return .toolStart(

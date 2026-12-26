@@ -171,4 +171,21 @@ private func waitUntil(_ label: String, timeout: TimeInterval = 5, _ cond: @esca
         #expect(tp.stderrTail.utf8.count > 0)
         tp.close()
     }
+
+    @Test func malformedIDsCannotConsumeTheNextPendingRequest() async throws {
+        let transport = RestartableTransport()
+        let rpc = JSONRPCClient(
+            transport: transport, closedError: { MCPClientError.closed }, serverError: { MCPClientError.server($0) })
+        defer { rpc.close() }
+        transport.respond = { message, transport in
+            guard let id = message["id"] else { return }
+            for invalid: JSONValue in [1.5, true, 1e100, "1.7", "NaN"] {
+                transport.push(["jsonrpc": "2.0", "id": invalid, "result": "wrong"])
+            }
+            transport.push(["jsonrpc": "2.0", "id": id, "result": "correct"])
+        }
+        try rpc.start()
+        let result = try await rpc.request("ping", [:], timeout: 2)
+        #expect(result == "correct")
+    }
 }

@@ -78,11 +78,11 @@ struct CodexStreamParser {
     private mutating func turnUsage(_ u: JSONValue?) -> [ChatEvent] {
         var total = ChatTokens()
         if let u, u.object != nil {
-            let rawInput = u["input_tokens"]?.double.map(Int.init) ?? 0
-            let cached = u["cached_input_tokens"]?.double.map(Int.init) ?? 0
-            let cacheWrite = u["cache_write_input_tokens"]?.double.map(Int.init) ?? 0
+            let rawInput = u["input_tokens"]?.chatCount ?? 0
+            let cached = u["cached_input_tokens"]?.chatCount ?? 0
+            let cacheWrite = u["cache_write_input_tokens"]?.chatCount ?? 0
             let uncached = max(0, rawInput - cached - cacheWrite)
-            let output = u["output_tokens"]?.double.map(Int.init) ?? 0
+            let output = u["output_tokens"]?.chatCount ?? 0
             total = ChatTokens(input: uncached, output: output, cacheRead: cached, cacheWrite: cacheWrite)
         }
         let tokens: ChatTokens
@@ -292,7 +292,7 @@ struct CodexStreamParser {
         let status = item["status"]?.string
         let finished = completed || status == "completed" || status == "failed" || status == "declined"
         let input = ChatPrompt.compact(["command": .string(item["command"]?.string ?? "")])
-        let exitCode = item["exit_code"]?.double.map(Int.init)
+        let exitCode = item["exit_code"]?.double
         let ok = status != "failed" && status != "declined" && (exitCode == nil || exitCode == 0)
         let rawOut = (item["aggregated_output"]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let summary = rawOut.count > 400 ? String(rawOut.prefix(400)) + "…" : rawOut

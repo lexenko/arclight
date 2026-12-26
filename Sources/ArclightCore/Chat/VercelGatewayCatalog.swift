@@ -156,8 +156,8 @@ public enum VercelGatewayCatalog {
         let provider = providerLabel(v["owned_by"]?.string ?? "")
         let reasoningOpts = v["reasoning_options"]?.array ?? []
         let hasEffort = reasoningOpts.contains { $0["type"]?.string == "effort" }
-        let ctx = v["context_window"]?.double.flatMap { $0 > 0 ? Int($0) : nil }
-        let maxTok = v["max_tokens"]?.double.flatMap { $0 > 0 ? Int($0) : nil }
+        let ctx = v["context_window"]?.chatCount.flatMap { $0 > 0 ? $0 : nil }
+        let maxTok = v["max_tokens"]?.chatCount.flatMap { $0 > 0 ? $0 : nil }
         return GatewayModelOption(
             id: id, name: name, provider: provider, contextWindow: ctx, maxTokens: maxTok,
             supportsReasoning: tags.contains("reasoning"), supportsEffort: hasEffort,

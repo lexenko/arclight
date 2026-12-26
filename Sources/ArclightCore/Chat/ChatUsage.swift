@@ -1,5 +1,15 @@
 import Foundation
 
+extension JSONValue {
+    /// Wire counts and content indexes are whole, nonnegative numbers. Reject
+    /// malformed provider data before conversion or arithmetic on token totals.
+    var chatCount: Int? {
+        if case .bool = self { return nil }
+        guard let raw = double, let n = Int(exactly: raw), (0...SafeNumber.maxCount).contains(n) else { return nil }
+        return n
+    }
+}
+
 public struct ChatTokens: Codable, Equatable, Sendable {
     public var input = 0
     public var output = 0
@@ -23,18 +33,17 @@ public struct ChatTokens: Codable, Equatable, Sendable {
     public static func += (a: inout ChatTokens, b: ChatTokens) { a = a + b }
 
     mutating func merge(api u: JSONValue) {
-        func n(_ k: String) -> Int? { u[k]?.double.map { Int($0) } }
-        if let v = n("input_tokens") { input = v }
-        if let v = n("output_tokens") { output = v }
-        if let v = n("cache_read_input_tokens") { cacheRead = v }
-        if let v = n("cache_creation_input_tokens") { cacheWrite = v }
+        if let v = u["input_tokens"]?.chatCount { input = v }
+        if let v = u["output_tokens"]?.chatCount { output = v }
+        if let v = u["cache_read_input_tokens"]?.chatCount { cacheRead = v }
+        if let v = u["cache_creation_input_tokens"]?.chatCount { cacheWrite = v }
     }
 
     init(cliModelUsage m: JSONValue) {
-        func n(_ k: String) -> Int { m[k]?.double.map { Int($0) } ?? 0 }
         self.init(
-            input: n("inputTokens"), output: n("outputTokens"), cacheRead: n("cacheReadInputTokens"),
-            cacheWrite: n("cacheCreationInputTokens"))
+            input: m["inputTokens"]?.chatCount ?? 0, output: m["outputTokens"]?.chatCount ?? 0,
+            cacheRead: m["cacheReadInputTokens"]?.chatCount ?? 0,
+            cacheWrite: m["cacheCreationInputTokens"]?.chatCount ?? 0)
     }
 
     enum CodingKeys: String, CodingKey { case input, output, cacheRead, cacheWrite }
@@ -217,6 +226,6 @@ struct UsageMeter {
 
     private mutating func merge(_ u: JSONValue) {
         tokens.merge(api: u)
-        if let n = u["server_tool_use"]?["web_search_requests"]?.double { webSearches = Int(n) }
+        if let n = u["server_tool_use"]?["web_search_requests"]?.chatCount { webSearches = n }
     }
 }

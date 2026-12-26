@@ -252,7 +252,7 @@ public final class ACPChatBackend: ChatBackend, @unchecked Sendable {
             guard contextWindow != nil || trackedTime != nil else { return nil }
             return ChatUsage(scope: .turn, model: model, modelTime: trackedTime, contextWindow: contextWindow)
         }
-        func int(_ k: String) -> Int { usage[k]?.double.map(Int.init) ?? 0 }
+        func int(_ k: String) -> Int { usage[k]?.chatCount ?? 0 }
         let total = ChatTokens(
             input: int("inputTokens"),
             output: int("outputTokens"),
