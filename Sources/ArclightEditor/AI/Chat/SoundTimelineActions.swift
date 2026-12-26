@@ -86,186 +86,6 @@ struct SoundTimelineTarget: Equatable, Sendable {
     var stemFaders: [SoundStemRole: String]
     var intensity: SoundIntensity
     var directionSummary: String?
-
-}
-
-/// Pure structured prompt builder for timeline AI audio direction.
-enum SoundTimelinePrompt {
-    static let maxListedClips = 8
-
-    static func exactSeconds(_ value: Double) -> String {
-        if value == 0 { return "0" }
-        return String(value)
-    }
-
-    static func formatHeader(_ target: SoundTimelineTarget) -> String {
-        let fpsText = Format.number(target.fps)
-        return "[Sound Studio · scene \(target.sceneId) · rev \(target.sceneRev) · fps \(fpsText)]"
-    }
-
-    /// User messages keep their original text for copying, editing and replay.
-    /// Only fold the structured reference at the start of a Sound draft.
-    static func messageWithoutContext(_ text: String) -> String? {
-        guard text.hasPrefix("[Sound Studio · scene "),
-            let range = text.range(of: "]\nrange startFrame="),
-            let intensity = text.range(of: "\nscene intensity=", range: range.upperBound..<text.endIndex),
-            let divider = text.range(of: " — ", range: intensity.upperBound..<text.endIndex),
-            !text[..<divider.lowerBound].contains("\n\n"), divider.upperBound < text.endIndex
-        else { return nil }
-        return String(text[divider.upperBound...])
-    }
-
-    /// Resolve effective half-open range `[startFrame, endFrameExclusive)` for an action when no explicit range is set.
-    static func resolvedRange(for action: SoundTimelineAction, target: SoundTimelineTarget) -> SoundTimelineRange {
-        let whole = target.wholeScene && (action == .matchPicture || action == .rebalanceMix)
-        if !whole, let explicit = target.range { return explicit }
-        let safeFPS = target.fps > 0 && target.fps.isFinite ? target.fps : 30
-        let maxFrame = max(1, Int((target.sceneDuration * safeFPS).rounded()))
-        let anchor = min(max(0, target.momentFrame), maxFrame)
-        switch action {
-        case .matchPicture, .shapeMovement:
-            let length = whole ? maxFrame : min(maxFrame, max(1, Int((6 * safeFPS).rounded())))
-            let start = max(0, min(anchor - length / 2, maxFrame - length))
-            return SoundTimelineRange(startFrame: start, endFrameExclusive: start + length, fps: safeFPS)
-        case .buildTension:
-            let lead = max(1, Int((2.0 * safeFPS).rounded()))
-            let endF = max(1, anchor)
-            let startF = max(0, endF - lead)
-            return SoundTimelineRange(startFrame: startF, endFrameExclusive: max(startF + 1, endF), fps: safeFPS)
-        case .dropToSilence:
-            let lead = max(1, Int((1.0 * safeFPS).rounded()))
-            let endF = max(1, anchor)
-            let startF = max(0, endF - lead)
-            return SoundTimelineRange(startFrame: startF, endFrameExclusive: max(startF + 1, endF), fps: safeFPS)
-        case .auditionAlternatives:
-            let half = max(1, Int((1.5 * safeFPS).rounded()))
-            let startF = max(0, anchor - half)
-            let endF = min(maxFrame, max(startF + 1, anchor + half))
-            return SoundTimelineRange(startFrame: startF, endFrameExclusive: endF, fps: safeFPS)
-        case .scoreArc, .rebalanceMix:
-            if whole {
-                return SoundTimelineRange(startFrame: 0, endFrameExclusive: maxFrame, fps: safeFPS)
-            }
-            let span = max(1, Int((2.0 * safeFPS).rounded()))
-            let startF = min(anchor, max(0, maxFrame - 1))
-            let endF = min(maxFrame, max(startF + 1, startF + span))
-            return SoundTimelineRange(startFrame: startF, endFrameExclusive: endF, fps: safeFPS)
-        }
-    }
-
-    static func compose(
-        action: SoundTimelineAction, target: SoundTimelineTarget
-    ) -> (reference: String, instruction: String) {
-        let span = resolvedRange(for: action, target: target)
-        var lines: [String] = [formatHeader(target)]
-        lines.append(
-            "range startFrame=\(span.startFrame) startSeconds=\(exactSeconds(span.startSeconds)) endFrameExclusive=\(span.endFrameExclusive) endSeconds=\(exactSeconds(span.endSeconds))"
-        )
-        if let marker = target.markerName {
-            let mt = target.markerTime ?? target.momentSeconds
-            lines.append("cut marker=\(marker) frame=\(target.momentFrame) time=\(exactSeconds(mt))")
-        } else if action == .buildTension || action == .dropToSilence {
-            lines.append("cut frame=\(target.momentFrame) time=\(exactSeconds(target.momentSeconds))")
-        } else {
-            lines.append("moment frame=\(target.momentFrame) time=\(exactSeconds(target.momentSeconds))")
-        }
-
-        let scopeStems: [SoundStemRole]
-        switch action {
-        case .shapeMovement:
-            scopeStems = [.sfx]
-        case .scoreArc:
-            scopeStems = [.music]
-        case .matchPicture, .dropToSilence:
-            scopeStems = target.keepVoice ? [.music, .ambience, .sfx] : SoundStemRole.ordered
-        case .buildTension, .auditionAlternatives, .rebalanceMix:
-            if let s = target.stem {
-                scopeStems = [s]
-            } else {
-                scopeStems = SoundStemRole.ordered
-            }
-        }
-        var scopeLine = "scope stems=\(scopeStems.map(\.rawValue).joined(separator: ","))"
-        if action == .dropToSilence || action == .matchPicture, target.keepVoice {
-            scopeLine += " keep=voice"
-        }
-        if action == .rebalanceMix || action == .matchPicture, target.wholeScene {
-            scopeLine += " wholeScene=true"
-        }
-        if action == .shapeMovement { scopeLine += " keep=music,voice,ambience" }
-        let overlapping = target.clips.filter {
-            $0.end > $0.start && $0.end > span.startSeconds && $0.start < span.endSeconds
-        }
-        let scoped = overlapping.filter { scopeStems.contains($0.role) }
-        let selected = scoped.first { $0.id == target.selectedClipId }
-        if let selected { scopeLine += " selected=\(selected.id)" }
-        lines.append(scopeLine)
-
-        if !overlapping.isEmpty {
-            var ordered = scoped
-            if let selected, let index = ordered.firstIndex(of: selected) {
-                ordered.remove(at: index)
-                ordered.insert(selected, at: 0)
-            }
-            ordered += overlapping.filter { !scopeStems.contains($0.role) }
-            let listed = ordered.prefix(maxListedClips).map { clip -> String in
-                let suffix = clip.status.isEmpty ? "" : ":\(clip.status)"
-                return "\(clip.id) (\(clip.role.rawValue)\(suffix))"
-            }.joined(separator: ", ")
-            let omittedClipCount = max(0, ordered.count - maxListedClips)
-            let omitted = omittedClipCount > 0 ? " (+\(omittedClipCount) more)" : ""
-            lines.append("active clips: \(listed)\(omitted)")
-        }
-
-        let nonUnity = SoundStemRole.ordered.compactMap { role -> String? in
-            guard let label = target.stemFaders[role] else { return nil }
-            return "\(role.rawValue)=\(label)"
-        }
-        if !nonUnity.isEmpty {
-            lines.append("stems: \(nonUnity.joined(separator: ", "))")
-        }
-        lines.append("scene intensity=\(target.intensity.rawValue)")
-        if let dir = target.directionSummary, !dir.isEmpty {
-            lines.append("direction: \(dir)")
-        }
-
-        let instruction: String
-        switch action {
-        case .matchPicture:
-            let protect = target.keepVoice ? " Keep Voice untouched." : ""
-            instruction = """
-                The sound feels wrong for the picture. Keep the picture, timing and audio outside this range intact.\(protect)
-                Inspect this shot and, if available and permitted, hear the full mix with audio_listen picture:true. What does the sound imply that the image contradicts? Consider perspective, emotional tone and what has yet to happen. Recast the mismatched cues in this range and check the new mix with the same frames. Keep each part editable.
-                """
-        case .shapeMovement:
-            instruction = """
-                Shape only Foley inside this range. Keep picture, timing, score, voice, ambience and audio outside the range unchanged. Keep the edit local even for clips crossing a boundary.
-                Follow the subject through travel, reversals and arrivals. Check where its sound jumps forward, changes material or disappears under music. Keep intentional quiet. Try changing texture, distance or stereo position before adding hits. Compare the same frames and full mix before and after with audio_listen picture:true when permitted and available. Otherwise use mix_check and identify what remains unheard.
-                """
-        case .scoreArc:
-            instruction =
-                "Score this arc across the range in the Score stem. Describe the musical shape and any intentional gaps."
-        case .buildTension:
-            let dest = target.markerName.map { "marker '\($0)'" } ?? "the chosen frame"
-            instruction =
-                "Build tension across the lead-in into \(dest) with clean arrival and no unintended overhang past the cut."
-        case .dropToSilence:
-            let dest = target.markerName.map { "marker '\($0)'" } ?? "the chosen frame"
-            let voiceClause = target.keepVoice ? " Keep Voice untouched." : ""
-            instruction =
-                "Drop the scoped stems to silence before \(dest). Make the pause audible and avoid clipping tails into the cut.\(voiceClause)"
-        case .auditionAlternatives:
-            instruction =
-                "Propose 2 meaningfully different audio approaches for this range and stem context so I can compare them side by side via ask_choice."
-        case .rebalanceMix:
-            instruction =
-                target.wholeScene
-                ? "Re-balance the whole-scene stem faders and clip levels so each role sits cleanly without competing."
-                : "Re-balance the active clips in this range for clarity, headroom, and smooth handoffs."
-        }
-
-        return (lines.joined(separator: "\n"), instruction)
-    }
 }
 
 extension EditorDocument {
@@ -277,10 +97,10 @@ extension EditorDocument {
         keepVoice: Bool = true,
         wholeScene: Bool = false
     ) -> SoundTimelineTarget {
-        let safeFPS = fps > 0 && fps.isFinite ? fps : 30
+        let grid = soundFrameGrid
         let chosenTime = marker?.t ?? time ?? viewTime
         let clampedTime = max(0, min(scene.duration, chosenTime))
-        let momentFrame = Int((clampedTime * safeFPS).rounded())
+        let momentFrame = grid.frame(at: clampedTime)
 
         let explicitRange: SoundTimelineRange? = {
             guard let r = soundStudio.range else { return nil }
@@ -294,7 +114,7 @@ extension EditorDocument {
         let nearMarker: Marker? =
             marker
             ?? (scene.markers ?? []).min { abs($0.t - clampedTime) < abs($1.t - clampedTime) }.flatMap {
-                abs($0.t - clampedTime) <= 0.5 / safeFPS + 0.02 ? $0 : nil
+                abs($0.t - clampedTime) <= 0.5 / grid.fps + 0.02 ? $0 : nil
             }
 
         // The user picks an action and scope after opening the menu.
@@ -340,11 +160,11 @@ extension EditorDocument {
         return SoundTimelineTarget(
             sceneId: scene.id,
             sceneRev: scene.rev,
-            fps: safeFPS,
+            fps: grid.fps,
             sceneDuration: scene.duration,
             range: explicitRange,
             momentFrame: momentFrame,
-            momentSeconds: Double(momentFrame) / safeFPS,
+            momentSeconds: Double(momentFrame) / grid.fps,
             markerName: nearMarker?.name,
             markerTime: nearMarker?.t,
             stem: stem ?? soundStudio.focusedStem,
@@ -365,20 +185,17 @@ extension EditorDocument {
         }
         let composed = SoundTimelinePrompt.compose(action: action, target: resolvedTarget)
         if Pref.chatEnabled {
-            if action == .shapeMovement, soundStudio.active, resolvedTarget.sceneId == scene.id,
-                resolvedTarget.sceneRev == scene.rev
-            {
-                let span = SoundTimelinePrompt.resolvedRange(for: action, target: resolvedTarget)
-                setSoundRange(frames: span.startFrame, endExclusive: span.endFrameExclusive)
+            let current =
+                soundStudio.active && resolvedTarget.sceneId == scene.id && resolvedTarget.sceneRev == scene.rev
+            if current, action == .shapeMovement {
+                setSoundRange(frames: composed.range.startFrame, endExclusive: composed.range.endFrameExclusive)
             }
-            if action == .matchPicture || action == .shapeMovement, soundStudio.active,
-                !soundStudio.comparison.hasBaseline,
-                resolvedTarget.sceneId == scene.id, resolvedTarget.sceneRev == scene.rev, !scene.audibleClips.isEmpty
+            if current, action == .matchPicture || action == .shapeMovement,
+                !soundStudio.comparison.hasBaseline, !scene.audibleClips.isEmpty
             {
                 captureSoundBaseline(label: "Before sound direction")
             }
-            let summary = SoundRequestSummary(
-                action: action, range: SoundTimelinePrompt.resolvedRange(for: action, target: resolvedTarget))
+            let summary = SoundRequestSummary(action: action, range: composed.range)
             chat.annotations.append(
                 ChatController.Annotation(
                     reference: composed.reference, note: composed.instruction, soundRequest: summary))

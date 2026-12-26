@@ -46,6 +46,25 @@ struct SoundRangeTests {
         #expect(doc.soundStudio.range?.fps == 24)
     }
 
+    @Test func draftUsesTheExactDisplayedRangeAndOnlyExpandsWholeSceneActions() throws {
+        var scene = Scene(id: "precision", duration: 9.02)
+        scene.fps = 23.976
+        let (doc, temp) = try makeDoc(scene: scene)
+        defer { temp.remove() }
+        doc.setSoundRange(frames: 27, endExclusive: 59)
+        let explicit = try #require(doc.soundStudio.range)
+        let target = doc.makeSoundTimelineTarget(wholeScene: true)
+        for action in SoundTimelineAction.allCases {
+            let draft = SoundTimelinePrompt.compose(action: action, target: target)
+            let whole = action == .matchPicture || action == .rebalanceMix
+            let range = whole ? doc.soundFrameGrid.whole : explicit
+            #expect(draft.range == range)
+            #expect(draft.reference.contains("range startFrame=\(range.startFrame) "))
+            #expect(draft.reference.contains(" endFrameExclusive=\(range.endFrameExclusive) "))
+            #expect(draft.reference.contains("wholeScene=true") == whole)
+        }
+    }
+
     @Test func degenerateBoundsStayWithinOneFrame() {
         let grid = SoundFrameGrid(duration: 0.001, fps: .nan)
         #expect(grid.frameCount == 1 && grid.fps == 30)
