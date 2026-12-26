@@ -1,5 +1,4 @@
 import CoreText
-import Darwin
 import Foundation
 import Observation
 import os
@@ -151,22 +150,27 @@ import os
     ) throws -> Scene {
         try SafeName.component(scene.id, what: "scene id")
         return try coordinated {
-            let file = scenesURL.appendingPathComponent("\(scene.id).json")
-            let current = try diskRecord(file, cached: scenes[scene.id], expected: expectedRev, revision: \.rev)
-            var s = scene
-            s.rev = try nextRevision(scene.id, current: current, initial: scene.rev, revision: \.rev, source: source)
-            let commit = { try self.installRecord(s, file: file, key: s.id, rev: s.rev) }
-            if current == nil {
-                try changeIndex(\.scenes, id: s.id, adding: true, commit: commit)
-            } else {
-                try commit()
-            }
-            scenes[s.id] = s
-            appendHistory(
-                key: s.id, rev: s.rev, summary: summary, source: source.rawValue,
-                changed: SceneDiff.diff(current, s).all)
-            return s
+            try saveCoordinated(scene, expectedRev: expectedRev, summary: summary, source: source)
         }
+    }
+
+    /// The caller owns the project lock, including when installing new sound assets.
+    func saveCoordinated(_ scene: Scene, expectedRev: Int?, summary: String, source: ChangeSource) throws -> Scene {
+        let file = scenesURL.appendingPathComponent("\(scene.id).json")
+        let current = try diskRecord(file, cached: scenes[scene.id], expected: expectedRev, revision: \.rev)
+        var s = scene
+        s.rev = try nextRevision(scene.id, current: current, initial: scene.rev, revision: \.rev, source: source)
+        let commit = { try self.installRecord(s, file: file, key: s.id, rev: s.rev) }
+        if current == nil {
+            try changeIndex(\.scenes, id: s.id, adding: true, commit: commit)
+        } else {
+            try commit()
+        }
+        scenes[s.id] = s
+        appendHistory(
+            key: s.id, rev: s.rev, summary: summary, source: source.rawValue,
+            changed: SceneDiff.diff(current, s).all)
+        return s
     }
 
     public struct HistoryEntry: Codable, Sendable, Identifiable {
@@ -232,67 +236,6 @@ import os
         }
         let old = try JSONDecoder().decode(Scene.self, from: data)
         return try save(scene: old, summary: "revert to \(rev)", source: source)
-    }
-
-    public func importAsset(from src: URL, name: String? = nil, replace: Bool = false) throws -> String {
-        try Self.installAsset(from: src, in: assetsURL, name: name, replace: replace)
-    }
-
-    public static func installAsset(
-        from src: URL, in assetsURL: URL, name: String? = nil, replace: Bool = false
-    ) throws -> String {
-        let n = try SafeName.component(name ?? src.lastPathComponent, what: "asset name")
-        let dest = assetsURL.appendingPathComponent(n)
-        let source = src.resolvingSymlinksInPath()
-        guard try source.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
-            throw ModelError.invalid("Choose a regular asset file")
-        }
-        if Self.sameFile(source, dest) { return n }
-        return try installAsset(at: dest, replace: replace) { try FileManager.default.copyItem(at: source, to: $0) }
-    }
-
-    func createAsset(_ data: Data, name: String) throws -> String {
-        try createAsset(name: name) { try data.write(to: $0, options: .withoutOverwriting) }
-    }
-
-    func createAsset(name: String, prepare: (URL) throws -> Void) throws -> String {
-        let dest = assetsURL.appendingPathComponent(try SafeName.component(name, what: "asset name"))
-        return try Self.installAsset(at: dest, replace: false, prepare: prepare)
-    }
-
-    private static func installAsset(at dest: URL, replace: Bool, prepare: (URL) throws -> Void) throws -> String {
-        let fm = FileManager.default
-        let assetsURL = dest.deletingLastPathComponent()
-        try fm.createDirectory(at: assetsURL, withIntermediateDirectories: true)
-        var stage = assetsURL.appendingPathComponent(".import-\(UUID().uuidString)")
-        if !dest.pathExtension.isEmpty { stage.appendPathExtension(dest.pathExtension) }
-        defer { try? fm.removeItem(at: stage) }
-        try prepare(stage)
-        return try coordinated(at: assetsURL.deletingLastPathComponent()) {
-            var target = dest
-            var suffix = 2
-            while !replace && fm.fileExists(atPath: target.path) {
-                let ext = dest.pathExtension
-                let base = dest.deletingPathExtension().lastPathComponent
-                target = assetsURL.appendingPathComponent("\(base)-\(suffix)" + (ext.isEmpty ? "" : ".\(ext)"))
-                suffix += 1
-            }
-            let result =
-                replace ? rename(stage.path, target.path) : renamex_np(stage.path, target.path, UInt32(RENAME_EXCL))
-            guard result == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-            return target.lastPathComponent
-        }
-    }
-
-    static func sameFile(_ a: URL, _ b: URL) -> Bool {
-        func identity(_ u: URL) -> (any NSObjectProtocol)? {
-            (try? u.resolvingSymlinksInPath().resourceValues(forKeys: [.fileResourceIdentifierKey]))?
-                .fileResourceIdentifier as? any NSObjectProtocol
-        }
-        guard let x = identity(a), let y = identity(b) else {
-            return a.standardizedFileURL.resolvingSymlinksInPath() == b.standardizedFileURL.resolvingSymlinksInPath()
-        }
-        return x.isEqual(y)
     }
 
     public func deleteScene(_ id: String) throws {

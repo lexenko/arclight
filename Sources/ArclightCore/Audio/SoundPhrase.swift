@@ -117,6 +117,6 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
     }
 
     public static func printAsset(_ audio: Stereo, id: String, store: ProjectStore) throws -> String {
-        try store.createAsset(name: AudioFiles.slug(id) + ".wav") { try SceneMix.write(audio, to: $0) }
+        try store.printSounds([SoundPrint(id: id, audio: audio)])[0]
     }
 }
