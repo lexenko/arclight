@@ -69,6 +69,7 @@ import Testing
         defer { box.remove() }
         let doc = try voice(SoundPhrase(voice: "felt", notes: [[0.5, 61, -16, 0.5], [0.5, 66, -18, 0.4]]), in: box)
         let p = try part(doc)
+        #expect(SoundPartAction(p) == .performance("2 notes"))
         let perf = try #require(p.performance)
         let map = TimeMap(doc: doc, width: 920)
         let grid = PerformanceGrid(perf, rect: CGRect(x: 0, y: 0, width: 920, height: 200), map: map, compact: false)
@@ -140,6 +141,7 @@ import Testing
         doc.openPerformance(p)
         let perf = try #require(doc.focusedPerformance)
         #expect(!perf.instrument.pitched && perf.countLabel == "1 hit")
+        #expect(SoundPartAction(p) == .performance("1 hit"))
         #expect(p.firstScheduledCue == 1.375)
         let copy = try #require(doc.editEvent(.duplicate(0), in: p))
         await copy.value
@@ -234,6 +236,7 @@ import Testing
         let doc = try EditorDocument(url: box.url)
         let p = try part(doc)
         #expect(p.separatedClips.count == 4)
+        #expect(SoundPartAction(p) == .split(4))
         let before = try SceneMix.checkedRender(doc.scene, assets: doc.assets).mix
         doc.splitRecording(p)
         #expect(doc.scene.sounds?.count == 4)

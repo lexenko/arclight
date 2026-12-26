@@ -177,8 +177,7 @@ extension EditorDocument {
         var cursorY: CGFloat = 0
         let roles = SoundStemRole.ordered
         let occupied = Set(rawItems.map(\.role))
-        // Keep the import targets in a completely empty scene.
-        let hideEmpty = soundStudio.active && !soundStudio.showEmptyStems && !occupied.isEmpty
+        let hideEmpty = soundStudio.active && !soundStudio.showEmptyStems
         let visibleOrder = roles.filter { !hideEmpty || occupied.contains($0) }
         for role in visibleOrder {
             let roleItems = rawItems.filter { $0.role == role }

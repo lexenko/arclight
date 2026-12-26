@@ -6,6 +6,22 @@ extension EditorDocument {
         !isThumbnail && !isEmptyWorkspace && !cinema && !viewerOnly && overview == nil
     }
 
+    var soundTrackCount: Int { (scene.sounds?.count ?? 0) + (scene.audio == nil ? 0 : 1) }
+
+    var soundGroups: Set<SoundStemRole> {
+        var roles = Set((scene.sounds ?? []).map { SoundStemRole.resolve($0.role, isReference: false) })
+        if let ref = scene.audio { roles.insert(SoundStemRole.resolve(ref.role, isReference: true)) }
+        return roles
+    }
+
+    private func prepareSoundTracks() {
+        let selected = soundClipKey(forSelection: selectedSound)
+        let role = selected.flatMap { key in
+            soundRef(key).map { SoundStemRole.resolve($0.role, isReference: key == .reference) }
+        }
+        soundStudio.prepareTracks(count: soundTrackCount, groups: soundGroups, selection: selected, role: role)
+    }
+
     /// Explicitly opening a fitted audio overview can still restore the previous
     /// Motion view. The workspace switch shares a single live viewport both ways.
     enum SoundFraming { case keep, fitScene }
@@ -19,10 +35,7 @@ extension EditorDocument {
             guard !soundStudio.active else { return }
             soundStudio.savedMotionView = framing == .fitScene ? (tlOffset, tlVisible) : nil
             soundStudio.inspectorTab = selectedSound == nil ? .mix : .clip
-            if !soundStudio.openedClipLanes {
-                soundStudio.expandedStems = [.music, .sfx, .voice, .ambience]
-                soundStudio.openedClipLanes = true
-            }
+            prepareSoundTracks()
             soundStudio.active = true
             if framing == .fitScene { zoomToFit(animated: false) }
         } else {
@@ -37,7 +50,6 @@ extension EditorDocument {
                 setTimelineOffset(saved.offset)
                 soundStudio.savedMotionView = nil
             }
-            soundStudio.showAIActionsPopover = false
         }
     }
 
@@ -46,6 +58,8 @@ extension EditorDocument {
         soundStudio.rangeFPS = fps
         if isThumbnail || isEmptyWorkspace {
             soundStudio.active = false
+        } else if soundStudio.active {
+            prepareSoundTracks()
         }
     }
 

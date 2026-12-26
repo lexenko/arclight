@@ -7,7 +7,6 @@ struct TransportBar: View {
     var isSoundStudio = false
 
     @AppStorage("timeline.detailedControls") private var detailed = false
-    @State private var showAIActions = false
     @Preference(Pref.leftVisible) private var browserVisible = true
     @Preference(Pref.rightVisible) private var inspectorVisible = true
     @Preference(Pref.aiPanel) private var chatOpen = false
@@ -34,16 +33,11 @@ struct TransportBar: View {
         .onAppear {
             AudioPlayback.attach(doc)
         }
-        .onReceive(NotificationCenter.default.publisher(for: .openSoundStudioAIActions)) { n in
-            if isSoundStudio, (n.object as? EditorDocument) === doc {
-                showAIActions = true
-            }
-        }
     }
 
     private func bar(_ d: Density) -> some View {
         HStack(spacing: 4) {
-            if !doc.scene.isDraft {
+            if !doc.scene.isDraft && doc.project.scenes.count > 1 {
                 Button {
                     doc.showProject()
                 } label: {
@@ -83,24 +77,19 @@ struct TransportBar: View {
                         SoundMixConsole(doc: doc).frame(width: 340, height: 470)
                     }
                 }
-                if !doc.moment.reviewing {
+                if doc.soundStudio.comparison.hasBaseline && !doc.moment.reviewing {
                     StudioBeforeAfter(doc: doc, comparison: doc.soundStudio.comparison, compact: d == .tight)
                 }
-                StudioChatActions(doc: doc, isPresented: $showAIActions, compact: d != .full)
             }
             if doc.canDirectMoment {
                 MomentButton(doc: doc).fixedSize()
             }
             MonitorButton(doc: doc)
-            Button {
-                doc.snapping.toggle()
-            } label: {
-                Text("Snap").font(UI.small).foregroundStyle(doc.snapping ? UI.text : UI.faint).fixedSize()
-                    .padding(.horizontal, 7).frame(height: 22)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(doc.snapping ? UI.hover : .clear))
-                    .barHit()
+            if !doc.snapping {
+                Button("Snap off") { doc.snapping = true }
+                    .buttonStyle(PillButtonStyle(compact: true)).fixedSize()
+                    .accessibilityLabel("Enable snapping").help("Enable snapping (N)")
             }
-            .buttonStyle(.plain).help("Snap to playhead, keyframes, layer edges and markers (N)").cursor(.pointingHand)
             Hairline(vertical: true).frame(height: 16).padding(.horizontal, d == .tight ? 1 : 4)
             if d != .tight {
                 IconButton(symbol: "minus.magnifyingglass", help: "Zoom out (⌘−, ⌥ + scroll)") {
@@ -145,7 +134,7 @@ struct TransportBar: View {
             } else {
                 AddLayerMenu(doc: doc, compact: d == .tight)
             }
-            TimelineOptions(doc: doc, detailed: $detailed, showSteps: d != .full)
+            TimelineOptions(doc: doc, detailed: $detailed, showSteps: d != .full, studio: isSoundStudio)
         }
     }
 
@@ -225,12 +214,45 @@ private struct TimelineOptions: View {
     let doc: EditorDocument
     @Binding var detailed: Bool
     let showSteps: Bool
+    let studio: Bool
     @State private var open = false
+    @State private var chatActions = false
 
     var body: some View {
-        IconButton(symbol: "ellipsis", help: "Timeline options", active: open) { open.toggle() }
-            .fastPopover(isPresented: $open, edge: .top, align: .trailing) {
-                VStack(spacing: 2) {
+        IconButton(symbol: "ellipsis", help: "Timeline options", active: open) {
+            chatActions = false
+            open.toggle()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .openSoundStudioAIActions)) { n in
+            if studio, (n.object as? EditorDocument) === doc { chatActions = true; open = true }
+        }
+        .fastPopover(isPresented: $open, edge: .top, align: .trailing) {
+            TimelinePanel {
+                if studio && chatActions {
+                    PopoverMenuRow(title: "Timeline options", symbol: "chevron.left") { chatActions = false }
+                    SoundAIActionMenu(doc: doc, target: doc.makeSoundTimelineTarget()) { open = false }
+                } else {
+                    if studio {
+                        if !doc.soundStudio.comparison.hasBaseline && !doc.moment.reviewing {
+                            PopoverMenuRow(title: "Save mix for A/B", symbol: "rectangle.split.2x1") {
+                                open = false
+                                doc.captureSoundBaseline()
+                            }
+                        }
+                        PopoverMenuRow(title: "Sound requests", symbol: "bubble.left", hasSubmenu: true) {
+                            chatActions = true
+                        }
+                        PopoverMenuDivider()
+                    }
+                    if !doc.scene.isDraft && doc.project.scenes.count <= 1 {
+                        PopoverMenuRow(title: "Play whole project", symbol: "film.stack") {
+                            open = false; doc.showProject()
+                        }
+                    }
+                    PopoverMenuRow(title: "Snapping", trailing: "N", checked: doc.snapping) {
+                        open = false
+                        doc.snapping.toggle()
+                    }
                     PopoverMenuRow(
                         title: "Show frame controls", detail: "Frame number and step buttons when space allows",
                         symbol: "film", checked: detailed
@@ -247,8 +269,9 @@ private struct TimelineOptions: View {
                             open = false; doc.step(1)
                         }
                     }
-                }.padding(6).frame(width: 250)
+                }
             }
+        }
     }
 }
 
@@ -352,34 +375,6 @@ struct SoundRangeEditor: View {
         .onAppear {
             startText = String(format: "%.3f", range.startSeconds)
             endText = String(format: "%.3f", range.endSeconds)
-        }
-    }
-}
-
-private struct StudioChatActions: View {
-    let doc: EditorDocument
-    @Binding var isPresented: Bool
-    var compact = false
-
-    var body: some View {
-        Button {
-            isPresented.toggle()
-        } label: {
-            if compact {
-                Image(systemName: "bubble.left").font(.system(size: 12, weight: .medium))
-            } else {
-                Label("Chat actions", systemImage: "bubble.left").font(UI.small.weight(.medium))
-            }
-        }
-        .buttonStyle(PillButtonStyle(compact: true))
-        .accessibilityLabel("Chat actions")
-        .help("Draft a broader sound request in Chat. Direct a Moment keeps other tracks locked.")
-        .fastPopover(isPresented: $isPresented, edge: .top, align: .trailing) {
-            TimelinePanel {
-                SoundAIActionMenu(doc: doc, target: doc.makeSoundTimelineTarget()) {
-                    isPresented = false
-                }
-            }
         }
     }
 }

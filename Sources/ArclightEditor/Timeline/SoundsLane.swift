@@ -323,6 +323,9 @@ extension EditorDocument {
         ]
         if let role { op["role"] = .string(role.rawValue) }
         apply([.object(op)])
+        if soundStudio.active, let placement = soundStemLayout().placement(for: .sound(id: id)) {
+            inspectStudioClip(placement)
+        }
         flash("Sound \(id) at \(fmt(t ?? time))s")
     }
 
@@ -387,27 +390,8 @@ private struct SoundPartHeader: View {
             }.buttonStyle(.plain).cursor(.pointingHand)
                 .help("Select \(p.displayName) and go to its first sound" + (p.statusText.map { " · " + $0 } ?? ""))
                 .accessibilityAddTraits(selected ? .isSelected : [])
-            if let part = p.performance {
-                Button {
-                    doc.openPerformance(p)
-                } label: {
-                    Text(part.countLabel).font(.system(size: 11, weight: .medium)).monospacedDigit()
-                        .foregroundStyle(dim ? UI.label2 : tint)
-                        .frame(minWidth: 51).padding(.horizontal, 4).frame(height: 21)
-                        .background(tint.opacity(dim ? 0.04 : 0.11), in: RoundedRectangle(cornerRadius: 4))
-                }.buttonStyle(.plain).cursor(.pointingHand)
-                    .help("Edit \(part.countLabel) in \(p.displayName)")
-                    .accessibilityLabel("Edit \(part.countLabel) in \(p.displayName)")
-            } else if !p.separatedClips.isEmpty {
-                Button {
-                    doc.splitRecording(p)
-                } label: {
-                    Label("Split \(p.separatedClips.count)", systemImage: "scissors")
-                        .font(.system(size: 11, weight: .medium)).foregroundStyle(tint)
-                        .frame(minWidth: 58).frame(height: 21)
-                        .background(tint.opacity(0.1), in: RoundedRectangle(cornerRadius: 4))
-                }.buttonStyle(.plain).cursor(.pointingHand)
-                    .help("Separate \(p.separatedClips.count) sounds at silent gaps. Keeps the recording intact.")
+            if let edit = SoundPartAction(p) {
+                SoundPartButton(doc: doc, placement: p, action: edit)
             } else {
                 Button {
                     doc.inspectStudioClip(p)
@@ -486,9 +470,11 @@ struct SoundStemHeaderRow: View {
                 Button {
                     showOverflow.toggle()
                 } label: {
-                    Text("\(row.placements.count)").font(UI.monoSmall).foregroundStyle(UI.label2)
-                        .frame(minWidth: 23).frame(height: 21)
-                        .background(UI.field, in: RoundedRectangle(cornerRadius: 4))
+                    let count = row.placements.count
+                    let compact = mix.isMuted || soloed || abs(mix.effectiveGain - 1) > 0.01
+                    Text(compact ? "\(count)" : count == 1 ? "1 track" : "\(count) tracks")
+                        .font(UI.small).foregroundStyle(UI.label2).lineLimit(1).minimumScaleFactor(0.86)
+                        .padding(.horizontal, 3).frame(height: 26).contentShape(Rectangle())
                 }.buttonStyle(.plain).cursor(.pointingHand)
                     .accessibilityLabel("Browse all \(row.placements.count) clips in \(role.title)")
                     .help("Browse \(role.title) clips")
@@ -496,8 +482,8 @@ struct SoundStemHeaderRow: View {
                         SoundStemOverflowPicker(doc: doc, row: row) { showOverflow = false }
                     }
             }
-            StudioStemButton(doc: doc, role: role, control: .mute)
-            StudioStemButton(doc: doc, role: role, control: .solo)
+            if mix.isMuted { StudioStemButton(doc: doc, role: role, control: .mute) }
+            if soloed { StudioStemButton(doc: doc, role: role, control: .solo) }
             gainButton
         }
         .padding(.horizontal, 8)
@@ -512,17 +498,19 @@ struct SoundStemHeaderRow: View {
         return Button {
             showGainPopover.toggle()
         } label: {
-            Text(SoundStemStyle.shortDB(gain)).font(UI.monoSmall)
-                .foregroundStyle(active || gainHover ? UI.text : UI.label2)
-                .frame(width: 52, height: 26)
-                .background(gainHover ? UI.hover : UI.raised, in: shape)
-                .overlay(shape.strokeBorder(active ? tint.opacity(0.6) : gainHover ? UI.dim : UI.fieldBorder))
-                .contentShape(Rectangle())
+            HStack(spacing: 4) {
+                if active, !mix.isMuted || !soloed { Text(SoundStemStyle.shortDB(gain)).font(UI.monoSmall) }
+                Image(systemName: "slider.horizontal.3").font(UI.small)
+            }
+            .foregroundStyle(active || gainHover ? UI.text : UI.dim)
+            .padding(.horizontal, 7).frame(height: 26)
+            .background(gainHover ? UI.hover : .clear, in: shape)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain).cursor(.pointingHand).onHover { gainHover = $0 }
         .accessibilityLabel("\(role.title) level")
         .accessibilityValue(AudioClip.dB(gain))
-        .help("Adjust \(role.title) level")
+        .help("Adjust \(role.title) level, mute or solo")
         .fastPopover(isPresented: $showGainPopover, edge: .trailing, align: .leading) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -530,6 +518,8 @@ struct SoundStemHeaderRow: View {
                         .font(UI.small.weight(.semibold)).foregroundStyle(UI.text)
                     Spacer()
                     Text(AudioClip.dB(gain)).font(UI.monoSmall).foregroundStyle(UI.text)
+                    StudioStemButton(doc: doc, role: role, control: .mute)
+                    StudioStemButton(doc: doc, role: role, control: .solo)
                 }
                 Slider(
                     value: Binding(
@@ -593,6 +583,7 @@ struct SoundStemTracksView: View {
     let doc: EditorDocument
     let layout: SoundStemLayout
     let width: CGFloat
+    let minimumHeight: CGFloat
     @Environment(\.notePresenter) private var notes
 
     private struct SoundPress {
@@ -620,7 +611,7 @@ struct SoundStemTracksView: View {
 
     var body: some View {
         let map = TimeMap(doc: doc, width: width)
-        let totalH = layout.totalHeight
+        let totalH = max(layout.totalHeight, minimumHeight)
         let showAutomation = doc.soundStudio.showsAutomation
         let selectedKey = self.selectedKey
         let solo = doc.soundStudio.soloStem
@@ -727,9 +718,11 @@ struct SoundStemTracksView: View {
         }
         .cursor(currentCursor)
         .help(
-            hoveringStack
-                ? "Click to pick a clip here · Drag to scrub · Shift-drag to select a passage"
-                : "Click a note or hit to edit it. Drag it to move. Drag the waveform to move the whole clip. Shift-drag for a passage."
+            layout.rows.isEmpty
+                ? "Drag to scrub · Shift-drag to select a passage · Right-click for sound options"
+                : hoveringStack
+                    ? "Click to pick a clip here · Drag to scrub · Shift-drag to select a passage"
+                    : "Click a note or hit to edit it. Drag it to move. Drag the waveform to move the whole clip. Shift-drag for a passage."
         )
         .fastPopover(isPresented: $showStack, edge: .top, align: .center, cursor: stack?.cursor) {
             if let stack, let row = layout.row(for: stack.role) {

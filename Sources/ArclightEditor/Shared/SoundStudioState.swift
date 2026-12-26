@@ -174,7 +174,7 @@ enum SoundComparisonSide: String, CaseIterable, Hashable, Identifiable, Sendable
     var soloStem: SoundStemRole?
     var focusedStem: SoundStemRole?
     var expandedStems: Set<SoundStemRole> = []
-    var openedClipLanes = false
+    private var hasTrackLayout = false
     var showEmptyStems = false
     var revealRole: SoundStemRole?
     var revealClip: SoundClipKey?
@@ -187,7 +187,6 @@ enum SoundComparisonSide: String, CaseIterable, Hashable, Identifiable, Sendable
     var inspectorTab: StudioInspectorTab = .mix
     var savedMotionView: (offset: Double, span: Double)?
     var showsAutomation = false
-    var showAIActionsPopover = false
     var comparison = SoundComparisonState()
     let meter = SoundStudioMeter()
     @ObservationIgnored var comparisonController: SoundStudioComparison?
@@ -195,6 +194,19 @@ enum SoundComparisonSide: String, CaseIterable, Hashable, Identifiable, Sendable
     var range: SoundTimelineRange? {
         guard let lo = rangeStartFrame, let hi = rangeEndFrameExclusive, hi > lo else { return nil }
         return SoundTimelineRange(startFrame: lo, endFrameExclusive: hi, fps: rangeFPS)
+    }
+
+    /// Open a single group or a handful of tracks. For a larger arrangement,
+    /// keep every group in view until the editor picks a track or opens a group.
+    /// Never refold tracks in response to an edit, resize or workspace switch.
+    func prepareTracks(count: Int, groups: Set<SoundStemRole>, selection: SoundClipKey?, role: SoundStemRole?) {
+        guard !hasTrackLayout else { return }
+        hasTrackLayout = true
+        expandedStems = count <= 5 || groups.count == 1 ? groups : []
+        if let selection, let role {
+            expandedStems.insert(role)
+            revealClip = selection
+        }
     }
 
     func resetTransient() {
@@ -206,7 +218,8 @@ enum SoundComparisonSide: String, CaseIterable, Hashable, Identifiable, Sendable
         revealClip = nil
         rangeStartFrame = nil
         rangeEndFrameExclusive = nil
-        showAIActionsPopover = false
+        hasTrackLayout = false
+        expandedStems.removeAll()
         savedMotionView = nil
         inspectorTab = .mix
         comparisonController?.stop()

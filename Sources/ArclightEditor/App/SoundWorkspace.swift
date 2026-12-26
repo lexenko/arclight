@@ -44,6 +44,8 @@ struct StudioPassageControls: View {
 
     var body: some View {
         HStack(spacing: 5) {
+            let compact = doc.moment.pinnedPassage != nil || doc.soundStudio.range != nil
+            StudioTrackMenu(doc: doc, compact: compact)
             if let pinned = doc.moment.pinnedPassage {
                 Label(
                     TransportBar.timecode(pinned.startSeconds) + " – " + TransportBar.timecode(pinned.endSeconds),
@@ -51,21 +53,23 @@ struct StudioPassageControls: View {
                 )
                 .font(UI.monoSmall).lineLimit(1).minimumScaleFactor(0.85).foregroundStyle(UI.focus)
                 .help("This passage stays fixed while reviewing. Close review to edit the marks.")
+            } else if let range = doc.soundStudio.range {
+                SoundRangeChip(doc: doc, range: range)
+                IconButton(symbol: "repeat", help: "Loop passage and cue its start") { doc.loopSoundRange() }
+                    .accessibilityLabel("Loop passage")
+                Spacer(minLength: 0)
+                Button("In") { doc.markSoundRangeBoundary(isStart: true) }.help("Mark start here (I)")
+                Button("Out") { doc.markSoundRangeBoundary(isStart: false) }.help("Mark end here (O)")
             } else {
-                HStack(spacing: 3) {
-                    if let range = doc.soundStudio.range {
-                        SoundRangeChip(doc: doc, range: range)
-                        IconButton(symbol: "repeat", help: "Loop passage and cue its start") { doc.loopSoundRange() }
-                            .accessibilityLabel("Loop passage")
-                    } else {
-                        StudioTrackMenu(doc: doc)
+                Spacer(minLength: 0)
+                if doc.soundTrackCount > 0 {
+                    let hasOpenGroup = !doc.soundStudio.expandedStems.isDisjoint(with: doc.soundGroups)
+                    Button(hasOpenGroup ? "Fold tracks" : "Show tracks") {
+                        doc.soundStudio.expandedStems = hasOpenGroup ? [] : doc.soundGroups
                     }
+                    .fixedSize()
+                    .help(hasOpenGroup ? "Collapse all groups" : "Show every clip on its own track")
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Button("In") { doc.markSoundRangeBoundary(isStart: true) }
-                    .help("Start a passage here (I), or Shift-drag on the ruler")
-                Button("Out") { doc.markSoundRangeBoundary(isStart: false) }
-                    .help("End a passage here (O), or Shift-drag on the ruler")
             }
         }
         .buttonStyle(PillButtonStyle(compact: true))
@@ -76,21 +80,66 @@ struct StudioPassageControls: View {
 
 private struct StudioTrackMenu: View {
     let doc: EditorDocument
+    let compact: Bool
+
+    var body: some View {
+        let total = doc.soundTrackCount
+        let title = total == 0 ? "Tracks" : total == 1 ? "1 track" : "\(total) tracks"
+        TimelineMenu(title: title, symbol: compact ? "list.bullet" : nil) { dismiss in
+            StudioTrackOptions(doc: doc, dismiss: dismiss)
+        }.help("Jump to a group, import audio, mark a passage or change the track layout")
+    }
+}
+
+private struct StudioTrackOptions: View {
+    let doc: EditorDocument
+    let dismiss: () -> Void
+    @State private var importing = false
 
     var body: some View {
         let studio = doc.soundStudio
-        let total = (doc.scene.sounds?.count ?? 0) + (doc.scene.audio == nil ? 0 : 1)
-        TimelineMenu(title: "\(total) tracks") { dismiss in
-            PopoverMenuSection("Go to track group")
-            ForEach(doc.soundStemLayout().rows) { row in
-                PopoverMenuRow(
-                    title: row.role.title, symbol: SoundStemStyle.symbol(for: row.role),
-                    trailing: "\(row.placements.count)"
-                ) {
+        let groups = doc.soundGroups
+        if importing {
+            PopoverMenuRow(title: "Tracks", symbol: "chevron.left") { importing = false }
+            PopoverMenuSection("Import audio into")
+            ForEach(SoundStemRole.ordered) { role in
+                PopoverMenuRow(title: role.title, symbol: SoundStemStyle.symbol(for: role)) {
                     dismiss()
-                    studio.focusedStem = row.role
-                    studio.expandedStems.insert(row.role)
-                    studio.revealRole = row.role
+                    doc.importSound(role: role)
+                }
+            }
+            PopoverMenuDivider()
+            PopoverMenuRow(title: "Scene reference audio…", symbol: "waveform") {
+                dismiss()
+                doc.importAudio()
+            }
+        } else {
+            if !groups.isEmpty || studio.showEmptyStems {
+                PopoverMenuSection("Go to track group")
+                ForEach(doc.soundStemLayout().rows) { row in
+                    PopoverMenuRow(
+                        title: row.role.title, symbol: SoundStemStyle.symbol(for: row.role),
+                        trailing: "\(row.placements.count)"
+                    ) {
+                        dismiss()
+                        studio.focusedStem = row.role
+                        studio.expandedStems.insert(row.role)
+                        studio.revealRole = row.role
+                    }
+                }
+                PopoverMenuDivider()
+            }
+            PopoverMenuRow(title: "Import audio into…", symbol: "square.and.arrow.down", hasSubmenu: true) {
+                importing = true
+            }
+            if doc.moment.pinnedPassage == nil {
+                PopoverMenuRow(title: "Mark passage start", symbol: "arrow.right.to.line", trailing: "I") {
+                    dismiss()
+                    doc.markSoundRangeBoundary(isStart: true)
+                }
+                PopoverMenuRow(title: "Mark passage end", symbol: "arrow.left.to.line", trailing: "O") {
+                    dismiss()
+                    doc.markSoundRangeBoundary(isStart: false)
                 }
             }
             PopoverMenuDivider()
@@ -101,19 +150,21 @@ private struct StudioTrackMenu: View {
                 dismiss()
                 studio.tallTimeline.toggle()
             }
-            PopoverMenuRow(title: "Expand all groups", symbol: "chevron.down") {
-                dismiss()
-                studio.expandedStems = Set(SoundStemRole.ordered)
+            if !groups.isSubset(of: studio.expandedStems) {
+                PopoverMenuRow(title: "Expand all groups", symbol: "chevron.down") {
+                    dismiss()
+                    studio.expandedStems = groups
+                }
             }
-            PopoverMenuRow(title: "Collapse all groups", symbol: "chevron.right") {
+            PopoverMenuRow(title: "Show automation", checked: studio.showsAutomation) {
                 dismiss()
-                studio.expandedStems.removeAll()
+                studio.showsAutomation.toggle()
             }
             PopoverMenuRow(title: "Show empty groups", checked: studio.showEmptyStems) {
                 dismiss()
                 studio.showEmptyStems.toggle()
             }
-        }.help("Jump to a group, expand tracks or resize the timeline")
+        }
     }
 }
 
@@ -160,16 +211,6 @@ struct StudioBeforeAfter: View {
                 .fastPopover(isPresented: $options, edge: .top, align: .trailing) {
                     SoundCompareControls(doc: doc, comparison: comparison) { options = false }.frame(width: 328)
                 }
-            } else {
-                Button {
-                    doc.captureSoundBaseline()
-                } label: {
-                    Label(compact ? "Save A" : "Save A to compare", systemImage: "rectangle.split.2x1")
-                }
-                .buttonStyle(PillButtonStyle(compact: true)).fixedSize()
-                .help(
-                    "Remember the scene mix while you work. Compare or restore it before leaving the scene or Sound."
-                )
             }
         }
         .animation(Motion.tabs, value: comparison.hasBaseline)

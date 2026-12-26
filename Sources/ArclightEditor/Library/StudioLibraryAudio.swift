@@ -48,7 +48,8 @@ enum StudioLibraryCatalog {
             doc.libraryVersion += 1
             let role: SoundStemRole = SoundLibrary.family(of: id) == "ambience" ? .ambience : .sfx
             doc.addSound(name, role: role)
-            if let clip = doc.scene.sounds?.first(where: { $0.src == name }), let id = clip.id {
+            if !doc.soundStudio.active, let clip = doc.scene.sounds?.first(where: { $0.src == name }), let id = clip.id
+            {
                 doc.selectSoundClip(.sound(id: id))
             }
         } catch { doc.flash("Could not add sound. \(error.localizedDescription)") }

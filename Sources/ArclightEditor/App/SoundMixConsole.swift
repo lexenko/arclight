@@ -1,22 +1,60 @@
 import ArclightCore
 import SwiftUI
 
-enum StudioInspectorTab: String, CaseIterable {
+enum StudioInspectorTab: String {
     case mix = "Mix"
     case clip = "Clip"
-    case direction = "AI direction"
+    case direction = "Sound direction"
 }
 
 struct SoundMixConsole: View {
     let doc: EditorDocument
+    @Preference(Pref.leftVisible) private var browserVisible = true
 
     var body: some View {
         @Bindable var studio = doc.soundStudio
         VStack(spacing: 0) {
-            AnimatedTabs(options: StudioInspectorTab.allCases, selection: $studio.inspectorTab, fill: true) {
-                $0.rawValue
+            HStack(spacing: 8) {
+                if studio.inspectorTab == .direction {
+                    Button {
+                        studio.inspectorTab = doc.selectedSound == nil ? .mix : .clip
+                    } label: {
+                        Label("Back", systemImage: "chevron.left")
+                    }.buttonStyle(.plain).font(UI.small).foregroundStyle(UI.label2).cursor(.pointingHand)
+                } else if doc.selectedSound != nil {
+                    AnimatedTabs(options: [.mix, .clip], selection: $studio.inspectorTab, fill: true) { $0.rawValue }
+                } else {
+                    Text("Mix").font(.system(size: 14, weight: .semibold)).foregroundStyle(UI.text)
+                        .padding(.leading, 6)
+                }
+                Spacer(minLength: 0)
+                if studio.inspectorTab != .direction {
+                    TimelineMenu(title: "Mix options", symbol: "ellipsis", align: .trailing) { dismiss in
+                        PopoverMenuRow(
+                            title: "Sound direction…", symbol: "waveform",
+                            trailing: doc.project.audioDirection == nil ? nil : "Active"
+                        ) {
+                            dismiss()
+                            studio.inspectorTab = .direction
+                        }
+                        if !studio.comparison.hasBaseline {
+                            PopoverMenuRow(title: "Save mix for A/B", symbol: "rectangle.split.2x1") {
+                                dismiss()
+                                doc.captureSoundBaseline()
+                            }
+                        }
+                        if doc.scene.stemMix != nil {
+                            PopoverMenuDivider()
+                            PopoverMenuRow(title: "Reset levels and mutes", symbol: "arrow.counterclockwise") {
+                                dismiss()
+                                doc.edit(grow: false) { $0.stemMix = nil }
+                                doc.flash("Mix reset · ⌘Z to undo")
+                            }
+                        }
+                    }.help("Mix options and sound direction")
+                }
             }
-            .padding(7)
+            .padding(.horizontal, 8).frame(height: 44)
             Hairline()
             if studio.comparison.active {
                 let saved = studio.comparison.side == .a
@@ -46,15 +84,12 @@ struct SoundMixConsole: View {
                         if let id = doc.selectedSound {
                             SoundInspector(doc: doc, id: id)
                         } else {
-                            VStack(spacing: 10) {
-                                Image(systemName: "waveform").font(.title2)
-                                Text("Select a clip in the list or timeline to edit its level, pan and fades.")
-                                    .font(UI.font).multilineTextAlignment(.center).fixedSize(
-                                        horizontal: false, vertical: true)
-                            }.foregroundStyle(UI.label2).padding(20).frame(maxWidth: .infinity)
+                            mixer
                         }
                     case .direction:
-                        SoundDirectionEditor(doc: doc, inline: true) { studio.inspectorTab = .mix }
+                        SoundDirectionEditor(doc: doc, inline: true) {
+                            studio.inspectorTab = doc.selectedSound == nil ? .mix : .clip
+                        }
                     }
                 }
             }
@@ -63,45 +98,70 @@ struct SoundMixConsole: View {
 
     private var mixer: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SoundOutputMeter(
-                meter: doc.soundStudio.meter, preparingMix: doc.preparingAudio || doc.soundStudio.comparison.preparing)
-            Hairline()
-            VStack(spacing: 3) {
-                HStack {
-                    Text("STEM LEVELS · dB").font(UI.label).tracking(0.8).foregroundStyle(UI.dim)
-                    Spacer(minLength: 2)
+            let roles = doc.mixRoles
+            if roles.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(
+                        "Choose a sound in the library or import a recording. You can adjust levels here once you add it."
+                    )
+                    .font(UI.font).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
+                    if !browserVisible || doc.soundStudio.browserTab == .project {
+                        Button("Import audio…") { doc.importSound() }.buttonStyle(PillButtonStyle(primary: true))
+                    }
+                    if Pref.chatEnabled {
+                        Button {
+                            NotificationCenter.default.post(name: .showSoundStudioChat, object: doc)
+                        } label: {
+                            Label("Describe a soundtrack in Chat", systemImage: "bubble.left")
+                        }.buttonStyle(.plain).cursor(.pointingHand).font(UI.small).foregroundStyle(UI.focus)
+                    }
+                }.padding(UI.inset)
+            } else {
+                VStack(spacing: 6) {
                     if doc.soloSound != nil || doc.soundStudio.soloStem != nil {
-                        Button("Clear solo") { doc.clearAnySolo() }
-                            .buttonStyle(.plain).font(UI.small).foregroundStyle(UI.focus).cursor(.pointingHand)
+                        HStack {
+                            Text("Listening in solo").font(UI.small).foregroundStyle(UI.label2)
+                            Spacer()
+                            Button("Clear solo") { doc.clearAnySolo() }
+                                .buttonStyle(.plain).font(UI.small).foregroundStyle(UI.focus).cursor(.pointingHand)
+                        }.padding(.horizontal, 4)
                     }
-                    if doc.scene.stemMix != nil {
-                        Button("Reset") {
-                            doc.edit(grow: false) { $0.stemMix = nil }
-                            doc.flash("Stem levels reset · ⌘Z to undo")
-                        }.buttonStyle(.plain).font(UI.small).foregroundStyle(UI.label2).cursor(.pointingHand)
-                            .help("Restore stem levels to 0 dB and unmute all stems")
-                            .accessibilityLabel("Reset stem levels and unmute all stems")
+                    ForEach(roles) { role in
+                        SoundStemFader(doc: doc, role: role, count: doc.soundCount(for: role))
                     }
-                }.frame(height: 24).padding(.horizontal, 4)
-                ForEach(SoundStemRole.ordered) { role in
-                    SoundStemFader(doc: doc, role: role, count: count(role))
-                }
-            }.padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 8)
+                }.padding(10)
+                Hairline()
+                SoundOutputMeter(
+                    meter: doc.soundStudio.meter,
+                    preparingMix: doc.preparingAudio || doc.soundStudio.comparison.preparing)
+            }
             Hairline()
-            SharedRoomControls(doc: doc)
             if doc.scene.soundIntensity != nil
                 || (doc.scene.sounds ?? []).contains(where: { ($0.minimumIntensity ?? .sparse) != .sparse })
             {
-                Hairline()
                 SoundIntensityPicker(doc: doc)
+                Hairline()
+            }
+            ClipDisclosure(title: "Shared room", detail: doc.scene.room?.preset.rawValue.capitalized ?? "Off") {
+                SharedRoomControls(doc: doc)
             }
         }
     }
+}
 
-    private func count(_ role: SoundStemRole) -> Int {
-        let reference = doc.scene.audio.map { SoundStemRole.resolve($0.role, isReference: true) == role ? 1 : 0 } ?? 0
-        return (doc.scene.sounds ?? []).reduce(reference) {
+extension EditorDocument {
+    func soundCount(for role: SoundStemRole) -> Int {
+        let reference = scene.audio.map { SoundStemRole.resolve($0.role, isReference: true) == role ? 1 : 0 } ?? 0
+        return (scene.sounds ?? []).reduce(reference) {
             $0 + (SoundStemRole.resolve($1.role, isReference: false) == role ? 1 : 0)
+        }
+    }
+
+    /// A mute, a gain adjustment or monitoring can affect the next sound added to an empty group.
+    var mixRoles: [SoundStemRole] {
+        SoundStemRole.ordered.filter {
+            soundStudio.showEmptyStems || soundCount(for: $0) > 0 || !stemMix($0).isNeutral
+                || soundStudio.soloStem == $0
         }
     }
 }
@@ -270,7 +330,8 @@ struct SoundOutputMeter: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                Text("OUTPUT · dBFS").font(UI.label).tracking(0.8).foregroundStyle(UI.dim)
+                Text("Output").font(UI.small.weight(.medium)).foregroundStyle(UI.label2)
+                Text("dBFS").font(UI.label).foregroundStyle(UI.dim)
                 Spacer()
                 Text(preparingMix ? "Preparing audio" : meter.status.label)
                     .font(UI.small)

@@ -35,6 +35,7 @@ struct StudioLibrary: View {
                         preview.stop()
                         doc.importSound()
                     }
+                    .buttonStyle(PillButtonStyle(primary: doc.soundTrackCount == 0, compact: true))
                     .disabled(hint != nil)
                     .help(hint ?? "Choose an audio file to add at the playhead")
                 }
@@ -67,9 +68,10 @@ struct StudioLibrary: View {
                     Text("\(Int((audition.level * 100).rounded()))%").font(UI.monoSmall)
                         .frame(width: 30, alignment: .trailing)
                 }
-                Text(hint ?? "▶ Preview   ·   + Add at playhead")
-                    .font(UI.small).foregroundStyle(UI.label2)
-                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                if let hint {
+                    Text(hint).font(UI.small).foregroundStyle(UI.label2)
+                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                }
             }.padding(7)
         }
         .font(UI.font).foregroundStyle(UI.text).controlSize(.small).tint(UI.accent)
@@ -131,7 +133,7 @@ struct StudioLibrary: View {
                     }.font(UI.label).frame(maxWidth: .infinity, alignment: .leading)
                 }.contentShape(Rectangle())
             }
-            .buttonStyle(.plain).disabled(url == nil || playing)
+            .buttonStyle(.plain).cursor(.pointingHand).disabled(url == nil || playing)
             .accessibilityLabel("\(active ? "Stop" : "Preview") \(item.title)")
             .help(url == nil ? "Recording missing" : item.title)
             Button {
@@ -140,6 +142,7 @@ struct StudioLibrary: View {
             } label: {
                 Image(systemName: "plus").frame(width: 15, height: 17)
             }
+            .buttonStyle(PillButtonStyle(compact: true))
             .disabled(url == nil || hint != nil)
             .accessibilityLabel("Add \(item.title) at playhead")
             .help(url == nil ? "Recording missing" : hint ?? "Add \(item.title) at playhead")

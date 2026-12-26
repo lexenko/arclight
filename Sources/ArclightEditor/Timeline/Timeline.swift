@@ -151,7 +151,13 @@ struct TimelineView: View {
                     SoundStemHeaderColumn(doc: doc, layout: layout)
                         .frame(width: names, alignment: .top)
                     Hairline(vertical: true)
-                    SoundStemTracksView(doc: doc, layout: layout, width: trackW)
+                    SoundStemTracksView(doc: doc, layout: layout, width: trackW, minimumHeight: viewH)
+                        .overlay {
+                            if layout.rows.isEmpty {
+                                Text("Add a sound to see its track here.")
+                                    .font(UI.small).foregroundStyle(UI.dim).allowsHitTesting(false)
+                            }
+                        }
                 }
                 .frame(minHeight: max(layout.totalHeight, viewH), alignment: .top)
                 .trackPosition(stemsPosition, scene: doc.scene.id, proxy: proxy)
@@ -271,34 +277,10 @@ private struct SoundStudioTrackListHeader: View {
     let doc: EditorDocument
 
     var body: some View {
-        HStack(spacing: 6) {
-            StudioPassageControls(doc: doc)
-            IconButton(
-                symbol: "point.topleft.down.to.point.bottomright.curvepath",
-                help: doc.soundStudio.showsAutomation ? "Hide automation curves" : "Show automation curves",
-                active: doc.soundStudio.showsAutomation
-            ) {
-                doc.soundStudio.showsAutomation.toggle()
-            }
-            TimelineMenu(title: "Import audio", symbol: "plus") { dismiss in
-                PopoverMenuSection("Import into stem")
-                ForEach(SoundStemRole.ordered) { role in
-                    PopoverMenuRow(title: role.title, symbol: SoundStemStyle.symbol(for: role)) {
-                        dismiss()
-                        doc.importSound(role: role)
-                    }
-                }
-                PopoverMenuDivider()
-                PopoverMenuRow(title: "Scene reference audio…", symbol: "waveform") {
-                    dismiss()
-                    doc.importAudio()
-                }
-            }
-            .help("Import audio into a stem")
-        }
-        .padding(.leading, 12).padding(.trailing, 6)
-        .frame(width: width, height: TL.rulerH)
-        .background(UI.panel)
+        StudioPassageControls(doc: doc)
+            .padding(.leading, 12).padding(.trailing, 6)
+            .frame(width: width, height: TL.rulerH)
+            .background(UI.panel)
     }
 }
 

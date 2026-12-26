@@ -11,13 +11,17 @@ struct StudioBrowser: View {
     let doc: EditorDocument
 
     var body: some View {
-        @Bindable var studio = doc.soundStudio
+        let studio = doc.soundStudio
+        let tabs: [StudioBrowserTab] = doc.soundTrackCount == 0 ? [.library, .project] : StudioBrowserTab.allCases
+        let selection = Binding(
+            get: { tabs.contains(studio.browserTab) ? studio.browserTab : .library },
+            set: { studio.browserTab = $0 })
         VStack(spacing: 0) {
-            AnimatedTabs(options: StudioBrowserTab.allCases, selection: $studio.browserTab, fill: true) { $0.rawValue }
+            AnimatedTabs(options: tabs, selection: selection, fill: true) { $0.rawValue }
                 .padding(7)
             Hairline()
-            TabPage(selection: studio.browserTab) {
-                switch studio.browserTab {
+            TabPage(selection: selection.wrappedValue) {
+                switch selection.wrappedValue {
                 case .clips: StudioClips(doc: doc)
                 case .library: StudioLibrary(doc: doc)
                 case .project: LeftSidebar(doc: doc)
@@ -130,105 +134,80 @@ private struct StudioClips: View {
         let all = clips
         let visible = filtered(all)
         VStack(spacing: 0) {
-            if all.isEmpty {
-                Spacer()
-                VStack(spacing: 12) {
-                    Image(systemName: "waveform").font(.system(size: 25)).foregroundStyle(UI.dim)
-                    Text("Add your first sound").font(UI.font.weight(.semibold)).foregroundStyle(UI.text)
-                    Button("Browse library") { doc.soundStudio.browserTab = .library }
-                        .buttonStyle(PillButtonStyle(primary: true))
-                    Button("Import audio…") { doc.importSound() }.buttonStyle(PillButtonStyle(compact: true))
-                }
-                Spacer()
-            } else {
-                EditorSearchField(placeholder: "Search clips and stems", query: $query)
+            HStack(spacing: 5) {
+                EditorSearchField(placeholder: here ? "At playhead" : "Search clips", query: $query)
                     .onSubmit {
                         if let first = filtered(clips).first { endEditing(); doc.inspectStudioClip(first) }
                     }
-                    .help("Search by name, file or stem. Press Return to select the first match.")
-                    .padding(.horizontal, 10).padding(.top, 10)
-                HStack(spacing: 5) {
-                    filter("All", atPlayhead: false)
-                    filter("At playhead", atPlayhead: true)
-                    Spacer(minLength: 0)
-                    Text(String(visible.count)).font(UI.monoSmall).foregroundStyle(UI.dim)
-                        .padding(.trailing, 4).accessibilityLabel("\(visible.count) clips")
-                }
-                .tabIndicator(for: here)
-                .padding(.horizontal, 8).padding(.vertical, 5)
-                Hairline()
-                monitorStatus.transition(.opacity)
-                TabPage(selection: here) {
-                    if visible.isEmpty {
-                        VStack(spacing: 8) {
-                            Text(here && underPlayhead.isEmpty ? "No clips at this position" : "No matching clips")
-                                .font(UI.small).foregroundStyle(UI.label2)
-                            Button("Show all clips") {
-                                query = ""; here = false
-                            }
-                            .buttonStyle(PillButtonStyle(compact: true))
-                        }
-                        .padding(.top, 22)
-                        .frame(maxWidth: .infinity)
-                    } else {
-                        ScrollViewReader { reader in
-                            ScrollView {
-                                LazyVStack(alignment: .leading, spacing: 2) {
-                                    ForEach(visible) { clip in
-                                        StudioClipRow(
-                                            doc: doc, placement: clip, atPlayhead: underPlayhead.contains(clip.key),
-                                            quiet: here && !doc.playing && clip.quietAtPlayhead(doc.time)
-                                        )
-                                        .id(clip.key)
-                                    }
-                                }.padding(5)
-                            }
-                            .onChange(
-                                of: [
-                                    doc.moment.auditionClip ?? doc.selectedSound, monitorTitle == nil ? nil : "visible",
-                                ], initial: true
-                            ) {
-                                if let key = doc.soundClipKey(
-                                    forSelection: doc.moment.auditionClip ?? doc.selectedSound)
-                                {
-                                    reader.scrollTo(key)
-                                }
-                            }
-                        }
-                    }
-                }
-                Hairline()
-                HStack(spacing: 4) {
-                    Button {
-                        doc.importSound()
-                    } label: {
-                        Label("Import…", systemImage: "plus")
-                    }
-                    .buttonStyle(PillButtonStyle(compact: true))
-                    Spacer()
-                    stepButton(-1, visible: visible)
-                    stepButton(1, visible: visible)
-                }.padding(.horizontal, 10).padding(.vertical, 7)
+                    .help("Search by name, file or group. Press Return to select the first match.")
+                IconButton(
+                    symbol: here ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle",
+                    help: here ? "Show all clips" : "Only show clips at the playhead", active: here
+                ) { here.toggle() }
+                .accessibilityLabel("Clips at playhead").accessibilityValue(here ? "On" : "Off")
             }
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            Hairline()
+            monitorStatus.transition(.opacity)
+            TabPage(selection: here) {
+                if visible.isEmpty {
+                    VStack(spacing: 8) {
+                        Text(here && underPlayhead.isEmpty ? "No clips at this position" : "No matching clips")
+                            .font(UI.small).foregroundStyle(UI.label2)
+                        Button("Show all clips") {
+                            query = ""; here = false
+                        }
+                        .buttonStyle(PillButtonStyle(compact: true))
+                    }
+                    .padding(.top, 22)
+                    .frame(maxWidth: .infinity)
+                } else {
+                    ScrollViewReader { reader in
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 2) {
+                                ForEach(visible) { clip in
+                                    StudioClipRow(
+                                        doc: doc, placement: clip, atPlayhead: underPlayhead.contains(clip.key),
+                                        quiet: here && !doc.playing && clip.quietAtPlayhead(doc.time)
+                                    )
+                                    .id(clip.key)
+                                }
+                            }.padding(5)
+                        }
+                        .onChange(
+                            of: [
+                                doc.moment.auditionClip ?? doc.selectedSound, monitorTitle == nil ? nil : "visible",
+                            ], initial: true
+                        ) {
+                            if let key = doc.soundClipKey(
+                                forSelection: doc.moment.auditionClip ?? doc.selectedSound)
+                            {
+                                reader.scrollTo(key)
+                            }
+                        }
+                    }
+                }
+            }
+            Hairline()
+            HStack(spacing: 4) {
+                Button {
+                    doc.importSound()
+                } label: {
+                    Label("Import…", systemImage: "plus")
+                }
+                .buttonStyle(PillButtonStyle(compact: true))
+                Spacer()
+                if here || !query.isEmpty {
+                    Text("\(visible.count)/\(all.count)").font(UI.monoSmall).foregroundStyle(UI.dim)
+                        .accessibilityLabel("\(visible.count) of \(all.count) clips")
+                }
+                stepButton(-1, visible: visible)
+                stepButton(1, visible: visible)
+            }.padding(.horizontal, 10).padding(.vertical, 7)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(Motion.tabs, value: monitorTitle != nil)
         .background { StudioClipCursor(clock: doc.clock, clips: all, active: $underPlayhead) }
-    }
-
-    private func filter(_ title: String, atPlayhead: Bool) -> some View {
-        let active = here == atPlayhead
-        return Button {
-            here = atPlayhead
-        } label: {
-            Text(title).font(UI.small.weight(.medium)).lineLimit(1)
-                .tabPill(selected: active, padding: 7, height: 26, gap: 0, hitHeight: 26)
-        }.buttonStyle(.plain).cursor(.pointingHand)
-            .accessibilityAddTraits(active ? .isSelected : [])
-            .help(
-                atPlayhead
-                    ? "Clips at this time. While paused, quiet and muted clips follow those with signal."
-                    : "Show all matching clips")
     }
 
     private var monitorTitle: String? {
@@ -315,48 +294,57 @@ private struct StudioClipRow: View {
         let issue = p.monitorIssue(in: doc)
         let interval = "\(TransportBar.timecode(p.clip.audibleStart)) – \(TransportBar.timecode(p.clip.audibleEnd))"
         HStack(spacing: 4) {
+            if let id {
+                let solo = doc.soloSound == id
+                Button {
+                    doc.toggleClipSolo(id)
+                } label: {
+                    Image(
+                        systemName: solo || hover && !p.isMissingMedia
+                            ? "headphones"
+                            : p.isMissingMedia
+                                ? "exclamationmark.triangle"
+                                : issue == nil ? SoundStemStyle.symbol(for: p.role) : "speaker.slash"
+                    )
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(solo ? UI.onAccent : p.isMissingMedia ? UI.warning : issue == nil ? tint : UI.dim)
+                    .frame(width: 24, height: 26).contentShape(Rectangle())
+                    .background(solo ? UI.accent : .clear, in: RoundedRectangle(cornerRadius: 5))
+                }.buttonStyle(.plain).cursor(.pointingHand)
+                    .help(solo ? "Clear solo" : "Solo \(p.displayName) during playback only")
+                    .accessibilityLabel("Solo \(p.displayName)")
+                    .accessibilityValue(solo ? "On" : "Off")
+                    .accessibilityAddTraits(solo ? .isSelected : [])
+                    .disabled(p.isMissingMedia && !solo)
+            } else {
+                IconButton(symbol: "pencil", help: "Assign a unique clip ID and edit") {
+                    if let key = doc.editSoundClip(p.key, { _ in }) { doc.selectSoundClip(key) }
+                }.accessibilityLabel("Assign an ID and edit \(p.displayName)")
+            }
             Button {
                 doc.inspectStudioClip(p)
             } label: {
-                HStack(spacing: 7) {
-                    Image(
-                        systemName: p.isMissingMedia
-                            ? "exclamationmark.triangle"
-                            : issue == nil ? SoundStemStyle.symbol(for: p.role) : "speaker.slash"
-                    )
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(p.isMissingMedia ? UI.warning : issue == nil ? tint : UI.dim)
-                    .frame(width: 18, height: 26)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(p.displayName).font(UI.font.weight(selected ? .semibold : .medium))
-                            .foregroundStyle(issue == nil || selected ? UI.text : UI.label2).truncationMode(.middle)
-                        Group {
-                            if let issue {
-                                Text(issue)
-                            } else if quiet {
-                                Text("Quiet here")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(p.displayName).font(UI.font.weight(selected ? .semibold : .medium))
+                        .foregroundStyle(issue == nil || selected ? UI.text : UI.label2).truncationMode(.middle)
+                    Group {
+                        if let issue {
+                            Text(issue)
+                        } else if quiet {
+                            Text("Quiet here")
+                        } else {
+                            if let cue = p.firstScheduledCue {
+                                Text("\(p.role.title) · cue \(fmt(rounded(cue, places: 2)))s")
                             } else {
-                                if let cue = p.firstScheduledCue {
-                                    Text("\(p.role.title) · cue \(fmt(rounded(cue, places: 2)))s")
-                                } else {
-                                    Text("\(p.role.title) at \(fmt(rounded(p.clip.audibleStart, places: 2)))s")
-                                }
+                                Text("\(p.role.title) at \(fmt(rounded(p.clip.audibleStart, places: 2)))s")
                             }
                         }
-                        .font(.system(size: 11)).monospacedDigit()
-                        .foregroundStyle(p.isMissingMedia && UI.isDark ? UI.warning : UI.dim)
-                    }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                    if issue == nil, let peaks = p.peaks {
-                        StudioClipWaveform(clip: p.clip, peaks: peaks, tint: atPlayhead && !quiet ? tint : UI.faint)
-                            // Leave room for the title even with always-visible macOS scroll bars.
-                            .containerRelativeFrame(.horizontal) { width, _ in min(40, max(20, width - 192)) }
-                            .frame(height: 21)
-                            .opacity(atPlayhead ? 0.88 : 0.65)
-                            .help(atPlayhead ? "At playhead" : "Outside the playhead")
                     }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading).frame(height: 40)
-                .contentShape(Rectangle())
+                    .font(.system(size: 11)).monospacedDigit()
+                    .foregroundStyle(p.isMissingMedia && UI.isDark ? UI.warning : UI.dim)
+                }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading).frame(height: 40)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain).cursor(.pointingHand)
             .help(
@@ -366,25 +354,15 @@ private struct StudioClipRow: View {
                 "\(p.displayName), \(p.role.title), \(interval)\(issue.map { ", " + $0 } ?? "")\(atPlayhead ? ", at playhead" : "")\(quiet ? ", quiet here" : "")"
             )
             .accessibilityAddTraits(selected ? .isSelected : [])
-            if let id {
-                let solo = doc.soloSound == id
-                Button {
-                    doc.toggleClipSolo(id)
-                } label: {
-                    Image(systemName: "headphones").font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(solo ? UI.onAccent : hover ? UI.text : UI.dim)
-                        .frame(width: 27, height: 27).contentShape(Rectangle())
-                        .background(solo ? UI.accent : Color.clear, in: RoundedRectangle(cornerRadius: 6))
-                }.buttonStyle(.plain).cursor(.pointingHand)
-                    .help(solo ? "Clear solo" : "Solo during playback · export stays unchanged")
-                    .accessibilityLabel("Solo \(p.displayName)")
-                    .accessibilityValue(solo ? "On" : "Off")
-                    .accessibilityAddTraits(solo ? .isSelected : [])
-                    .disabled(p.isMissingMedia && !solo)
-            } else {
-                IconButton(symbol: "pencil", help: "Assign a unique clip ID and edit") {
-                    if let key = doc.editSoundClip(p.key, { _ in }) { doc.selectSoundClip(key) }
-                }.accessibilityLabel("Assign an ID and edit \(p.displayName)")
+            if let edit = SoundPartAction(p) {
+                SoundPartButton(doc: doc, placement: p, action: edit)
+                    .fixedSize()
+            } else if issue == nil, let peaks = p.peaks {
+                StudioClipWaveform(clip: p.clip, peaks: peaks, tint: atPlayhead && !quiet ? tint : UI.faint)
+                    .frame(width: 42, height: 18)
+                    .contentShape(Rectangle())
+                    .onTapGesture { doc.inspectStudioClip(p) }
+                    .cursor(.pointingHand)
             }
         }
         .padding(.horizontal, 6)
@@ -401,6 +379,10 @@ private struct StudioClipRow: View {
                 Divider()
             }
             Button(p.firstScheduledCue == nil ? "Go to clip start" : "Go to first cue") { doc.cueStudioClip(p) }
+            if let id {
+                Button(doc.soloSound == id ? "Clear solo" : "Solo clip") { doc.toggleClipSolo(id) }
+                    .disabled(p.isMissingMedia && doc.soloSound != id)
+            }
             Button("Select clip range") { doc.selectStudioRange(for: p.clip) }
                 .disabled(doc.moment.pinnedPassage != nil || p.clip.audibleEnd <= p.clip.audibleStart)
             Divider()

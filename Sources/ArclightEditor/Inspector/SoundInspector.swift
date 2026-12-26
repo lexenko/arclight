@@ -50,7 +50,7 @@ struct SoundInspector: View {
                         Label(
                             doc.soundStudio.performance?.key == key ? "Back to tracks" : "Edit " + part.countLabel,
                             systemImage: "pianokeys")
-                    }.buttonStyle(PillButtonStyle(primary: true, compact: true))
+                    }.buttonStyle(PillButtonStyle(compact: true))
                     Spacer()
                     instrumentMenu(key, part: part)
                 }.padding(.horizontal, UI.inset).padding(.bottom, 10)
@@ -96,15 +96,17 @@ struct SoundInspector: View {
                     .accessibilityValue(doc.soloSound == id ? "On" : "Off")
                     .help("Listen to this clip alone until you change selection. Export stays unchanged.")
                     .disabled(info == nil && doc.soloSound != id)
-                Button {
-                    doc.loopSound(ref)
-                } label: {
-                    Image(systemName: "repeat").frame(width: 18)
+                if !studio {
+                    Button {
+                        doc.loopSound(ref)
+                    } label: {
+                        Image(systemName: "repeat").frame(width: 18)
+                    }
+                    .accessibilityLabel("Preview loop")
+                    .buttonStyle(PillButtonStyle(compact: true))
+                    .disabled(info == nil)
+                    .help("Loop this range during playback. Use Timing & repeat for exported loops.")
                 }
-                .accessibilityLabel("Preview loop")
-                .buttonStyle(PillButtonStyle(compact: true))
-                .disabled(info == nil)
-                .help("Loop this range during playback. Use Timing & repeat for exported loops.")
             }
             .padding(.horizontal, UI.inset).padding(.bottom, 10)
         }
@@ -114,12 +116,7 @@ struct SoundInspector: View {
             matches($0.keywords) || fields.contains(where: $0.matchesField)
         }
         let span = info.map { $0.0.audibleEnd - $0.0.audibleStart } ?? doc.scene.duration
-        mixRows(parameters.filter { !studio || !$0.isFade }, key: key, ref: ref, span: span)
-        if studio {
-            SoundSpaceControl(doc: doc, key: key, ref: ref, clip: info?.0)
-            Hairline()
-            mixRows(parameters.filter(\.isFade), key: key, ref: ref, span: span)
-        }
+        mixRows(parameters, key: key, ref: ref, span: span)
 
         let timing = fields.filter { ["offset", "trim", "length"].contains($0.name) }
         if matches("follow nudge duplicate timing offset repeat playback loop crossfade seam length duration end")
@@ -151,9 +148,9 @@ struct SoundInspector: View {
         if matches(
             "tone warm bright eq lowpass highpass filter space distance reverb dry room hall cathedral width tail shared send wet"
         ) {
-            ClipDisclosure(title: studio ? "Tone & room send" : "Tone & space") {
+            ClipDisclosure(title: "Tone & space", detail: ref.space?.capitalized ?? "") {
+                SoundSpaceControl(doc: doc, key: key, ref: ref, clip: info?.0)
                 SoundToneControl(doc: doc, key: key, ref: ref)
-                if !studio { SoundSpaceControl(doc: doc, key: key, ref: ref, clip: info?.0) }
                 SoundRoomSendControl(doc: doc, key: key, ref: ref)
             }
         }
@@ -258,6 +255,10 @@ struct SoundInspector: View {
                 roleMenu(key, ref: ref, role: role).fixedSize()
                 TimelineMenu(title: "Clip actions", symbol: "ellipsis", align: .trailing) { dismiss in
                     if let clip = info?.0, clip.audibleEnd > clip.audibleStart {
+                        PopoverMenuRow(title: "Loop for playback", symbol: "repeat") {
+                            dismiss()
+                            doc.loopSound(ref)
+                        }
                         PopoverMenuRow(title: "Select clip range", symbol: "selection.pin.in.out") {
                             dismiss()
                             doc.selectStudioRange(for: clip)
@@ -540,7 +541,7 @@ struct SoundSpaceControl: View {
     }
 }
 
-private struct ClipDisclosure<Content: View>: View {
+struct ClipDisclosure<Content: View>: View {
     let title: String
     var detail: String = ""
     @ViewBuilder let content: () -> Content
