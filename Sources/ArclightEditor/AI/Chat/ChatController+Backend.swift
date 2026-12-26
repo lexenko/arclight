@@ -29,7 +29,8 @@ extension ChatController {
         case .gateway(let modelID, let baseURL):
             guard let key = setup.key else { throw ChatAPIError.noKey }
             let runner = try await connectedRunner()
-            let option = VercelGatewayCatalog.option(for: modelID)
+            let catalog = VercelGatewayCatalog.cached(baseURL: baseURL)
+            let option = VercelGatewayCatalog.option(for: modelID, in: catalog)
             let client = MessagesAPIClient.vercelGateway(key: key, baseURL: baseURL)
             made = APIChatBackend(
                 client: client, runner: runner, gatewayModel: modelID, effort: setup.effort,

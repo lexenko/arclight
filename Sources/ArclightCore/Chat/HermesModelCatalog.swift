@@ -36,23 +36,25 @@ public enum HermesModelCatalog {
         }
     }
 
-    private static let lock = NSLock()
-    nonisolated(unsafe) private static var cache: [String: Snapshot] = [:]
+    struct Source: Hashable, Sendable {
+        let path: String
+        let provider: ACPProvider
+    }
+
+    private static let cache = ModelCatalogCache<Source, Snapshot>()
 
     public static func cached(for executable: URL) -> Snapshot? {
-        lock.withLock { cache[executable.path] }
+        cache.latest { $0.path == executable.path }
     }
 
     public static func fetch(executable: URL, provider: ACPProvider = .hermes, force: Bool = false) async -> Snapshot {
-        if !force, let hit = cached(for: executable) { return hit }
-        var env = ProcessInfo.processInfo.environment
-        env["PATH"] = CLILocator.searchPath(env["PATH"])
-        let transport = ProcessTransport(executable: executable, arguments: provider.arguments, environment: env)
-        let snap = await probe(transport: transport)
-        if !snap.models.isEmpty {
-            lock.withLock { cache[executable.path] = snap }
+        let source = Source(path: executable.path, provider: provider)
+        return await cache.fetch(from: source, force: force, usable: { !$0.models.isEmpty }) {
+            var env = ProcessInfo.processInfo.environment
+            env["PATH"] = CLILocator.searchPath(env["PATH"])
+            let transport = ProcessTransport(executable: executable, arguments: provider.arguments, environment: env)
+            return await probe(transport: transport)
         }
-        return snap
     }
 
     static func probe(transport: MCPTransport) async -> Snapshot {

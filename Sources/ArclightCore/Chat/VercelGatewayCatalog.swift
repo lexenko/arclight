@@ -83,17 +83,23 @@ public enum VercelGatewayCatalog {
             price: ChatPricing.Price(input: 0.1, output: 0.4, cacheRead: 0.01, cacheWrite: 0.125)),
     ]
 
-    private static let lock = NSLock()
-    nonisolated(unsafe) private static var cachedModels: [GatewayModelOption]?
+    private static let cache = ModelCatalogCache<URL, [GatewayModelOption]>()
 
     public static func cached() -> [GatewayModelOption] {
-        lock.withLock { cachedModels ?? fallbackModels }
+        cache.latest() ?? fallbackModels
+    }
+
+    package static func cached(baseURL: String?) -> [GatewayModelOption] {
+        let source = modelsEndpoint(baseURL: baseURL)
+        return cache.latest { $0 == source } ?? fallbackModels
     }
 
     public static func option(for id: String) -> GatewayModelOption? {
-        let items = cached()
-        if let exact = items.first(where: { $0.id == id }) { return exact }
-        return fallbackModels.first { $0.id == id }
+        option(for: id, in: cached())
+    }
+
+    package static func option(for id: String, in models: [GatewayModelOption]) -> GatewayModelOption? {
+        models.first { $0.id == id } ?? fallbackModels.first { $0.id == id }
     }
 
     public static func messagesEndpoint(baseURL: String?) -> URL {
@@ -126,16 +132,22 @@ public enum VercelGatewayCatalog {
     public static func fetch(
         baseURL: String? = nil, force: Bool = false, session: URLSession = .shared
     ) async -> [GatewayModelOption] {
-        if !force, let hit = lock.withLock({ cachedModels }) { return hit }
-        var req = URLRequest(url: modelsEndpoint(baseURL: baseURL))
-        req.timeoutInterval = 10
-        guard let (data, resp) = try? await session.data(for: req),
-            let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode)
-        else { return cached() }
-        let parsed = parse(data)
-        guard !parsed.isEmpty else { return cached() }
-        lock.withLock { cachedModels = parsed }
-        return parsed
+        await fetch(from: modelsEndpoint(baseURL: baseURL), force: force, session: session, cache: cache)
+    }
+
+    static func fetch(
+        from source: URL, force: Bool, session: URLSession, cache: ModelCatalogCache<URL, [GatewayModelOption]>
+    ) async -> [GatewayModelOption] {
+        let result = await cache.fetch(from: source, force: force, usable: { !$0.isEmpty }) {
+            var req = URLRequest(url: source)
+            req.timeoutInterval = 10
+            guard let (data, resp) = try? await session.data(for: req),
+                let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode)
+            else { return [] }
+            return parse(data)
+        }
+        if !result.isEmpty { return result }
+        return cache.latest { $0 == source } ?? fallbackModels
     }
 
     public static func parse(_ data: Data) -> [GatewayModelOption] {
