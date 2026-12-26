@@ -15,6 +15,16 @@ struct ChatThreadRow: View {
     var deleteRow: (() -> Void)? = nil
     @State private var hover = false
 
+    private static let dateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.doesRelativeDateFormatting = true
+        f.dateStyle = .short
+        f.timeStyle = .short
+        return f
+    }()
+
+    private static func date(_ d: Date) -> String { dateFormatter.string(from: d) }
+
     var body: some View {
         HStack(alignment: titleLines > 1 ? .top : .center, spacing: 6) {
             Button(action: openRow) {
@@ -68,7 +78,7 @@ struct ChatThreadRow: View {
         case .waiting: return "Waiting for your answer"
         case .failed: return "Stopped on an error"
         case .idle:
-            return "\(ChatView.date(summary.date)) · \(summary.messages) message\(summary.messages == 1 ? "" : "s")"
+            return "\(Self.date(summary.date)) · \(summary.messages) message\(summary.messages == 1 ? "" : "s")"
         }
     }
 

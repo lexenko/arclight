@@ -5,6 +5,12 @@ enum AISettingsDetail: Hashable {
     case direction, reviews, media
 }
 
+enum ChatSettingsLink {
+    static func open(_ detail: AISettingsDetail? = nil) {
+        (NSApp.delegate as? AppDelegate)?.showSettings(tab: "AI", detail: detail)
+    }
+}
+
 struct AISettings: View {
     @Preference(Pref.chatFeature) private var chat = true
     @Binding var detail: AISettingsDetail?
