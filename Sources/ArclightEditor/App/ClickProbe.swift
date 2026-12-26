@@ -140,7 +140,37 @@ public enum ClickProbe {
     }
 
     public static func taps() -> Int32 {
-        Offscreen.startApp()
+        let app = Offscreen.startApp()
+        guard !app.isRunning else { return replayTaps() }
+        // A bundled app can dequeue mouse events before AppKit has finished
+        // launching, but SwiftUI won't accept the clicks. Test the production event
+        // path after launch so local monitors also see the trackpad touches.
+        let runner = TapReplay()
+        app.delegate = runner
+        app.run()
+        return runner.result
+    }
+
+    private final class TapReplay: NSObject, NSApplicationDelegate {
+        var result: Int32 = 1
+
+        func applicationDidFinishLaunching(_ notification: Notification) {
+            DispatchQueue.main.async {
+                self.result = replayTaps()
+                NSApp.stop(nil)
+                // stop() takes effect after the next event. The offscreen window
+                // has no user input to wake the application loop.
+                if let wake = NSEvent.otherEvent(
+                    with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0,
+                    windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0)
+                {
+                    NSApp.postEvent(wake, atStart: true)
+                }
+            }
+        }
+    }
+
+    private static func replayTaps() -> Int32 {
         let c = Counter()
         let size = NSSize(width: 300, height: 560)
         let w = Offscreen.window(size)
