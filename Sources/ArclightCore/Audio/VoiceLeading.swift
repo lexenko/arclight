@@ -46,7 +46,7 @@ public enum VoiceLeading {
 
     // MARK: - Key and chord parsing
 
-    private static let letterPitch: [Character: Int] = [
+    private static let letterPitch: [String: Int] = [
         "C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11,
     ]
     private static let romans: [String: Int] = [
@@ -58,7 +58,7 @@ public enum VoiceLeading {
     public static func parseKey(_ text: String) throws -> Key {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let chars = Array(trimmed)
-        guard let first = chars.first, let base = letterPitch[Character(first.uppercased())] else {
+        guard let first = chars.first, let base = letterPitch[first.uppercased()] else {
             throw ModelError.invalid("Unknown key '\(text)'. Use e.g. \"D minor\" or \"Bb major\".")
         }
         var index = 1
@@ -85,7 +85,7 @@ public enum VoiceLeading {
 
     private static func notePitchClass(_ text: String) throws -> Int {
         let chars = Array(text.trimmingCharacters(in: .whitespacesAndNewlines))
-        guard let first = chars.first, let base = letterPitch[Character(first.uppercased())] else {
+        guard let first = chars.first, let base = letterPitch[first.uppercased()] else {
             throw ModelError.invalid("Unknown bass note '\(text)'.")
         }
         var accidental = 0
@@ -191,7 +191,7 @@ public enum VoiceLeading {
             }
         } else {
             guard let first = afterAccidentals.first,
-                let letter = letterPitch[Character(first.uppercased())]
+                let letter = letterPitch[first.uppercased()]
             else { throw ModelError.invalid("Unrecognized chord '\(original)'. Use a roman numeral or note name.") }
             var noteCursor = afterAccidentals.index(after: afterAccidentals.startIndex)
             var noteAccidental = 0
@@ -278,7 +278,7 @@ public enum VoiceLeading {
                 head.removeFirst(lower.hasPrefix("add11") ? 5 : 4)
                 extras.append(17)
             } else if lower.hasPrefix("add13") || lower.hasPrefix("add6") {
-                head.removeFirst(5)
+                head.removeFirst(lower.hasPrefix("add13") ? 5 : 4)
                 extras.append(21)
             } else if lower.hasPrefix("omit5") || lower.hasPrefix("no5") {
                 head.removeFirst(lower.hasPrefix("omit5") ? 5 : 3)
