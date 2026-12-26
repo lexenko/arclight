@@ -1,4 +1,3 @@
-import ArclightPrompts
 import Foundation
 
 public protocol ChatBackend: AnyObject {
@@ -79,110 +78,41 @@ public final class APIChatBackend: ChatBackend, @unchecked Sendable {
         let waiting = Self.unanswered(history)
         if let first = waiting.first {
             blocks.append(["type": "tool_result", "tool_use_id": .string(first), "content": .string(text)])
-            for id in waiting.dropFirst() { blocks.append(Self.errorResult(id, "Not asked: one question at a time.")) }
-            if let context, !context.isEmpty { blocks.append(["type": "text", "text": .string(context)]) }
-            blocks += ChatAttachment.contentBlocks(attachments)
-        } else {
-            if let context, !context.isEmpty { blocks.append(["type": "text", "text": .string(context)]) }
-            blocks += ChatAttachment.contentBlocks(attachments)
-            if !text.isEmpty || blocks.isEmpty { blocks.append(["type": "text", "text": .string(text)]) }
+            for id in waiting.dropFirst() { blocks.append(APIToolBatch.extraQuestion(id)) }
+        }
+        if let context, !context.isEmpty { blocks.append(["type": "text", "text": .string(context)]) }
+        blocks += ChatAttachment.contentBlocks(attachments)
+        if waiting.isEmpty && (!text.isEmpty || blocks.isEmpty) {
+            blocks.append(["type": "text", "text": .string(text)])
         }
         appendUser(blocks)
 
         for _ in 0..<maxRounds {
             try Task.checkCancellation()
             let msg = try await streamWithRetry(onEvent)
-            let calls = msg.content.filter { $0["type"]?.string == "tool_use" }
             switch msg.stopReason {
             case "max_tokens": onEvent(.notice("The reply was cut off (it hit the length limit)."))
             case "refusal": onEvent(.notice(ChatPrompt.declined(msg.stopDetails)))
             default: break
             }
-            guard !calls.isEmpty else {
+            guard let batch = APIToolBatch(msg) else {
                 if !msg.content.isEmpty { appendAssistant(msg.content) }
                 if msg.stopReason == "pause_turn", !msg.content.isEmpty { continue }
                 return
             }
-            let runTools = msg.stopReason == "tool_use"
-            // A question sent alongside the render was composed before the model
-            // could see the result, even when the render comes first in the batch.
-            let changingPreview = calls.contains {
-                ["scene_create", "scene_apply", "scene_refit", "scene_delete", "render_frames"].contains(
-                    $0["name"]?.string ?? "")
-            }
-            var results: [JSONValue] = []
-            var cancelled = false
-            var asked: ChatChoice?
-            for c in calls {
-                let id = c["id"]?.string ?? ""
-                let name = c["name"]?.string ?? ""
-                let input = c["input"]?.object ?? [:]
-                if name == ChatChoice.toolName, runTools, !msg.invalidToolInputs.contains(id), !cancelled {
-                    if asked != nil {
-                        results.append(Self.errorResult(id, "Not asked: one question at a time."))
-                        continue
-                    }
-                    do {
-                        let choice = try ChatChoice.parse(id: id, input: input)
-                        if choice.options.contains(where: { $0.visual != nil }) {
-                            if changingPreview {
-                                throw ChatChoiceError(
-                                    Prompt.text("Runtime/Orchestration/verify-choice")
-                                )
-                            }
-                            // The local chat server checks the referenced project just as for CLI clients.
-                            if runner.tools.contains(where: { $0.name == name }) {
-                                let validation = try await runner.call(name, input)
-                                if validation.isError { throw ChatChoiceError(ChatPrompt.summary(validation.content)) }
-                            }
-                        }
-                        asked = choice
-                    } catch {
-                        results.append(Self.errorResult(id, "\(error)"))
-                    }
-                    continue
-                }
-                if name == ChatPlan.toolName, runTools, !msg.invalidToolInputs.contains(id), !cancelled {
-                    do {
-                        onEvent(.plan(try ChatPlan.parse(input)))
-                        results.append([
-                            "type": "tool_result", "tool_use_id": .string(id), "content": .string(ChatPlan.ack),
-                        ])
-                    } catch {
-                        results.append(Self.errorResult(id, "\(error)"))
-                    }
-                    continue
-                }
-                onEvent(.toolStart(id: id, name: name, input: ChatPrompt.compact(.object(input))))
-                if cancelled || Task.isCancelled {
-                    cancelled = true
-                    results.append(Self.errorResult(id, "Stopped by the user before this ran."))
-                    onEvent(.toolEnd(id: id, ok: false, summary: "Stopped", image: nil))
-                } else if msg.invalidToolInputs.contains(id) || !runTools {
-                    let why =
-                        runTools
-                        ? Prompt.text("Runtime/Orchestration/incomplete-call")
-                        : "Not run: the reply ended before the call was complete."
-                    results.append(Self.errorResult(id, why))
-                    onEvent(.toolEnd(id: id, ok: false, summary: why, image: nil))
-                } else {
-                    let (r, event) = await run(id: id, name: name, input: input)
-                    results.append(r)
-                    onEvent(event)
-                }
-            }
+            var reply = await batch.run(using: runner, onEvent: onEvent)
             appendAssistant(msg.content)
-            if let asked, !cancelled {
-                if !results.isEmpty { history.append(["role": "user", "content": .array(results)]) }
-                onEvent(.choice(asked))
+            // Record a result for every call before leaving a stopped turn. A
+            // deferred choice is the only allowed gap in a completed batch.
+            let stopped = Task.isCancelled
+            if stopped { reply.cancelChoice() }
+            if !reply.results.isEmpty { appendUser(reply.results) }
+            if stopped { throw CancellationError() }
+            if let choice = reply.choice {
+                onEvent(.choice(choice))
                 return
             }
-            if let asked {
-                results.append(Self.errorResult(asked.id, "Stopped by the user before this ran."))
-            }
-            history.append(["role": "user", "content": .array(results)])
-            if cancelled { throw CancellationError() }
-            if !runTools { return }
+            if !batch.complete { return }
         }
         onEvent(.notice("Stopped after \(maxRounds) tool rounds. Say “continue” to keep going."))
     }
@@ -209,21 +139,6 @@ public final class APIChatBackend: ChatBackend, @unchecked Sendable {
             history[history.count - 1] = .object(last)
         } else {
             history.append(["role": "user", "content": .array(blocks)])
-        }
-    }
-
-    private func run(id: String, name: String, input: [String: JSONValue]) async -> (JSONValue, ChatEvent) {
-        do {
-            let (content, isError) = try await runner.call(name, input)
-            let summary = ChatPrompt.summary(content)
-            var r: [String: JSONValue] = [
-                "type": "tool_result", "tool_use_id": .string(id), "content": .array(ChatPrompt.toolContent(content)),
-            ]
-            if isError { r["is_error"] = true }
-            return (.object(r), .toolEnd(id: id, ok: !isError, summary: summary, image: ChatPrompt.firstImage(content)))
-        } catch {
-            let m = error is CancellationError ? "Stopped by the user while this was running." : "\(error)"
-            return (Self.errorResult(id, m), .toolEnd(id: id, ok: false, summary: m, image: nil))
         }
     }
 
@@ -285,10 +200,6 @@ public final class APIChatBackend: ChatBackend, @unchecked Sendable {
             scope: .request, model: id, tokens: tokens, webSearches: msg.webSearches, cost: cost, modelTime: seconds,
             contextWindow: gatewayOption?.contextWindow ?? ChatPricing.contextWindow(id)
                 ?? ChatPricing.contextWindow(requestStyle.modelID))
-    }
-
-    static func errorResult(_ id: String, _ text: String) -> JSONValue {
-        ["type": "tool_result", "tool_use_id": .string(id), "content": .string(text), "is_error": true]
     }
 
     private func streamWithRetry(_ onEvent: @escaping @Sendable (ChatEvent) -> Void) async throws -> StreamedMessage {
