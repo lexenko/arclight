@@ -76,7 +76,7 @@ public final class Renderer {
     var movies: [String: MovieFrames] = [:]
     var missingImages: Set<String> = []
     var layouts: [TextLayoutInput: TextLayout] = [:]
-    var atlases: [String: SpriteAtlas] = [:]
+    var atlases: [SpriteAtlas.CacheKey: SpriteAtlas] = [:]
     public var draft = false
     public var only: Set<String>?
 

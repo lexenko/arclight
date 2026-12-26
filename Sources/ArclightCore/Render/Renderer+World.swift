@@ -157,8 +157,4 @@ extension Renderer {
         if let texture { enc.setFragmentTexture(texture, index: 0) }
         enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: quads.count)
     }
-
-    func compactKey(_ o: [String: JSONValue]) -> String {
-        o.keys.sorted().map { "\($0)=\(o[$0]!.string ?? "\(o[$0]!)")" }.joined(separator: ",")
-    }
 }

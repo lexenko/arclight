@@ -78,4 +78,17 @@ import simd
         }
         #expect(try render(["size": []], ["center": []]) == render([:], [:]))
     }
+
+    @Test func extremeDimensionsAndVariantsAvoidIntegerOverflow() throws {
+        #expect(batch(["cols": .number(.greatestFiniteMagnitude)]) == nil)
+        #expect(batch(["rows": 100000, "cols": 100000]) == nil)
+        #expect(batch(["layout": "scatter", "count": .number(.infinity)]) == nil)
+        #expect(batch(["layout": "ring", "count": .number(1e100)]) == nil)
+        let fields: [String: JSONValue] = [
+            "items": [["shape": "rect"], ["shape": "ellipse"]], "cols": 1, "rows": 1,
+            "instance": ["variant": .number(.greatestFiniteMagnitude)],
+        ]
+        let b = try #require(batch(fields))
+        #expect(b.instances.first?.variant == 1)
+    }
 }

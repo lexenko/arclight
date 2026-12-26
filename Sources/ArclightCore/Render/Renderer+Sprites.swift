@@ -78,25 +78,13 @@ extension Renderer {
         let nearest = max(batch.depths.lazy.filter { $0 > cam.near }.min() ?? 1000, cam.near)
         let px = maxH * maxScale * batch.unitScale * cam.focalPx / nearest * Float(scale)
         let R = SpriteAtlas.rasterHeight(for: px)
-        let images = items.compactMap { $0["src"]?.string }.map {
-            SymbolRasterCache.fileDate(AssetPath.url($0, assets: assets))
+        let key = SpriteAtlas.CacheKey(items: items, height: R, assets: assets)
+        if let key, let cached = atlases[key] { return cached }
+        let atlas = SpriteAtlas.build(items: items, rasterHeight: R, device: device, queue: queue, assets: assets)
+        if let key, let atlas {
+            if atlases.count > 32 { atlases.removeAll() }
+            atlases[key] = atlas
         }
-        let files = SymbolRasterCache.stamp(project: assets?.deletingLastPathComponent())
-        let content = items.map { compactKey($0) }.joined(separator: ";")
-        let key = "\(R)|\(files)|\(images.joined(separator: ","))|\(content)"
-        if let a = atlases[key] { return a }
-        let a = SpriteAtlas.build(items: items, rasterHeight: R, device: device, queue: queue, assets: assets)
-        if atlases.count > 32 { atlases.removeAll() }
-        atlases[key] = a
-        return a
-    }
-}
-
-extension SpriteAtlas {
-    static func rasterHeight(for projectedPixels: Float) -> Int {
-        let padded = projectedPixels * 1.2
-        if padded >= 1024 { return 1024 }
-        guard padded > 64 else { return 64 }
-        return 1 << Int(ceil(log2(padded)))
+        return atlas
     }
 }
