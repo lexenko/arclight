@@ -13,12 +13,12 @@ extension Renderer {
         scene: Scene, project: Project, assets: URL?, frames: Int, fps: Double, scale: Double = 1
     ) throws -> (first: Double, result: BenchResult) {
         let (cw, ch) = project.size(for: scene)
-        let w = max(1, Int(Double(cw) * scale)), h = max(1, Int(Double(ch) * scale))
+        guard scale.isFinite else { throw RenderError.setup("non-finite benchmark scale") }
+        let (w, h) = Renderer.pixelSize(width: cw, height: ch, scale: scale, rounding: .towardZero)
         let t = try makeTargets(width: w, height: h)
-        let od = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: Renderer.outFormat, width: w, height: h, mipmapped: false)
-        od.usage = [.renderTarget, .shaderRead]; od.storageMode = .private
-        guard let out = device.makeTexture(descriptor: od) else { throw RenderError.readback }
+        guard let out = RenderTargets.texture(device, Renderer.outFormat, width: w, height: h) else {
+            throw RenderError.readback
+        }
         let saved = draft
         draft = true
         defer { draft = saved }

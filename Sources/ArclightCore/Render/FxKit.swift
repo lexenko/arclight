@@ -29,21 +29,11 @@ final class FxKit {
         jfaStep = try jfa("fx_jfa_step_fs")
     }
 
-    private static func texture(
-        _ device: MTLDevice, _ format: MTLPixelFormat, width: Int, height: Int
-    ) -> MTLTexture? {
-        let d = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: format, width: max(width, 1), height: max(height, 1), mipmapped: false)
-        d.usage = [.renderTarget, .shaderRead]
-        d.storageMode = .private
-        return device.makeTexture(descriptor: d)
-    }
-
     func smallPair(device: MTLDevice, width w: Int, height h: Int) -> (MTLTexture, MTLTexture)? {
         let key = SIMD2(w, h)
         if let pair = small[key] { return pair }
-        guard let a = Self.texture(device, Renderer.hdrFormat, width: w, height: h),
-            let b = Self.texture(device, Renderer.hdrFormat, width: w, height: h)
+        guard let a = RenderTargets.texture(device, Renderer.hdrFormat, width: w, height: h),
+            let b = RenderTargets.texture(device, Renderer.hdrFormat, width: w, height: h)
         else { return nil }
         if small.count >= 4 { small.removeAll() }
         small[key] = (a, b)
@@ -92,7 +82,7 @@ final class FxKit {
                 return match.targets
             }
             let result = try Targets(width: width, height: height) { format in
-                FxKit.texture(device, format, width: width, height: height)
+                RenderTargets.texture(device, format, width: width, height: height)
             }
             if entries.count >= capacity { entries.removeFirst() }
             entries.append((depth, result))
