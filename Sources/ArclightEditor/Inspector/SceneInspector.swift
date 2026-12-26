@@ -28,6 +28,8 @@ struct SceneInspector: View {
                 return Field(
                     f.name, f.kind, f.doc, label: "Canvas size", default: [.number(Double(w)), .number(Double(h))],
                     animatable: false)
+            case "ambientSky", "ambientGround":
+                return Field(f.name, f.kind, f.doc, label: f.name == "ambientSky" ? "Sky tint" : "Ground tint")
             case "fps":
                 return Field(
                     f.name, f.kind, f.doc, label: "Frame rate", default: .number(doc.project.fps), animatable: false)

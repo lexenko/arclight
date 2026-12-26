@@ -10,7 +10,7 @@ struct TopBar: View {
     @State private var width: CGFloat = 1600
     @State private var leading: CGFloat = TopBar.defaultLeading
     @State private var height: CGFloat = TopBar.defaultHeight
-    private static let defaultHeight: CGFloat = 42
+    private static let defaultHeight: CGFloat = 46
     private static let defaultLeading: CGFloat = 76
     private static let compactLeading: CGFloat = 12
 
@@ -28,7 +28,6 @@ struct TopBar: View {
                 Text("PREVIEW").font(UI.monoSmall).foregroundStyle(UI.accent)
                     .fixedSize().help(preview).accessibilityLabel("Preview build \(preview)")
             }
-            Text("/").foregroundStyle(UI.faint)
             InlineRename(
                 text: doc.project.name, placeholder: "Project name", bold: true, editing: $renamingProject,
                 help: "Project — click to rename"
@@ -38,17 +37,17 @@ struct TopBar: View {
                 own?.title = doc.project.name
             }
             .layoutPriority(1)
-            if thumbnails || doc.isThumbnail {
-                WorkspaceSwitch(doc: doc).fixedSize().layoutPriority(3)
-            }
-            if doc.canOpenSoundStudio {
-                SoundStudioToggle(doc: doc, compact: width < 1070).fixedSize().layoutPriority(3)
-            }
-            if !doc.isEmptyWorkspace {
-                Text("/").foregroundStyle(UI.faint)
+            if !doc.isEmptyWorkspace, density != .compact || !thumbnails {
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(UI.faint).accessibilityHidden(true)
                 SceneNameRename(doc: doc)
             }
-            Spacer(minLength: 12)
+            Spacer(minLength: 6)
+            if doc.canOpenSoundStudio || thumbnails || doc.isThumbnail {
+                WorkspaceSwitch(doc: doc, thumbnails: thumbnails || doc.isThumbnail, compact: density == .compact)
+                    .fixedSize().layoutPriority(3)
+            }
+            Spacer(minLength: 6)
             right.fixedSize().layoutPriority(2)
         }
         .padding(.leading, leading).padding(.trailing, 12).frame(height: height)
@@ -73,7 +72,6 @@ struct TopBar: View {
 
     private var right: some View {
         HStack(spacing: 8) {
-            if !doc.viewerOnly { PanelToggles(doc: doc) }
             ProblemsButton(doc: doc)
             if let b = doc.busy {
                 let exporting = doc.exportJob.running
@@ -82,7 +80,9 @@ struct TopBar: View {
                 } label: {
                     HStack(spacing: 5) {
                         ProgressView().controlSize(.small).scaleEffect(0.7)
-                        if density == .full { Text(b).font(UI.small).foregroundStyle(UI.dim).lineLimit(1) }
+                        if density == .full {
+                            Text(b).font(UI.small).foregroundStyle(UI.dim).lineLimit(1).frame(maxWidth: 120)
+                        }
                     }
                     .padding(.horizontal, exporting ? 6 : 0).frame(height: 22)
                     .background(Capsule().fill(exporting ? UI.raised : .clear))
@@ -101,6 +101,10 @@ struct TopBar: View {
             if Pref.scriptEnabled { ProjectScriptButton(doc: doc, compact: density == .compact) }
             if !doc.isThumbnail {
                 CanvasMenu(doc: doc, showFPS: density > .compact)
+            }
+            if !doc.viewerOnly { PanelToggles(doc: doc) }
+            if Pref.panelEnabled {
+                AILauncher(doc: doc, compact: width < 1180 && thumbnails)
             }
             IconButton(symbol: "keyboard", help: "Keyboard shortcuts (⌘?)") {
                 NotificationCenter.default.post(name: .showShortcuts, object: doc)
@@ -228,6 +232,12 @@ private struct PanelToggles: View {
     @Preference(Pref.leftVisible) private var leftVisible = true
     @Preference(Pref.timelineVisible) private var timelineVisible = true
     @Preference(Pref.rightVisible) private var rightVisible = true
+    @Preference(Pref.aiPanel) private var chat = false
+    @Preference(Pref.aiFloating) private var floating = false
+
+    private var inspectorShown: Bool {
+        !doc.moment.isPresented && rightVisible && !(Pref.panelEnabled && chat && !floating)
+    }
 
     var body: some View {
         HStack(spacing: 1) {
@@ -245,11 +255,11 @@ private struct PanelToggles: View {
             }
             PanelToggleButton(
                 symbol: "sidebar.trailing",
-                active: rightVisible,
+                active: inspectorShown,
                 help: doc.soundStudio.active
-                    ? (rightVisible ? "Hide Mix Console (⌥⌘I)" : "Show Mix Console (⌥⌘I)")
-                    : (rightVisible ? "Hide properties inspector (⌥⌘I)" : "Show properties inspector (⌥⌘I)")
-            ) { withMotion(Motion.snappy) { rightVisible.toggle() } }
+                    ? (inspectorShown ? "Hide Mix Console (⌥⌘I)" : "Show Mix Console (⌥⌘I)")
+                    : (inspectorShown ? "Hide properties inspector (⌥⌘I)" : "Show properties inspector (⌥⌘I)")
+            ) { doc.toggleInspectorDock() }
         }
         .padding(2)
         .background(RoundedRectangle(cornerRadius: 6).fill(UI.panel))
@@ -268,14 +278,15 @@ private struct PanelToggleButton: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(active ? UI.text : (hover ? UI.label2 : UI.faint))
-                .frame(width: 24, height: 22)
+                .foregroundStyle(active ? UI.text : (hover ? UI.label2 : UI.dim))
+                .frame(width: 26, height: 24)
                 .background(
                     RoundedRectangle(cornerRadius: 4)
                         .fill(hover ? UI.hover : (active ? UI.selected.opacity(0.65) : .clear))
                 )
         }
         .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }.help(help)
+        .accessibilityLabel(help).accessibilityValue(active ? "Shown" : "Hidden")
     }
 }
 
@@ -297,66 +308,81 @@ private struct HomeLogoButton: View {
     }
 }
 
-struct WorkspaceSwitch: View {
+private struct WorkspaceSwitch: View {
     let doc: EditorDocument
+    let thumbnails: Bool
+    let compact: Bool
     @Namespace private var ns
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Workspace.allCases) { ws in
-                let on = (doc.switching ?? doc.workspace) == ws
-                Button {
-                    ClickTrace.fired("workspace \(ws.rawValue)")
-                    doc.switchWorkspace(ws)
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: ws.symbol).font(.system(size: 11))
-                        Text(ws.title).font(.system(size: 12, weight: on ? .semibold : .regular)).lineLimit(1)
-                    }
-                    .tabPill(
-                        selected: on, padding: 8, height: 24, cornerRadius: 6, gap: 1, hitHeight: nil,
-                        id: "workspace", in: ns)
+        let workspace = doc.switching ?? doc.workspace
+        HStack(spacing: 1) {
+            mode("Motion", symbol: "film", active: workspace == .motion && !doc.soundStudio.active, key: "⌘1") {
+                if doc.soundStudio.active { doc.setSoundStudioActive(false) }
+                doc.switchWorkspace(.motion)
+            }
+            if doc.canOpenSoundStudio || doc.isThumbnail {
+                mode("Sound Studio", symbol: "waveform", active: doc.soundStudio.active, key: "⌘3") {
+                    doc.openStudioWorkspace()
                 }
-                .buttonStyle(TracedPlainButtonStyle(name: "workspace \(ws.rawValue)")).cursor(.pointingHand)
-                .help(
-                    ws == .motion
-                        ? "Motion: scenes and the timeline (⌘1)"
-                        : "\(ws.title) — YouTube thumbnails and Shorts covers (⌘2)")
+            }
+            if thumbnails {
+                mode("Thumbnails", symbol: "photo.on.rectangle", active: workspace == .thumbnail, key: "⌘2") {
+                    doc.switchWorkspace(.thumbnail)
+                }
             }
         }
-        .padding(2)
-        .background(RoundedRectangle(cornerRadius: 8).fill(UI.panel))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(UI.border))
+        .padding(3)
+        .background(UI.panel, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(UI.border))
+    }
+
+    private func mode(
+        _ title: String, symbol: String, active: Bool, key: String, action: @escaping () -> Void
+    )
+        -> some View
+    {
+        Button {
+            if !active {
+                ClickTrace.fired("workspace " + title)
+                action()
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: symbol).font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(active ? UI.focus : UI.dim)
+                if !compact || !thumbnails || active {
+                    Text(title).font(UI.small.weight(.medium)).lineLimit(1)
+                }
+            }
+            .tabPill(
+                selected: active, padding: compact ? 8 : 12, height: 26, cornerRadius: 6, gap: 0, hitHeight: 26,
+                id: "workspace", in: ns)
+        }
+        .buttonStyle(.plain).cursor(.pointingHand)
+        .help(title + " (" + key + ")")
+        .accessibilityLabel(title).accessibilityAddTraits(active ? .isSelected : [])
     }
 }
 
-struct SoundStudioToggle: View {
-    let doc: EditorDocument
-    var compact = false
-    @State private var hover = false
-
-    private var active: Bool { doc.soundStudio.active }
-
-    var body: some View {
-        Button {
-            ClickTrace.fired("sound studio toggle")
-            doc.toggleSoundStudio()
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "waveform.badge.magnifyingglass")
-                    .font(.system(size: 11, weight: .medium))
-                if !compact {
-                    Text("Sound Studio")
-                        .font(.system(size: 12, weight: active ? .semibold : .regular))
-                        .lineLimit(1)
-                }
+extension EditorDocument {
+    func toggleInspectorDock() {
+        withMotion(Motion.snappy) {
+            if moment.isPresented || (AIPanelState.isOpen && !Pref.store.bool(forKey: Pref.aiFloating)) {
+                hideMoment()
+                PrefChanges.shared.write(Pref.aiPanel, false)
+                PrefChanges.shared.write(Pref.rightVisible, true)
+            } else {
+                let visible = Pref.store.object(forKey: Pref.rightVisible) as? Bool ?? true
+                PrefChanges.shared.write(Pref.rightVisible, !visible)
             }
-            .outlinedChip(hover: hover, on: active, padding: compact ? 7 : 9, height: 26, cornerRadius: 7)
         }
-        .buttonStyle(.plain).cursor(.pointingHand)
-        .onHover { hover = $0 }
-        .accessibilityLabel("Sound Studio")
-        .accessibilityValue(active ? "On" : "Off")
-        .help(active ? "Exit Sound Studio (⌘3 or ⌘1)" : "Open Sound Studio (⌘3)")
+    }
+
+    func openStudioWorkspace() {
+        // The animated thumbnail switch adopts the scene later. Establish a real
+        // motion target first so the Studio command also works from an artboard.
+        if isThumbnail { setWorkspace(.motion) }
+        if canOpenSoundStudio { setSoundStudioActive(true) }
     }
 }

@@ -9,6 +9,8 @@ struct ChatTextView: NSViewRepresentable {
     var enabled: Bool
     var visible = true
     var replying = false
+    var label = "Chat message"
+    var focusRequest = 0
     var submit: () -> Void
     var escape: () -> Bool
     var files: ([URL]) -> Void
@@ -35,7 +37,10 @@ struct ChatTextView: NSViewRepresentable {
         tv.textContainer?.widthTracksTextView = true
         tv.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
         tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-        tv.font = NSFont.systemFont(ofSize: 12.5)
+        tv.font = NSFont.systemFont(ofSize: 13)
+        tv.setAccessibilityLabel(label)
+        tv.setAccessibilityHelp("Return to send. Shift-Return for a new line.")
+        tv.isEditable = enabled
         tv.drawsBackground = false
         tv.isRichText = false
         tv.importsGraphics = false
@@ -52,31 +57,40 @@ struct ChatTextView: NSViewRepresentable {
         scroll.documentView = tv
         tv.postsFrameChangedNotifications = true
         context.coordinator.observeWidth(tv)
-        context.coordinator.wasVisible = visible
         DispatchQueue.main.async {
-            if visible { tv.window?.makeFirstResponder(tv) }
+            let current = context.coordinator.parent
+            if current.visible, current.enabled { tv.window?.makeFirstResponder(tv) }
             context.coordinator.measure(tv)
         }
         return scroll
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
-        let beginReply = replying && !context.coordinator.parent.replying
+        let previous = context.coordinator.parent
+        let beginReply = replying && !previous.replying
         context.coordinator.parent = self
         guard let tv = scroll.documentView as? ChatNSTextView else { return }
-        if beginReply && visible && enabled { tv.window?.makeFirstResponder(tv) }
+        if previous.label != label { tv.setAccessibilityLabel(label) }
+        if tv.isEditable != enabled { tv.isEditable = enabled }
+        // Background draft updates (including a queued send) must not steal
+        // focus from the timeline, a field in the inspector or a choice.
+        if (beginReply || focusRequest != previous.focusRequest) && visible && enabled {
+            tv.window?.makeFirstResponder(tv)
+        }
         if tv.string != text {
             tv.string = text
-            if visible, enabled, tv.window?.isKeyWindow == true { tv.window?.makeFirstResponder(tv) }
             tv.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
             context.coordinator.measure(tv)
         }
-        if tv.isEditable != enabled { tv.isEditable = enabled }
-        if visible != context.coordinator.wasVisible {
-            context.coordinator.wasVisible = visible
+        if visible != previous.visible || enabled != previous.enabled {
             DispatchQueue.main.async {
                 guard let w = tv.window else { return }
-                if visible { w.makeFirstResponder(tv) } else if w.firstResponder === tv { w.makeFirstResponder(nil) }
+                let current = context.coordinator.parent
+                if current.visible && current.enabled {
+                    w.makeFirstResponder(tv)
+                } else if w.firstResponder === tv {
+                    w.makeFirstResponder(nil)
+                }
             }
         }
     }
@@ -86,7 +100,7 @@ struct ChatTextView: NSViewRepresentable {
         if tv.textColor != c { tv.textColor = c }
         if tv.insertionPointColor != c { tv.insertionPointColor = c }
         tv.typingAttributes[.foregroundColor] = c
-        tv.typingAttributes[.font] = NSFont.systemFont(ofSize: 12.5)
+        tv.typingAttributes[.font] = NSFont.systemFont(ofSize: 13)
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
@@ -95,7 +109,6 @@ struct ChatTextView: NSViewRepresentable {
         init(_ p: ChatTextView) { parent = p }
         private var frameToken: NSObjectProtocol?
         private var lastWidth: CGFloat = 0
-        var wasVisible = true
         deinit {
             if let t = themeToken { NotificationCenter.default.removeObserver(t) }
             if let t = frameToken { NotificationCenter.default.removeObserver(t) }

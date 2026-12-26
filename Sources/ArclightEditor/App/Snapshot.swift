@@ -38,6 +38,13 @@ public enum EditorSnapshot {
         }
         if let tab = o.tab { if ["ai", "activity"].contains(tab) { openAI = true } else { doc.leftTab = tab } }
         applySetup(o.setup, doc: doc, openAI: &openAI, layout: &aiLayout, floating: &aiFloating)
+        if let setup = o.setup,
+            setup.split(separator: ",").contains(where: { $0 == "moment-before" || $0 == "moment-proposed" }),
+            !doc.moment.reviewing
+        {
+            FileHandle.standardError.write(Data("No eligible selection for a Moment preview.\n".utf8))
+            return 1
+        }
         UserDefaults.standard.setVolatileDomain(
             volatile(theme: o.theme, aiOpen: openAI, layout: aiLayout, floating: aiFloating),
             forName: UserDefaults.argumentDomain)
@@ -61,6 +68,13 @@ public enum EditorSnapshot {
                 }
                 return 0
             } catch { return 1 }
+        }
+        if doc.moment.reviewing {
+            let deadline = Date().addingTimeInterval(45)
+            while doc.soundStudio.comparison.preparing, Date() < deadline {
+                Offscreen.pump(0.05) { host.layoutSubtreeIfNeeded() }
+            }
+            guard doc.momentReady else { return 1 }
         }
         let drawing = Offscreen.settledDrawing(host)
 
@@ -158,6 +172,18 @@ public enum EditorSnapshot {
                 doc.switching = ws
             } else if it == "sound-studio" {
                 doc.setSoundStudioActive(true)
+            } else if ["moment", "moment-before", "moment-proposed"].contains(it) {
+                // Use the real in-memory review path. No submission or Apply in snapshot mode.
+                doc.openMoment()
+                if it != "moment" {
+                    let audio = doc.momentScope().kind.isSound
+                    doc.previewMoment(audio ? "gainDB" : "scale", value: audio ? -3 : 112)
+                    if it == "moment-before" { doc.auditionMoment(.a) }
+                }
+            } else if kv.count == 3, kv.first == "passage", let start = Double(kv[1]), let end = Double(kv[2]),
+                start.isFinite, end.isFinite, end > start
+            {
+                doc.setSoundRange(from: start, to: end)
             } else if it == "ai" {
                 openAI = true
             } else if it.hasPrefix("ai:") {

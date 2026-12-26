@@ -108,7 +108,7 @@ enum Offscreen {
         rep.draw(in: NSRect(origin: .zero, size: size))
         if let mtk = find(MTKView.self, in: host), mtk.bounds.width > 4,
             let frame = try? doc.renderer.image(
-                scene: doc.overview?.active ?? doc.scene, project: doc.project, assets: doc.assets,
+                scene: doc.overview?.active ?? doc.momentPicture, project: doc.project, assets: doc.assets,
                 time: doc.overview.map { Double($0.shot.local) / $0.timeline.fps } ?? time,
                 scale: Double(mtk.bounds.width) * 2 / Double(doc.canvasSize.width))
         {

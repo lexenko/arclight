@@ -114,7 +114,7 @@ struct SoundStemOverview: Equatable {
             let rect = CGRect(x: left, y: top, width: max(2, right - left), height: height)
             let outline = Path(roundedRect: rect, cornerRadius: 3)
             ctx.fill(outline, with: .color(tint.opacity(0.13)))
-            ctx.stroke(outline, with: .color(UI.text), lineWidth: 1.5)
+            ctx.stroke(outline, with: .color(UI.focus), lineWidth: 1.5)
         }
         if let status = p.statusText { title += " · " + status }
         let label = ctx.resolve(Text(title).font(UI.small.weight(.semibold)).foregroundColor(UI.text))

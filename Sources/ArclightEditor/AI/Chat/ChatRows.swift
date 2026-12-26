@@ -133,7 +133,7 @@ struct ChatRow: View, Equatable {
         return VStack(alignment: .leading, spacing: 6) {
             ChatTextView(
                 text: $editDraft, height: $editHeight, focused: $editFocused,
-                enabled: true, visible: true,
+                enabled: true, visible: true, label: "Edit previous chat message",
                 submit: commitEdit,
                 escape: {
                     cancelEdit()

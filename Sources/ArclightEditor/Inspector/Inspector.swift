@@ -85,22 +85,19 @@ struct InspectorHeader<Trailing: View>: View {
     @ViewBuilder let trailing: Trailing
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
-                Image(systemName: icon).font(.system(size: 12)).foregroundStyle(UI.dim).frame(width: 16)
-                Text(title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(UI.text).lineLimit(1)
+        HStack(spacing: 8) {
+            Image(systemName: icon).font(.system(size: 13, weight: .medium)).foregroundStyle(UI.focus)
+                .frame(width: 16).helpIfPresent(doc)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(UI.text)
                     .truncationMode(.middle)
-                Text(subtitle).font(UI.small).foregroundStyle(UI.dim).lineLimit(1).fixedSize()
-                Spacer(minLength: 4)
-                trailing.fixedSize()
+                if !subtitle.isEmpty { Text(subtitle).font(UI.small).foregroundStyle(UI.dim) }
             }
-            .frame(height: UI.rowHeight)
-            if !doc.isEmpty {
-                Text(doc).font(UI.small).foregroundStyle(UI.faint).lineLimit(2).truncationMode(.tail)
-                    .fixedSize(horizontal: false, vertical: true).help(doc)
-                    .padding(.leading, 24)
-            }
+            .lineLimit(1).helpIfPresent(doc.isEmpty ? title : title + " · " + doc)
+            Spacer(minLength: 2)
+            trailing.fixedSize()
         }
+        .frame(minHeight: UI.rowHeight)
         .padding(.leading, UI.inset).padding(.trailing, UI.inset).padding(.vertical, 8)
     }
 }

@@ -2,16 +2,64 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
+/// A Shift-drag has identical semantics over a clip, a marker or empty space.
+/// Publish once on release so moving a handle doesn't rebuild the A/B mix.
+enum PassageDrag: Equatable {
+    case select(anchor: Double)
+    case resize(start: Bool, original: SoundTimelineRange)
+
+    static func selection(at x: CGFloat, doc: EditorDocument, map: TimeMap) -> Self {
+        let t = doc.snapTime(map.t(x), tolerance: map.snapTolerance)
+        return .select(anchor: max(0, min(doc.scene.duration, t)))
+    }
+
+    func update(_ g: DragGesture.Value, doc: EditorDocument, map: TimeMap) {
+        guard doc.moment.pinnedPassage == nil else { return }
+        let from: Double
+        switch self {
+        case .select: from = map.t(g.startLocation.x)
+        case .resize(let start, let original): from = start ? original.startSeconds : original.endSeconds
+        }
+        // Use the delta so the edge doesn't jump when grabbed away from its exact frame.
+        let raw = from + Double(g.translation.width / map.pps)
+        let snapped = doc.snapTime(raw, tolerance: map.snapTolerance)
+        let fps = doc.fps
+        let cursor = Int((max(0, min(doc.scene.duration, snapped)) * fps).rounded())
+        let lo: Int, hi: Int
+        switch self {
+        case .select(let anchor):
+            let initial = Int((anchor * fps).rounded())
+            lo = min(initial, cursor)
+            hi = max(initial, cursor)
+        case .resize(true, let original):
+            hi = original.endFrameExclusive
+            lo = min(cursor, hi - 1)
+        case .resize(false, let original):
+            lo = original.startFrame
+            hi = max(cursor, lo + 1)
+        }
+        doc.timelineUI.passageDraft =
+            hi > lo ? SoundTimelineRange(startFrame: lo, endFrameExclusive: hi, fps: fps) : nil
+    }
+
+    static func commit(_ doc: EditorDocument) {
+        guard let draft = doc.timelineUI.passageDraft else { return }
+        doc.setSoundRange(frames: draft.startFrame, endExclusive: draft.endFrameExclusive)
+        doc.timelineUI.passageDraft = nil
+    }
+}
+
 struct Ruler: View {
     let doc: EditorDocument
     let width: CGFloat
     var isSoundStudio = false
 
-    enum Drag: Equatable { case scrub, end, marker(String, Double), work(Double), aiRange(Double) }
+    enum Drag: Equatable { case scrub, end, marker(String, Double), work(Double), passage(PassageDrag) }
     @State var drag: Drag?
     @State private var press = PressTracker()
     private var moved: Bool { press.dragging }
     @State var hoverEnd = false
+    @State var hoverRangeStart: Bool?
     @State var hoverMarker: String?
     @State var renaming: String?
     @State private var renameText = ""
@@ -20,13 +68,17 @@ struct Ruler: View {
 
     var body: some View {
         let map = TimeMap(doc: doc, width: width)
+        let flags = MarkerStyle.flags(doc.scene.markers ?? [], map: map, width: width)
         let d = doc.scene.duration
+        let draft = isSoundStudio ? doc.timelineUI.passageDraft : nil
+        let range = isSoundStudio ? doc.moment.pinnedPassage ?? draft ?? doc.soundStudio.range : nil
         Canvas { ctx, size in
-            drawRuler(ctx, size, map)
+            drawRuler(ctx, size, map, range)
             if let w = doc.workArea { drawWorkArea(ctx, size, map, w) }
-            if isSoundStudio, let r = doc.soundStudio.range { drawAIRange(ctx, size, map, r.closedRange) }
-            drawEnd(ctx, size, map, d)
-            drawMarkers(ctx, size, map)
+            drawEnd(ctx, size, map, d, range)
+            if let range { drawPassage(ctx, size, map, range, drafting: draft != nil) }
+            let readout = draft.map { drawReadout(ctx, size, map, $0) }
+            drawMarkers(ctx, flags, avoiding: readout)
         }
         .frame(width: width, height: TL.rulerH)
         .overlay(TimelineInk.Playhead(clock: doc.clock, map: map, head: true))
@@ -35,40 +87,87 @@ struct Ruler: View {
         .contentShape(Rectangle())
         .onContinuousHover { p in
             if case .active(let pt) = p {
-                let m = markerHit(pt, map)
+                let boundary = handleHit(pt, map)
+                if boundary != hoverRangeStart { hoverRangeStart = boundary }
+                let m = markerHit(pt, flags)
                 if m != hoverMarker { hoverMarker = m }
-                let e = m == nil && endHit(pt, map, d)
+                let e = boundary == nil && m == nil && endHit(pt, map, d)
                 if e != hoverEnd { hoverEnd = e }
             } else {
-                hoverEnd = false; hoverMarker = nil
+                hoverEnd = false; hoverMarker = nil; hoverRangeStart = nil
             }
         }
-        .cursor(hoverMarker != nil ? .openHand : .resizeLeftRight)
+        .cursor(hoverMarker != nil ? .openHand : hoverEnd || hoverRangeStart != nil ? .resizeLeftRight : .pointingHand)
         .help(help(d))
         .timelineContext(at: { point in Optional(point) }) { point, dismiss in
-            menu(markerHit(point, map), dismiss)
+            menu(markerHit(point, flags), dismiss)
         }
         .gesture(
             DragGesture(minimumDistance: 0)
-                .onChanged { g in changed(g, map, d) }
-                .onEnded { _ in ended() })
+                .onChanged { g in changed(g, map, d, flags) }
+                .onEnded { _ in ended() }
+        )
+        .onDisappear { if case .passage = drag { doc.timelineUI.passageDraft = nil } }
+        .accessibilityRepresentation {
+            Slider(
+                value: Binding(
+                    get: { min(doc.time, d) },
+                    set: {
+                        doc.playing = false; doc.time = $0
+                    }),
+                in: 0...d, step: 1 / doc.fps
+            ) { Text("Playhead") }
+            .accessibilityValue(TransportBar.timecode(doc.time))
+            if let range, doc.moment.pinnedPassage == nil {
+                Stepper(
+                    "Passage in",
+                    value: Binding(
+                        get: { range.startFrame },
+                        set: {
+                            doc.setSoundRange(frames: $0, endExclusive: range.endFrameExclusive)
+                        }), in: 0...(range.endFrameExclusive - 1))
+                Stepper(
+                    "Passage out",
+                    value: Binding(
+                        get: { range.endFrameExclusive },
+                        set: {
+                            doc.setSoundRange(frames: range.startFrame, endExclusive: $0)
+                        }), in: (range.startFrame + 1)...max(range.endFrameExclusive, Int((d * doc.fps).rounded())))
+            }
+            ForEach(doc.scene.markers ?? [], id: \.name) { marker in
+                Button(marker.name) {
+                    doc.playing = false; doc.time = doc.clampedTime(marker.t); doc.followPlayhead()
+                }
+                .accessibilityValue(TransportBar.timecode(marker.t))
+            }
+        }
     }
 
-    static let endFont = Font.system(size: 8.5, weight: .bold)
+    static let endFont = Font.system(size: 9.5, weight: .semibold)
 
-    private func markerHit(_ p: CGPoint, _ map: TimeMap) -> String? {
-        guard p.y <= TL.markerBandH + 2 else { return nil }
-        let ms = doc.scene.markers ?? []
-        return ms.filter { p.x >= map.x($0.t) - 4 && p.x <= map.x($0.t) + 40 }
-            .min { abs(map.x($0.t) - p.x) < abs(map.x($1.t) - p.x) }?.name
+    private func handleHit(_ p: CGPoint, _ map: TimeMap) -> Bool? {
+        guard isSoundStudio, doc.moment.pinnedPassage == nil, p.y >= TL.markerBandH, let range = doc.soundStudio.range
+        else { return nil }
+        let a = map.x(range.startSeconds), b = map.x(range.endSeconds)
+        if p.x < (a + b) / 2 { return (a - 11...a + 5).contains(p.x) ? true : nil }
+        return (b - 5...b + 11).contains(p.x) ? false : nil
+    }
+
+    private func markerHit(_ p: CGPoint, _ flags: [MarkerStyle.Flag]) -> String? {
+        guard p.y < TL.markerBandH else { return nil }
+        return flags.last { $0.rect.insetBy(dx: -3, dy: -1).contains(p) }?.marker.name
     }
 
     private func endHit(_ p: CGPoint, _ map: TimeMap, _ d: Double) -> Bool {
         let ex = map.x(d)
-        return p.x >= ex - 4 && p.x <= ex + 30 && p.y > TL.markerBandH - 2
+        guard (0...width).contains(ex) else { return false }
+        let range = isSoundStudio ? doc.moment.pinnedPassage ?? doc.soundStudio.range : nil
+        let tab = endTabX(ex, width: width, map: map, range: range)
+        return (abs(p.x - ex) < 4 || (tab...tab + 30).contains(p.x)) && p.y >= TL.markerBandH
     }
 
     private func help(_ d: Double) -> String {
+        if let start = hoverRangeStart { return start ? "Drag to adjust passage in" : "Drag to adjust passage out" }
         if let m = hoverMarker, let mk = doc.scene.marker(m) {
             return
                 "\(m) at \(fmt((mk.t * 1000).rounded() / 1000))s — drag to move, double-click to rename, right-click for more. Expressions: \(MarkerEdit.expression(m))"
@@ -76,11 +175,18 @@ struct Ruler: View {
         if hoverEnd {
             return "Scene end (\(fmt(d))s) — drag to change the duration; it snaps to keys, markers and the playhead"
         }
+        if doc.moment.pinnedPassage != nil {
+            return "The passage stays fixed during review. Drag to scrub."
+        }
+        if isSoundStudio {
+            return
+                "Drag to scrub · Shift-drag to select a passage · I / O mark its edges · ⌥-drag sets the playback loop"
+        }
         return
             "Click or drag to move the playhead (past END the viewer shows the last frame) · drag END to change the length · ⌥-drag sets the loop work area · M adds a marker"
     }
 
-    private func changed(_ g: DragGesture.Value, _ map: TimeMap, _ d: Double) {
+    private func changed(_ g: DragGesture.Value, _ map: TimeMap, _ d: Double, _ flags: [MarkerStyle.Flag]) {
         let tol = map.snapTolerance
         let t = map.t(g.location.x)
         if drag == nil {
@@ -88,11 +194,14 @@ struct Ruler: View {
             commitRename()
             press.begin()
             let t0 = map.t(g.startLocation.x)
-            if NSEvent.modifierFlags.contains(.option) {
+            let mods = NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags
+            if isSoundStudio && mods.contains(.shift) {
+                drag = .passage(.selection(at: g.startLocation.x, doc: doc, map: map))
+            } else if mods.contains(.option) {
                 drag = .work(doc.snapTime(t0, tolerance: tol))
-            } else if isSoundStudio && NSEvent.modifierFlags.contains(.shift) {
-                drag = .aiRange(max(0, min(d, doc.snapTime(t0, tolerance: tol))))
-            } else if let m = markerHit(g.startLocation, map), let mk = doc.scene.marker(m) {
+            } else if let start = handleHit(g.startLocation, map), let range = doc.soundStudio.range {
+                drag = .passage(.resize(start: start, original: range))
+            } else if let m = markerHit(g.startLocation, flags), let mk = doc.scene.marker(m) {
                 drag = .marker(m, mk.t); doc.beginGesture()
             } else if endHit(g.startLocation, map, d) {
                 drag = .end; doc.beginGesture()
@@ -117,10 +226,8 @@ struct Ruler: View {
             guard moved else { return }
             let b = max(0, doc.snapTime(t, tolerance: tol))
             if abs(b - a) >= 1 / doc.fps { doc.workArea = min(a, b)...max(a, b) }
-        case .aiRange(let a):
-            guard moved else { return }
-            let b = max(0, min(d, doc.snapTime(t, tolerance: tol)))
-            if abs(b - a) >= 1 / doc.fps { doc.setSoundRange(from: a, to: b) }
+        case .passage(let gesture):
+            if moved { gesture.update(g, doc: doc, map: map) }
         }
     }
 
@@ -149,13 +256,8 @@ struct Ruler: View {
                     "Work area \(fmt((w.lowerBound * 100).rounded() / 100))–\(fmt((w.upperBound * 100).rounded() / 100))s"
                 )
             }
-        case .aiRange?:
-            if !wasDrag {
-                doc.clearSoundRange(); doc.flash("AI range cleared")
-            } else if let r = doc.soundStudio.range {
-                doc.flash(
-                    "AI range \(TransportBar.timecode(r.startSeconds))–\(TransportBar.timecode(r.endSeconds))")
-            }
+        case .passage?:
+            PassageDrag.commit(doc)
         default: break
         }
         drag = nil
@@ -190,6 +292,9 @@ struct Ruler: View {
     }
 
     @ViewBuilder private func menu(_ marker: String?, _ dismiss: @escaping () -> Void) -> some View {
+        if isSoundStudio, doc.soundStudio.range != nil {
+            TimelineMomentAction(doc: doc, target: .passage, dismiss: dismiss)
+        }
         if let name = marker, let m = doc.scene.marker(name) {
             PopoverMenuRow(title: "Rename…", symbol: "pencil") {
                 dismiss(); startRename(name)
@@ -225,6 +330,15 @@ struct Ruler: View {
                 dismiss(); doc.removeMarker(name)
             }
         } else {
+            if isSoundStudio, doc.soundStudio.range != nil, doc.moment.pinnedPassage == nil {
+                PopoverMenuRow(title: "Loop passage", symbol: "repeat") {
+                    dismiss(); doc.loopSoundRange()
+                }
+                PopoverMenuRow(title: "Clear passage", symbol: "xmark", trailing: "⌥X") {
+                    dismiss(); doc.clearSoundRange()
+                }
+                PopoverMenuDivider()
+            }
             PopoverMenuRow(title: "Add Marker at Playhead", symbol: "bookmark", trailing: "M") {
                 dismiss(); doc.addMarkerAtPlayhead()
             }

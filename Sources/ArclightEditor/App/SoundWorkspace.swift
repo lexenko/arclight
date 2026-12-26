@@ -28,8 +28,8 @@ struct SoundWorkspace: View {
     let doc: EditorDocument
     let leftVisible: Bool
     let rightVisible: Bool
-    @State private var browserWidth: Double = 258
-    @State private var inspectorWidth: Double = 328
+    @State private var browserWidth: Double = 248
+    @State private var inspectorWidth: Double = 332
     @State private var timelineHeight: Double = 298
     @State private var showSounds = false
     @State private var showMix = false
@@ -39,19 +39,20 @@ struct SoundWorkspace: View {
             let fit = SoundWorkspaceLayout(
                 size: proxy.size, browser: leftVisible ? browserWidth : 0,
                 inspector: rightVisible ? inspectorWidth : 0, timeline: timelineHeight)
+            let inline = fit.browser > 0 && fit.inspector > 0 && proxy.size.width >= 1080
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
                     if fit.browser > 0 {
                         StudioBrowser(doc: doc)
                             .frame(width: fit.browser).clipped()
                         SideResizeHandle(
-                            width: $browserWidth, range: 212...390, growsRight: true, defaultWidth: 258,
+                            width: $browserWidth, range: 212...390, growsRight: true, defaultWidth: 248,
                             fittedWidth: fit.browser)
                     }
                     ViewportView(doc: doc).frame(width: fit.picture).clipped()
                     if fit.inspector > 0 {
                         SideResizeHandle(
-                            width: $inspectorWidth, range: 300...530, growsRight: false, defaultWidth: 328,
+                            width: $inspectorWidth, range: 300...530, growsRight: false, defaultWidth: 332,
                             fittedWidth: fit.inspector)
                         SoundMixConsole(doc: doc).frame(width: fit.inspector).clipped()
                     }
@@ -59,34 +60,39 @@ struct SoundWorkspace: View {
                 .frame(maxHeight: .infinity)
                 .clipped()
                 ResizeHandle(height: Binding(get: { fit.timeline }, set: { timelineHeight = $0 }))
-                HStack(spacing: 8) {
-                    if fit.browser == 0 {
-                        Button("Sounds") { showSounds.toggle() }
-                            .buttonStyle(PillButtonStyle(compact: true))
-                            .fastPopover(isPresented: $showSounds, edge: .top, align: .leading) {
-                                StudioBrowser(doc: doc).frame(width: 270, height: 420)
-                            }
+                if !inline {
+                    HStack(spacing: 8) {
+                        if fit.browser == 0 {
+                            Button("Sounds") { showSounds.toggle() }
+                                .buttonStyle(PillButtonStyle(compact: true))
+                                .fastPopover(isPresented: $showSounds, edge: .top, align: .leading) {
+                                    StudioBrowser(doc: doc).frame(width: 270, height: 420)
+                                }
+                        }
+                        if fit.inspector == 0 {
+                            Button("Inspector") { showMix.toggle() }
+                                .buttonStyle(PillButtonStyle(compact: true))
+                                .fastPopover(isPresented: $showMix, edge: .top, align: .leading) {
+                                    SoundMixConsole(doc: doc).frame(width: 338, height: 470)
+                                }
+                        }
+                        StudioPassageControls(doc: doc)
+                        Spacer(minLength: 4)
+                        if !doc.moment.reviewing {
+                            StudioBeforeAfter(doc: doc, comparison: doc.soundStudio.comparison)
+                        }
                     }
-                    if fit.inspector == 0 {
-                        Button("Inspector") { showMix.toggle() }
-                            .buttonStyle(PillButtonStyle(compact: true))
-                            .fastPopover(isPresented: $showMix, edge: .top, align: .leading) {
-                                SoundMixConsole(doc: doc).frame(width: 338, height: 470)
-                            }
-                    }
-                    StudioPassageControls(doc: doc)
-                    Spacer(minLength: 4)
-                    StudioBeforeAfter(doc: doc, comparison: doc.soundStudio.comparison)
+                    .padding(.horizontal, 12).frame(height: 38)
+                    .background(UI.panel)
+                    Hairline()
                 }
-                .padding(.horizontal, 12).frame(height: 38)
-                .background(UI.panel)
-                .onReceive(NotificationCenter.default.publisher(for: .openStudioLibrary)) { note in
-                    guard (note.object as? EditorDocument) === doc else { return }
-                    doc.soundStudio.browserTab = .library
-                    if fit.browser == 0 { showSounds = true }
-                }
-                Hairline()
-                TimelineView(doc: doc, presentation: .soundStudio).frame(height: fit.timeline)
+                TimelineView(doc: doc, presentation: .soundStudio, passageInTransport: inline).frame(
+                    height: fit.timeline)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .openStudioLibrary)) { note in
+                guard (note.object as? EditorDocument) === doc else { return }
+                doc.soundStudio.browserTab = .library
+                if fit.browser == 0 { showSounds = true }
             }
         }
     }
@@ -96,28 +102,42 @@ extension Notification.Name {
     static let openStudioLibrary = Notification.Name("Arclight.openStudioLibrary")
 }
 
-private struct StudioPassageControls: View {
+struct StudioPassageControls: View {
     let doc: EditorDocument
+    var compact = false
 
     var body: some View {
         HStack(spacing: 6) {
-            ViewThatFits(in: .horizontal) {
-                boundaries(compact: false).fixedSize()
-                boundaries(compact: true).fixedSize()
-            }
-            if let range = doc.soundStudio.range {
-                SoundRangeChip(doc: doc, range: range).fixedSize()
-                ViewThatFits(in: .horizontal) {
-                    Button("Loop selection") { doc.loopSoundRange() }
-                        .buttonStyle(PillButtonStyle(compact: true)).fixedSize()
-                    IconButton(symbol: "repeat", help: "Loop selection") { doc.loopSoundRange() }
-                        .accessibilityLabel("Loop selection")
-                }
-                .help("Set the playback loop to this selection and cue its start")
+            if let pinned = doc.moment.pinnedPassage {
+                Label(
+                    "Review  " + TransportBar.timecode(pinned.startSeconds) + " – "
+                        + TransportBar.timecode(pinned.endSeconds),
+                    systemImage: "lock.fill"
+                )
+                .font(UI.small.weight(.medium)).monospacedDigit().foregroundStyle(UI.focus)
+                .help("This passage stays fixed while reviewing. Close review to edit the marks.")
             } else {
                 ViewThatFits(in: .horizontal) {
-                    Text("Shift-drag the ruler to select a passage").font(UI.small).foregroundStyle(UI.dim).fixedSize()
-                    Color.clear.frame(width: 0)
+                    if !compact { boundaries(compact: false).fixedSize() }
+                    boundaries(compact: true).fixedSize()
+                }
+                if let range = doc.soundStudio.range {
+                    SoundRangeChip(doc: doc, range: range).fixedSize()
+                    ViewThatFits(in: .horizontal) {
+                        if !compact {
+                            Button("Loop passage") { doc.loopSoundRange() }
+                                .buttonStyle(PillButtonStyle(compact: true)).fixedSize()
+                        }
+                        IconButton(symbol: "repeat", help: "Loop passage") { doc.loopSoundRange() }
+                            .accessibilityLabel("Loop passage")
+                    }
+                    .help("Set the playback loop to this selection and cue its start")
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        Text(compact ? "⇧ drag for passage" : "Shift-drag the ruler to select a passage")
+                            .font(UI.small).foregroundStyle(UI.dim).fixedSize()
+                        Color.clear.frame(width: 0)
+                    }
                 }
             }
         }
@@ -134,9 +154,10 @@ private struct StudioPassageControls: View {
     }
 }
 
-private struct StudioBeforeAfter: View {
+struct StudioBeforeAfter: View {
     let doc: EditorDocument
     let comparison: SoundComparisonState
+    var compact = false
     @State private var options = false
 
     var body: some View {
@@ -145,7 +166,7 @@ private struct StudioBeforeAfter: View {
                 if comparison.preparing { ProgressView().controlSize(.mini) }
                 if comparison.active {
                     ViewThatFits(in: .horizontal) {
-                        compareTabs(compact: false)
+                        if !compact { compareTabs(compact: false) }
                         compareTabs(compact: true)
                     }
                 } else {
@@ -172,7 +193,7 @@ private struct StudioBeforeAfter: View {
                 Button {
                     doc.captureSoundBaseline()
                 } label: {
-                    Label("Save A to compare", systemImage: "rectangle.split.2x1")
+                    Label(compact ? "Save A" : "Save A to compare", systemImage: "rectangle.split.2x1")
                 }
                 .buttonStyle(PillButtonStyle(compact: true)).fixedSize()
                 .help(

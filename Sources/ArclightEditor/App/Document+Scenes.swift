@@ -15,6 +15,7 @@ extension EditorDocument {
     }
 
     func switchTo(_ s: Scene) {
+        resetMoment()
         savePending?.cancel(); savePending = nil
         if !s.id.contains("~") { target = .scene(s.id); project = store.project }
         scene = s; syncedScene = s; baseRev = s.rev

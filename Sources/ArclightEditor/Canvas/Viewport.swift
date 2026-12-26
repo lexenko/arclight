@@ -6,7 +6,6 @@ struct ViewportView: View {
     @State private var vp = ViewportState()
     @State private var hint = true
     @State private var dropTarget = false
-    @Preference(Pref.leftVisible) private var leftVisible = true
     @Preference(Pref.rulers) private var rulers = false
     @Preference(Pref.feedThumbnail) private var feedThumbnail = false
 
@@ -16,14 +15,10 @@ struct ViewportView: View {
             .background(UI.bg)
             .overlay { if dropTarget { DropTargetHint().allowsHitTesting(false) } }
             .onDrop(of: [.fileURL], isTargeted: $dropTarget) { providers, location in drop(providers, at: location) }
+            .padding(.top, doc.cinema || doc.isThumbnail ? 0 : 26)
+            .background(UI.bg)
             .overlay(alignment: .top) { topOverlays }
             .overlay(alignment: .bottom) { bottomOverlays }
-            .overlay(alignment: .bottomLeading) {
-                if Pref.panelEnabled && !doc.cinema && (doc.viewerOnly || !leftVisible) {
-                    AILauncher(doc: doc, compact: true).padding(10)
-                        .padding(.leading, rulers ? CanvasRulers.thickness : 0)
-                }
-            }
             .overlay(alignment: .bottomTrailing) {
                 if doc.isThumbnail && feedThumbnail && !doc.cinema && !doc.isEmptyWorkspace {
                     FeedThumbnail(doc: doc).padding(.trailing, 12).padding(.bottom, 60)
@@ -41,7 +36,8 @@ struct ViewportView: View {
 
     private func canvasContent(geo: GeometryProxy) -> some View {
         let cs = doc.canvasSize
-        let pad: CGFloat = doc.cinema ? 0 : (rulers ? 24 + CanvasRulers.thickness : 24)
+        let margin: CGFloat = doc.isThumbnail ? 24 : 16
+        let pad: CGFloat = doc.cinema ? 0 : margin + (rulers ? CanvasRulers.thickness : 0)
         let fit = ViewZoom.fit(canvas: cs, view: geo.size, pad: pad)
         let s = doc.cinema ? fit : (vp.zoom ?? fit)
         let pan = doc.cinema ? .zero : vp.pan
@@ -63,7 +59,7 @@ struct ViewportView: View {
             ZStack {
                 MetalCanvas(
                     doc: doc, pixelSize: MetalCanvas.drawableSize(for: size, playing: doc.playing ? cs : nil))
-                if !doc.cinema {
+                if !doc.cinema && !doc.moment.reviewing && !doc.soundStudio.active {
                     GuidesOverlay(canvas: cs, scale: s, thumbnail: doc.isThumbnail)
                     GizmoOverlay(doc: doc, vp: vp, scale: s)
                     FlashOverlay(doc: doc, scale: s)

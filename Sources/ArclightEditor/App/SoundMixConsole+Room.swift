@@ -39,21 +39,23 @@ struct SharedRoomControls: View {
                         Text(preset.rawValue.capitalized).tag(Optional(preset))
                     }
                 }
-                .labelsHidden().pickerStyle(.menu).controlSize(.small)
+                .labelsHidden().pickerStyle(.menu).controlSize(.regular)
                 .fixedSize()
             }
             .help("Give clips the same natural echo. Adjust each clip’s contribution in Clip controls.")
             if let room = doc.scene.room {
+                let amount = (draft ?? room.effectiveMix).formatted(.percent.precision(.fractionLength(0)))
                 HStack(spacing: 6) {
                     Text("Amount").font(UI.small).foregroundStyle(UI.dim)
                     Slider(
                         value: Binding(
                             get: { draft ?? room.effectiveMix },
                             set: { value in
-                                if draft != nil { draft = value } else { doc.setSharedRoomAmount(value) }
+                                let snapped = (value * 100).rounded() / 100
+                                if draft != nil { draft = snapped } else { doc.setSharedRoomAmount(snapped) }
                             }
                         ),
-                        in: 0...1, step: 0.01,
+                        in: 0...1,
                         onEditingChanged: { editing in
                             // Render the mix once per drag, while keeping keyboard adjustments immediate.
                             if editing {
@@ -66,26 +68,24 @@ struct SharedRoomControls: View {
                     )
                     .controlSize(.small)
                     .accessibilityLabel("Shared room amount")
-                    Text((draft ?? room.effectiveMix).formatted(.percent.precision(.fractionLength(0))))
+                    .accessibilityValue(amount)
+                    Text(amount)
                         .font(UI.monoSmall).foregroundStyle(UI.text)
                         .frame(width: 40, alignment: .trailing)
-                    Button {
+                    IconButton(symbol: "arrow.counterclockwise", help: "Reset to the preset’s original amount") {
                         doc.setSharedRoomAmount(nil)
-                    } label: {
-                        Image(systemName: "arrow.counterclockwise")
                     }
-                    .buttonStyle(.plain).foregroundStyle(UI.dim)
                     .disabled(room.mix == nil)
                     .accessibilityLabel("Reset room amount")
-                    .help("Use the preset’s original amount")
                 }
                 if doc.scene.duration > 180 {
                     Text("Long scenes play without the shared room. Export includes it.")
-                        .font(UI.small).foregroundStyle(UI.warning).fixedSize(horizontal: false, vertical: true)
+                        .font(UI.small).foregroundStyle(UI.isDark ? UI.warning : UI.text)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
-        .padding(UI.inset)
+        .padding(.horizontal, UI.inset).padding(.vertical, 10)
         .onChange(of: doc.scene.id) { _, _ in draft = nil }
         .onChange(of: doc.scene.room) { _, _ in draft = nil }
         .onDisappear { draft = nil }

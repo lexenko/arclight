@@ -9,21 +9,31 @@ struct ChatView: View {
     let chat: ChatController
     @State private var dropping = false
     @State private var pendingJump = 0
+    @State private var composerFocus = 0
+
+    private var needsComposer: Bool {
+        chat.hasCredentials || chat.running || !chat.transcript.items.isEmpty || !chat.draft.isEmpty
+            || !chat.pending.isEmpty || !chat.annotations.isEmpty || !chat.queue.isEmpty
+    }
 
     private func selectionBar(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
         HStack {
             Label(title, systemImage: icon)
                 .lineLimit(1).truncationMode(.middle)
             Spacer()
+            if doc.canDirectMoment {
+                Button("Direct…") { doc.openMoment() }
+                    .buttonStyle(PillButtonStyle(compact: true))
+                    .accessibilityLabel("Direct a Moment")
+                    .help("Review changes to the selection before applying (⇧R)")
+            }
             Button("Add note", action: action).buttonStyle(
                 PillButtonStyle(compact: true))
-            Button {
+            IconButton(symbol: "xmark", help: "Clear selection") {
                 doc.selectedSound = nil
                 doc.selection = nil
-            } label: {
-                Image(systemName: "xmark")
             }
-            .buttonStyle(.plain).help("Clear selection")
+            .accessibilityLabel("Clear selection")
         }.font(UI.small).foregroundStyle(UI.label2).padding(.horizontal, 14).padding(.vertical, 5)
     }
 
@@ -31,7 +41,8 @@ struct ChatView: View {
         VStack(spacing: 0) {
             ChatProgress(chat: chat).animation(UI.fade, value: chat.transcript.plan == nil && chat.activity == nil)
             if chat.transcript.items.isEmpty {
-                ScrollView { ChatEmptyState(chat: chat) }.frame(maxHeight: .infinity, alignment: .top)
+                ScrollView { ChatEmptyState(chat: chat) { composerFocus += 1 } }
+                    .frame(maxHeight: .infinity, alignment: .top)
             } else {
                 ChatMessageList(
                     doc: doc, chat: chat, items: chat.transcript.items, running: chat.running,
@@ -54,7 +65,20 @@ struct ChatView: View {
                     HarnessMenu(selected: chat.kind)
                 }.padding(6)
             }
-            if let id = doc.selectedSound {
+            if doc.soundStudio.active, let range = doc.soundStudio.range {
+                HStack(spacing: 8) {
+                    Label(
+                        TransportBar.timecode(range.startSeconds) + " – " + TransportBar.timecode(range.endSeconds),
+                        systemImage: "selection.pin.in.out"
+                    )
+                    .font(UI.monoSmall).foregroundStyle(UI.label2).lineLimit(1)
+                    Spacer()
+                    Button("Direct…") { doc.openMoment() }.buttonStyle(PillButtonStyle(compact: true))
+                        .help("Review a Foley change to this passage (⇧R)")
+                    IconButton(symbol: "xmark", help: "Clear passage") { doc.clearSoundRange() }
+                }
+                .padding(.horizontal, 14).padding(.vertical, 5)
+            } else if let id = doc.selectedSound {
                 selectionBar(id == EditorDocument.sceneAudioId ? "Scene audio" : id, icon: "waveform") {
                     notes.begin(chat, doc.soundNoteReferences(id))
                 }
@@ -64,7 +88,7 @@ struct ChatView: View {
                 }
             }
             waitingBanner
-            ChatInput(chat: chat)
+            if needsComposer { ChatInput(chat: chat, focusRequest: composerFocus) }
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .environment(\.chatProject, chat.project)
@@ -101,7 +125,8 @@ struct ChatView: View {
             VStack(alignment: .leading, spacing: 4) {
                 ChoiceBanner(
                     choice: choice, replying: chat.replyingToChoice,
-                    toggle: { chat.replyingToChoice.toggle() }, show: { pendingJump += 1 }
+                    toggle: { chat.replyingToChoice.toggle() }, show: { pendingJump += 1 },
+                    canReply: chat.hasCredentials
                 )
                 if chat.replyingToChoice {
                     let count = chat.frameNotes.notes(for: choice).count
@@ -255,6 +280,7 @@ struct ChoiceBanner: View {
     let replying: Bool
     let toggle: () -> Void
     let show: () -> Void
+    var canReply = true
 
     var body: some View {
         ChatBannerLayout(status: status, actions: actions)
@@ -262,8 +288,8 @@ struct ChoiceBanner: View {
 
     private var status: some View {
         HStack(spacing: 6) {
-            Image(systemName: replying ? "arrowshape.turn.up.left.fill" : "hand.raised.fill")
-                .font(.system(size: 10)).foregroundStyle(replying ? UI.ai : UI.warning)
+            Image(systemName: replying ? "arrowshape.turn.up.left.fill" : ChoiceCard.symbol(choice.stage))
+                .font(.system(size: 11)).foregroundStyle(UI.ai)
             Text(choice.stage.label + (replying ? " reply" : " ready"))
                 .font(UI.small.weight(.medium)).foregroundStyle(UI.text)
         }
@@ -272,9 +298,12 @@ struct ChoiceBanner: View {
 
     private var actions: some View {
         HStack(spacing: 6) {
-            Button(replying ? "Cancel reply" : "Reply in chat", action: toggle)
-                .buttonStyle(PillButtonStyle(primary: replying, compact: true))
-                .help(replying ? "Send your next message separately" : "Use your next message to answer this choice")
+            if canReply || replying {
+                Button(replying ? "Cancel reply" : "Reply in chat", action: toggle)
+                    .buttonStyle(PillButtonStyle(primary: replying, compact: true))
+                    .help(
+                        replying ? "Send your next message separately" : "Use your next message to answer this choice")
+            }
             Button("Show", action: show).buttonStyle(PillButtonStyle(compact: true))
                 .accessibilityLabel("Show " + choice.stage.label.lowercased())
                 .help("Scroll to the choice")
@@ -322,7 +351,7 @@ private struct ChatMessageList: View, Equatable {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 16).padding(.vertical, 14)
                     .frame(maxWidth: 760).frame(maxWidth: .infinity)
-                    .frame(minHeight: viewport.size.height, alignment: .bottom)
+                    .frame(minHeight: viewport.size.height, alignment: .top)
                     .background(
                         ChatScrollObserver(controller: scrollCtrl) { atBottom in
                             if pinned != atBottom { pinned = atBottom }

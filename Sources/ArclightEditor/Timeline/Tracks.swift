@@ -2,6 +2,59 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
+struct TimelineMomentAction: View {
+    enum Target { case layer(String), clip(SoundClipKey), passage }
+    let doc: EditorDocument
+    let target: Target
+    let dismiss: () -> Void
+
+    private var label: (detail: String, disabled: Bool) {
+        switch target {
+        case .layer(let id):
+            if doc.isLocked(id) { return ("Unlock the layer first", true) }
+            return ("This layer only", false)
+        case .clip(let key):
+            if key.selectionId == nil { return ("This clip needs a unique ID", true) }
+            return ("This clip only", false)
+        case .passage:
+            return ("Marked passage", false)
+        }
+    }
+
+    var body: some View {
+        if doc.canDirectMoment {
+            let resume = doc.moment.needsAttention
+            PopoverMenuRow(
+                title: resume ? "Return to Moment…" : "Direct a Moment…",
+                detail: resume ? "Continue the existing revision" : label.detail,
+                symbol: resume ? "rectangle.split.2x1" : "wand.and.stars", disabled: !resume && label.disabled
+            ) {
+                dismiss()
+                // An in-flight revision retains its original selection, even
+                // if a context menu was opened on a different layer or clip.
+                guard !doc.moment.needsAttention else { doc.openMoment(); return }
+                switch target {
+                case .layer(let id):
+                    guard doc.scene.node(id) != nil, !doc.isLocked(id) else { return }
+                    doc.multiSelection = []
+                    doc.selection = id
+                    doc.timelineUI.selectedKeys = []
+                    doc.moment.receipt = nil
+                    doc.moment.excluded.remove(id)
+                    doc.openMoment()
+                case .clip(let key):
+                    guard doc.soundRef(key) != nil, key.selectionId != nil else { return }
+                    doc.openMoment(clip: key)
+                case .passage:
+                    guard doc.soundStudio.range != nil else { return }
+                    doc.moment.receipt = nil
+                    doc.openMoment()
+                }
+            }
+        }
+    }
+}
+
 struct Tracks: View {
     let doc: EditorDocument
     let ui: TimelineUIState
@@ -69,12 +122,21 @@ struct Tracks: View {
         .contentShape(Rectangle())
         .onContinuousHover { phase in hover(phase, map: map, d: d) }
         .cursor(hoverCursor)
-        .timelineContext(at: { p -> Set<KeyRef>? in
-            guard case .key(let i, let k) = hit(p, map: map, d: d) else { return [] }
-            let keys = refs(i, k)
-            return keys.isSubset(of: ui.selectedKeys) ? ui.selectedKeys : keys
-        }) { keys, dismiss in
-            KeyMenu(doc: doc, keys: keys, dismiss: dismiss)
+        .timelineContext(at: { p -> (keys: Set<KeyRef>, layer: String?)? in
+            switch hit(p, map: map, d: d) {
+            case .key(let i, let k):
+                let keys = refs(i, k)
+                return (keys.isSubset(of: ui.selectedKeys) ? ui.selectedKeys : keys, nil)
+            case .bar(let i), .edgeIn(let i), .edgeOut(let i):
+                let id = rows[i].node.id
+                return ([], LayerTree.isPinned(id) ? nil : id)
+            case .none: return ([], nil)
+            }
+        }) { item, dismiss in
+            if let id = item.layer {
+                TimelineMomentAction(doc: doc, target: .layer(id), dismiss: dismiss)
+            }
+            KeyMenu(doc: doc, keys: item.keys, dismiss: dismiss)
         }
         .gesture(
             DragGesture(minimumDistance: 0)

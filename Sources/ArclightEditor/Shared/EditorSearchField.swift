@@ -21,10 +21,10 @@ struct EditorSearchField: View {
                     Image(systemName: "xmark.circle.fill").font(.system(size: 11)).foregroundStyle(UI.dim)
                         .frame(width: 20, height: 20).hitArea()
                 }
-                .buttonStyle(.plain).cursor(.pointingHand).help("Clear search (Esc)")
+                .buttonStyle(.plain).cursor(.pointingHand).help("Clear search (Esc)").accessibilityLabel("Clear search")
             }
         }
-        .fieldChrome(border: focused ? UI.label2.opacity(0.6) : UI.fieldBorder)
+        .fieldChrome(border: focused ? UI.focus.opacity(0.85) : UI.fieldBorder)
         .onClick(enabled: !focused) { _ in focused = true }
         .cursor(.iBeam)
         .onAppear { if autofocus { focused = true } }

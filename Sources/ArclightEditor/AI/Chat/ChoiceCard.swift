@@ -39,7 +39,7 @@ struct ChoiceCard: View {
     }
     private var waiting: Bool { answered == nil && chat.transcript.pendingChoice?.id == choice.id }
     private var wide: Bool {
-        isWorld || choice.options.contains { $0.visual.map { !$0.loop && $0.times.count > 1 } ?? false }
+        choice.options.contains { $0.visual.map { !$0.loop && $0.times.count > 1 } ?? false }
             || choice.options.count == 1
     }
 
@@ -64,10 +64,12 @@ struct ChoiceCard: View {
                 if hasLiveVisuals {
                     Button {
                         let index = choice.options.firstIndex { picked.contains($0.id) } ?? 0
+                        sounds.stop()
                         viewing = Preview(option: index, beat: 0)
                     } label: {
-                        Label("View large", systemImage: "arrow.up.left.and.arrow.down.right")
+                        Label(isWorld ? "Compare" : "View large", systemImage: "arrow.up.left.and.arrow.down.right")
                             .font(UI.small.weight(.medium))
+                            .frame(minHeight: 24).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain).foregroundStyle(UI.ai).cursor(.pointingHand)
                     .help("Open the options large and compare them (← → to flip)")
@@ -75,7 +77,7 @@ struct ChoiceCard: View {
             }
             .foregroundStyle(UI.ai)
             Text(choice.question)
-                .font(isBrief ? .system(size: 14, weight: .semibold) : UI.font.weight(.medium))
+                .font(isBrief || isWorld ? .system(size: 14, weight: .semibold) : UI.font.weight(.medium))
                 .lineSpacing(isBrief ? 2 : 0).foregroundStyle(UI.text)
                 .fixedSize(horizontal: false, vertical: true)
             if Self.shouldShowBody(for: choice), let body = choice.body {
@@ -93,14 +95,20 @@ struct ChoiceCard: View {
                         guard let v = option.visual else { return false }
                         return ChoiceVisual.aspect(doc, scene: frames.scene(doc, v.scene)) < 1
                     }
-                let singleColumn = wide || (reviewingLooks && !roomForPair)
+                let singleColumn =
+                    isWorld ? !roomForPair || choice.options.count == 3 : wide || (reviewingLooks && !roomForPair)
                 LazyVGrid(
                     columns: Array(
                         repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: singleColumn ? 1 : 2),
                     spacing: 8
                 ) {
                     ForEach(choice.options) { option in
-                        if let visual = storyboard(option), frames.scene(doc, visual.scene) != nil {
+                        if isWorld {
+                            WorldOptionView(
+                                doc: doc, option: option, frames: frames, sounds: sounds,
+                                selected: picked.contains(option.id), waiting: waiting,
+                                pick: { toggle(option.id) }, inspect: { review(option, beat: $0) })
+                        } else if let visual = storyboard(option), frames.scene(doc, visual.scene) != nil {
                             VStack(alignment: .leading, spacing: 6) {
                                 if choice.options.count == 1 {
                                     Text(option.title).font(UI.font.weight(.medium)).foregroundStyle(UI.text)
@@ -127,9 +135,15 @@ struct ChoiceCard: View {
             if let f = sounds.failed { Text(f).font(UI.small).foregroundStyle(UI.danger) }
             if let answered { summary(answered) } else if waiting { controls }
         }
-        .padding(isBrief ? 13 : 10)
-        .background(RoundedRectangle(cornerRadius: 10).fill(UI.raised))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(waiting ? UI.ai.opacity(0.45) : UI.border))
+        .padding(isWorld ? 0 : (isBrief ? 13 : 10))
+        .background {
+            if !isWorld {
+                RoundedRectangle(cornerRadius: 10).fill(UI.raised)
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(waiting ? UI.ai.opacity(0.45) : UI.border))
+            }
+        }
+        .onChange(of: doc.monitorVolume) { _, volume in sounds.volume = volume }
+        .onChange(of: doc.playing) { _, playing in if playing, sounds.active != nil { sounds.stop() } }
         .onChange(of: choice.answer, initial: true) { _, answer in
             picked = answer?.picked ?? (choice.options.count == 1 ? [choice.options[0].id] : [])
         }
@@ -170,6 +184,7 @@ struct ChoiceCard: View {
 
     private func review(_ option: ChatChoice.Option, beat: Int) {
         guard let index = choice.options.firstIndex(of: option) else { return }
+        sounds.stop()
         viewing = Preview(option: index, beat: beat)
     }
 
@@ -244,18 +259,13 @@ struct ChoiceCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 if showVisual, let v = o.visual {
                     if hasLiveScene {
-                        let feelKey = Self.feelPlaybackKey(for: o.id)
-                        let playing =
-                            isWorld
-                            ? (sounds.active == feelKey && !sounds.preparing)
-                            : (answered == nil || hoveredOption == o.id)
+                        let playing = answered == nil || hoveredOption == o.id
                         ChoiceVisual(
                             doc: doc, frames: frames, visual: v, playing: playing,
-                            width: reviewingLooks && !v.loop ? 640 : 320, inspectText: reviewingLooks,
-                            moodStripCycle: isWorld
+                            width: reviewingLooks && !v.loop ? 640 : 320, inspectText: reviewingLooks
                         )
                         .overlay(alignment: .bottomLeading) {
-                            if !isWorld && v.loop && !playing {
+                            if v.loop && !playing {
                                 HStack(spacing: 3) {
                                     Image(systemName: "play.fill").font(.system(size: 7.5, weight: .bold))
                                     Text("Hover to play").font(.system(size: 9.5, weight: .medium))
@@ -300,9 +310,9 @@ struct ChoiceCard: View {
                         .background(RoundedRectangle(cornerRadius: 4).fill(on ? UI.ai.opacity(0.16) : UI.raised))
                         .fixedSize()
                     Text(o.title)
-                        .font(isWorld ? UI.font.weight(.semibold) : UI.small.weight(.semibold))
+                        .font(UI.small.weight(.semibold))
                         .foregroundStyle(UI.text)
-                        .lineLimit(reviewingLooks || isWorld ? nil : 2)
+                        .lineLimit(reviewingLooks ? nil : 2)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -322,18 +332,14 @@ struct ChoiceCard: View {
                     }
                 }
                 if let n = o.note, !n.isEmpty {
-                    Text(n).font(UI.small).foregroundStyle(isWorld ? UI.label2 : UI.dim)
+                    Text(n).font(UI.small).foregroundStyle(UI.dim)
                         .lineLimit(Self.noteLineLimit(for: choice.stage, reviewingLooks: reviewingLooks))
                         .truncationMode(.tail)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let so = o.sound {
-                    if isWorld {
-                        worldFeelControls(o, sound: so)
-                    } else {
-                        ChoiceSoundButtons(doc: doc, player: sounds, option: o, sound: so) { frames.scene(doc, $0) }
-                    }
+                    ChoiceSoundButtons(doc: doc, player: sounds, option: o, sound: so) { frames.scene(doc, $0) }
                 }
             }
             .padding(8)
@@ -348,43 +354,16 @@ struct ChoiceCard: View {
         .help(waiting ? "Pick \(o.title)" : o.title)
     }
 
-    private func worldFeelControls(_ option: ChatChoice.Option, sound: ChatChoice.Sound) -> some View {
-        let key = Self.feelPlaybackKey(for: option.id)
-        let active = sounds.active == key
-        let preparing = active && sounds.preparing
-        return HStack(spacing: 6) {
-            Button {
-                sounds.toggle(
-                    key, sound: sound, scene: sound.scene.flatMap { frames.scene(doc, $0) }, assets: doc.assets,
-                    world: true)
-            } label: {
-                HStack(spacing: 5) {
-                    if preparing {
-                        ProgressView().controlSize(.mini)
-                    } else {
-                        Image(systemName: active ? "stop.fill" : "play.fill").font(.system(size: 8.5, weight: .bold))
-                    }
-                    Text(active ? (preparing ? "Preparing…" : "Stop") : "Preview world")
-                        .font(UI.small.weight(.semibold))
-                }
-                .padding(.horizontal, 10).padding(.vertical, 4.5)
-                .background(Capsule().fill(active ? UI.ai : UI.ai.opacity(0.18)))
-                .overlay(Capsule().stroke(UI.ai, lineWidth: 1))
-                .foregroundStyle(active ? Color.white : UI.ai)
-            }
-            .buttonStyle(.plain).cursor(.pointingHand)
-            .help("Play this world's sound motif while crossfading its mood frames")
-
-            Spacer(minLength: 0)
-        }
-    }
-
     private var controls: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        let layout =
+            isWorld ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 7))
+        return layout {
             let hint =
                 choice.stage == .storyboard
                 ? "Overall feedback (optional)"
-                : (choice.options.isEmpty ? "What should change? (optional)" : "Add a comment (optional)")
+                : (isWorld
+                    ? "Feedback (optional)"
+                    : choice.options.isEmpty ? "What should change? (optional)" : "Add a comment (optional)")
             TextField("", text: $comment, axis: .vertical)
                 .accessibilityLabel(hint)
                 .overlay(alignment: .leading) {
@@ -394,7 +373,11 @@ struct ChoiceCard: View {
                 }
                 .textFieldStyle(.plain).font(isBrief ? UI.font : UI.small).lineLimit(1...4)
                 .focused($commentFocused)
-                .onSubmit(confirm)
+                .onSubmit {
+                    if !isWorld || !picked.isEmpty || !comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        confirm()
+                    }
+                }
                 .padding(.horizontal, 8).padding(.vertical, 6)
                 .background(RoundedRectangle(cornerRadius: 6).fill(UI.field))
                 .overlay(
@@ -402,9 +385,14 @@ struct ChoiceCard: View {
                         .stroke(commentFocused ? UI.accent.opacity(0.55) : UI.fieldBorder)
                 )
             HStack {
-                Spacer()
-                Button(submission.title, action: confirm).buttonStyle(PillButtonStyle(primary: true))
-                    .disabled(!submission.enabled)
+                if !isWorld { Spacer() }
+                Button(submission.title, action: confirm)
+                    .buttonStyle(PillButtonStyle(primary: !isWorld || !picked.isEmpty || !comment.isEmpty))
+                    .fixedSize()
+                    .disabled(!submission.enabled || (!chat.hasCredentials && !chat.running))
+                    .help(
+                        chat.hasCredentials || chat.running
+                            ? "Send this choice to the AI" : "Connect a provider to send your choice")
             }
         }
     }
@@ -415,7 +403,8 @@ struct ChoiceCard: View {
 
     private func confirm() {
         let action = submission
-        guard waiting, action.enabled else { return }
+        guard waiting, action.enabled, chat.hasCredentials || chat.running else { return }
+        sounds.stop()
         viewing = nil
         chat.answer(choice, picked: picked, comment: action.comment)
     }

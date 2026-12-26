@@ -54,7 +54,7 @@ struct TrackDrawing {
         let selected = doc.selectedIds.contains(r.node.id)
         if selected && r.prop == nil {
             ctx.fill(
-                Path(CGRect(x: 0, y: y, width: size.width, height: TL.rowH)), with: .color(UI.selected.opacity(0.5)))
+                Path(CGRect(x: 0, y: y, width: size.width, height: TL.rowH)), with: .color(UI.focus.opacity(0.08)))
         }
         ctx.fill(
             Path(CGRect(x: 0, y: y + TL.rowH - 1, width: size.width, height: 1)), with: .color(TimelineInk.rowLine))
@@ -69,12 +69,12 @@ struct TrackDrawing {
             if let tint = LayerLabel.color(r.node), !hidden {
                 ctx.fill(shape, with: .color(tint.opacity(selected ? 0.5 : 0.38)))
             }
-            ctx.stroke(shape, with: .color(selected ? UI.accent.opacity(0.8) : TimelineInk.barStroke), lineWidth: 1)
+            ctx.stroke(shape, with: .color(selected ? UI.focus : TimelineInk.barStroke), lineWidth: selected ? 1.5 : 1)
             if selected {
                 for x in [a + 2, b - 4] {
                     ctx.fill(
                         Path(roundedRect: CGRect(x: x, y: y + TL.rowH / 2 - 5, width: 2, height: 10), cornerRadius: 1),
-                        with: .color(UI.accent.opacity(0.6)))
+                        with: .color(UI.focus))
                 }
             }
         }
@@ -92,7 +92,7 @@ struct TrackDrawing {
             let fill: Color =
                 isSel
                 ? TimelineInk.selectedKey
-                : (atHead ? UI.accent : (r.prop == nil ? TimelineInk.key : TimelineInk.propKey))
+                : (atHead || selected ? UI.text : (r.prop == nil ? TimelineInk.key : TimelineInk.propKey))
             ctx.fill(p, with: .color(fill))
             ctx.stroke(p, with: .color(isSel ? UI.text : TimelineInk.keyOutline), lineWidth: 1)
         }

@@ -16,6 +16,13 @@ struct ChatConnectionButton: View {
             case .failed: return UI.danger
             }
         }
+        var symbol: String {
+            switch self {
+            case .checking: return "ellipsis.circle"
+            case .ready: return "checkmark.circle.fill"
+            case .failed: return "exclamationmark.triangle.fill"
+            }
+        }
         var title: String {
             switch self {
             case .checking: return "Checking project tools…"
@@ -30,11 +37,14 @@ struct ChatConnectionButton: View {
             withMotion(Motion.snappy) { open.toggle() }
         } label: {
             HStack(spacing: 4) {
-                Circle().fill(status.color).frame(width: 6, height: 6)
+                Image(systemName: status.symbol).font(.system(size: 10)).foregroundStyle(status.color)
+                    .frame(width: 11)
                 Text("MCP").font(UI.monoSmall)
             }
         }.buttonStyle(PillButtonStyle(compact: true))
             .help("Connection status · " + status.title)
+            .accessibilityLabel("Local project tools")
+            .accessibilityValue(status.title)
             .fastPopover(isPresented: $open, align: .trailing) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Project tools").font(UI.font.weight(.semibold)).foregroundStyle(UI.text)

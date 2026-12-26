@@ -173,7 +173,8 @@ struct AILauncher: View {
     let doc: EditorDocument
     var compact = false
     @ObservedObject private var monitor = AgentMonitor.shared
-    @Preference(Pref.aiPanel) private var open = false
+    @Preference(Pref.aiPanel) private var presented = false
+    private var open: Bool { presented && !doc.moment.isPresented }
     @Preference(Pref.aiFloat) private var layoutRaw = ""
     @Preference(Pref.aiFloating) private var floating = false
     @Preference private var seen: String
@@ -190,34 +191,38 @@ struct AILauncher: View {
             let status = AIStatus.compute(for: doc, agents: Pref.agentsEnabled ? monitor.agents : [], now: ctx.date)
             let busy = status.isBusy || (Pref.chatEnabled && (doc.existingChats?.runningCount ?? 0) > 0)
             let count = open && !collapsed ? 0 : unseen
-            let title = Pref.chatEnabled ? "AI Chat" : "AI Activity"
+            let title = Pref.chatEnabled ? "Chat" : "Activity"
             let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
             Button {
-                withMotion(Motion.snappy) { open.toggle() }
+                withMotion(Motion.snappy) {
+                    presented = !open
+                    doc.hideMoment()
+                }
             } label: {
                 HStack(spacing: 7) {
-                    Image(systemName: Pref.chatEnabled ? "bubble.left" : "waveform.path.ecg")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(open ? UI.accent : UI.label2)
+                    Image(
+                        systemName: Pref.chatEnabled ? (open ? "bubble.left.fill" : "bubble.left") : "waveform.path.ecg"
+                    )
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(open ? UI.focus : UI.label2)
                     if !compact {
-                        Text(title).font(UI.font.weight(.medium)).foregroundStyle(UI.text).lineLimit(1)
-                        Spacer(minLength: 0)
+                        Text(title).font(UI.small.weight(.medium)).foregroundStyle(open ? UI.focus : UI.text).lineLimit(
+                            1)
                     }
                     if count > 0 {
                         Text("\(min(count, 99))").font(UI.monoSmall).foregroundStyle(UI.text)
                             .padding(.horizontal, 4).background(UI.selected, in: RoundedRectangle(cornerRadius: 4))
                     } else if busy || status.kind == .connected {
                         StatusDot(color: busy ? UI.ai : UI.success, pulsing: busy, size: 6)
-                    } else if !compact {
-                        Text("⌥⌘A").font(UI.monoSmall).foregroundStyle(UI.dim)
                     }
                 }
                 .padding(.horizontal, 9).frame(height: 30)
-                .background(open ? UI.selected : hover ? UI.hover : Color.clear, in: shape)
+                .background(open ? UI.focus.opacity(0.15) : hover ? UI.hover : UI.panel, in: shape)
+                .overlay(shape.strokeBorder(open ? UI.focus.opacity(0.4) : UI.border))
                 .contentShape(shape)
             }
             .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }
-            .accessibilityLabel(title)
+            .accessibilityLabel(title).accessibilityAddTraits(open ? .isSelected : [])
             .help((open ? "Close " : "Open ") + title + " (⌥⌘A)" + (status.kind == .none ? "" : "\n" + status.text))
             .animation(UI.fade, value: hover)
         }

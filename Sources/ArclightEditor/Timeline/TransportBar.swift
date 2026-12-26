@@ -5,6 +5,7 @@ import SwiftUI
 struct TransportBar: View {
     let doc: EditorDocument
     var isSoundStudio = false
+    var passageInTransport = false
 
     @AppStorage("timeline.detailedControls") private var detailed = false
     @State private var showAIActions = false
@@ -17,8 +18,8 @@ struct TransportBar: View {
             bar(.compact)
             bar(.tight)
         }
-        .padding(.horizontal, 8).frame(height: 36)
-        .environment(\.barHitHeight, 36)
+        .padding(.horizontal, 8).frame(height: 40)
+        .environment(\.barHitHeight, 40)
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .clipped()
         .onAppear {
@@ -64,12 +65,21 @@ struct TransportBar: View {
                 info(duration: false, frame: false, chips: false)
             }
             Spacer(minLength: 4)
+            if passageInTransport {
+                StudioPassageControls(doc: doc, compact: d == .tight)
+                Spacer(minLength: 4)
+                if !doc.moment.reviewing {
+                    StudioBeforeAfter(doc: doc, comparison: doc.soundStudio.comparison, compact: d == .tight)
+                        .padding(.trailing, 4)
+                }
+            }
+            if doc.canDirectMoment {
+                MomentButton(doc: doc).fixedSize()
+            }
             if isSoundStudio {
-                DirectWithAIButton(doc: doc, isPresented: $showAIActions, compact: d == .tight).fixedSize()
+                StudioChatActions(doc: doc, isPresented: $showAIActions, compact: d != .full).fixedSize()
             }
-            if d != .tight || doc.monitorVolume != 1 || doc.soloSound != nil || doc.soundStudio.soloStem != nil {
-                MonitorButton(doc: doc)
-            }
+            MonitorButton(doc: doc)
             Button {
                 doc.snapping.toggle()
             } label: {
@@ -174,7 +184,7 @@ private struct WorkAreaChip: View {
                 Image(systemName: "xmark").font(.system(size: 7, weight: .bold)).foregroundStyle(
                     hover ? UI.text : UI.dim
                 )
-                .frame(width: 14, height: 16).hitArea()
+                .frame(width: 18, height: 20).hitArea()
             }
             .buttonStyle(.plain).onHover { hover = $0 }.cursor(.pointingHand).help("Clear the work area")
         }
@@ -184,7 +194,7 @@ private struct WorkAreaChip: View {
     }
 }
 
-private struct PlayheadText: View {
+struct PlayheadText: View {
     let clock: PlayClock
     let text: (Double) -> String
     var body: some View { Text(text(clock.time)).monospacedDigit() }
@@ -243,7 +253,7 @@ struct SoundRangeChip: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain).cursor(.pointingHand)
-            .help("AI range (f\(range.startFrame)–f\(range.endFrameExclusive)) · click to edit or loop")
+            .help("Passage (f\(range.startFrame)–f\(range.endFrameExclusive)) · click to edit or loop")
             .fastPopover(isPresented: $editing, edge: .top, align: .trailing) {
                 SoundRangeEditor(doc: doc, range: range) { editing = false }
             }
@@ -251,12 +261,13 @@ struct SoundRangeChip: View {
             Button {
                 doc.clearSoundRange()
             } label: {
-                Image(systemName: "xmark").font(.system(size: 7.5, weight: .bold))
+                Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
                     .foregroundStyle(hoverClear ? UI.text : UI.dim)
-                    .frame(width: 14, height: 16).hitArea()
+                    .frame(width: 18, height: 20).hitArea()
             }
             .buttonStyle(.plain).onHover { hoverClear = $0 }.cursor(.pointingHand)
-            .help("Clear AI range (⌥X)")
+            .accessibilityLabel("Clear passage")
+            .help("Clear passage (⌥X)")
         }
         .padding(.horizontal, 6).frame(height: 22)
         .background(RoundedRectangle(cornerRadius: 5).fill(UI.ai.opacity(0.12)))
@@ -271,9 +282,25 @@ struct SoundRangeEditor: View {
     @State private var startText = ""
     @State private var endText = ""
 
+    private var bounds: ClosedRange<Double>? {
+        guard let start = Double(startText), let end = Double(endText),
+            start.isFinite, end.isFinite, start >= 0, end > start,
+            end <= max(doc.scene.duration, range.endSeconds) + 0.0005,
+            (end * range.fps).rounded() > (start * range.fps).rounded()
+        else { return nil }
+        return start...end
+    }
+
+    private func submit(loop: Bool) {
+        guard let bounds else { return }
+        doc.setSoundRange(from: bounds.lowerBound, to: bounds.upperBound)
+        if loop { doc.loopSoundRange() }
+        dismiss()
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SmallCapsLabel("AI Sound Range")
+            SmallCapsLabel("Edit passage")
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Start (s)").font(UI.small).foregroundStyle(UI.dim)
@@ -284,22 +311,23 @@ struct SoundRangeEditor: View {
                     FieldBox { TextField("2.00", text: $endText) }
                 }
             }
-            Text("Frames f\(range.startFrame)–f\(range.endFrameExclusive) · \(fmt(range.fps)) fps")
-                .font(UI.monoSmall).foregroundStyle(UI.faint)
+            if let bounds {
+                let f = Int((bounds.lowerBound * range.fps).rounded())
+                let e = Int((bounds.upperBound * range.fps).rounded())
+                Text("f\(f) – f\(e)  ·  \(e - f) frames")
+                    .font(UI.monoSmall).foregroundStyle(UI.label2)
+            } else {
+                Text("Choose at least one frame inside the scene.").font(UI.small).foregroundStyle(UI.warning)
+            }
             HStack {
-                Button("Loop this range") {
-                    doc.loopSoundRange()
-                    dismiss()
-                }
+                Button("Set & loop") { submit(loop: true) }
                 Spacer()
-                Button("Apply") {
-                    if let s = Double(startText), let e = Double(endText), e > s {
-                        doc.setSoundRange(from: s, to: e)
-                    }
-                    dismiss()
-                }
-                .buttonStyle(PillButtonStyle(primary: true, compact: true))
-            }.buttonStyle(PillButtonStyle(compact: true))
+                Button("Set passage") { submit(loop: false) }
+                    .buttonStyle(PillButtonStyle(primary: true, compact: true))
+                    .keyboardShortcut(.defaultAction)
+            }
+            .buttonStyle(PillButtonStyle(compact: true))
+            .disabled(bounds == nil)
         }
         .popoverChrome(width: 240)
         .onAppear {
@@ -309,7 +337,7 @@ struct SoundRangeEditor: View {
     }
 }
 
-struct DirectWithAIButton: View {
+private struct StudioChatActions: View {
     let doc: EditorDocument
     @Binding var isPresented: Bool
     var compact = false
@@ -319,13 +347,14 @@ struct DirectWithAIButton: View {
             isPresented.toggle()
         } label: {
             if compact {
-                Image(systemName: "sparkles").font(.system(size: 11, weight: .semibold))
+                Image(systemName: "bubble.left").font(.system(size: 12, weight: .medium))
             } else {
-                Label("Direct with AI", systemImage: "sparkles").font(.system(size: 11.5, weight: .medium))
+                Label("Chat actions", systemImage: "bubble.left").font(UI.small.weight(.medium))
             }
         }
-        .buttonStyle(PillButtonStyle(primary: true, compact: true))
-        .help("Direct audio with AI at the selected range or playhead (⇧R)")
+        .buttonStyle(PillButtonStyle(compact: true))
+        .accessibilityLabel("Chat actions")
+        .help("Draft a broader sound request in Chat. Direct a Moment keeps other tracks locked.")
         .fastPopover(isPresented: $isPresented, edge: .top, align: .trailing) {
             TimelinePanel {
                 SoundAIActionMenu(doc: doc, target: doc.makeSoundTimelineTarget()) {

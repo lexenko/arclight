@@ -18,7 +18,13 @@ struct SoundMixConsole: View {
             }
             .padding(7)
             Hairline()
-            if studio.comparison.active && studio.comparison.side == .a && studio.inspectorTab != .direction {
+            if studio.comparison.active && studio.inspectorTab != .direction && studio.comparison.candidateScene != nil
+            {
+                Label("Hearing \(doc.studioComparisonTitle) · editing live mix", systemImage: "headphones")
+                    .font(UI.small).foregroundStyle(UI.label2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, UI.inset).padding(.vertical, 8).background(UI.raised)
+            } else if studio.comparison.active && studio.comparison.side == .a && studio.inspectorTab != .direction {
                 HStack {
                     Text("Hearing A · editing B").font(UI.small).foregroundStyle(UI.label2)
                     Spacer()
@@ -51,23 +57,27 @@ struct SoundMixConsole: View {
             SoundOutputMeter(
                 meter: doc.soundStudio.meter, preparingMix: doc.preparingAudio || doc.soundStudio.comparison.preparing)
             Hairline()
-            VStack(spacing: 6) {
+            VStack(spacing: 3) {
                 HStack {
-                    SmallCapsLabel("Track levels")
-                    Spacer()
+                    Text("STEM LEVELS · dB").font(UI.label).tracking(0.8).foregroundStyle(UI.dim)
+                    Spacer(minLength: 2)
                     if doc.soloSound != nil || doc.soundStudio.soloStem != nil {
-                        Button("Clear solo") { doc.clearAnySolo() }.buttonStyle(PillButtonStyle(compact: true))
+                        Button("Clear solo") { doc.clearAnySolo() }
+                            .buttonStyle(.plain).font(UI.small).foregroundStyle(UI.focus).cursor(.pointingHand)
                     }
                     if doc.scene.stemMix != nil {
-                        Button("Reset mix") { doc.edit(grow: false) { $0.stemMix = nil } }
-                            .buttonStyle(.plain).font(UI.small).foregroundStyle(UI.label2).cursor(.pointingHand)
-                            .help("Restore track levels to 0 dB and unmute all tracks")
+                        Button("Reset") {
+                            doc.edit(grow: false) { $0.stemMix = nil }
+                            doc.flash("Stem levels reset · ⌘Z to undo")
+                        }.buttonStyle(.plain).font(UI.small).foregroundStyle(UI.label2).cursor(.pointingHand)
+                            .help("Restore stem levels to 0 dB and unmute all stems")
+                            .accessibilityLabel("Reset stem levels and unmute all stems")
                     }
-                }.frame(height: 22)
+                }.frame(height: 24).padding(.horizontal, 4)
                 ForEach(SoundStemRole.ordered) { role in
                     SoundStemFader(doc: doc, role: role, count: count(role))
                 }
-            }.padding(.horizontal, UI.inset).padding(.vertical, 10)
+            }.padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 8)
             Hairline()
             SharedRoomControls(doc: doc)
             if doc.scene.soundIntensity != nil
@@ -99,16 +109,20 @@ struct SoundStemFader: View {
 
     var body: some View {
         let db = draft ?? SoundStemStyle.dB(fromLinear: mix.effectiveGain)
-        let label = db <= -59.5 ? "−∞" : String(format: "%+.1f", db)
-        HStack(spacing: 6) {
+        let label = db <= -59.5 ? "−∞" : abs(db) < 0.05 ? "0.0" : String(format: "%+.1f", db)
+        let empty = count == 0 && mix.isNeutral && !soloed
+        HStack(spacing: 4) {
             Image(systemName: SoundStemStyle.symbol(for: role))
-                .font(.system(size: 12, weight: .semibold)).foregroundStyle(tint).frame(width: 16)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(role.title).font(UI.small.weight(.medium)).foregroundStyle(UI.text)
-                Text(mix.isMuted ? "Muted" : soloed ? "Solo" : count == 1 ? "1 clip" : "\(count) clips")
-                    .font(UI.monoSmall).foregroundStyle(mix.isMuted ? UI.warning : UI.dim)
-            }.frame(width: 61, alignment: .leading).lineLimit(1).minimumScaleFactor(0.87)
-            if count == 0 && mix.isNeutral && !soloed {
+                .font(.system(size: 12, weight: .semibold)).foregroundStyle(tint).frame(width: 18)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(role.title).font(UI.small.weight(.medium)).foregroundStyle(empty ? UI.dim : UI.text)
+                if !empty {
+                    Text(mix.isMuted ? "Muted" : soloed ? "Solo" : count == 1 ? "1 clip" : "\(count) clips")
+                        .font(.system(size: 11)).monospacedDigit()
+                        .foregroundStyle(mix.isMuted && UI.isDark ? UI.warning : soloed ? UI.focus : UI.dim)
+                }
+            }.frame(width: 63, alignment: .leading).lineLimit(1)
+            if empty {
                 Spacer()
                 Button {
                     doc.importSound(role: role)
@@ -123,9 +137,10 @@ struct SoundStemFader: View {
                     value: Binding(
                         get: { db },
                         set: { value in
-                            if draft != nil { draft = value } else { setLevel(value) }
+                            let snapped = (value * 2).rounded() / 2
+                            if draft != nil { draft = snapped } else { setLevel(snapped) }
                         }
-                    ), in: -60...12, step: 0.5,
+                    ), in: -60...12,
                     onEditingChanged: { dragging in
                         if dragging { draft = db } else if let v = draft { draft = nil; setLevel(v) }
                     }
@@ -133,40 +148,71 @@ struct SoundStemFader: View {
                 .controlSize(.small).tint(tint)
                 .accessibilityLabel("\(role.title) level")
                 .accessibilityValue("\(label) decibels")
+                .accessibilityAdjustableAction { direction in
+                    setLevel(min(12, max(-60, db + (direction == .increment ? 1 : -1))))
+                }
                 .help("Adjust \(role.title) in playback and export")
                 Button {
                     doc.setStemGain(role, gain: nil)
                 } label: {
                     Text(label).font(UI.monoSmall).foregroundStyle(UI.label2)
-                        .frame(width: 40, height: 26).contentShape(Rectangle())
+                        .frame(width: 38, height: 26).contentShape(Rectangle())
                 }.buttonStyle(.plain).cursor(.pointingHand)
                     .help("\(label) dB · click to reset to 0 dB")
                     .accessibilityLabel("Reset \(role.title) level to zero decibels")
-                HStack(spacing: 0) {
-                    IconButton(
-                        symbol: mix.isMuted ? "speaker.slash.fill" : "speaker.wave.2",
-                        help: "Mute or unmute in playback and export", active: mix.isMuted
-                    ) {
-                        doc.toggleStemMute(role)
-                    }
-                    .accessibilityLabel("\(mix.isMuted ? "Unmute" : "Mute") \(role.title)")
-                    .accessibilityValue(mix.isMuted ? "Muted" : "Unmuted")
-                    IconButton(symbol: "headphones", help: "Listen to this track alone during playback", active: soloed)
-                    {
-                        doc.toggleStemSolo(role)
-                    }
-                    .accessibilityLabel("\(soloed ? "Stop soloing" : "Solo") \(role.title)")
-                    .accessibilityAddTraits(soloed ? .isSelected : [])
-                }
+                StudioStemButton(doc: doc, role: role, control: .mute)
+                StudioStemButton(doc: doc, role: role, control: .solo)
             }
-        }.padding(.horizontal, 6).frame(height: 42)
-            .background(RoundedRectangle(cornerRadius: 7).fill(soloed ? tint.opacity(0.13) : UI.raised))
+        }.padding(.horizontal, 5).frame(height: empty ? 31 : 39)
+            .background(RoundedRectangle(cornerRadius: 6).fill(soloed ? tint.opacity(0.12) : empty ? .clear : UI.field))
             .onChange(of: doc.scene.id) { _, _ in draft = nil }
     }
 
     private func setLevel(_ db: Double) {
         let gain = SoundStemStyle.linear(fromDB: db)
         if abs(gain - mix.effectiveGain) > 0.0005 { doc.setStemGain(role, gain: gain) }
+    }
+}
+
+/// Keep mute (saved with the scene) and exclusive solo (monitor only) identical on both surfaces.
+struct StudioStemButton: View {
+    enum Control { case mute, solo }
+    let doc: EditorDocument
+    let role: SoundStemRole
+    let control: Control
+    @State private var hover = false
+
+    var body: some View {
+        let mute = control == .mute
+        let on = mute ? doc.stemMix(role).isMuted : doc.soundStudio.soloStem == role
+        let color = mute ? UI.warning : UI.stemTint(role)
+        let shape = RoundedRectangle(cornerRadius: 5)
+        Button {
+            if mute { doc.toggleStemMute(role) } else { doc.toggleStemSolo(role) }
+        } label: {
+            Group {
+                if on {
+                    Image(systemName: mute ? "speaker.slash.fill" : "headphones").font(UI.small.weight(.semibold))
+                } else {
+                    Text(mute ? "M" : "S").font(UI.monoSmall.weight(.semibold))
+                }
+            }
+            .foregroundStyle(on && UI.isDark ? color : on || hover ? UI.text : UI.label2)
+            .frame(width: 26, height: 26)
+            .background(on ? color.opacity(0.17) : hover ? UI.hover : UI.raised, in: shape)
+            .overlay(shape.strokeBorder(on ? color.opacity(0.6) : hover ? UI.dim : UI.fieldBorder))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }
+        .accessibilityLabel("\(role.title) \(mute ? "mute" : "solo")")
+        .accessibilityValue(on ? "On" : "Off")
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .help(
+            mute
+                ? "\(on ? "Unmute" : "Mute") \(role.title) in playback and export. Individual clip mutes stay unchanged."
+                : on
+                    ? "Clear \(role.title) solo" : "Only monitor \(role.title) during playback. Export stays unchanged."
+        )
     }
 }
 
@@ -197,7 +243,7 @@ struct SoundIntensityPicker: View {
             }
             if !hasTaggedSupport {
                 Text("All clips play at every intensity")
-                    .font(.system(size: 10.5)).foregroundStyle(UI.faint)
+                    .font(.system(size: 11)).foregroundStyle(UI.dim)
             }
         }
         .padding(UI.inset)
@@ -213,71 +259,76 @@ struct SoundOutputMeter: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                SmallCapsLabel("Output")
+                Text("OUTPUT · dBFS").font(UI.label).tracking(0.8).foregroundStyle(UI.dim)
                 Spacer()
                 Text(preparingMix ? "Preparing audio" : meter.status.label)
-                    .font(UI.monoSmall)
-                    .foregroundStyle(meter.status == .muted || meter.clipped ? UI.warning : UI.dim)
+                    .font(UI.small)
+                    .foregroundStyle((meter.status == .muted || meter.clipped) && UI.isDark ? UI.warning : UI.dim)
                 if meter.clipped {
-                    Button("CLIP") { meter.clearClip() }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        .foregroundStyle(UI.onAccent)
-                        .padding(.horizontal, 4).frame(height: 15)
-                        .background(RoundedRectangle(cornerRadius: 3).fill(UI.danger))
+                    Button {
+                        meter.clearClip()
+                    } label: {
+                        Text("CLIP").font(UI.label).foregroundStyle(UI.text)
+                            .padding(.horizontal, 5).frame(height: 22)
+                            .background(UI.danger.opacity(0.27), in: RoundedRectangle(cornerRadius: 4))
+                    }.buttonStyle(.plain)
+                        .accessibilityLabel("Clear peak warning")
                         .help("Peak reached 0 dBFS · click to reset")
                 }
-            }
-            VStack(spacing: 4) {
-                channelBar(label: "L", level: meter.leftDB, peak: meter.peakHoldLeftDB)
-                channelBar(label: "R", level: meter.rightDB, peak: meter.peakHoldRightDB)
-            }
-            HStack {
-                Text("−60").font(.system(size: 8.5, design: .monospaced)).foregroundStyle(UI.faint)
-                Spacer()
-                Text("−24").font(.system(size: 8.5, design: .monospaced)).foregroundStyle(UI.faint)
-                Spacer()
-                Text("−12").font(.system(size: 8.5, design: .monospaced)).foregroundStyle(UI.faint)
-                Spacer()
-                Text("0 dBFS").font(.system(size: 8.5, design: .monospaced)).foregroundStyle(UI.faint)
-            }
-            .padding(.leading, 14)
-        }
-        .padding(UI.inset)
+            }.lineLimit(1).frame(height: 22)
+            channelBar(label: "L", level: meter.leftDB, peak: meter.peakHoldLeftDB)
+            channelBar(label: "R", level: meter.rightDB, peak: meter.peakHoldRightDB)
+            GeometryReader { proxy in
+                ForEach([-60, -48, -36, -24, -12, 0], id: \.self) { tick in
+                    Text(tick == 0 ? "0" : "−\(-tick)").font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(UI.dim)
+                        .position(x: norm(Double(tick)) * proxy.size.width, y: 6)
+                }
+            }.frame(height: 12).padding(.leading, 16).padding(.trailing, 32)
+                .accessibilityHidden(true)
+        }.padding(.horizontal, UI.inset).padding(.top, 4).padding(.bottom, 8)
     }
 
     private func channelBar(label: String, level: Double, peak: Double) -> some View {
         HStack(spacing: 6) {
-            Text(label).font(.system(size: 9.5, weight: .semibold, design: .monospaced)).foregroundStyle(UI.dim)
+            Text(label).font(UI.monoSmall.weight(.medium)).foregroundStyle(UI.label2)
                 .frame(width: 10, alignment: .leading)
             GeometryReader { g in
                 let w = max(1, g.size.width)
                 let fillW = w * norm(level)
                 let holdX = w * norm(peak)
                 ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 2.5).fill(UI.field)
-                    RoundedRectangle(cornerRadius: 2.5)
-                        .fill(
-                            LinearGradient(
-                                colors: [UI.success, UI.success, UI.warning, UI.danger],
-                                startPoint: .leading, endPoint: .trailing)
-                        )
-                        .frame(width: fillW)
+                    RoundedRectangle(cornerRadius: 2).fill(UI.fieldBorder)
+                    // Keep the warning and overload colors fixed at the loud end of the scale.
+                    LinearGradient(
+                        stops: [
+                            .init(color: UI.success, location: 0.75), .init(color: UI.warning, location: 0.90),
+                            .init(color: UI.danger, location: 0.99),
+                        ], startPoint: .leading, endPoint: .trailing
+                    )
+                    .mask(alignment: .leading) { Rectangle().frame(width: fillW) }
+                    ForEach(1...4, id: \.self) { tick in
+                        Rectangle().fill(UI.panel.opacity(0.8)).frame(width: 1)
+                            .offset(x: w * CGFloat(tick) / 5)
+                    }
                     if peak > -58 {
                         Rectangle()
                             .fill(peak >= -0.5 ? UI.danger : UI.text)
                             .frame(width: 2)
                             .offset(x: max(0, min(w - 2, holdX - 1)))
                     }
-                }
+                }.clipShape(RoundedRectangle(cornerRadius: 2))
             }
-            .frame(height: 7)
+            .frame(height: 8)
             Text(level <= -59 ? "−∞" : String(format: "%.0f", level))
-                .font(.system(size: 9.5, design: .monospaced)).foregroundStyle(UI.dim)
+                .font(UI.monoSmall).foregroundStyle(UI.label2)
                 .monospacedDigit().frame(width: 26, alignment: .trailing)
-        }
+        }.frame(height: 11)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(label == "L" ? "Left channel" : "Right channel")
+            .accessibilityValue(level <= -59 ? "Silent" : "\(Int(level.rounded())) decibels")
     }
 }
 

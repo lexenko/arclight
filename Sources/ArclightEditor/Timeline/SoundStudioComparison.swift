@@ -46,7 +46,7 @@ final class SoundStudioComparison {
     /// Pad after mastering so loops, fades and loudness retain their original scene boundary.
     static func renderSide(
         _ scene: Scene, assets: URL, range: ClosedRange<Double>
-    ) -> (audio: Stereo, isWindowPreview: Bool) {
+    ) -> (audio: Stereo, isWindowPreview: Bool, missing: [String]) {
         var result = SoundCompareMix.renderWindow(scene, assets: assets, range: range)
         let start = Int((range.lowerBound * Stereo.rate).rounded())
         let end = Int((range.upperBound * Stereo.rate).rounded())
@@ -56,7 +56,7 @@ final class SoundStudioComparison {
             result.audio.l.append(contentsOf: silence)
             result.audio.r.append(contentsOf: silence)
         }
-        return (result.audio, result.isWindowPreview)
+        return (result.audio, result.isWindowPreview, result.missing)
     }
 
     func prepare() {
@@ -64,6 +64,8 @@ final class SoundStudioComparison {
         let sceneB = doc.soundStudio.comparison.candidateScene ?? doc.scene
         let range = doc.effectiveCompareWindow()
         let assets = doc.assets
+        // A saved manual comparison can resume while the review panel is closing.
+        let reviewing = doc.moment.reviewing && doc.moment.savedComparison != nil
 
         generation += 1
         let token = generation
@@ -81,14 +83,19 @@ final class SoundStudioComparison {
             let match = SoundCompareMix.matchGains(a: resA.audio, b: resB.audio)
 
             let built = Result<(ProjectMix, AVAudioPlayer, ProjectMix, AVAudioPlayer), Error> {
+                if reviewing {
+                    guard resA.missing.isEmpty, resB.missing.isEmpty else { throw MomentError.media }
+                    guard resA.audio.l != resB.audio.l || resA.audio.r != resB.audio.r else {
+                        throw MomentError.noChange
+                    }
+                }
                 let mixA = try ProjectMix(resA.audio, includePeaks: false)
                 let mixB = try ProjectMix(resB.audio, includePeaks: false)
                 let pA = try AVAudioPlayer(contentsOf: mixA.url)
                 let pB = try AVAudioPlayer(contentsOf: mixB.url)
                 pA.isMeteringEnabled = true
                 pB.isMeteringEnabled = true
-                pA.prepareToPlay()
-                pB.prepareToPlay()
+                guard pA.prepareToPlay(), pB.prepareToPlay() else { throw MomentError.preview }
                 return (mixA, pA, mixB, pB)
             }
 
@@ -109,6 +116,7 @@ final class SoundStudioComparison {
                     self.applyVolumes(fade: false)
                     if doc.soundStudio.comparison.active { doc.audioPlayback?.comparisonReady() }
                 case .failure(let error):
+                    if reviewing { doc.playing = false }
                     doc.soundStudio.comparison.error = error.localizedDescription
                 }
             }

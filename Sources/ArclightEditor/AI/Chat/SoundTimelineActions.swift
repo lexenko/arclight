@@ -380,9 +380,12 @@ struct SoundAIActionMenu: View {
         VStack(alignment: .leading, spacing: 2) {
             PopoverMenuSection(
                 range.map {
-                    "Direct with AI · \(TransportBar.timecode($0.startSeconds))–\(TransportBar.timecode($0.endSeconds))"
-                } ?? "Direct with AI · \(TransportBar.timecode(target.momentSeconds)) (f\(target.momentFrame))"
+                    "Chat actions · \(TransportBar.timecode($0.startSeconds))–\(TransportBar.timecode($0.endSeconds))"
+                } ?? "Chat actions · \(TransportBar.timecode(target.momentSeconds)) (f\(target.momentFrame))"
             )
+            Text("Adds a draft to Chat. Use Direct a Moment for locked edits.")
+                .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 8).padding(.bottom, 5)
             ForEach(SoundTimelineAction.allCases) { action in
                 PopoverMenuRow(title: action.title, detail: action.detail, symbol: action.symbol) {
                     var adjusted = target
@@ -394,7 +397,7 @@ struct SoundAIActionMenu: View {
             }
             PopoverMenuDivider()
             PopoverMenuRow(
-                title: "Keep Voice untouched",
+                title: "Ask to preserve voice",
                 symbol: keepVoice ? "checkmark.circle.fill" : "circle",
                 checked: keepVoice
             ) {

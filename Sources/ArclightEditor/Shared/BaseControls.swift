@@ -31,13 +31,16 @@ struct IconButton: View {
             ClickTrace.fired("icon button \(symbol)"); action()
         }) {
             Image(systemName: symbol).font(.system(size: 11, weight: .medium))
-                .foregroundStyle(active ? UI.accent : (hover ? UI.text : UI.dim))
+                .foregroundStyle(active ? UI.focus : (hover ? UI.text : UI.dim))
                 .frame(width: 24, height: 22)
-                .background(RoundedRectangle(cornerRadius: 5).fill(hover || active ? UI.hover : .clear))
+                .background(
+                    RoundedRectangle(cornerRadius: 5).fill(active ? UI.focus.opacity(0.14) : hover ? UI.hover : .clear)
+                )
                 .barHit()
         }
         .buttonStyle(TracedPlainButtonStyle(name: "icon \(symbol)"))
         .helpIfPresent(help)
+        .accessibilityLabel(help.isEmpty ? symbol : help)
         .onHover { hover = $0 }
         .cursor(.pointingHand)
     }
@@ -152,6 +155,7 @@ struct PillButtonStyle: ButtonStyle {
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(primary ? .clear : UI.border, lineWidth: 1))
                 .barHit()
                 .onHover { hover = $0 }
+                .animation(Motion.animation(UI.fade), value: hover)
                 .opacity(!enabled ? 0.45 : (configuration.isPressed ? 0.75 : (primary && hover ? 0.88 : 1)))
                 .onChange(of: configuration.isPressed) { _, on in ClickTrace.pressed("pill button", on) }
                 .cursor(enabled ? .pointingHand : .arrow)

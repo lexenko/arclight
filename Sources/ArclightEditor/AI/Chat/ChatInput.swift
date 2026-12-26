@@ -4,6 +4,7 @@ import SwiftUI
 
 struct ChatInput: View {
     @Bindable var chat: ChatController
+    var focusRequest = 0
     @State private var height: CGFloat = ChatTextView.minHeight
     @State private var focused = false
     @Environment(\.chatVisible) private var visible
@@ -21,7 +22,16 @@ struct ChatInput: View {
                 CommentAttachments(chat: chat).transition(Motion.row)
             }
             if !chat.pending.isEmpty { pendingStrip }
-            composerBox
+            if !chat.hasCredentials && !chat.running && !chat.transcript.items.isEmpty {
+                HStack {
+                    HarnessMenu(selected: chat.kind)
+                    Spacer(minLength: 4)
+                    Button("Connect to send") { ChatSettingsLink.open() }
+                        .buttonStyle(PillButtonStyle(primary: true, compact: true))
+                        .help("Open Chat & AI settings")
+                }
+            }
+            if chat.hasCredentials || chat.running || !chat.draft.isEmpty { composerBox }
         }
         .animation(Motion.animation(UI.snappy), value: chat.annotations.map(\.id))
         .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 12)
@@ -41,7 +51,9 @@ struct ChatInput: View {
         VStack(spacing: 0) {
             ChatTextView(
                 text: $chat.draft, height: $height, focused: $focused, enabled: chat.hasCredentials,
-                visible: visible, replying: chat.replyingToChoice, submit: { chat.send() },
+                visible: visible, replying: chat.replyingToChoice,
+                label: chat.replyingToChoice ? "Reply to choice" : "Chat message", focusRequest: focusRequest,
+                submit: { chat.send() },
                 escape: {
                     guard chat.running else { return false }
                     chat.stop()
@@ -53,9 +65,9 @@ struct ChatInput: View {
             .frame(height: height)
             .overlay(alignment: .topLeading) {
                 if chat.draft.isEmpty {
-                    Text(placeholder).font(UI.font).foregroundStyle(UI.faint)
+                    Text(placeholder).font(UI.font).foregroundStyle(UI.dim)
                         .padding(.leading, ChatTextView.inset.width + 5).padding(.top, ChatTextView.inset.height)
-                        .allowsHitTesting(false)
+                        .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
             composerToolbar
@@ -64,8 +76,8 @@ struct ChatInput: View {
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(UI.field))
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(focused ? UI.accent.opacity(0.55) : UI.fieldBorder, lineWidth: 1)
-                .animation(UI.fade, value: focused)
+                .strokeBorder(focused ? UI.ai : UI.fieldBorder, lineWidth: 1)
+                .animation(Motion.animation(UI.fade), value: focused)
         )
         .shadow(color: .black.opacity(UI.isDark ? 0.16 : 0.05), radius: 4, y: 2)
     }
@@ -78,10 +90,12 @@ struct ChatInput: View {
             Group {
                 IconButton(symbol: "paperclip", help: "Attach images or files (or paste / drop them)") { pickFiles() }
                     .disabled(!chat.hasCredentials)
+                    .accessibilityLabel("Attach files")
                 IconButton(symbol: "camera.viewfinder", help: "Attach the frame the viewer shows now") {
                     chat.attachFrame()
                 }
                 .disabled(!chat.hasCredentials)
+                .accessibilityLabel("Attach current frame")
                 actionButton
             }
             .fixedSize()
@@ -98,6 +112,7 @@ struct ChatInput: View {
                     symbol: "text.line.last.and.arrowtriangle.forward",
                     help: "Queue: sent when the AI finishes (Return)", active: true
                 ) { chat.send() }
+                .accessibilityLabel("Queue message")
             }
             Button {
                 chat.stop()
@@ -110,33 +125,35 @@ struct ChatInput: View {
                     }
                 }
                 .foregroundStyle(UI.text)
-                .frame(width: 26, height: 26)
+                .frame(width: 28, height: 28)
                 .background(Circle().fill(UI.raised))
                 .overlay(Circle().strokeBorder(UI.border, lineWidth: 1))
                 .contentShape(Circle())
             }
             .buttonStyle(.plain).cursor(.pointingHand).disabled(chat.stopping).help("Stop the AI (Esc)")
+            .accessibilityLabel(chat.stopping ? "Stopping response" : "Stop response")
         } else {
             Button {
                 chat.send()
             } label: {
                 Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold))
                     .foregroundStyle(chat.canSend ? UI.onAccent : UI.faint)
-                    .frame(width: 26, height: 26)
+                    .frame(width: 28, height: 28)
                     .background(Circle().fill(chat.canSend ? UI.accent : UI.raised))
                     .contentShape(Circle())
             }
             .buttonStyle(.plain).cursor(.pointingHand).disabled(!chat.canSend).help("Send (Return)")
+            .accessibilityLabel("Send message")
         }
     }
 
     private var placeholder: String {
         guard chat.hasCredentials else { return "Set up your connection in Chat & AI settings" }
-        if chat.running && !chat.waitingForChoice { return "Write the next message — it is sent when the AI finishes…" }
+        if chat.running && !chat.waitingForChoice { return "Queue a follow-up…" }
         if chat.transcript.pendingChoice != nil {
             return chat.replyingToChoice ? "Answer in your own words…" : "Send a separate message…"
         }
-        return "Ask the AI…"
+        return "Describe a scene or an edit…"
     }
 
     private func pickFiles() {

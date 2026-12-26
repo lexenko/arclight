@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ChatEmptyState: View {
     @Bindable var chat: ChatController
+    var focusComposer: () -> Void = {}
     @Preference(Pref.thumbnails) private var thumbnails = false
     @State private var missing: ChatBackendKind?
     static let examples = [
@@ -12,66 +13,80 @@ struct ChatEmptyState: View {
     ]
 
     var body: some View {
-        VStack(spacing: 18) {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(UI.raised)
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(UI.border, lineWidth: 1))
-                .overlay(
-                    Image(systemName: "sparkles").font(.system(size: 18, weight: .medium)).foregroundStyle(UI.ai)
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 7) {
+                Label(
+                    chat.hasCredentials ? "New conversation" : "Connect AI Chat",
+                    systemImage: "bubble.left.and.text.bubble.right"
                 )
-                .frame(width: 44, height: 44)
-            VStack(spacing: 6) {
-                Text("Start a conversation").font(.system(size: 15, weight: .semibold)).foregroundStyle(UI.text)
+                .font(.system(size: 16, weight: .semibold)).foregroundStyle(UI.text)
                 Text(
                     chat.hasCredentials
-                        ? "Ask for a new scene or a change. You can review earlier scene revisions in History."
-                        : "Choose a connection below and configure its model and credentials in Chat & AI settings."
+                        ? "Ask for a scene or a change. Find earlier revisions in History."
+                        : "Choose a provider and finish setup in Chat & AI settings to start a conversation."
                 )
-                .font(UI.small).foregroundStyle(UI.dim).multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 300)
+                .font(UI.font).foregroundStyle(UI.label2).lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
             }
-            HarnessMenu(selected: chat.kind)
-            if missing == chat.kind {
-                Label(
-                    "\(chat.kind.title) wasn’t found. Check the path in Settings → Chat & AI.",
-                    systemImage: "exclamationmark.triangle.fill"
+            VStack(alignment: .leading, spacing: 9) {
+                HStack {
+                    Text("Provider").font(UI.small.weight(.medium)).foregroundStyle(UI.label2)
+                    Spacer(minLength: 6)
+                    HarnessMenu(selected: chat.kind)
+                }
+                if missing == chat.kind {
+                    Label(
+                        "\(chat.kind.title) wasn’t found. Check the path in Settings → Chat & AI.",
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .font(UI.small).foregroundStyle(UI.warning).fixedSize(horizontal: false, vertical: true)
+                }
+                if !chat.hasCredentials || missing == chat.kind {
+                    Button {
+                        ChatSettingsLink.open()
+                    } label: {
+                        Label("Open Chat & AI settings", systemImage: "gearshape")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(PillButtonStyle(primary: true))
+                }
+            }
+            Hairline()
+            VStack(alignment: .leading, spacing: 8) {
+                SmallCapsLabel("New scenes")
+                AnimatedTabs(options: [true, false], selection: $chat.firstCut, fill: true) {
+                    $0 ? "Make it for me" : "Step by step"
+                }
+                Text(
+                    chat.firstCut
+                        ? "Describe the result. Arclight builds a first cut you can play and edit."
+                        : "Review creative choices as you go. Choose when to pause in Chat & AI settings."
                 )
-                .font(UI.small).foregroundStyle(UI.warning).fixedSize(horizontal: false, vertical: true)
+                .font(UI.small).foregroundStyle(UI.label2).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                if chat.firstCut && chat.kind == .codex {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Optional permissions for the first reply").font(UI.small).foregroundStyle(UI.dim)
+                        ThemedCheckbox(
+                            "Import images generated in this chat", isOn: $chat.firstCutPermissions.generatedImages)
+                        ThemedCheckbox(
+                            "Send up to \(ChatController.listeningLimit) audio clips from one scene to Codex",
+                            isOn: $chat.firstCutPermissions.audioReview)
+                    }
+                }
             }
             if chat.hasCredentials {
-                VStack(alignment: .leading, spacing: 8) {
-                    AnimatedTabs(options: [true, false], selection: $chat.firstCut, fill: true) {
-                        $0 ? "Make it for me" : "Step by step"
-                    }
-                    Text(
-                        chat.firstCut
-                            ? "Describe the result. Arclight makes the creative decisions and builds a version you can play and edit."
-                            : "Review the plan, style and timing along the way. Choose when to pause in Chat & AI settings."
-                    )
-                    .font(UI.small).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
-                    if chat.firstCut && chat.kind == .codex {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Optional permissions for the first reply").font(UI.small).foregroundStyle(UI.dim)
-                            ThemedCheckbox(
-                                "Import images generated in this chat", isOn: $chat.firstCutPermissions.generatedImages)
-                            ThemedCheckbox(
-                                "Send up to \(ChatController.listeningLimit) audio clips from one scene to Codex",
-                                isOn: $chat.firstCutPermissions.audioReview)
+                VStack(alignment: .leading, spacing: 7) {
+                    SmallCapsLabel("Try a request")
+                    ForEach(Array(Self.examples.prefix(thumbnails ? 3 : 2).enumerated()), id: \.offset) { i, s in
+                        EmptyPromptCard(symbol: Self.icons[i], prompt: s) {
+                            chat.insert(s)
+                            focusComposer()
                         }
                     }
                 }
-                .frame(maxWidth: 360, alignment: .leading)
-                VStack(spacing: 7) {
-                    ForEach(Array(Self.examples.prefix(thumbnails ? 3 : 2).enumerated()), id: \.offset) { i, s in
-                        EmptyPromptCard(symbol: Self.icons[i], prompt: s) { chat.insert(s) }
-                    }
-                }
-                .frame(maxWidth: 360)
-            } else {
-                Button("Open AI settings") { ChatSettingsLink.open() }.buttonStyle(PillButtonStyle(primary: true))
-                    .cursor(.pointingHand)
             }
         }
+        .frame(maxWidth: 380, alignment: .leading)
         .task(id: chat.kind) { await checkConnection() }
         .onReceive(NotificationCenter.default.publisher(for: .chatSettingsChanged)) { _ in
             Task { await checkConnection() }

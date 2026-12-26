@@ -22,7 +22,15 @@ enum UI {
     static var danger: Color { p.danger }
     static var warning: Color { p.warning }
     static var success: Color { p.success }
-    static var ai: Color { accent }
+    /// Interactive emphasis, distinct from a filled primary button and from stem colors.
+    static var focus: Color {
+        switch AppTheme.current {
+        case .dark: Color(hex: 0xADC2FF)
+        case .light: Color(hex: 0x3556BB)
+        default: accent
+        }
+    }
+    static var ai: Color { focus }
     static var isDark: Bool { p.isDark }
     static var scheme: ColorScheme { p.isDark ? .dark : .light }
 
@@ -39,11 +47,11 @@ enum UI {
         }
     }
 
-    static let font = Font.system(size: 12.5)
-    static let small = Font.system(size: 11.5)
+    static let font = Font.system(size: 13)
+    static let small = Font.system(size: 12)
     static let label = Font.system(size: 10.5, weight: .semibold)
     static let mono = Font.system(size: 12, design: .monospaced)
-    static let monoSmall = Font.system(size: 10.5, design: .monospaced)
+    static let monoSmall = Font.system(size: 11, design: .monospaced)
 
     static let snappy = Animation.spring(response: 0.28, dampingFraction: 0.9)
     static let fade = Animation.easeOut(duration: 0.16)

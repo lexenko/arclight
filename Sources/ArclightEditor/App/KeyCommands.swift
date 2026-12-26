@@ -20,8 +20,9 @@ enum KeyCommands {
     }
 
     private static func route(_ e: NSEvent) -> NSEvent? {
+        guard NSApp.keyWindow?.sheetParent == nil, NSApp.keyWindow?.attachedSheet == nil else { return e }
         if let spaceResult = routeSpaceKey(e) { return spaceResult.passThrough ? e : nil }
-        guard let wc = EditorWindowController.frontmost, NSApp.keyWindow?.attachedSheet == nil else { return e }
+        guard let wc = EditorWindowController.frontmost else { return e }
         let doc = wc.doc
         let mods = e.modifierFlags.intersection([.command, .option, .control, .shift])
         let chars = (e.charactersIgnoringModifiers ?? "").lowercased()
@@ -94,7 +95,7 @@ enum KeyCommands {
             let wc = EditorWindowController.frontmost
         {
             if fr is NSText { NSApp.keyWindow?.makeFirstResponder(nil) }
-            if !wc.doc.isThumbnail { wc.doc.togglePlay() }
+            if !wc.doc.isThumbnail && !e.isARepeat { wc.doc.togglePlay() }
         }
         return (false, ())
     }
@@ -122,6 +123,7 @@ enum KeyCommands {
     ) -> (passThrough: Bool, Void)? {
         if let t = NSApp.keyWindow?.firstResponder as? NSTextView, t.isEditable {
             if e.keyCode == 53 {
+                if (t as? ChatNSTextView)?.owner?.parent.escape() == true { return (false, ()) }
                 NotificationCenter.default.post(name: .escapeInTextField, object: t)
                 NSApp.keyWindow?.makeFirstResponder(nil)
                 return (false, ())
@@ -168,9 +170,11 @@ enum KeyCommands {
             if doc.canOpenSoundStudio {
                 doc.toggleSoundStudio()
             } else if doc.isThumbnail {
-                doc.switchWorkspace(.motion)
-                doc.setSoundStudioActive(true)
+                doc.openStudioWorkspace()
             }
+            return nil
+        case ("b", true) where doc.moment.reviewing:
+            if !e.isARepeat { doc.auditionMoment(doc.moment.side == .a ? .b : .a) }
             return nil
         case ("b", true) where doc.soundStudio.active && doc.soundStudio.comparison.active:
             doc.toggleSoundCompareSide()
@@ -200,6 +204,7 @@ enum KeyCommands {
         case 119: doc.playing = false; doc.time = doc.scene.duration; return nil
         case 51, 117: if !doc.deleteSelectedKeys() { doc.deleteSelection() }; return nil
         case 53:
+            if doc.moment.isPresented { doc.hideMoment(); return nil }
             if AIPanelState.handleEscape(in: NSApp.keyWindow) { return nil }
             if doc.soundStudio.active && doc.soundStudio.comparison.active {
                 doc.endSoundComparison()
@@ -237,8 +242,8 @@ enum KeyCommands {
             } else {
                 doc.clearInOut()
             }
-        case "r" where shift && doc.soundStudio.active:
-            NotificationCenter.default.post(name: .openSoundStudioAIActions, object: doc)
+        case "r" where mods == .shift && doc.canDirectMoment:
+            if !e.isARepeat { doc.openMoment(focus: true) }
         case "d": doc.toggleEnabled()
         case "m" where !shift && !opt: doc.addMarkerAtPlayhead()
         case "n": doc.snapping.toggle(); doc.flash("Snapping \(doc.snapping ? "on" : "off")")

@@ -36,7 +36,7 @@ struct LeftSidebar: View {
                 tabBar(compact: false)
                 tabBar(compact: true)
             }
-            .padding(.horizontal, 7).frame(height: 40)
+            .padding(.horizontal, 7).frame(height: 44)
             Hairline()
             ZStack {
                 page(current)
@@ -78,8 +78,8 @@ struct LeftSidebar: View {
             select(t.id)
         } label: {
             HStack(spacing: 5) {
-                if compact || t.id == "history" { Image(systemName: t.icon).font(.system(size: 11.5)) }
-                if t.id != "history" && (!compact || on) {
+                if compact { Image(systemName: t.icon).font(.system(size: 11.5)) }
+                if !compact || on {
                     Text(t.title).font(.system(size: 12, weight: on ? .semibold : .regular)).lineLimit(1).fixedSize()
                 }
             }
@@ -87,6 +87,7 @@ struct LeftSidebar: View {
                 selected: on, padding: 8, height: 26, cornerRadius: 6, gap: 1, hitHeight: nil,
                 id: compact ? "tab-compact" : "tab", in: tabNS)
         }
+        .accessibilityAddTraits(on ? .isSelected : [])
         .buttonStyle(TracedPlainButtonStyle(name: "tab \(t.id)")).cursor(.pointingHand).help(t.help).accessibilityLabel(
             t.title)
     }

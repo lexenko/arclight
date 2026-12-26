@@ -18,6 +18,13 @@ struct ViewerChrome: View {
         HStack(alignment: .top, spacing: 8) {
             CanvasToolbar(doc: doc, vp: vp, align: align)
             Spacer(minLength: 0)
+            if doc.moment.reviewing {
+                Label(doc.moment.side == .a ? "Before" : "Proposed", systemImage: "rectangle.split.2x1")
+                    .font(UI.small.weight(.medium)).foregroundStyle(doc.moment.side == .b ? UI.focus : UI.label2)
+                    .padding(.horizontal, 6).frame(height: 22)
+                    .modifier(ToolbarPill())
+                Spacer(minLength: 0)
+            }
             ViewerToolbar(doc: doc, style: right)
         }
     }
@@ -45,7 +52,7 @@ private struct CanvasToolbar: View {
             Hairline(vertical: true).frame(height: 16).padding(.horizontal, 3)
             GuidesMenu(doc: doc)
             let n = doc.selectedLayerIds.count
-            if n >= 1 {
+            if n >= 1 && !doc.moment.reviewing && !doc.soundStudio.active {
                 Hairline(vertical: true).frame(height: 16).padding(.horizontal, 3)
                 if align == .inline { AlignButtons(doc: doc, count: n) } else { AlignMenu(doc: doc, count: n) }
             }

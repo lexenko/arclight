@@ -15,6 +15,7 @@ struct LayerRowActions: View {
         let hidden = node.props["visible"] == .value(false)
         let locked = doc.isLockedDirect(id)
         let solo = doc.soloIds.contains(id)
+        TimelineMomentAction(doc: doc, target: .layer(id), dismiss: dismiss)
         if Pref.chatEnabled {
             PopoverMenuRow(title: many ? "Add notes to layers…" : "Add note…", symbol: "bubble.left") {
                 dismiss()

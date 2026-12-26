@@ -11,6 +11,7 @@ extension EditorDocument {
     }
 
     func setSoundStudioActive(_ on: Bool) {
+        if on != soundStudio.active { hideMoment() }
         if on {
             guard !isThumbnail, !isEmptyWorkspace else { return }
             if cinema { cinema = false }
@@ -222,6 +223,7 @@ extension EditorDocument {
 
     /// Solo monitors the current scene. Preserve A and let either comparison button resume it.
     private func leaveComparisonForSolo() {
+        if moment.reviewing { hideMoment() }
         guard soundStudio.comparison.active else { return }
         soundStudio.comparisonController?.stop()
         soundStudio.comparison.active = false
@@ -244,6 +246,7 @@ extension EditorDocument {
     // MARK: - AI Timeline Range (independent of playback loop workArea)
 
     func setSoundRange(from a: Double, to b: Double) {
+        guard moment.pinnedPassage == nil else { return }
         let safeFPS = fps > 0 && fps.isFinite ? fps : 30
         let loSec = max(0, min(scene.duration, min(a, b)))
         let hiSec = max(0, min(scene.duration, max(a, b)))
@@ -256,6 +259,7 @@ extension EditorDocument {
     }
 
     func setSoundRange(frames start: Int, endExclusive: Int) {
+        guard moment.pinnedPassage == nil else { return }
         let safeFPS = fps > 0 && fps.isFinite ? fps : 30
         let maxF = max(1, Int((scene.duration * safeFPS).rounded()))
         let lo = min(max(0, start), maxF - 1)
@@ -266,6 +270,7 @@ extension EditorDocument {
     }
 
     func markSoundRangeBoundary(isStart: Bool) {
+        guard moment.pinnedPassage == nil else { return }
         let safeFPS = fps > 0 && fps.isFinite ? fps : 30
         let maxF = max(1, Int((scene.duration * safeFPS).rounded()))
         let currentF = min(max(0, Int((viewTime * safeFPS).rounded())), maxF)
@@ -292,11 +297,13 @@ extension EditorDocument {
     }
 
     func clearSoundRange() {
+        guard moment.pinnedPassage == nil else { return }
         soundStudio.rangeStartFrame = nil
         soundStudio.rangeEndFrameExclusive = nil
     }
 
     func loopSoundRange() {
+        guard moment.pinnedPassage == nil else { return }
         guard let r = soundStudio.range else { return }
         workArea = r.closedRange
         loopEnabled = true
@@ -309,6 +316,7 @@ extension EditorDocument {
     // MARK: - Matched-Loudness A/B Comparison
 
     func effectiveCompareWindow() -> ClosedRange<Double> {
+        if moment.savedComparison != nil, let window = moment.reviewWindow { return window }
         let dur = max(0.05, scene.duration)
         if let r = soundStudio.range {
             let lo = max(0, min(dur, r.startSeconds))
@@ -334,6 +342,7 @@ extension EditorDocument {
     }
 
     func captureSoundBaseline(label: String = "Snapshot A") {
+        if moment.reviewing { hideMoment() }
         clearAnySolo()
         soundStudio.comparison.baselineScene = scene
         soundStudio.comparison.baselineLabel = label
@@ -362,6 +371,7 @@ extension EditorDocument {
     }
 
     func endSoundComparison() {
+        if moment.reviewing { hideMoment(); return }
         soundStudio.comparisonController?.stop()
         soundStudio.comparison.reset()
     }

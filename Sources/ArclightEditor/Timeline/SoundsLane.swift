@@ -11,26 +11,25 @@ struct SoundsLaneHeader: View {
         let layered = sounds.contains { $0.minimumIntensity == .balanced || $0.minimumIntensity == .full }
         let allMuted = !sounds.isEmpty && sounds.allSatisfy { $0.mute == true }
         let rows = doc.soundRowCount
+        let summary: String = {
+            if missing > 0 { return "\(missing) file\(missing == 1 ? "" : "s") not found" }
+            if rows > 1 && rows == sounds.count { return "\(rows) stacked clips" }
+            return "\(sounds.count) clip\(sounds.count == 1 ? "" : "s")" + (rows > 1 ? " · \(rows) rows" : "")
+        }()
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 IconButton(
-                    symbol: doc.timelineUI.soundsCollapsed ? "chevron.right" : "chevron.down",
-                    help: "Show or hide sound clips"
+                    symbol: doc.motionSoundsCollapsed ? "chevron.right" : "chevron.down",
+                    help: doc.motionSoundsCollapsed ? "Show individual clips" : "Collapse to a single waveform"
                 ) {
-                    doc.timelineUI.soundsCollapsed.toggle()
+                    doc.motionSoundsCollapsed.toggle()
                 }
+                .accessibilityLabel("Sound clips")
+                .accessibilityValue(doc.motionSoundsCollapsed ? "Collapsed" : "Expanded")
                 VStack(alignment: .leading, spacing: 1) {
                     Text(layered ? "Sounds · " + (doc.scene.soundIntensity ?? .full).rawValue.capitalized : "Sounds")
-                        .font(
-                            UI.small
-                        ).foregroundStyle(UI.text).lineLimit(1)
-                    Text(
-                        missing > 0
-                            ? "\(missing) file\(missing == 1 ? "" : "s") not found"
-                            : "\(sounds.count) clip\(sounds.count == 1 ? "" : "s")"
-                                + (rows > 1 ? " · \(rows) rows" : "")
-                    )
-                    .font(UI.monoSmall).foregroundStyle(UI.faint).lineLimit(1)
+                        .font(UI.small.weight(.medium)).foregroundStyle(UI.text).lineLimit(1)
+                    Text(summary).font(UI.monoSmall).foregroundStyle(missing > 0 ? UI.warning : UI.dim).lineLimit(1)
                 }
                 Spacer(minLength: 2)
                 if layered {
@@ -63,8 +62,8 @@ struct SoundsLaneHeader: View {
                 }
             }
             .padding(.leading, 12).padding(.trailing, 6)
-            .frame(height: TL.soundsRowH + (doc.timelineUI.soundsCollapsed ? 4 : 0))
-            if !doc.timelineUI.soundsCollapsed {
+            .frame(height: TL.soundsRowH + (doc.motionSoundsCollapsed ? 4 : 0))
+            if !doc.motionSoundsCollapsed {
                 let grouped = Dictionary(grouping: doc.soundRows(), by: \.row)
                 VStack(spacing: 0) {
                     ForEach(0..<rows, id: \.self) { row in
@@ -163,6 +162,9 @@ struct SoundsLane: View {
         if dragId == nil && !scrubbing {
             press.begin()
             if let r = hit(g.startLocation, items, rows, map), let id = r.id {
+                // Dragging two previously separate clips into an overlap must
+                // not collapse the lane mid-gesture.
+                doc.motionSoundsCollapsed = false
                 dragId = id
                 doc.selection = nil
                 doc.multiSelection = []
@@ -228,7 +230,7 @@ struct SoundsLane: View {
         let muted = ref.mute == true || !doc.scene.includesSound(ref)
         ctx.fill(
             Path(roundedRect: box, cornerRadius: 3),
-            with: .color(picked ? UI.accent.opacity(0.28) : (muted ? UI.field : UI.raised)))
+            with: .color(picked ? UI.focus.opacity(0.20) : (muted ? UI.field : UI.raised)))
         if let peaks, !peaks.isEmpty, c.fileDuration > 0, box.width > 4 {
             var wave = Path()
             let mid = box.midY, half = box.height / 2 - 1
@@ -247,21 +249,16 @@ struct SoundsLane: View {
         }
         ctx.stroke(
             Path(roundedRect: box, cornerRadius: 3),
-            with: .color(picked ? UI.accent : (selected ? UI.text.opacity(0.8) : UI.fieldBorder)),
+            with: .color(picked ? UI.focus : (selected ? UI.text.opacity(0.8) : UI.fieldBorder)),
             lineWidth: picked ? 1.5 : 1)
         if (picked || selected) && box.width >= 28 {
             for x in [box.minX + 2, box.maxX - 4] {
                 ctx.fill(Path(CGRect(x: x, y: box.midY - 5, width: 2, height: 10)), with: .color(UI.text))
             }
         }
-        if box.width > 24 {
-            var ctx = ctx
-            ctx.clip(to: Path(box.insetBy(dx: 3, dy: 1)))
-            ctx.draw(
-                Text(ref.id ?? (ref.src as NSString).lastPathComponent).font(.system(size: 9, weight: .medium))
-                    .foregroundColor(UI.label2),
-                at: CGPoint(x: max(box.minX, 0) + 4, y: box.minY + 6), anchor: .leading)
-        }
+        SoundEnvelopeDrawing.drawTitle(
+            ref.id ?? (ref.src as NSString).lastPathComponent, color: muted ? UI.label2 : UI.text,
+            in: box, viewWidth: width, context: ctx)
     }
 }
 
@@ -352,12 +349,12 @@ struct SoundStemHeaderColumn: View {
             ForEach(layout.rows) { row in
                 SoundStemHeaderRow(doc: doc, row: row)
                     .frame(height: row.height)
-                if row.role != SoundStemRole.ordered.last {
-                    Hairline()
-                }
+                    .overlay(alignment: .top) {
+                        if row.yOffset > 0 { Hairline() }
+                    }
             }
         }
-        .background(UI.raised.opacity(0.45))
+        .background(UI.panel)
     }
 }
 
@@ -365,8 +362,19 @@ struct SoundStemHeaderRow: View {
     let doc: EditorDocument
     let row: SoundStemRow
     @State private var showGainPopover = false
+    @State private var gainHover = false
     @State private var showOverflow = false
     @State private var draftDB: Double?
+
+    private var role: SoundStemRole { row.role }
+    private var tint: Color { SoundStemStyle.tint(for: role) }
+    private var mix: SoundStemMix { doc.stemMix(role) }
+    private var soloed: Bool { doc.soundStudio.soloStem == role }
+
+    private var count: String {
+        if row.expanded && row.pageCount > 1 { return "Page \(row.page + 1)/\(row.pageCount)" }
+        return "\(row.placements.count) \(row.placements.count == 1 ? "clip" : "clips")"
+    }
 
     private var overviewDescription: String {
         var text = "\(row.placements.count) clips · normalized layer peaks"
@@ -379,193 +387,156 @@ struct SoundStemHeaderRow: View {
     }
 
     var body: some View {
-        let role = row.role
-        let mix = doc.stemMix(role)
-        let tint = SoundStemStyle.tint(for: role)
-        let soloed = doc.soundStudio.soloStem == role
         let dimmed = doc.soundStudio.soloStem != nil && !soloed
-        let gainValue = draftDB.map { SoundStemStyle.linear(fromDB: $0) } ?? mix.effectiveGain
-
-        HStack(spacing: 5) {
-            Rectangle()
-                .fill(tint.opacity(mix.isMuted || dimmed ? 0.3 : 0.95))
-                .frame(width: 3)
-                .padding(.vertical, 4)
-
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 4) {
-                    Image(systemName: SoundStemStyle.symbol(for: role))
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(mix.isMuted || dimmed ? UI.faint : tint)
-                        .frame(width: 13)
-                    Text(role.title)
-                        .font(UI.small.weight(.semibold))
-                        .foregroundStyle(mix.isMuted || dimmed ? UI.dim : UI.text)
-                        .lineLimit(1)
-                    if row.hasOverlap || row.expanded {
-                        Button {
-                            if doc.soundStudio.expandedStems.contains(role) {
-                                doc.soundStudio.expandedStems.remove(role)
-                            } else {
-                                doc.soundStudio.slotPageByRole[role] = row.expandedPage(
-                                    for: doc.soundClipKey(forSelection: doc.selectedSound))
-                                doc.soundStudio.expandedStems.insert(role)
-                            }
-                        } label: {
+        HStack(spacing: 4) {
+            Capsule().fill(tint.opacity(mix.isMuted || dimmed ? 0.35 : 1))
+                .frame(width: 3, height: 34).padding(.trailing, 4)
+            VStack(alignment: .leading, spacing: 0) {
+                Button {
+                    doc.soundStudio.focusedStem = role
+                    if row.expanded {
+                        doc.soundStudio.expandedStems.remove(role)
+                    } else if row.hasOverlap {
+                        doc.soundStudio.slotPageByRole[role] = row.expandedPage(
+                            for: doc.soundClipKey(forSelection: doc.selectedSound))
+                        doc.soundStudio.expandedStems.insert(role)
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: SoundStemStyle.symbol(for: role))
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(mix.isMuted || dimmed ? UI.dim : tint).frame(width: 13)
+                        Text(role.title).font(UI.small.weight(.semibold))
+                            .foregroundStyle(mix.isMuted || dimmed ? UI.dim : UI.text)
+                        if row.expanded || row.hasOverlap {
                             Image(systemName: row.expanded ? "chevron.down" : "chevron.right")
-                                .font(.system(size: 8, weight: .bold))
-                                .foregroundStyle(UI.dim)
-                                .frame(width: 14, height: 14)
-                        }
-                        .buttonStyle(.plain).cursor(.pointingHand)
-                        .accessibilityLabel(row.expanded ? "Collapse \(role.title)" : "Expand \(role.title) layers")
-                        .accessibilityValue(overviewDescription)
-                        .help(row.expanded ? "Collapse layers" : "Open individual clips · " + overviewDescription)
-                    }
-                }
-                HStack(spacing: 4) {
-                    Text(
-                        row.placements.isEmpty
-                            ? "Empty"
-                            : row.showsOverview
-                                ? "\(row.placements.count) layers"
-                                : row.expanded && row.pageCount > 1
-                                    ? "Page \(row.page + 1)/\(row.pageCount)"
-                                    : "\(row.placements.count) clip\(row.placements.count == 1 ? "" : "s")"
-                    )
-                    .font(.system(size: 9.5, design: .monospaced))
-                    .foregroundStyle(row.showsOverview ? UI.dim : UI.faint)
-                    .lineLimit(1)
-                    if row.placements.count > 1 {
-                        Button {
-                            showOverflow.toggle()
-                        } label: {
-                            Image(systemName: "list.bullet")
-                                .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(tint)
-                                .padding(.horizontal, 4).frame(height: 14)
-                                .background(RoundedRectangle(cornerRadius: 3).fill(UI.field))
-                                .overlay(RoundedRectangle(cornerRadius: 3).stroke(UI.border, lineWidth: 0.75))
-                        }
-                        .buttonStyle(.plain).cursor(.pointingHand)
-                        .accessibilityLabel("Browse all clips in \(role.title)")
-                        .help("Browse all clips in \(role.title)")
-                        .fastPopover(isPresented: $showOverflow, edge: .trailing, align: .leading) {
-                            TimelinePanel {
-                                SoundStemOverflowPicker(doc: doc, row: row) { showOverflow = false }
-                            }
+                                .font(.system(size: 9, weight: .semibold)).foregroundStyle(UI.label2)
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading).frame(height: 22)
+                    .contentShape(Rectangle())
                 }
-            }
+                .buttonStyle(.plain).cursor(.pointingHand)
+                .accessibilityLabel(
+                    row.expanded
+                        ? "Collapse \(role.title)" : row.hasOverlap ? "Expand \(role.title)" : "Select \(role.title)"
+                )
+                .accessibilityValue(overviewDescription)
+                .help(
+                    row.expanded
+                        ? "Collapse clips"
+                        : row.hasOverlap ? "Show individual clips · " + overviewDescription : "Select \(role.title)")
 
-            Spacer(minLength: 2)
-
-            // Stem Mute button
-            Button {
-                doc.toggleStemMute(role)
-            } label: {
-                Text("M")
-                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                    .foregroundStyle(mix.isMuted ? UI.onAccent : UI.dim)
-                    .frame(width: 20, height: 19)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(mix.isMuted ? UI.warning : UI.field))
-                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(mix.isMuted ? .clear : UI.border, lineWidth: 1))
-            }
-            .buttonStyle(.plain).cursor(.pointingHand)
-            .help(
-                mix.isMuted
-                    ? "Unmute \(role.title) stem (preserves individual clip mutes)"
-                    : "Mute \(role.title) stem in playback and export (preserves individual clip mutes)"
-            )
-            .accessibilityLabel("\(role.title) mute")
-            .accessibilityValue(mix.isMuted ? "Muted" : "Audible")
-
-            // Exclusive Stem Solo button
-            Button {
-                doc.toggleStemSolo(role)
-            } label: {
-                Text("S")
-                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                    .foregroundStyle(soloed ? UI.onAccent : UI.dim)
-                    .frame(width: 20, height: 19)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(soloed ? tint : UI.field))
-                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(soloed ? .clear : UI.border, lineWidth: 1))
-            }
-            .buttonStyle(.plain).cursor(.pointingHand)
-            .help(
-                soloed
-                    ? "Exit \(role.title) solo (monitor only; export unchanged)"
-                    : "Solo \(role.title) stem in monitor (export unchanged)"
-            )
-            .accessibilityLabel("\(role.title) solo")
-            .accessibilityValue(soloed ? "Soloed" : "Off")
-
-            // Gain chip opening quick slider bound to the same stem mix as SoundMixConsole
-            Button {
-                draftDB = SoundStemStyle.dB(fromLinear: mix.effectiveGain)
-                showGainPopover.toggle()
-            } label: {
-                Text(SoundStemStyle.shortDB(gainValue))
-                    .font(.system(size: 9.5, design: .monospaced))
-                    .foregroundStyle(abs(gainValue - 1) > 0.01 ? UI.text : UI.dim)
-                    .frame(width: 42, height: 19)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(UI.field))
-                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(UI.border, lineWidth: 1))
-            }
-            .buttonStyle(.plain).cursor(.pointingHand)
-            .help("\(role.title) stem gain · click to adjust (double-click fader to reset to 0 dB)")
-            .fastPopover(isPresented: $showGainPopover, edge: .trailing, align: .leading) {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Label("\(role.title) stem", systemImage: SoundStemStyle.symbol(for: role))
-                            .font(UI.small.weight(.semibold)).foregroundStyle(tint)
-                        Spacer()
-                        Text(AudioClip.dB(gainValue)).font(UI.monoSmall).foregroundStyle(UI.text)
+                if row.placements.isEmpty {
+                    Button {
+                        doc.importSound(role: role)
+                    } label: {
+                        Label("Import…", systemImage: "plus")
+                            .font(.system(size: 11)).foregroundStyle(UI.label2)
+                            .frame(maxWidth: .infinity, alignment: .leading).frame(height: 20)
+                            .contentShape(Rectangle())
                     }
-                    Slider(
-                        value: Binding(
-                            get: { draftDB ?? SoundStemStyle.dB(fromLinear: mix.effectiveGain) },
-                            set: { v in
-                                let snapped = abs(v) < 0.6 ? 0 : v
-                                draftDB = snapped
-                            }
-                        ),
-                        in: -60...12,
-                        onEditingChanged: { editing in
-                            if editing {
-                                doc.beginGesture()
-                            } else {
-                                if let db = draftDB {
-                                    doc.setStemGain(role, gain: SoundStemStyle.linear(fromDB: db))
-                                }
-                                doc.endGesture()
-                                draftDB = nil
-                            }
+                    .buttonStyle(.plain).cursor(.pointingHand)
+                    .accessibilityLabel("Import audio into \(role.title)")
+                } else {
+                    Button {
+                        showOverflow.toggle()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(count).font(.system(size: 11)).foregroundStyle(UI.label2).monospacedDigit()
+                            Image(systemName: "list.bullet").font(.system(size: 10, weight: .medium)).foregroundStyle(
+                                UI.dim)
                         }
-                    )
-                    .accessibilityLabel("\(role.title) stem gain")
-                    HStack {
-                        Button("0 dB") {
-                            draftDB = nil
-                            doc.setStemGain(role, gain: nil)
-                        }
-                        Spacer()
-                        Button("Import clip…") {
-                            showGainPopover = false
-                            doc.importSound(role: role)
-                        }
-                    }.buttonStyle(PillButtonStyle(compact: true))
+                        .frame(maxWidth: .infinity, alignment: .leading).frame(height: 20)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).cursor(.pointingHand)
+                    .accessibilityLabel("Browse all \(row.placements.count) clips in \(role.title)")
+                    .help("Pick a clip without leaving the playhead")
+                    .fastPopover(isPresented: $showOverflow, edge: .trailing, align: .leading) {
+                        SoundStemOverflowPicker(doc: doc, row: row) { showOverflow = false }
+                    }
                 }
-                .popoverChrome(width: 220)
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.9)
+
+            StudioStemButton(doc: doc, role: role, control: .mute)
+            StudioStemButton(doc: doc, role: role, control: .solo)
+            gainButton
         }
-        .padding(.leading, 4).padding(.trailing, 6)
-        .background(doc.soundStudio.focusedStem == role ? UI.selected.opacity(0.45) : .clear)
+        .padding(.leading, 8).padding(.trailing, 8)
+        .frame(maxHeight: .infinity)
+        .background(doc.soundStudio.focusedStem == role ? tint.opacity(0.08) : .clear)
         .contentShape(Rectangle())
-        .onTapGesture {
-            doc.soundStudio.focusedStem = role
+        .onTapGesture { doc.soundStudio.focusedStem = role }
+    }
+
+    private var gainButton: some View {
+        let gain = draftDB.map(SoundStemStyle.linear(fromDB:)) ?? mix.effectiveGain
+        let active = abs(gain - 1) > 0.01
+        let shape = RoundedRectangle(cornerRadius: 5)
+        return Button {
+            showGainPopover.toggle()
+        } label: {
+            Text(SoundStemStyle.shortDB(gain)).font(UI.monoSmall)
+                .foregroundStyle(active || gainHover ? UI.text : UI.label2)
+                .frame(width: 52, height: 26)
+                .background(gainHover ? UI.hover : UI.raised, in: shape)
+                .overlay(shape.strokeBorder(active ? tint.opacity(0.6) : gainHover ? UI.dim : UI.fieldBorder))
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain).cursor(.pointingHand).onHover { gainHover = $0 }
+        .accessibilityLabel("\(role.title) level")
+        .accessibilityValue(AudioClip.dB(gain))
+        .help("Adjust \(role.title) level")
+        .fastPopover(isPresented: $showGainPopover, edge: .trailing, align: .leading) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Label(role.title, systemImage: SoundStemStyle.symbol(for: role))
+                        .font(UI.small.weight(.semibold)).foregroundStyle(UI.text)
+                    Spacer()
+                    Text(AudioClip.dB(gain)).font(UI.monoSmall).foregroundStyle(UI.text)
+                }
+                Slider(
+                    value: Binding(
+                        get: { draftDB ?? SoundStemStyle.dB(fromLinear: mix.effectiveGain) },
+                        set: { v in
+                            let db = abs(v) < 0.6 ? 0 : v
+                            if draftDB == nil {
+                                doc.setStemGain(role, gain: SoundStemStyle.linear(fromDB: db))
+                            } else {
+                                draftDB = db
+                            }
+                        }
+                    ),
+                    in: -60...12,
+                    onEditingChanged: { editing in
+                        if editing {
+                            draftDB = SoundStemStyle.dB(fromLinear: mix.effectiveGain)
+                        } else if let db = draftDB {
+                            doc.setStemGain(role, gain: SoundStemStyle.linear(fromDB: db))
+                            draftDB = nil
+                        }
+                    }
+                )
+                .accessibilityLabel("\(role.title) stem gain")
+                .accessibilityValue(AudioClip.dB(gain))
+                HStack {
+                    Button("Reset to 0 dB") {
+                        draftDB = nil
+                        doc.setStemGain(role, gain: nil)
+                    }
+                    Spacer()
+                    Button("Import clip…") {
+                        showGainPopover = false
+                        doc.importSound(role: role)
+                    }
+                }.buttonStyle(PillButtonStyle(compact: true))
+            }
+            .popoverChrome(width: 235)
+        }
+        .onChange(of: showGainPopover) { _, open in if !open { draftDB = nil } }
     }
 }
 
@@ -580,6 +551,12 @@ private struct SoundLaneGesture {
 }
 
 struct SoundStemTracksView: View {
+    private struct StackPick {
+        let role: SoundStemRole
+        let time: Double
+        let cursor: CGPoint?
+    }
+
     let doc: EditorDocument
     let layout: SoundStemLayout
     let width: CGFloat
@@ -588,14 +565,16 @@ struct SoundStemTracksView: View {
     @State private var gestureSession: SoundLaneGesture?
     @State private var press = PressTracker()
     @State private var scrubbing = false
-    @State private var rangeAnchor: Double?
-    @State private var rangeDraft: ClosedRange<Double>?
+    @State private var passage: PassageDrag?
+    @State private var stack: StackPick?
+    @State private var showStack = false
+    @State private var hoveringStack = false
     @State private var hoverKey: SoundClipKey?
     @State private var hoverHit: SoundClipHit = .none
     @State private var overviewCache = SoundStemOverview.Cache()
 
     private var selectedKey: SoundClipKey? {
-        doc.soundClipKey(forSelection: doc.selectedSound)
+        doc.soundClipKey(forSelection: doc.moment.auditionClip ?? doc.selectedSound)
     }
 
     var body: some View {
@@ -604,6 +583,7 @@ struct SoundStemTracksView: View {
         let showAutomation = doc.soundStudio.showsAutomation
         let selectedKey = self.selectedKey
         let solo = doc.soundStudio.soloStem
+        let passage = doc.moment.pinnedPassage ?? doc.timelineUI.passageDraft ?? doc.soundStudio.range
         let summaries = layout.rows.filter(\.showsOverview).map { row in
             let input = SoundStemOverview(
                 placements: row.placements, gain: doc.stemMix(row.role).effectiveGain,
@@ -628,26 +608,18 @@ struct SoundStemTracksView: View {
                 if row.placements.isEmpty {
                     let room = min(size.width, map.x(doc.scene.duration))
                     guard room > 92 else { continue }
-                    let action = "Add " + row.role.title.lowercased()
-                    let hint = room > 265 ? action + " · Shift-drag to mark AI range" : action
                     ctx.draw(
-                        Text(hint)
-                            .font(.system(size: 10)).foregroundColor(UI.faint.opacity(0.75)),
-                        at: CGPoint(x: 12, y: rowRect.midY), anchor: .leading)
+                        Text("No \(row.role.title.lowercased()) clips")
+                            .font(UI.small).foregroundColor(UI.dim),
+                        at: CGPoint(x: 14, y: rowRect.midY), anchor: .leading)
                 }
             }
 
-            // AI Range band (committed or draft).
-            if let bandRange = rangeDraft ?? doc.soundStudio.range?.closedRange {
-                let a = map.x(bandRange.lowerBound)
-                let b = map.x(bandRange.upperBound)
+            if let passage {
+                let a = map.x(passage.startSeconds)
+                let b = map.x(passage.endSeconds)
                 let rect = CGRect(x: a, y: 0, width: max(2, b - a), height: size.height)
-                ctx.fill(Path(rect), with: .color(UI.ai.opacity(0.11)))
-                for x in [a, b] {
-                    ctx.fill(
-                        Path(TimelineInk.lineRect(x, width: 1.5, height: size.height)),
-                        with: .color(UI.ai.opacity(0.75)))
-                }
+                ctx.fill(Path(rect), with: .color(UI.focus.opacity(0.13)))
             }
 
             for (row, columns) in summaries {
@@ -686,6 +658,13 @@ struct SoundStemTracksView: View {
                     Path(TimelineInk.lineRect(map.x(m.t), width: 1, height: size.height)),
                     with: .color(MarkerStyle.color(m).opacity(0.35)))
             }
+            if let passage {
+                for t in [passage.startSeconds, passage.endSeconds] {
+                    ctx.fill(
+                        Path(TimelineInk.lineRect(map.x(t), width: 1.5, height: size.height)),
+                        with: .color(UI.focus))
+                }
+            }
         }
         .frame(width: width, height: totalH)
         .onChange(of: selectedKey) { _, key in
@@ -698,6 +677,11 @@ struct SoundStemTracksView: View {
         .contentShape(Rectangle())
         .onContinuousHover { phase in
             guard gestureSession == nil else { return }
+            if case .active(let pt) = phase {
+                hoveringStack = isStack(at: pt, map: map)
+            } else {
+                hoveringStack = false
+            }
             if case .active(let pt) = phase, let hitInfo = resolveHit(at: pt, map: map) {
                 hoverKey = hitInfo.placement.key
                 hoverHit = hitInfo.hit
@@ -707,12 +691,29 @@ struct SoundStemTracksView: View {
             }
         }
         .cursor(currentCursor)
+        .help(
+            hoveringStack
+                ? "Click to pick a clip here · Drag to scrub · Shift-drag to select a passage"
+                : "Shift-drag to select a passage · Drag a clip to move it, or its edges to trim"
+        )
+        .fastPopover(isPresented: $showStack, edge: .top, align: .center, cursor: stack?.cursor) {
+            if let stack, let row = layout.row(for: stack.role) {
+                SoundStemOverflowPicker(doc: doc, row: row, at: stack.time) { showStack = false }
+            }
+        }
         .timelineContext(at: { point -> (placement: SoundClipPlacement?, role: SoundStemRole, time: Double)? in
             let row = layout.row(atY: point.y)
             let role = row?.role ?? .sfx
             let t = map.t(point.x)
             if let hit = resolveHit(at: point, map: map) {
                 return (hit.placement, hit.placement.role, t)
+            }
+            // The overview is a stack. Never direct an arbitrary clip underneath the pointer.
+            if let row, row.showsOverview {
+                let clips = row.placements.filter { $0.containsPlayhead(t) }
+                if let p = clips.count == 1 ? clips.first : clips.first(where: { $0.key == selectedKey }) {
+                    return (p, role, t)
+                }
             }
             return (nil, role, t)
         }) { ctxTarget, dismiss in
@@ -721,6 +722,7 @@ struct SoundStemTracksView: View {
                     doc: doc, placement: p, time: ctxTarget.time, notes: notes, dismiss: dismiss)
             } else {
                 let target = doc.makeSoundTimelineTarget(at: ctxTarget.time, stem: ctxTarget.role)
+                if doc.soundStudio.range != nil { TimelineMomentAction(doc: doc, target: .passage, dismiss: dismiss) }
                 SoundAIActionMenu(doc: doc, target: target, dismiss: dismiss)
                 PopoverMenuDivider()
                 PopoverMenuRow(title: "Import into \(ctxTarget.role.title)…", symbol: "plus") {
@@ -738,6 +740,8 @@ struct SoundStemTracksView: View {
     }
 
     private var currentCursor: NSCursor {
+        if passage != nil { return .crosshair }
+        if hoveringStack { return .pointingHand }
         if let g = gestureSession, press.dragging {
             switch g.hit {
             case .gain: return .resizeUpDown
@@ -752,6 +756,12 @@ struct SoundStemTracksView: View {
         case .body: return .pointingHand
         case .none: return .arrow
         }
+    }
+
+    private func isStack(at point: CGPoint, map: TimeMap) -> Bool {
+        guard let row = layout.row(atY: point.y), row.showsOverview else { return false }
+        let time = map.t(point.x)
+        return row.placements.contains { $0.containsPlayhead(time) }
     }
 
     private func resolveHit(
@@ -776,20 +786,25 @@ struct SoundStemTracksView: View {
 
     private func handleDragChanged(_ g: DragGesture.Value, map: TimeMap) {
         let tol = map.snapTolerance
-        if gestureSession == nil && !scrubbing && rangeAnchor == nil {
+        if !press.isPressed {
             press.begin()
-            if let row = layout.row(atY: g.startLocation.y) {
-                doc.soundStudio.focusedStem = row.role
-            }
-            if NSEvent.modifierFlags.contains(.shift), resolveHit(at: g.startLocation, map: map) == nil {
-                let t0 = max(0, min(doc.scene.duration, doc.snapTime(map.t(g.startLocation.x), tolerance: tol)))
-                rangeAnchor = t0
-                rangeDraft = t0...t0
+            stack = nil
+            endEditing()
+            if (NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags).contains(.shift) {
+                passage = .selection(at: g.startLocation.x, doc: doc, map: map)
                 return
             }
+            if let row = layout.row(atY: g.startLocation.y) {
+                doc.soundStudio.focusedStem = row.role
+                if isStack(at: g.startLocation, map: map) {
+                    let event = NSApp.currentEvent
+                    let cursor = event.flatMap { $0.window?.convertPoint(toScreen: $0.locationInWindow) }
+                    stack = StackPick(role: row.role, time: map.t(g.startLocation.x), cursor: cursor)
+                    return
+                }
+            }
             if let hitInfo = resolveHit(at: g.startLocation, map: map) {
-                doc.selectSoundClip(hitInfo.placement.key)
-                doc.soundStudio.focusedStem = hitInfo.placement.role
+                doc.inspectStudioClip(hitInfo.placement)
                 gestureSession = SoundLaneGesture(
                     key: hitInfo.placement.key,
                     hit: hitInfo.hit,
@@ -808,10 +823,15 @@ struct SoundStemTracksView: View {
 
         press.update(g.translation)
 
-        if let anchor = rangeAnchor {
-            let t = max(0, min(doc.scene.duration, doc.snapTime(map.t(g.location.x), tolerance: tol)))
-            rangeDraft = min(anchor, t)...max(anchor, t)
+        if let passage {
+            guard press.dragging else { return }
+            doc.playing = false
+            passage.update(g, doc: doc, map: map)
             return
+        }
+        if stack != nil && press.dragging {
+            stack = nil
+            scrubbing = true
         }
         if scrubbing {
             doc.scrub(to: map.t(g.location.x), tolerance: tol)
@@ -913,14 +933,19 @@ struct SoundStemTracksView: View {
     private func handleDragEnded() {
         let moved = press.dragging
         _ = press.end()
-        if let draft = rangeDraft {
-            if moved && draft.upperBound - draft.lowerBound >= 1 / max(doc.fps, 1) {
-                doc.setSoundRange(from: draft.lowerBound, to: draft.upperBound)
-            } else {
-                doc.clearSoundRange()
+        if passage != nil {
+            PassageDrag.commit(doc)
+            passage = nil
+            return
+        }
+        if let selection = stack, let row = layout.row(for: selection.role) {
+            let clips = row.placements.filter { $0.containsPlayhead(selection.time) }
+            if clips.count == 1, let clip = clips.first {
+                doc.inspectStudioClip(clip)
+                stack = nil
+            } else if !clips.isEmpty {
+                showStack = true
             }
-            rangeAnchor = nil
-            rangeDraft = nil
             return
         }
         if scrubbing {
@@ -930,9 +955,7 @@ struct SoundStemTracksView: View {
         }
         if let session = gestureSession {
             doc.endGesture()
-            if !moved {
-                doc.selectSoundClip(session.key)
-            } else if let readout = session.readout {
+            if moved, let readout = session.readout {
                 doc.flash(readout)
             }
             gestureSession = nil
@@ -944,8 +967,11 @@ struct SoundStemTracksView: View {
             doc.endGesture()
             gestureSession = nil
         }
-        rangeAnchor = nil
-        rangeDraft = nil
+        if passage != nil { doc.timelineUI.passageDraft = nil }
+        passage = nil
+        stack = nil
+        showStack = false
+        _ = press.end()
         scrubbing = false
     }
 }
@@ -958,7 +984,7 @@ private struct SoundStudioClipContextMenu: View {
     let dismiss: () -> Void
     @State private var submenu: Submenu = .root
 
-    private enum Submenu { case root, role, ai }
+    private enum Submenu { case root, role, chat }
 
     var body: some View {
         switch submenu {
@@ -970,8 +996,9 @@ private struct SoundStudioClipContextMenu: View {
             if let status = placement.statusText {
                 PopoverMenuSection(status)
             }
-            PopoverMenuRow(title: "Direct with AI", symbol: "sparkles", hasSubmenu: true) {
-                submenu = .ai
+            TimelineMomentAction(doc: doc, target: .clip(placement.key), dismiss: dismiss)
+            PopoverMenuRow(title: "Chat actions", symbol: "message", hasSubmenu: true) {
+                submenu = .chat
             }
             if Pref.chatEnabled, let selId = placement.key.selectionId {
                 PopoverMenuRow(title: "Add note…", symbol: "bubble.left") {
@@ -1033,7 +1060,7 @@ private struct SoundStudioClipContextMenu: View {
                 }
             }
 
-        case .ai:
+        case .chat:
             PopoverMenuRow(title: "Back", symbol: "chevron.left") { submenu = .root }
             SoundAIActionMenu(
                 doc: doc,
@@ -1063,6 +1090,7 @@ private struct SoundActions: View {
             }
         } else {
             if !doc.scene.includesSound(ref) { PopoverMenuSection("Excluded at this intensity") }
+            TimelineMomentAction(doc: doc, target: .clip(.sound(id: id)), dismiss: dismiss)
             if Pref.chatEnabled {
                 PopoverMenuRow(title: "Add note…", symbol: "bubble.left") {
                     dismiss()

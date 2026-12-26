@@ -37,9 +37,8 @@ struct ChatBrainMenu: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            modelButton
-                .layoutPriority(1)
-            if endpoint == nil { effortButton.fixedSize().layoutPriority(2) }
+            modelButton.layoutPriority(1)
+            if endpoint == nil { effortButton }
         }
         .onAppear {
             if backend.acp != nil { loadHermesModels() }
@@ -76,15 +75,16 @@ struct ChatBrainMenu: View {
                     Image(systemName: "network").font(.system(size: 9.5, weight: .semibold))
                         .foregroundStyle(UI.dim)
                 }
-                Text(modelDisplayName).font(.system(size: 11.5, weight: .medium)).lineLimit(1).truncationMode(.tail)
+                Text(modelDisplayName).font(UI.small.weight(.medium)).lineLimit(1).truncationMode(.middle)
                 Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
                     .foregroundStyle(UI.faint)
                     .rotationEffect(.degrees(modelPopover ? 180 : 0))
             }
-            .frame(maxWidth: 145, alignment: .leading)
         }
         .frame(minWidth: 52, alignment: .leading)
         .help(modelHelpText)
+        .accessibilityLabel("Chat model")
+        .accessibilityValue(modelDisplayName)
         .fastPopover(isPresented: $modelPopover, edge: .top, align: .leading) {
             VStack(alignment: .leading, spacing: 8) {
                 HarnessMenu(selected: backend)
@@ -150,15 +150,26 @@ struct ChatBrainMenu: View {
     private var effortButton: some View {
         HeaderChip(active: effortPopover, action: { effortPopover.toggle() }) {
             HStack(spacing: 3) {
-                Image(systemName: "gauge.with.dots.needle.33percent").font(.system(size: 9.5, weight: .medium))
-                    .foregroundStyle(UI.dim)
-                Text(effort.label).font(.system(size: 11.5, weight: .medium)).lineLimit(1)
+                let gauge = Image(systemName: "gauge.with.dots.needle.33percent").font(
+                    .system(size: 10, weight: .medium)
+                )
+                .foregroundStyle(UI.dim)
+                let title = Text(effort.label).font(UI.small.weight(.medium))
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 3) {
+                        gauge; title
+                    }.fixedSize()
+                    title.fixedSize()
+                    gauge
+                }
                 Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
                     .foregroundStyle(UI.faint)
                     .rotationEffect(.degrees(effortPopover ? 180 : 0))
             }
         }
         .help("Thinking effort: \(effort.label)")
+        .accessibilityLabel("Thinking effort")
+        .accessibilityValue(effort.label)
         .fastPopover(isPresented: $effortPopover, edge: .top, align: .leading) {
             VStack(alignment: .leading, spacing: 6) {
                 SmallCapsLabel("Thinking effort")

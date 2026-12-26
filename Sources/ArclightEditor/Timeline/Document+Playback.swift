@@ -6,6 +6,7 @@ extension EditorDocument {
     /// A/B renders a half-open interval. Keep the picture on the same clock without
     /// changing the user's work area, even if the selection moves during playback.
     var comparisonPlaybackWindow: ClosedRange<Double>? {
+        if let window = moment.reviewWindow { return window }
         let comparison = soundStudio.comparison
         guard comparison.active, comparison.hasBaseline else { return nil }
         return comparison.window
@@ -24,7 +25,7 @@ extension EditorDocument {
         guard playing else { return time }
         let now = CACurrentMediaTime()
         let comparison = comparisonPlaybackWindow
-        if rate == 1 && (comparison == nil ? preparingAudio : soundStudio.comparison.preparing) {
+        if rate == 1 && (soundStudio.comparison.active ? soundStudio.comparison.preparing : preparingAudio) {
             lastTick = now
             return playTime
         }
@@ -46,6 +47,7 @@ extension EditorDocument {
 
     func togglePlay() {
         if let overview { overview.toggle(); return }
+        if moment.reviewing && !momentReady && !playing { return }
         if playing {
             playing = false
             time = (playTime * fps).rounded() / fps
@@ -57,6 +59,7 @@ extension EditorDocument {
     }
 
     func shuttle(_ dir: Double) {
+        if moment.reviewing && !momentReady && dir != 0 { return }
         if dir == 0 { if playing { togglePlay() }; return }
         if playing && (rate > 0) == (dir > 0) {
             rate = max(-8, min(8, rate * 2))

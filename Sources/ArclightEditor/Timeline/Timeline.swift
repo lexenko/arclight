@@ -21,8 +21,8 @@ enum TL {
         return v > 0 ? clamp(CGFloat(v), rowRange).rounded() : LayerDensity.current.rowHeight
     }
     static let rowRange: ClosedRange<CGFloat> = 22...120
-    static let rulerH: CGFloat = 34
-    static let markerBandH: CGFloat = 14
+    static let rulerH: CGFloat = 40
+    static let markerBandH: CGFloat = 18
     static var audioH: CGFloat { laneHeight(Pref.audioLaneHeight, default: 46) }
     static var soundsRowH: CGFloat { laneHeight(Pref.soundsLaneHeight, default: 34) }
     static func soundsH(rows: Int) -> CGFloat { soundsRowH * CGFloat(max(rows, 1)) + 4 }
@@ -87,15 +87,16 @@ struct TimeMap {
 struct TimelineView: View {
     let doc: EditorDocument
     var presentation: TimelinePresentation = .motion
+    var passageInTransport = false
     @State private var scroll = TimelineScrollMonitor()
 
     var body: some View {
         let isStudio = presentation == .soundStudio
         VStack(spacing: 0) {
-            TransportBar(doc: doc, isSoundStudio: isStudio)
+            TransportBar(doc: doc, isSoundStudio: isStudio, passageInTransport: passageInTransport)
             Hairline()
             GeometryReader { geo in
-                let names = isStudio ? min(TL.nameW, max(204, geo.size.width * 0.31)) : TL.nameW
+                let names = isStudio ? min(TL.nameW, max(226, geo.size.width * 0.31)) : TL.nameW
                 let trackW = max(geo.size.width - names - 1, 50)
                 let viewH = max(geo.size.height - TL.rulerH - 1, 60)
                 VStack(spacing: 0) {
@@ -147,59 +148,97 @@ struct TimelineView: View {
         .scrollIndicators(.never)
     }
 
+    private enum LaneAnchor { case sounds }
+
     private func motionTracks(trackW: CGFloat, viewH: CGFloat) -> some View {
         let rows = doc.layerRows()
-        let expanded = !doc.timelineUI.soundsCollapsed
+        let expanded = !doc.motionSoundsCollapsed
         let soundsH = TL.soundsH(rows: expanded ? doc.soundRowCount + 1 : 1)
         let lanesH =
             (doc.scene.audio != nil ? TL.audioH + 1 : 0)
             + (doc.scene.sounds?.isEmpty == false ? soundsH + 1 : 0)
         let rowsH = max(viewH - lanesH, 60)
-        return ScrollView(.vertical) {
-            VStack(spacing: 0) {
-                if doc.scene.audio != nil {
-                    HStack(spacing: 0) {
-                        AudioLaneHeader(doc: doc).frame(width: TL.nameW)
-                        Hairline(vertical: true)
-                        AudioLane(doc: doc, width: trackW)
-                    }
-                    .frame(height: TL.audioH)
-                    .reportsLane(Pref.audioLaneHeight, to: scroll)
-                    Hairline()
-                }
-                if doc.scene.sounds?.isEmpty == false {
-                    HStack(spacing: 0) {
-                        SoundsLaneHeader(doc: doc).frame(width: TL.nameW)
-                        Hairline(vertical: true)
-                        VStack(spacing: 0) {
-                            SoundOverview(doc: doc, width: trackW)
-                            if expanded { SoundsLane(doc: doc, width: trackW) }
-                        }
-                    }
-                    .frame(height: soundsH)
-                    .reportsLane(Pref.soundsLaneHeight, to: scroll)
-                    Hairline()
-                }
-                HStack(alignment: .top, spacing: 0) {
-                    NamesColumn(doc: doc, rows: rows).frame(width: TL.nameW, alignment: .top)
-                        .frame(minHeight: rowsH, alignment: .top)
-                        .overlay(alignment: .bottom) {
-                            let room = rowsH - CGFloat(rows.count) * TL.rowH
-                            if room >= 56,
-                                doc.scene.nodes.isEmpty
-                                    || (!doc.layerUI.filter.isEmpty
-                                        && rows.allSatisfy({ LayerTree.isPinned($0.node.id) }))
-                            {
-                                EmptyTimelineNote(doc: doc).frame(height: room).allowsHitTesting(false)
-                            }
-                        }
+        let pinAudio = !expanded && lanesH + 2 * TL.rowH <= viewH
+        let audio = VStack(spacing: 0) {
+            if doc.scene.audio != nil {
+                HStack(spacing: 0) {
+                    AudioLaneHeader(doc: doc).frame(width: TL.nameW)
                     Hairline(vertical: true)
-                    Tracks(doc: doc, rows: rows, width: trackW, minHeight: rowsH, viewportHeight: viewH)
+                    AudioLane(doc: doc, width: trackW)
                 }
-                .frame(minHeight: max(CGFloat(rows.count) * TL.rowH, rowsH), alignment: .top)
+                .frame(height: TL.audioH)
+                .reportsLane(Pref.audioLaneHeight, to: scroll)
+                Hairline()
+            }
+            if doc.scene.sounds?.isEmpty == false {
+                HStack(spacing: 0) {
+                    SoundsLaneHeader(doc: doc).frame(width: TL.nameW)
+                    Hairline(vertical: true)
+                    VStack(spacing: 0) {
+                        SoundOverview(doc: doc, width: trackW)
+                        if expanded { SoundsLane(doc: doc, width: trackW) }
+                    }
+                }
+                .frame(height: soundsH)
+                .id(LaneAnchor.sounds)
+                .reportsLane(Pref.soundsLaneHeight, to: scroll)
+                Hairline()
             }
         }
-        .scrollIndicators(.never)
+        let layers = HStack(alignment: .top, spacing: 0) {
+            NamesColumn(doc: doc, rows: rows).frame(width: TL.nameW, alignment: .top)
+                .frame(minHeight: rowsH, alignment: .top)
+                .overlay(alignment: .bottom) {
+                    let room = rowsH - CGFloat(rows.count) * TL.rowH
+                    if room >= 56,
+                        doc.scene.nodes.isEmpty
+                            || (!doc.layerUI.filter.isEmpty
+                                && rows.allSatisfy({ LayerTree.isPinned($0.node.id) }))
+                    {
+                        EmptyTimelineNote(doc: doc).frame(height: room).allowsHitTesting(false)
+                    } else if room >= 60, Pref.chatEnabled, doc.layerUI.filter.isEmpty {
+                        // Keep the familiar bottom-left Chat shortcut on short
+                        // timelines without covering a layer or costing a row.
+                        TimelineChatShortcut(doc: doc)
+                    }
+                }
+            Hairline(vertical: true)
+            Tracks(doc: doc, rows: rows, width: trackW, minHeight: rowsH, viewportHeight: viewH)
+        }
+        .frame(minHeight: max(CGFloat(rows.count) * TL.rowH, rowsH), alignment: .top)
+        return VStack(spacing: 0) {
+            if pinAudio { audio }
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) {
+                    VStack(spacing: 0) {
+                        if !pinAudio { audio }
+                        layers
+                    }
+                }
+                .scrollIndicators(.never)
+                .onChange(of: expanded, initial: true) { wasExpanded, isExpanded in
+                    if isExpanded && !wasExpanded {
+                        proxy.scrollTo(LaneAnchor.sounds, anchor: .top)
+                        return
+                    }
+                    guard let selection = doc.selection, let index = rows.firstIndex(where: { $0.id == selection })
+                    else { return }
+                    // Keep a full neighboring layer and leave room for the first property.
+                    let visible = Int(rowsH / TL.rowH)
+                    if index >= visible {
+                        proxy.scrollTo(rows[max(0, index - max(0, visible - 2))].id, anchor: .top)
+                    } else {
+                        proxy.scrollTo(selection)
+                    }
+                }
+                .onChange(of: doc.selection) { _, selection in
+                    guard let selection, doc.layerUI.dragging.isEmpty, !doc.inGesture,
+                        rows.contains(where: { $0.id == selection })
+                    else { return }
+                    proxy.scrollTo(selection)
+                }
+            }
+        }
     }
 }
 
@@ -261,5 +300,33 @@ private struct EmptyTimelineNote: View {
             Text(doc.scene.nodes.isEmpty ? "Add a layer or drop media on the canvas." : "Try another filter.")
                 .font(UI.small).foregroundStyle(UI.dim)
         }.multilineTextAlignment(.center).lineLimit(2).padding(.horizontal, 12)
+    }
+}
+
+private struct TimelineChatShortcut: View {
+    let doc: EditorDocument
+    @Preference(Pref.aiPanel) private var open = false
+    @State private var hovering = false
+
+    var body: some View {
+        let visible = open && !doc.moment.isPresented
+        Button {
+            withMotion(Motion.snappy) {
+                open = !visible
+                doc.hideMoment()
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: visible ? "bubble.left.fill" : "bubble.left")
+                Text(visible ? "Close Chat" : "Ask in Chat")
+                Spacer()
+                Text("⌥⌘A").font(UI.monoSmall).foregroundStyle(UI.dim)
+            }
+            .font(UI.small.weight(.medium)).foregroundStyle(visible ? UI.focus : UI.label2)
+            .padding(.horizontal, 10).frame(height: 32)
+            .background(hovering ? UI.hover : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).onHover { hovering = $0 }.cursor(.pointingHand).padding(8)
     }
 }

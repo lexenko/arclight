@@ -45,6 +45,17 @@ struct SoundTimelineRange: Equatable, Hashable, Sendable {
     var closedRange: ClosedRange<Double> { startSeconds...endSeconds }
 }
 
+extension SoundTimelineRange {
+    /// Include every sample even when a clip starts or ends between frames.
+    static func enclosing(_ clip: AudioClip, fps: Double, duration: Double) -> SoundTimelineRange {
+        let rate = fps > 0 && fps.isFinite ? fps : 30
+        let maxFrame = max(1, Int((duration * rate).rounded()))
+        let start = min(maxFrame - 1, Int((clip.audibleStart * rate).rounded(.down)))
+        let end = min(maxFrame, Int((clip.audibleEnd * rate).rounded(.up)))
+        return SoundTimelineRange(startFrame: start, endFrameExclusive: end, fps: rate)
+    }
+}
+
 /// Dedicated observable for live stereo output metering so 20 Hz updates never invalidate
 /// the timeline, canvas, or AI chat views.
 @Observable final class SoundStudioMeter {
@@ -222,7 +233,7 @@ final class SoundStemSlotCache {
     var savedMotionView: (offset: Double, span: Double)?
     var showsAutomation = false
     var showAIActionsPopover = false
-    let comparison = SoundComparisonState()
+    var comparison = SoundComparisonState()
     let meter = SoundStudioMeter()
     @ObservationIgnored let slotCache = SoundStemSlotCache()
     @ObservationIgnored var comparisonController: SoundStudioComparison?

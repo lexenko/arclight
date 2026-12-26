@@ -7,7 +7,10 @@ enum AIPanelState {
     static func toggle() {
         guard Pref.panelEnabled else { return }
         withMotion(Motion.snappy) {
-            Pref.store.set(!Pref.store.bool(forKey: Pref.aiPanel), forKey: Pref.aiPanel)
+            let doc = EditorWindowController.frontmost?.doc
+            let opening = doc?.moment.isPresented == true || !isOpen
+            doc?.hideMoment()
+            PrefChanges.shared.write(Pref.aiPanel, opening)
         }
     }
 

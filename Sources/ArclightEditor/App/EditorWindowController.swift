@@ -57,6 +57,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        doc.resetMoment()
         doc.cancelAssetJob()
         doc.chatWindow?.close()
         doc.chatWindow = nil
@@ -82,10 +83,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         let on = Pref.store.object(forKey: Pref.timelineVisible) as? Bool ?? true
         Pref.store.set(!on, forKey: Pref.timelineVisible)
     }
-    @objc func toggleInspector(_ sender: Any?) {
-        let on = Pref.store.object(forKey: Pref.rightVisible) as? Bool ?? true
-        Pref.store.set(!on, forKey: Pref.rightVisible)
-    }
+    @objc func toggleInspector(_ sender: Any?) { doc.toggleInspectorDock() }
     @objc func openChatWindow(_ sender: Any?) { doc.openChatWindow() }
     @objc func toggleViewerOnly(_ sender: Any?) { doc.viewerOnly.toggle() }
     @objc func toggleCinema(_ sender: Any?) { setCinema(!doc.cinema) }
@@ -108,7 +106,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         case #selector(openChatWindow(_:)): return Pref.chatEnabled
         case #selector(toggleAIPanel(_:)):
             guard Pref.panelEnabled else { item.state = .off; return false }
-            item.state = Pref.store.bool(forKey: Pref.aiPanel) ? .on : .off; return true
+            item.state = !doc.moment.isPresented && Pref.store.bool(forKey: Pref.aiPanel) ? .on : .off; return true
         case #selector(toggleLeftSidebar(_:)):
             item.state = (Pref.store.object(forKey: Pref.leftVisible) as? Bool ?? true) ? .on : .off; return true
         case #selector(toggleTimeline(_:)):
@@ -116,7 +114,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
             item.state = (Pref.store.object(forKey: Pref.timelineVisible) as? Bool ?? true) ? .on : .off
             return !doc.isThumbnail
         case #selector(toggleInspector(_:)):
-            item.state = (Pref.store.object(forKey: Pref.rightVisible) as? Bool ?? true) ? .on : .off; return true
+            let docked = doc.moment.isPresented || (AIPanelState.isOpen && !Pref.store.bool(forKey: Pref.aiFloating))
+            item.state = (!docked && (Pref.store.object(forKey: Pref.rightVisible) as? Bool ?? true)) ? .on : .off
+            return true
         case #selector(toggleViewerOnly(_:)): item.state = doc.viewerOnly ? .on : .off; return true
         case #selector(toggleCinema(_:)): item.state = doc.cinema ? .on : .off; return true
         case #selector(toggleSnapping(_:)): item.state = doc.snapping ? .on : .off; return true

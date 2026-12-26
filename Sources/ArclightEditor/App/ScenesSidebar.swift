@@ -17,18 +17,21 @@ struct ScenesSidebar: View {
     var body: some View {
         let scenes = doc.scenes
         return VStack(alignment: .leading, spacing: 0) {
-            SectionHeader(title: "Scenes", trailing: AnyView(NewSceneMenu(doc: doc)))
-                .task(id: doc.activity.last?.id) {
-                    agentScene = nil
-                    guard Pref.panelEnabled, let event = doc.activity.last, event.source == ChangeSource.ai.rawValue,
-                        event.ok, let scene = event.scene, let date = Timestamp.parse(event.time)
-                    else { return }
-                    let seconds = 3 - Date().timeIntervalSince(date)
-                    guard seconds > 0, seconds <= 4 else { return }
-                    agentScene = scene
-                    try? await Task.sleep(for: .seconds(seconds))
-                    if !Task.isCancelled { agentScene = nil }
-                }
+            SectionHeader(
+                title: scenes.count == 1 ? "1 scene" : "\(scenes.count) scenes",
+                trailing: AnyView(NewSceneMenu(doc: doc))
+            )
+            .task(id: doc.activity.last?.id) {
+                agentScene = nil
+                guard Pref.panelEnabled, let event = doc.activity.last, event.source == ChangeSource.ai.rawValue,
+                    event.ok, let scene = event.scene, let date = Timestamp.parse(event.time)
+                else { return }
+                let seconds = 3 - Date().timeIntervalSince(date)
+                guard seconds > 0, seconds <= 4 else { return }
+                agentScene = scene
+                try? await Task.sleep(for: .seconds(seconds))
+                if !Task.isCancelled { agentScene = nil }
+            }
             ScrollView {
                 LazyVStack(spacing: 1) {
                     ForEach(Array(scenes.enumerated()), id: \.element.id) { i, s in
@@ -69,12 +72,16 @@ struct ScenesSidebar: View {
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
                 }
-                if scenes.count == 1 {
-                    Text(
-                        "A video can have several scenes. Add one with + (⇧⌘N); double-click a scene to rename it, drag it to change the order."
-                    )
-                    .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 14).padding(.top, 10)
+                if let markers = doc.scene.markers, !markers.isEmpty {
+                    MarkerNavigator(doc: doc, markers: markers.sorted { $0.t < $1.t }).padding(.top, 12)
+                } else if scenes.count == 1 {
+                    Button {
+                        doc.newScene()
+                    } label: {
+                        Label("New scene   ⇧⌘N", systemImage: "plus")
+                            .font(UI.small).foregroundStyle(UI.dim)
+                            .frame(maxWidth: .infinity, minHeight: 30).contentShape(Rectangle())
+                    }.buttonStyle(.plain).cursor(.pointingHand).padding(.top, 6)
                 }
             }
         }
@@ -129,7 +136,8 @@ struct ScenesSidebar: View {
         .padding(.horizontal, 8).padding(.vertical, 6)
         .background {
             if selected {
-                RoundedRectangle(cornerRadius: 6).fill(UI.selected).matchedGeometryEffect(id: "selected", in: ns)
+                RoundedRectangle(cornerRadius: 7).fill(UI.focus.opacity(0.14)).matchedGeometryEffect(
+                    id: "selected", in: ns)
             } else if hover == s.id {
                 RoundedRectangle(cornerRadius: 6).fill(UI.hover)
             }
@@ -227,7 +235,7 @@ private struct NewSceneMenu: View {
                 .hitArea()
         }
         .buttonStyle(.plain).fixedSize().onHover { hover = $0 }
-        .help("New scene (⇧⌘N) or from a template (⌥⌘N)").cursor(.pointingHand)
+        .accessibilityLabel("New scene").help("New scene (⇧⌘N) or from a template (⌥⌘N)").cursor(.pointingHand)
         .fastPopover(isPresented: $popover, edge: .bottom, align: .trailing) {
             VStack(alignment: .leading, spacing: 2) {
                 PopoverMenuRow(title: "New Scene", symbol: "plus", trailing: "⇧⌘N") {
@@ -265,15 +273,64 @@ private struct SceneRowLabel: View, Equatable {
         HStack(spacing: 8) {
             if !compact {
                 SceneThumb(doc: doc, scene: scene)
-                    .frame(width: 56, height: 56 * CGFloat(ratio))
+                    .frame(width: 50, height: 50 * CGFloat(ratio))
                     .opacity(selected ? 1 : 0.85)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(UI.font).foregroundStyle(UI.text).lineLimit(1)
-                Text("\(fmt(duration))s · \(layers) layers").font(UI.monoSmall).foregroundStyle(UI.dim)
-                    .lineLimit(1)
+                Text(name).font(UI.font.weight(selected ? .semibold : .medium)).foregroundStyle(UI.text).lineLimit(1)
+                ViewThatFits(in: .horizontal) {
+                    Text("\(fmt(duration))s · \(layers) \(layers == 1 ? "layer" : "layers")").fixedSize()
+                    Text("\(fmt(duration))s")
+                }.font(.system(size: 11)).monospacedDigit().foregroundStyle(UI.label2).lineLimit(1)
             }
             Spacer(minLength: 0)
+        }
+    }
+}
+
+/// The ruler can only show abbreviated markers at low zoom. Keep the full names
+/// reachable by keyboard and let a cut be cued without changing layer selection.
+private struct MarkerNavigator: View {
+    let doc: EditorDocument
+    let markers: [Marker]
+    @State private var hover: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Hairline()
+            SectionHeader(
+                title: "Markers",
+                trailing: AnyView(
+                    IconButton(symbol: "plus", help: "Add marker at playhead (M)") { doc.addMarkerAtPlayhead() }
+                ))
+            LazyVStack(spacing: 1) {
+                ForEach(markers, id: \.name) { marker in
+                    Button {
+                        endEditing()
+                        doc.playing = false
+                        doc.time = doc.clampedTime(marker.t)
+                        doc.followPlayhead()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "bookmark.fill").font(.system(size: 10))
+                                .foregroundStyle(marker.color == nil ? UI.dim : MarkerStyle.color(marker))
+                            Text(marker.name).font(UI.small.weight(.medium)).foregroundStyle(UI.text).lineLimit(1)
+                            Spacer(minLength: 2)
+                            Text(TransportBar.timecode(marker.t)).font(UI.monoSmall).foregroundStyle(UI.dim)
+                                .fixedSize()
+                        }
+                        .padding(.horizontal, 9).frame(height: 28)
+                        .background(
+                            hover == marker.name ? UI.hover : Color.clear, in: RoundedRectangle(cornerRadius: 6)
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).cursor(.pointingHand)
+                    .onHover { hover = $0 ? marker.name : nil }
+                    .help("Go to \(marker.name) · \(TransportBar.timecode(marker.t))")
+                    .accessibilityLabel("Go to \(marker.name) at \(fmt(marker.t)) seconds")
+                }
+            }.padding(.horizontal, 6)
         }
     }
 }

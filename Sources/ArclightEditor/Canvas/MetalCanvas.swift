@@ -44,7 +44,7 @@ struct MetalCanvas: NSViewRepresentable {
     }
 
     func updateNSView(_ v: MTKView, context: Context) {
-        _ = (doc.scene, doc.project, doc.time, doc.soloIds)
+        _ = (doc.momentPicture, doc.project, doc.time, doc.soloIds)
         context.coordinator.doc = doc
         context.coordinator.overview = overview
         let playing = overview?.playing ?? doc.playing
@@ -78,7 +78,7 @@ struct MetalCanvas: NSViewRepresentable {
 
         func draw(in view: MTKView) {
             overview?.advance()
-            let scene = overview?.active ?? doc.scene
+            let scene = overview?.active ?? doc.momentPicture
             let t =
                 overview.map { Double($0.shot.local) / $0.timeline.fps } ?? (doc.playing ? doc.tick() : doc.viewTime)
             guard let drawable = view.currentDrawable, let cb = doc.renderer.queue.makeCommandBuffer() else { return }

@@ -73,6 +73,21 @@ enum SoundClipGeometry {
 }
 
 struct SoundEnvelopeDrawing {
+    /// Keep the title off the fade handles. The plate stays inside the visible
+    /// part of the clip, even when the waveform is zoomed past its start.
+    static func drawTitle(
+        _ title: String, color: Color, in box: CGRect, viewWidth: CGFloat, context: GraphicsContext
+    ) {
+        let x = max(0, box.minX) + 6
+        let room = min(box.maxX, viewWidth) - x - 6
+        guard room >= 24, box.height >= 21 else { return }
+        let text = context.resolve(Text(title).font(.system(size: 11, weight: .medium)).foregroundColor(color))
+        let width = min(room, ceil(text.measure(in: CGSize(width: room, height: 14)).width) + 8)
+        let rect = CGRect(x: x, y: box.maxY - 19, width: width, height: 16)
+        context.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(UI.panel.opacity(0.88)))
+        context.draw(text, in: rect.insetBy(dx: 4, dy: 1))
+    }
+
     static func drawStemClip(
         _ ctx: GraphicsContext,
         placement: SoundClipPlacement,
@@ -90,12 +105,12 @@ struct SoundEnvelopeDrawing {
         let suppressed = placement.isAudiblySuppressed
         let shape = Path(roundedRect: box, cornerRadius: 4)
 
-        // Subtle role-tinted fill; selection uses UI.accent.
+        // A consistent focus outline keeps selection distinct from the role color.
         let fill: Color =
             placement.isMissingMedia
             ? UI.warning.opacity(0.12)
             : selected
-                ? UI.accent.opacity(0.20)
+                ? UI.focus.opacity(0.20)
                 : suppressed
                     ? UI.field.opacity(0.8)
                     : tint.opacity(hovered ? 0.17 : 0.11)
@@ -172,7 +187,7 @@ struct SoundEnvelopeDrawing {
                 }
                 ctx.stroke(
                     envLine,
-                    with: .color(activeHit == .gain ? UI.accent : UI.text.opacity(showInteractive ? 0.9 : 0.45)),
+                    with: .color(activeHit == .gain ? UI.focus : UI.text.opacity(showInteractive ? 0.9 : 0.45)),
                     lineWidth: activeHit == .gain ? 2 : 1.2)
             }
 
@@ -218,7 +233,7 @@ struct SoundEnvelopeDrawing {
                 let foHandleX = min(box.maxX - 5, max(box.minX + 10, xFo))
                 for (hx, isActive) in [(fiHandleX, activeHit == .fadeIn), (foHandleX, activeHit == .fadeOut)] {
                     let r = CGRect(x: hx - 3.5, y: topY - 3.5, width: 7, height: 7)
-                    ctx.fill(Path(ellipseIn: r), with: .color(isActive ? UI.accent : UI.text))
+                    ctx.fill(Path(ellipseIn: r), with: .color(isActive ? UI.focus : UI.text))
                     ctx.stroke(Path(ellipseIn: r), with: .color(UI.panel), lineWidth: 1)
                 }
             }
@@ -229,7 +244,7 @@ struct SoundEnvelopeDrawing {
                 {
                     ctx.fill(
                         Path(roundedRect: CGRect(x: gx, y: box.midY - 6, width: 2, height: 12), cornerRadius: 1),
-                        with: .color(isActive ? UI.accent : UI.text.opacity(0.85)))
+                        with: .color(isActive ? UI.focus : UI.text.opacity(0.85)))
                 }
             }
         }
@@ -239,31 +254,24 @@ struct SoundEnvelopeDrawing {
             placement.isMissingMedia
             ? UI.warning
             : selected
-                ? UI.accent
+                ? UI.focus
                 : hovered ? tint.opacity(0.85) : UI.fieldBorder
         ctx.stroke(shape, with: .color(borderColor), lineWidth: selected ? 1.5 : 1)
 
-        // Title & status chip.
-        if box.width > 26 {
-            var clipped = ctx
-            clipped.clip(to: Path(box.insetBy(dx: 5, dy: 2)))
-            let title = placement.isMissingMedia ? "Missing: \(placement.displayName)" : placement.displayName
-            clipped.draw(
-                Text(title).font(.system(size: 9.5, weight: .medium))
-                    .foregroundColor(placement.isMissingMedia ? UI.warning : (suppressed ? UI.dim : UI.text)),
-                at: CGPoint(x: max(box.minX, 0) + 6, y: box.minY + 8), anchor: .leading)
-        }
-
-        // Live dB / fade / trim readout pill during drag.
+        // During an edit replace the title with a readout sized to the actual text.
         if let readout = liveReadout, selected {
-            let pillX = min(max(box.minX + 8, 8), max(8, viewWidth - 88))
-            let pillY = max(box.minY + 20, box.midY)
-            let pillRect = CGRect(x: pillX, y: pillY - 9, width: 68, height: 18)
+            let text = ctx.resolve(Text(readout).font(UI.monoSmall).foregroundColor(UI.text))
+            let width = ceil(text.measure(in: CGSize(width: 240, height: 18)).width) + 14
+            let pillX = min(max(box.minX + 6, 6), max(6, viewWidth - width - 6))
+            let pillRect = CGRect(x: pillX, y: box.maxY - 21, width: width, height: 18)
             ctx.fill(Path(roundedRect: pillRect, cornerRadius: 4), with: .color(UI.panel.opacity(0.95)))
-            ctx.stroke(Path(roundedRect: pillRect, cornerRadius: 4), with: .color(UI.accent), lineWidth: 1)
-            ctx.draw(
-                Text(readout).font(UI.monoSmall).foregroundColor(UI.text),
-                at: CGPoint(x: pillRect.midX, y: pillRect.midY))
+            ctx.stroke(Path(roundedRect: pillRect, cornerRadius: 4), with: .color(UI.focus), lineWidth: 1)
+            ctx.draw(text, at: CGPoint(x: pillRect.midX, y: pillRect.midY))
+        } else {
+            let title = placement.isMissingMedia ? "Missing: \(placement.displayName)" : placement.displayName
+            drawTitle(
+                title, color: placement.isMissingMedia ? UI.warning : (suppressed ? UI.label2 : UI.text),
+                in: box, viewWidth: viewWidth, context: ctx)
         }
     }
 }
@@ -282,10 +290,7 @@ struct AudioLaneDrawing {
         let muted = ref.mute == true
         ctx.fill(
             Path(roundedRect: box, cornerRadius: 3),
-            with: .color(picked ? UI.accent.opacity(0.28) : (muted ? UI.field : UI.raised)))
-        if picked {
-            ctx.stroke(Path(roundedRect: box, cornerRadius: 3), with: .color(UI.accent), lineWidth: 1.5)
-        }
+            with: .color(picked ? UI.focus.opacity(0.20) : (muted ? UI.field : UI.raised)))
         if let peaks, !peaks.isEmpty, c.fileDuration > 0 {
             var wave = Path()
             let mid = box.midY, half = box.height / 2 - 1
@@ -303,11 +308,14 @@ struct AudioLaneDrawing {
             }
             ctx.fill(wave, with: .color(muted ? UI.faint : UI.dim))
         }
-        ctx.stroke(Path(roundedRect: box, cornerRadius: 3), with: .color(UI.fieldBorder), lineWidth: 1)
-        ctx.draw(
-            Text((ref.src as NSString).lastPathComponent).font(.system(size: 9.5, weight: .medium)).foregroundColor(
-                UI.label2),
-            at: CGPoint(x: max(box.minX, 0) + 5, y: box.minY + 7), anchor: .leading)
+        ctx.stroke(
+            Path(roundedRect: box, cornerRadius: 3),
+            with: .color(picked ? UI.focus : UI.fieldBorder), lineWidth: picked ? 1.5 : 1)
+        if !gainLabel {
+            SoundEnvelopeDrawing.drawTitle(
+                (ref.src as NSString).lastPathComponent, color: muted ? UI.label2 : UI.text,
+                in: box, viewWidth: size.width, context: ctx)
+        }
         let a = c.audibleStart, e = c.audibleEnd
         guard e > a else { return }
         var ts = [a, a + c.fadeIn, c.fadeOutStart, e].filter { $0 >= a && $0 <= e }

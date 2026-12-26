@@ -320,11 +320,26 @@ extension EditorDocument {
 struct SoundStemOverflowPicker: View {
     let doc: EditorDocument
     let row: SoundStemRow
+    var at: Double?
     let dismiss: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            PopoverMenuSection("\(row.role.title) · \(row.placements.count) clips")
+        let clips = row.placements.filter { p in at.map(p.containsPlayhead) ?? true }.sorted {
+            ($0.clip.start, $0.slot) < ($1.clip.start, $1.slot)
+        }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Image(systemName: SoundStemStyle.symbol(for: row.role))
+                    .foregroundStyle(SoundStemStyle.tint(for: row.role))
+                Text(row.role.title).font(UI.small.weight(.semibold))
+                Spacer()
+                Text(
+                    at.map { "At \(TransportBar.timecode($0))" }
+                        ?? "\(clips.count) \(clips.count == 1 ? "clip" : "clips")"
+                )
+                .font(UI.monoSmall).foregroundStyle(UI.dim)
+            }
+            .foregroundStyle(UI.text).padding(.horizontal, 12).frame(height: 36)
             if row.expanded && row.pageCount > 1 {
                 HStack(spacing: 6) {
                     Text("Page \(row.page + 1) of \(row.pageCount)").font(UI.monoSmall).foregroundStyle(UI.dim)
@@ -337,30 +352,73 @@ struct SoundStemOverflowPicker: View {
                     }.disabled(row.page >= row.pageCount - 1)
                 }
                 .buttonStyle(PillButtonStyle(compact: true))
-                .padding(.horizontal, 6).padding(.vertical, 4)
-                PopoverMenuDivider()
+                .padding(.horizontal, 12).padding(.bottom, 8)
             }
-            ForEach(row.placements.sorted { ($0.clip.start, $0.slot) < ($1.clip.start, $1.slot) }) { p in
-                let rangeText =
-                    "\(TransportBar.timecode(max(0, p.clip.start)))–\(TransportBar.timecode(max(0, p.clip.end)))"
-                let detail = [p.statusText, "Slot \(p.slot + 1)"].compactMap { $0 }.joined(separator: " · ")
-                PopoverMenuRow(
-                    title: p.displayName,
-                    detail: detail,
-                    symbol: p.isMissingMedia ? "exclamationmark.triangle" : SoundStemStyle.symbol(for: row.role),
-                    trailing: rangeText,
-                    checked: p.key.selectionId != nil && p.key.selectionId == doc.selectedSound
-                ) {
-                    dismiss()
-                    doc.soundStudio.slotPageByRole[row.role] = p.slot / 2
-                    if p.key.selectionId == nil && row.hasOverlap { doc.soundStudio.expandedStems.insert(row.role) }
-                    doc.selectSoundClip(p.key)
-                    doc.playing = false
-                    doc.time = doc.clampedTime(max(0, p.clip.start))
-                    doc.followPlayhead()
+            Hairline()
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(clips) { p in
+                            SoundStackItem(doc: doc, placement: p, dismiss: dismiss).id(p.key)
+                        }
+                    }
+                }
+                .frame(height: CGFloat(min(8, clips.count)) * 44)
+                .onAppear {
+                    if let key = doc.soundClipKey(forSelection: doc.selectedSound) { proxy.scrollTo(key) }
                 }
             }
         }
+        .padding(5)
+        .frame(width: 304)
+    }
+}
+
+private struct SoundStackItem: View {
+    let doc: EditorDocument
+    let placement: SoundClipPlacement
+    let dismiss: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        let p = placement
+        let selected = p.key.selectionId != nil && p.key.selectionId == doc.selectedSound
+        let title = p.displayName
+        let start = TransportBar.timecode(p.clip.audibleStart)
+        let end = TransportBar.timecode(p.clip.audibleEnd)
+        let status = p.monitorIssue(in: doc).map { " · " + $0 } ?? ""
+        HStack(spacing: 4) {
+            Button {
+                dismiss()
+                doc.inspectStudioClip(p)
+            } label: {
+                HStack(spacing: 9) {
+                    Image(
+                        systemName: selected ? "checkmark" : p.isMissingMedia ? "exclamationmark.triangle" : "waveform"
+                    )
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(p.isMissingMedia ? UI.warning : SoundStemStyle.tint(for: p.role)).frame(width: 14)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title).font(UI.small.weight(.medium)).foregroundStyle(UI.text).truncationMode(.middle)
+                        Text(start + " – " + end + status).font(.system(size: 11)).monospacedDigit()
+                            .foregroundStyle(p.isMissingMedia ? UI.warning : UI.dim)
+                    }
+                    .lineLimit(1)
+                    Spacer(minLength: 0)
+                }.frame(height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).cursor(.pointingHand)
+            .help("Select \(title) at the current playhead")
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            IconButton(symbol: "arrow.right.to.line", help: "Jump to the start of \(title)") {
+                dismiss()
+                doc.cueStudioClip(p)
+            }
+            .accessibilityLabel("Jump to the start of \(title)")
+        }
+        .padding(.horizontal, 8)
+        .background(selected ? UI.selected : hover ? UI.hover : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .onHover { hover = $0 }
     }
 }
 
@@ -415,11 +473,11 @@ struct SoundOverview: View {
                 wave.move(to: CGPoint(x: CGFloat(i) + 0.5, y: size.height / 2 - h))
                 wave.addLine(to: CGPoint(x: CGFloat(i) + 0.5, y: size.height / 2 + h))
             }
-            ctx.stroke(wave, with: .color(UI.dim), lineWidth: 1)
+            ctx.stroke(wave, with: .color(UI.focus.opacity(0.78)), lineWidth: 1)
             let end = map.x(doc.scene.duration)
             TimelineInk.drawPastEnd(ctx, size, endX: end)
             TimelineInk.drawEndLine(ctx, size, endX: end)
-        }.frame(width: width, height: TL.soundsRowH + (doc.timelineUI.soundsCollapsed ? 4 : 0))
+        }.frame(width: width, height: TL.soundsRowH + (doc.motionSoundsCollapsed ? 4 : 0))
             .onReceive(NotificationCenter.default.publisher(for: AudioFileCache.loaded)) { _ in loads += 1 }
             .overlay(TimelineInk.Playhead(clock: doc.clock, map: map)).clipped()
             .contentShape(Rectangle())

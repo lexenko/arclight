@@ -22,6 +22,8 @@ struct ChoiceViewer: View {
     private var current: ChatChoice.Option? { options.indices.contains(index) ? options[index] : nil }
     private var beats: [Double] { current?.visual.map { $0.loop ? [] : $0.times } ?? [] }
     private var reviewing: Bool { choice.stage == .storyboard && !beats.isEmpty }
+    private var isWorld: Bool { choice.stage == .world }
+    private var playingWorld: Bool { isWorld && sounds.active != nil && !sounds.preparing && !Motion.reduce }
     private var notes: [ChatChoice.FrameNote] { chat.frameNotes.notes(for: choice) }
 
     var body: some View {
@@ -35,11 +37,27 @@ struct ChoiceViewer: View {
                 .onKeyPress(.rightArrow) {
                     step(1); return .handled
                 }
-                .onKeyPress(.space) {
-                    if let c = current { toggle(c.id) }
+                .onKeyPress(.upArrow) { stepFrame(-1) }
+                .onKeyPress(.downArrow) { stepFrame(1) }
+                .onKeyPress(.space, phases: .down) { press in
+                    guard press.modifiers.intersection([.command, .option, .control]).isEmpty else { return .ignored }
+                    if isWorld, let c = current, let sound = c.sound {
+                        if sounds.active != nil {
+                            sounds.stop()
+                        } else {
+                            sounds.toggleWorld(c, sound: sound, doc: doc, frames: frames)
+                        }
+                    } else if let c = current {
+                        toggle(c.id)
+                    }
                     return .handled
                 }
-                .onKeyPress(.return) {
+                .onKeyPress(.return, phases: .down) { press in
+                    guard press.modifiers.intersection([.command, .option, .control]).isEmpty else { return .ignored }
+                    if isWorld {
+                        if waiting, let c = current { toggle(c.id) }
+                        return .handled
+                    }
                     if reviewing && waiting { frameFocused = true } else if waiting && submission.enabled { confirm() }
                     return .handled
                 }
@@ -54,12 +72,19 @@ struct ChoiceViewer: View {
                 footer
             }
         }
-        .frame(minWidth: 880, idealWidth: 1180, minHeight: 640, idealHeight: 820)
+        .frame(
+            minWidth: isWorld ? 760 : 880, idealWidth: isWorld ? 1040 : 1180,
+            minHeight: isWorld ? 530 : 640, idealHeight: isWorld ? 750 : 820
+        )
         .background(UI.panel)
         .onAppear { stageFocused = true }
+        .onChange(of: sounds.active) { _, key in if isWorld, key != nil { stageFocused = true } }
+        .onChange(of: doc.monitorVolume) { _, volume in sounds.volume = volume }
+        .onChange(of: doc.playing) { _, playing in if playing, sounds.active != nil { sounds.stop() } }
         .onChange(of: index) { _, _ in
             beat = 0
             sounds.stop()
+            stageFocused = true
         }
         .onDisappear { sounds.stop() }
     }
@@ -70,9 +95,17 @@ struct ChoiceViewer: View {
                 .foregroundStyle(UI.ai)
             SmallCapsLabel(choice.stage.label, color: UI.ai)
             Text(choice.question).font(.system(size: 14, weight: .medium)).foregroundStyle(UI.text).lineLimit(1)
+                .help(choice.question)
             Spacer(minLength: 8)
-            if options.count > 1 {
-                Text("\(index + 1) of \(options.count)").font(UI.monoSmall).foregroundStyle(UI.faint)
+            if isWorld, options.count > 1 {
+                AnimatedTabs(options: Array(options.indices), selection: $index, fill: true) { i in
+                    let option = options[i]
+                    let check = picked.contains(option.id) ? "✓ " : ""
+                    return "\(check)\(option.id) · \(option.title)"
+                }
+                .frame(width: CGFloat(options.count) * 132)
+            } else if options.count > 1 {
+                Text("\(index + 1) of \(options.count)").font(UI.monoSmall).foregroundStyle(UI.label2)
             }
             Button("Close") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(PillButtonStyle())
         }
@@ -86,7 +119,8 @@ struct ChoiceViewer: View {
                 if let v = current?.visual {
                     ChoiceVisual(
                         doc: doc, frames: frames, visual: v, playing: true, width: v.loop ? 960 : 1600,
-                        times: beats.count > 1 ? [beats[min(beat, beats.count - 1)]] : nil
+                        times: beats.count > 1 && !playingWorld ? [beats[min(beat, beats.count - 1)]] : nil,
+                        moodStripCycle: playingWorld
                     )
                     .shadow(color: .black.opacity(0.45), radius: 24, y: 10)
                     .id("\(index):\(beat)")
@@ -95,12 +129,13 @@ struct ChoiceViewer: View {
                     Text(c.title).font(.system(size: 28, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
                 }
             }
-            .padding(28)
+            .padding(isWorld ? 12 : 28)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             arrow("chevron.right", 1)
         }
         .background(Color(white: 0.07))
-        .overlay(alignment: .bottom) { if !reviewing, beats.count > 1 { beatStrip } }
+        .clipped()
+        .overlay(alignment: .bottom) { if !isWorld, !reviewing, beats.count > 1 { beatStrip } }
     }
 
     private func arrow(_ symbol: String, _ d: Int) -> some View {
@@ -113,6 +148,7 @@ struct ChoiceViewer: View {
                 .frame(width: 44, height: 80).contentShape(Rectangle())
         }
         .buttonStyle(.plain).opacity(enabled ? 1 : 0).disabled(!enabled).cursor(.pointingHand)
+        .accessibilityLabel((d < 0 ? "Previous " : "Next ") + (isWorld ? "world" : "frame or option"))
     }
 
     private var beatStrip: some View {
@@ -121,16 +157,18 @@ struct ChoiceViewer: View {
                 if let current, let v = current.visual {
                     let noted = notes.contains { $0.optionID == current.id && $0.beat == i }
                     Button {
+                        if isWorld { sounds.stop() }
                         withMotion(UI.fade) { beat = i }
                         stageFocused = true
                     } label: {
                         VStack(spacing: 4) {
                             ChoiceVisual(doc: doc, frames: frames, visual: v, playing: false, width: 320, times: [t])
-                                .frame(width: 96, height: 54)
+                                .frame(width: isWorld ? 80 : 96, height: isWorld ? 45 : 54)
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 4).stroke(i == beat ? UI.ai : .clear, lineWidth: 2)
+                                    RoundedRectangle(cornerRadius: 4).stroke(
+                                        i == beat && !playingWorld ? UI.ai : .clear, lineWidth: 2)
                                 )
-                                .opacity(i == beat || noted ? 1 : 0.6)
+                                .opacity(i == beat || noted || isWorld ? 1 : 0.6)
                             if reviewing {
                                 HStack(spacing: 4) {
                                     Text("Frame \(i + 1)").font(UI.small)
@@ -145,9 +183,9 @@ struct ChoiceViewer: View {
                 }
             }
         }
-        .padding(8)
-        .background(RoundedRectangle(cornerRadius: 8).fill(.black.opacity(reviewing ? 0 : 0.5)))
-        .padding(.bottom, reviewing ? 0 : 12)
+        .padding(isWorld ? 1 : 8)
+        .background(RoundedRectangle(cornerRadius: 8).fill(.black.opacity(reviewing || isWorld ? 0 : 0.5)))
+        .padding(.bottom, reviewing || isWorld ? 0 : 12)
     }
 
     @ViewBuilder
@@ -187,12 +225,16 @@ struct ChoiceViewer: View {
     private var info: some View {
         HStack(alignment: .top, spacing: 12) {
             if let c = current {
-                Text(c.id).font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundStyle(UI.ai)
+                Text(c.id).font(UI.mono.weight(.semibold)).foregroundStyle(UI.ai)
+                    .lineLimit(1).frame(maxWidth: 64).fixedSize().help(c.id)
                     .padding(.horizontal, 7).padding(.vertical, 3)
                     .background(RoundedRectangle(cornerRadius: 5).fill(UI.ai.opacity(0.12)))
                 VStack(alignment: .leading, spacing: 4) {
                     Text(c.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(UI.text)
-                    if let tags = c.tags, !tags.isEmpty {
+                        .lineLimit(isWorld ? 2 : nil).help(c.title)
+                    if isWorld, let tags = c.tags, !tags.isEmpty {
+                        Text(tags.joined(separator: "  ·  ")).font(UI.small).foregroundStyle(UI.ai).lineLimit(2)
+                    } else if let tags = c.tags, !tags.isEmpty {
                         FlowLayout(spacing: 4) {
                             ForEach(tags, id: \.self) { tag in
                                 Text(tag)
@@ -207,35 +249,67 @@ struct ChoiceViewer: View {
                     if let n = c.note, !n.isEmpty {
                         Text(n).font(UI.font).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
                     }
-                    if let so = c.sound {
+                    if !isWorld, let so = c.sound {
                         ChoiceSoundButtons(
-                            doc: doc, player: sounds, option: c, sound: so, world: choice.stage == .world
+                            doc: doc, player: sounds, option: c, sound: so
                         ) { frames.scene(doc, $0) }
                         .padding(.top, 2)
                     }
-                    if !reviewing, beats.count > 1 {
+                    if let error = sounds.failed {
+                        Text(error).font(UI.small).foregroundStyle(UI.danger).lineLimit(2).help(error)
+                    }
+                    if !isWorld, !reviewing, beats.count > 1 {
                         Text("Beat \(beat + 1) of \(beats.count)").font(UI.small).foregroundStyle(UI.faint)
                     }
                 }
                 Spacer(minLength: 8)
-                if waiting, !reviewing || options.count > 1 {
-                    let on = picked.contains(c.id)
-                    Button {
-                        toggle(c.id)
-                    } label: {
-                        Label(on ? "Picked" : "Pick \(c.id)", systemImage: on ? "checkmark.circle.fill" : "circle")
-                    }
-                    .buttonStyle(PillButtonStyle(primary: on))
-                    .help("Space")
+                if isWorld {
+                    if beats.count > 1 { beatStrip }
+                } else if waiting, !reviewing || options.count > 1 {
+                    pickButton(c)
                 }
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
     }
 
+    private func pickButton(_ option: ChatChoice.Option) -> some View {
+        let on = picked.contains(option.id)
+        return Button {
+            toggle(option.id)
+            stageFocused = true
+        } label: {
+            Label(on ? "Picked" : "Pick \(option.id)", systemImage: on ? "checkmark.circle.fill" : "circle")
+                .lineLimit(1)
+                .foregroundStyle(on ? (isWorld ? UI.ai : UI.onAccent) : UI.text)
+        }
+        .buttonStyle(PillButtonStyle(primary: on && !isWorld))
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .help(isWorld ? (on ? "Clear this choice (Return)" : "Pick this world (Return)") : "Space")
+    }
+
     private var footer: some View {
         HStack(spacing: 10) {
-            if !reviewing || options.count > 1 {
+            if isWorld, let current {
+                if let sound = current.sound {
+                    ChoiceSoundButtons(doc: doc, player: sounds, option: current, sound: sound, world: true) {
+                        frames.scene(doc, $0)
+                    }.fixedSize()
+                }
+                if waiting { pickButton(current) }
+                Spacer(minLength: 0)
+                ViewThatFits(in: .horizontal) {
+                    Text(
+                        "← → Worlds   " + (beats.count > 1 ? "↑ ↓ Frames   " : "") + "Space Preview"
+                            + (waiting ? "   Return Pick" : "")
+                    ).fixedSize()
+                    Text("Space Preview" + (waiting ? "   Return Pick" : "")).fixedSize()
+                    Text("Space Preview").fixedSize()
+                    Color.clear.frame(width: 0, height: 0)
+                }
+                .font(UI.small).foregroundStyle(UI.dim)
+                Spacer(minLength: 0)
+            } else if !reviewing || options.count > 1 {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(Array(options.enumerated()), id: \.element.id) { i, o in thumb(i, o) }
@@ -251,13 +325,18 @@ struct ChoiceViewer: View {
                 .padding(.horizontal, 8).padding(.vertical, 6)
                 .background(RoundedRectangle(cornerRadius: 6).fill(UI.field))
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(UI.fieldBorder))
-                .frame(width: reviewing && options.count == 1 ? nil : 240)
+                .frame(width: reviewing && options.count == 1 ? nil : isWorld ? 176 : 240)
                 if !notes.isEmpty {
                     Text(notes.count == 1 ? "1 frame comment" : "\(notes.count) frame comments")
                         .font(UI.small).foregroundStyle(UI.label2)
                 }
-                Button(submission.title, action: confirm).buttonStyle(PillButtonStyle(primary: true))
-                    .disabled(!submission.enabled)
+                Button(submission.title, action: confirm)
+                    .buttonStyle(PillButtonStyle(primary: !isWorld || !picked.isEmpty || !comment.isEmpty))
+                    .fixedSize()
+                    .disabled(!submission.enabled || (!chat.hasCredentials && !chat.running))
+                    .help(
+                        chat.hasCredentials || chat.running
+                            ? "Send this choice to the AI" : "Connect a provider to send your choice")
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
@@ -267,6 +346,7 @@ struct ChoiceViewer: View {
         let on = picked.contains(o.id)
         return Button {
             withMotion(UI.fade) { index = i }
+            stageFocused = true
         } label: {
             VStack(alignment: .leading, spacing: 4) {
                 if let v = o.visual {
@@ -296,12 +376,19 @@ struct ChoiceViewer: View {
 
     private func step(_ d: Int) {
         withMotion(UI.fade) {
-            if beats.count > 1, beats.indices.contains(beat + d) {
+            if !isWorld, beats.count > 1, beats.indices.contains(beat + d) {
                 beat += d
             } else if options.count > 1 {
                 index = (index + d + options.count) % options.count
             }
         }
+    }
+
+    private func stepFrame(_ delta: Int) -> KeyPress.Result {
+        guard isWorld, beats.count > 1 else { return .ignored }
+        sounds.stop()
+        withMotion(UI.fade) { beat = (beat + delta + beats.count) % beats.count }
+        return .handled
     }
 
     private var submission: ChoiceSubmission {

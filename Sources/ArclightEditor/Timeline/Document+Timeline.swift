@@ -3,7 +3,8 @@ import ArclightCore
 import SwiftUI
 
 @Observable final class TimelineUIState {
-    var soundsCollapsed = false
+    var soundsCollapsedByScene: [String: Bool] = [:]
+    var passageDraft: SoundTimelineRange?
     var selectedKeys: Set<KeyRef> = []
     @ObservationIgnored var clipboard: KeyEdit.Clip?
     @ObservationIgnored var focused = false
@@ -13,6 +14,16 @@ import SwiftUI
 private let timelineUIStates = NSMapTable<EditorDocument, TimelineUIState>.weakToStrongObjects()
 
 extension EditorDocument {
+    /// Keep dense arrangements compact in Motion. A disclosure choice belongs to
+    /// this scene and survives trips to the stem editor.
+    var motionSoundsCollapsed: Bool {
+        get {
+            guard scene.sounds?.isEmpty == false else { return false }
+            return timelineUI.soundsCollapsedByScene[scene.id] ?? (!scene.nodes.isEmpty && soundRowCount > 2)
+        }
+        set { timelineUI.soundsCollapsedByScene[scene.id] = newValue }
+    }
+
     var timelineUI: TimelineUIState {
         if let s = timelineUIStates.object(forKey: self) { return s }
         let s = TimelineUIState()
@@ -90,6 +101,10 @@ extension EditorDocument {
 
     func toggleLoop() {
         loopEnabled.toggle()
+        if moment.reviewing {
+            flash(loopEnabled ? "Loop preview" : "Play preview once")
+            return
+        }
         flash(loopEnabled ? (workArea != nil ? "Loop work area" : "Loop on") : "Loop off")
     }
 

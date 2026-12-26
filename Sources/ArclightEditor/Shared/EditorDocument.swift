@@ -10,7 +10,11 @@ import QuartzCore
     let renderer: Renderer
 
     var project: Project
-    var scene: Scene
+    var scene: Scene {
+        didSet {
+            if moment.needsAttention && scene != oldValue { invalidateMoment() }
+        }
+    }
     var workspace: Workspace = .motion
     var switching: Workspace?
     var target: EditTarget = .none
@@ -72,6 +76,7 @@ import QuartzCore
         }
     }
     let soundStudio = SoundStudioState()
+    let moment = MomentSession()
     static let sceneAudioId = "@audio"
     let exportJob = ExportJob()
     @ObservationIgnored var onCinemaChange: ((Bool) -> Void)?
@@ -206,6 +211,7 @@ import QuartzCore
 
     func undo() {
         guard let prev = undoStack.popLast() else { return }
+        if moment.receipt?.sequence == prev.sequence { moment.receipt = nil }
         redoStack.append(HistoryEntry(value: scene, sequence: prev.sequence))
         scene = prev.value; scene.rev = baseRev; reconcileSceneState(); scheduleSave()
     }
