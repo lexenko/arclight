@@ -32,10 +32,7 @@ extension SoundPhrase {
             return try mix(events, limit: limit, customAttack: false) { note in
                 let available = Double(limit - note.beat) / Stereo.rate
                 guard available > 0.01 else { throw note.missedClip }
-                let audio = Self.renderSynthNote(
-                    synth, midi: note.pitch, gateSeconds: min(note.gate ?? synth.defaultDuration, available),
-                    attackSeconds: note.attack, seed: note.seed, effort: note.effort,
-                    glideFrom: note.glideFrom, glideSeconds: note.glideSeconds, translate: translate)
+                let audio = SynthNote(synth, note: note, available: available).render(translate: translate)
                 return RenderedNote(audio: audio, pre: 0, count: min(audio.count, limit - note.beat))
             }
         case nil:
