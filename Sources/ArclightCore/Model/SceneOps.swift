@@ -34,104 +34,8 @@ public enum SceneOps {
             scene: s, changed: changed.filter { seen.insert($0).inserted }, summary: summary.joined(separator: "; "))
     }
 
-    public static func setProp(
-        _ scene: inout Scene, id: String, prop: String, value: JSONValue, localTime t: Double,
-        ease: Easing? = nil
-    ) {
-        guard let i = scene.nodes.firstIndex(where: { $0.id == id }) else { return }
-        if case .keys(var ks)? = scene.nodes[i].props[prop] {
-            let ft = t.rounded(places: 3)
-            if let k = ks.firstIndex(where: { abs($0.t - ft) < 1e-4 }) {
-                ks[k].v = value; if let ease { ks[k].ease = ease }
-            } else {
-                ks.append(Keyframe(t: ft, v: value, ease: ease ?? ks.last?.ease)); ks.sort { $0.t < $1.t }
-            }
-            scene.nodes[i].props[prop] = .keys(ks)
-        } else {
-            scene.nodes[i].props[prop] = .value(value)
-        }
-    }
-
-    public static func toggleKey(
-        _ scene: inout Scene, id: String, prop: String, current: JSONValue, localTime t: Double
-    ) {
-        guard let i = scene.nodes.firstIndex(where: { $0.id == id }) else { return }
-        let ft = t.rounded(places: 3)
-        switch scene.nodes[i].props[prop] {
-        case .keys(var ks)?:
-            if let k = ks.firstIndex(where: { abs($0.t - ft) < 1e-4 }) {
-                ks.remove(at: k)
-                scene.nodes[i].props[prop] = ks.isEmpty ? .value(current) : .keys(ks)
-            } else {
-                ks.append(Keyframe(t: ft, v: current, ease: ks.last?.ease)); ks.sort { $0.t < $1.t }
-                scene.nodes[i].props[prop] = .keys(ks)
-            }
-        default:
-            scene.nodes[i].props[prop] = .keys([Keyframe(t: ft, v: current)])
-        }
-    }
-
     public static func uniqueId(_ base: String, in scene: Scene) -> String {
         Naming.unique(base, in: Set(scene.nodes.map(\.id)))
-    }
-
-    public static func uniqueSoundId(_ src: String, in sounds: [AudioRef]) -> String {
-        let stem = ((src as NSString).lastPathComponent as NSString).deletingPathExtension
-        return Naming.unique(Naming.slug(stem, maxWords: 3, fallback: "sound"), in: Set(sounds.compactMap(\.id)))
-    }
-
-    static func mergeSound(_ r: AudioRef, _ o: [String: JSONValue]) throws -> AudioRef {
-        guard var obj = try JSONValue(encoding: r).object else { return r }
-        for k in [
-            "src", "offset", "trim", "length", "gain", "fadeIn", "fadeOut", "mute", "pitch", "rate", "lowpass",
-            "highpass", "reverb", "space", "reverse", "pan", "duck", "role", "follow", "minimumIntensity", "eq",
-            "width", "automation", "send", "loop", "loopFade",
-        ] {
-            guard let v = o[k] else { continue }
-            if k == "src", v == .null { continue }
-            if k == "src", v.string != r.src { obj["phrase"] = nil }
-            obj[k] = v == .null ? nil : v
-        }
-        if let g = obj["gain"]?.double, !(0...4).contains(g) { throw ModelError.invalid("gain must be 0…4") }
-        if let p = obj["pitch"]?.double, !(-24...24).contains(p) {
-            throw ModelError.invalid("pitch must be −24…24 semitones")
-        }
-        if let v = obj["rate"]?.double, !(0.25...4).contains(v) { throw ModelError.invalid("rate must be 0.25…4") }
-        if let v = obj["reverb"]?.double, !(0...1).contains(v) { throw ModelError.invalid("reverb must be 0…1") }
-        if let v = obj["pan"]?.double, !(-1...1).contains(v) { throw ModelError.invalid("pan must be −1…1") }
-        if let v = obj["duck"]?.double, !(0...40).contains(v) { throw ModelError.invalid("duck must be 0…40 dB") }
-        if let v = obj["send"]?.double, !(0...1).contains(v) { throw ModelError.invalid("send must be 0…1") }
-        if let v = obj["loopFade"]?.double, !(0...5).contains(v) {
-            throw ModelError.invalid("loopFade must be 0…5 seconds")
-        }
-        for k in ["lowpass", "highpass"] {
-            if let v = obj[k]?.double, !(20...20000).contains(v) {
-                throw ModelError.invalid("\(k) must be 20…20000 Hz")
-            }
-        }
-        if let v = obj["space"]?.string, !ClipFX.spaces.contains(v) {
-            throw ModelError.invalid("space must be one of \(ClipFX.spaces.joined(separator: ", "))")
-        }
-        return try JSONValue.object(obj).decoded(as: AudioRef.self).checkingEffects()
-    }
-
-    static func ids(_ o: [String: JSONValue]) throws -> [String] {
-        if let a = o["ids"]?.array { return a.compactMap(\.string) }
-        if let id = o["id"]?.string { return [id] }
-        throw ModelError.invalid("needs 'id' or 'ids'")
-    }
-
-    static func index(_ s: Scene, _ id: String) throws -> Int {
-        guard let i = s.nodes.firstIndex(where: { $0.id == id }) else { throw ModelError.notFound("node '\(id)'") }
-        return i
-    }
-
-    static func descendants(_ s: Scene, of id: String) -> [String] {
-        var out: [String] = [], frontier = [id]
-        while let cur = frontier.popLast() {
-            for n in s.nodes where n.parent == cur { out.append(n.id); frontier.append(n.id) }
-        }
-        return out
     }
 
     public static func duration(_ d: Double) throws -> Double {
@@ -141,240 +45,57 @@ public enum SceneOps {
         return d
     }
 
-    static func insertionIndex(_ o: [String: JSONValue], _ s: Scene) throws -> Int {
-        if let b = o["before"]?.string { return try index(s, b) }
-        if let a = o["after"]?.string { return try index(s, a) + 1 }
-        if let i = o["index"]?.double { return try SafeNumber.clampedInt(i, "index", to: 0...s.nodes.count) }
-        return s.nodes.count
-    }
-
-    public static func decodeNode(_ v: JSONValue) throws -> Node {
-        try v.decoded(as: Node.self)
-    }
-
-    static func merge(_ fields: [String: JSONValue], into n: inout Node) throws {
-        for (k, v) in fields where k != "op" && k != "id" && k != "ids" && k != "as" {
-            switch k {
-            case "type":
-                guard let t = v.string else { throw ModelError.invalid("type must be a string") };
-                n.type = t
-            case "parent": n.parent = v.string
-            case "name": n.name = v.string
-            case "in": n.start = v.double
-            case "out": n.end = v.double
-            default:
-                if case .null = v { n.props[k] = nil } else { n.props[k] = try Prop(json: v) }
-            }
-        }
-    }
-
-    static func apply(_ kind: String, _ o: [String: JSONValue], _ s: inout Scene) throws -> [String] {
+    private static func apply(_ kind: String, _ o: [String: JSONValue], _ s: inout Scene) throws -> [String] {
         switch kind {
-        case "add":
-            guard let nv = o["node"] else { throw ModelError.invalid("needs 'node'") }
-            let n = try decodeNode(nv)
-            if s.nodes.contains(where: { $0.id == n.id }) { throw ModelError.invalid("id '\(n.id)' already exists") }
-            s.nodes.insert(n, at: try insertionIndex(o, s))
-            return [n.id]
-
-        case "set":
-            let targets = try ids(o)
-            for id in targets { let i = try index(s, id); try merge(o, into: &s.nodes[i]) }
-            return targets
-
-        case "bars":
-            return try setBars(o, in: &s)
-
-        case "key":
-            guard let id = o["id"]?.string, let prop = o["prop"]?.string, let keys = o["keys"]?.array else {
-                throw ModelError.invalid("needs id, prop, keys")
-            }
-            let i = try index(s, id)
-            let new = try keys.map(Keyframe.init(json:))
-            var existing: [Keyframe] = []
-            if o["replace"]?.bool != true {
-                switch s.nodes[i].props[prop] {
-                case .keys(let ks)?: existing = ks
-                case .value(let v)?: existing = [Keyframe(t: 0, v: v)]
-                default: break
-                }
-            }
-            let newTimes = Set(new.map(\.t))
-            s.nodes[i].props[prop] = .keys((existing.filter { !newTimes.contains($0.t) } + new).sorted { $0.t < $1.t })
-            return [id]
-
-        case "remove":
-            let targets = try ids(o)
-            var gone: [String] = [], seen = Set<String>()
-            for id in targets {
-                _ = try index(s, id)
-                for x in [id] + descendants(s, of: id) where seen.insert(x).inserted { gone.append(x) }
-            }
-            s.nodes.removeAll { seen.contains($0.id) }
-            return gone
-
-        case "move":
-            guard let id = o["id"]?.string else { throw ModelError.invalid("needs 'id'") }
-            let n = s.nodes.remove(at: try index(s, id))
-            s.nodes.insert(n, at: try insertionIndex(o, s))
-            return [id]
-
-        case "duplicate":
-            guard let id = o["id"]?.string, let newId = o["as"]?.string else {
-                throw ModelError.invalid("needs id and 'as'")
-            }
-            if s.nodes.contains(where: { $0.id == newId }) { throw ModelError.invalid("id '\(newId)' already exists") }
-            var root = s.nodes[try index(s, id)]
-            root.id = newId
-            try merge(o, into: &root)
-            var copies = [root]
-            var rename = [id: newId]
-            for d in descendants(s, of: id) {
-                var c = s.nodes[try index(s, d)]
-                c.id = "\(d)-\(newId)"
-                rename[d] = c.id
-                copies.append(c)
-            }
-            for k in copies.indices.dropFirst() { copies[k].parent = copies[k].parent.flatMap { rename[$0] } }
-            let at = (try insertionIndex(o, s))
-            s.nodes.insert(contentsOf: copies, at: at)
-            return copies.map(\.id)
-
-        case "shift":
-            let targets = try ids(o)
-            guard let by = o["by"]?.double else { throw ModelError.invalid("needs 'by' (seconds)") }
-            for id in targets {
-                let i = try index(s, id)
-                s.nodes[i].start = (s.nodes[i].start ?? 0) + by
-                if let e = s.nodes[i].end { s.nodes[i].end = e + by }
-            }
-            return targets
-
-        case "scene":
-            if let d = o["duration"]?.double { s.duration = try duration(d) }
-            if let n = o["name"] { s.name = n.string }
-            if let f = o["fps"] {
-                s.fps = try f.double.map { try SafeNumber.positive($0, "fps", max: SafeNumber.maxFPS) }
-            }
-            if let z = o["size"] {
-                s.size = try z.doubles?.map { try SafeNumber.int($0, "size", in: 1...SafeNumber.maxCanvas) }
-            }
-            if let b = o["background"] { s.background = b == .null ? nil : try Prop(json: b) }
-            if let c = o["camera"] { s.camera = c == .null ? nil : try Prop(json: c) }
-            if let f = o["fog"] { s.fog = f == .null ? nil : try Prop(json: f) }
-            if let sky = o["ambientSky"] { s.ambientSky = sky == .null ? nil : try Prop(json: sky) }
-            if let ground = o["ambientGround"] { s.ambientGround = ground == .null ? nil : try Prop(json: ground) }
-            if let p = o["post"] { s.post = p == .null ? nil : try Prop(json: p) }
-            if let a = o["audio"] { s.audio = a == .null ? nil : try a.decoded(as: AudioRef.self).checkingEffects() }
-            if let level = o["soundIntensity"] {
-                s.soundIntensity = level == .null ? nil : try level.decoded(as: SoundIntensity.self)
-            }
-            if let mixVal = o["stemMix"] {
-                if mixVal == .null {
-                    s.stemMix = nil
-                } else {
-                    let decoded = try mixVal.decoded(as: [String: SoundStemMix].self)
-                    var cleaned: [String: SoundStemMix] = [:]
-                    for (role, entry) in decoded {
-                        let valid = try entry.validated(role: role)
-                        if !valid.isNeutral {
-                            cleaned[role] = SoundStemMix(
-                                gain: SoundStemMix.normalizedGain(valid.gain),
-                                mute: valid.mute == true ? true : nil)
-                        }
-                    }
-                    s.stemMix = cleaned.isEmpty ? nil : cleaned
-                }
-            }
-            if let roomVal = o["room"] {
-                s.room = roomVal == .null ? nil : try roomVal.decoded(as: RoomSpace.self).validated()
-            }
-            if let l = o["loudness"] {
-                if let v = l.double, !(-40 ... -6).contains(v) {
-                    throw ModelError.invalid("loudness must be −40…−6 LUFS")
-                }
-                s.loudness = l.double
-            }
-            if let list = o["sounds"] {
-                var out: [AudioRef] = []
-                for v in list.array ?? [] {
-                    var r = try v.decoded(as: AudioRef.self).checkingEffects()
-                    if r.id?.isEmpty != false { r.id = uniqueSoundId(r.src, in: out) }
-                    out.append(r)
-                }
-                s.sounds = out.isEmpty ? nil : out
-            }
-            return []
-
-        case "sound":
-            var list = s.sounds ?? []
-            let id = o["id"]?.string ?? ""
-            if o["remove"]?.bool == true {
-                guard list.contains(where: { $0.id == id }) else { throw ModelError.notFound("sound '\(id)'") }
-                list.removeAll { $0.id == id }
-            } else if let i = list.firstIndex(where: { $0.id == id }), !id.isEmpty {
-                list[i] = try mergeSound(list[i], o)
-            } else {
-                guard let src = o["src"]?.string, !src.isEmpty else {
-                    throw ModelError.invalid(
-                        id.isEmpty ? "needs 'src' (a file in assets/)" : "no sound '\(id)' — give 'src' to add it")
-                }
-                var r = try mergeSound(AudioRef(src: src), o)
-                r.id = id.isEmpty ? uniqueSoundId(src, in: list) : id
-                list.append(r)
-            }
-            list.sort { ($0.offset ?? 0) < ($1.offset ?? 0) }
-            s.sounds = list.isEmpty ? nil : list
-            return []
-
-        case "marker":
-            guard let name = o["name"]?.string, !name.isEmpty else { throw ModelError.invalid("needs 'name'") }
-            var list = s.markers ?? []
-            list.removeAll { $0.name == name }
-            if o["remove"]?.bool != true {
-                guard let t = o["t"]?.double else { throw ModelError.invalid("needs 't' (seconds)") }
-                list.append(Marker(name: name, t: t, color: o["color"]?.string))
-            }
-            list.sort { $0.t < $1.t }
-            s.markers = list.isEmpty ? nil : list
-            return []
-
-        case "stem_mix":
-            guard let roleRaw = o["role"]?.string, SoundStemRole(rawValue: roleRaw) != nil else {
-                throw ModelError.invalid(
-                    "role must be one of \(SoundStemRole.ordered.map(\.rawValue).joined(separator: ", "))")
-            }
-            var map = s.stemMix ?? [:]
-            var entry = map[roleRaw] ?? SoundStemMix()
-            if let gVal = o["gain"] {
-                if gVal == .null {
-                    entry.gain = nil
-                } else {
-                    guard let g = gVal.double, g.isFinite, (0...4).contains(g) else {
-                        throw ModelError.invalid("gain must be a finite number in 0…4")
-                    }
-                    entry.gain = SoundStemMix.normalizedGain(g)
-                }
-            }
-            if let mVal = o["mute"] {
-                if mVal == .null {
-                    entry.mute = nil
-                } else {
-                    guard let m = mVal.bool else { throw ModelError.invalid("mute must be true, false, or null") }
-                    entry.mute = m ? true : nil
-                }
-            }
-            if entry.isNeutral {
-                map.removeValue(forKey: roleRaw)
-            } else {
-                map[roleRaw] = entry
-            }
-            s.stemMix = map.isEmpty ? nil : map
-            return ["stem:\(roleRaw)"]
-
+        case "add": return try add(o, in: &s)
+        case "set": return try set(o, in: &s)
+        case "bars": return try setBars(o, in: &s)
+        case "key": return try setKeys(o, in: &s)
+        case "remove": return try remove(o, in: &s)
+        case "move": return try move(o, in: &s)
+        case "duplicate": return try duplicate(o, in: &s)
+        case "shift": return try shift(o, in: &s)
+        case "scene": try updateScene(o, in: &s)
+        case "sound": try updateSound(o, in: &s)
+        case "marker": try updateMarker(o, in: &s)
+        case "stem_mix": return try updateStem(o, in: &s)
         default:
             throw ModelError.invalid(
                 "unknown op (add, set, key, remove, move, duplicate, shift, scene, marker, sound, stem_mix)")
         }
+        return []
+    }
+
+    private static func updateScene(_ o: [String: JSONValue], in s: inout Scene) throws {
+        if let d = o["duration"]?.double { s.duration = try duration(d) }
+        if let n = o["name"] { s.name = n.string }
+        if let f = o["fps"] {
+            s.fps = try f.double.map { try SafeNumber.positive($0, "fps", max: SafeNumber.maxFPS) }
+        }
+        if let z = o["size"] {
+            s.size = try z.doubles?.map { try SafeNumber.int($0, "size", in: 1...SafeNumber.maxCanvas) }
+        }
+        func update(_ name: String, _ value: inout Prop?) throws {
+            if let raw = o[name] { value = raw == .null ? nil : try Prop(json: raw) }
+        }
+        try update("background", &s.background)
+        try update("camera", &s.camera)
+        try update("fog", &s.fog)
+        try update("ambientSky", &s.ambientSky)
+        try update("ambientGround", &s.ambientGround)
+        try update("post", &s.post)
+        try updateSceneAudio(o, in: &s)
+    }
+
+    private static func updateMarker(_ o: [String: JSONValue], in s: inout Scene) throws {
+        guard let name = o["name"]?.string, !name.isEmpty else { throw ModelError.invalid("needs 'name'") }
+        var list = s.markers ?? []
+        list.removeAll { $0.name == name }
+        if o["remove"]?.bool != true {
+            guard let t = o["t"]?.double else { throw ModelError.invalid("needs 't' (seconds)") }
+            list.append(Marker(name: name, t: t, color: o["color"]?.string))
+        }
+        list.sort { $0.t < $1.t }
+        s.markers = list.isEmpty ? nil : list
     }
 }
