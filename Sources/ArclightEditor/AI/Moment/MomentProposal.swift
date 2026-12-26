@@ -4,14 +4,17 @@ import Foundation
 /// A small, closed vocabulary. A reply cannot supply a scene patch, property path,
 /// asset, script, command, URL, or even the ID of another layer.
 struct MomentEdit: Equatable, Sendable {
+    static let replyByteLimit = 8192
+    static let operationLimit = 64
+
     let slot: Int
     let operation: String
     let value: Double
 
     static func parse(_ reply: String, targetCount: Int) throws -> [Self] {
-        guard reply.utf8.count <= 8192,
+        guard reply.utf8.count <= replyByteLimit,
             case .array(let rows) = try? JSONDecoder().decode(JSONValue.self, from: Data(reply.utf8)),
-            rows.count <= 64
+            rows.count <= operationLimit
         else { throw MomentError.unsupported }
         guard !rows.isEmpty else { throw MomentError.noChange }
         return try rows.map { row in
@@ -38,13 +41,15 @@ enum MomentError: Error, LocalizedError {
         case .unavailable: "Choose a connected API or Codex in Chat settings, or try a local edit."
         case .failed: "The model couldn’t complete this edit. Check your connection and try again."
         case .save: "Couldn’t save this revision. Check the project on disk before trying again."
-        case .tooMany: "Select up to 64 layers and sounds."
+        case .tooMany: "Select up to \(MomentScope.targetLimit) layers and sounds."
         case .longPassage: "Mark a passage up to 30 seconds long for this extended scene."
         }
     }
 }
 
 struct MomentRequest: Sendable {
+    static let instructionLimit = 2000
+
     let scope: MomentScope
     let before: Scene
     let project: Project
@@ -59,7 +64,7 @@ struct MomentRequest: Sendable {
         var animation: ClosedRange<Double>?
         var touched = [Int: Set<String>]()
         let fps = before.fps ?? project.fps
-        guard !edits.isEmpty, edits.count <= 64 else { throw MomentError.noChange }
+        guard !edits.isEmpty, edits.count <= MomentEdit.operationLimit else { throw MomentError.noChange }
         for edit in edits {
             guard edit.slot > 0, edit.slot <= scope.editable.count, edit.value.isFinite else {
                 throw MomentError.unsupported
@@ -77,9 +82,9 @@ struct MomentRequest: Sendable {
                     animation: &animation)
             } else {
                 guard case .passage(let range) = scope.kind, let role = target.role,
-                    role == .sfx || role == .music, range.startSeconds <= target.span.lowerBound,
-                    target.span.upperBound <= min(before.duration, range.endSeconds)
-                        || range.endFrameExclusive == Int((before.duration * fps).rounded()),
+                    role == .sfx || role == .music,
+                    range.contains(
+                        start: target.span.lowerBound, end: target.span.upperBound, duration: before.duration),
                     var list = after.sounds, let index = list.firstIndex(where: { $0.id == target.id }),
                     list[index].role == role.rawValue,
                     list.filter({ $0.id == target.id }).count == 1

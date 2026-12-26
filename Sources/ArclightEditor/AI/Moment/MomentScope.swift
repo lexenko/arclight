@@ -4,6 +4,8 @@ import Foundation
 /// The model only addresses numbered targets. Mapping back to an editor ID and
 /// determining which fields can change are both responsibilities of the host.
 struct MomentScope: Equatable, Sendable {
+    static let targetLimit = 64
+
     /// Layer and clip IDs have separate namespaces. Keep that distinction even if
     /// the filmmaker happened to give a layer and its sound the same name.
     struct Key: Hashable, Sendable {
@@ -47,15 +49,15 @@ struct MomentScope: Equatable, Sendable {
     var window: ClosedRange<Double>? {
         switch kind {
         case .layer:
-            if let start = editable.map({ $0.span.lowerBound }).min(),
-                let end = editable.map({ $0.span.upperBound }).max()
-            {
-                start...end
-            } else {
-                nil
+            guard let first = editable.first else { return nil }
+            var start = first.span.lowerBound, end = first.span.upperBound
+            for target in editable.dropFirst() {
+                start = min(start, target.span.lowerBound)
+                end = max(end, target.span.upperBound)
             }
-        case .unmarked: nil
-        case .passage(let range): range.closedRange
+            return start...end
+        case .unmarked: return nil
+        case .passage(let range): return range.closedRange
         }
     }
 
@@ -85,6 +87,7 @@ struct MomentScope: Equatable, Sendable {
     }
 
     func excluding(_ ids: Set<String>) -> Self {
+        guard !ids.isEmpty else { return self }
         var result = self
         result.editable.removeAll { ids.contains($0.id) }
         return result
@@ -142,15 +145,15 @@ extension EditorDocument {
 
     private func explicitScope(_ keys: Set<MomentScope.Key>) -> MomentScope {
         let layers = layerScope(scene.nodes.map(\.id).filter { keys.contains(.init(id: $0, role: nil)) })
-        let sounds = keys.filter { $0.role != nil }
-        if sounds.isEmpty { return layers }
+        guard keys.contains(where: { $0.role != nil }) else { return layers }
         let layout = soundStemLayout()
         let chosen = [SoundStemRole.sfx, .music].flatMap { layout.row(for: $0)?.placements ?? [] }.filter { p in
             guard let id = p.key.selectionId else { return false }
             return keys.contains(.init(id: id, role: p.role))
         }
-        var start = layers.editable.map(\.span.lowerBound).min() ?? scene.duration
-        var end = layers.editable.map(\.span.upperBound).max() ?? 0
+        let window = layers.window
+        var start = window?.lowerBound ?? scene.duration
+        var end = window?.upperBound ?? 0
         for p in chosen {
             start = min(start, p.clip.audibleStart)
             end = max(end, p.clip.audibleEnd)

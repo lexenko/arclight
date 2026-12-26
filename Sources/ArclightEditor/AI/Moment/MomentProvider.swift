@@ -98,7 +98,7 @@ enum MomentProvider: Sendable {
             throw MomentError.failed
         }
         defer { try? file.close() }
-        return String(decoding: try file.read(upToCount: 8193) ?? Data(), as: UTF8.self)
+        return String(decoding: try file.read(upToCount: MomentEdit.replyByteLimit + 1) ?? Data(), as: UTF8.self)
     }
 }
 

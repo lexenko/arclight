@@ -25,9 +25,13 @@ struct SoundTimelineRange: Equatable, Hashable, Sendable {
 
     /// Compare the actual half-open sample bounds, including the final partial frame.
     func containsClip(_ clip: AudioClip, duration: Double) -> Bool {
+        contains(start: clip.audibleStart, end: clip.audibleEnd, duration: duration)
+    }
+
+    func contains(start: Double, end: Double, duration: Double) -> Bool {
         let grid = SoundFrameGrid(duration: duration, fps: fps)
-        let end = endFrameExclusive >= grid.frameCount ? duration : endSeconds
-        return clip.audibleStart >= startSeconds && clip.audibleEnd <= end
+        let upper = endFrameExclusive >= grid.frameCount ? duration : endSeconds
+        return start >= startSeconds && end <= upper
     }
 }
 

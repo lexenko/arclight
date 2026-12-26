@@ -14,6 +14,7 @@ import Observation
     var isPresented = false
     var focusDirection = false
     var instruction = ""
+    var trimmedInstruction: String { instruction.trimmingCharacters(in: .whitespacesAndNewlines) }
     var excluded = Set<String>()
     var picked: Set<MomentScope.Key>?
     var choosing: Set<MomentScope.Key>?
@@ -167,7 +168,7 @@ extension EditorDocument {
         let scope = momentScope().excluding(moment.excluded)
         guard !scope.editable.isEmpty, moment.choosing == nil else { throw MomentError.unsupported }
         if let picked = moment.picked, Set(scope.editable.map(\.key)) != picked { throw MomentError.conflict }
-        guard scope.editable.count <= 64 else { throw MomentError.tooMany }
+        guard scope.editable.count <= MomentScope.targetLimit else { throw MomentError.tooMany }
         if case .passage(let range) = scope.kind, scene.duration > 180, range.durationSeconds > 30 {
             throw MomentError.longPassage
         }
@@ -196,8 +197,8 @@ extension EditorDocument {
     }
 
     func requestMoment(using override: MomentProvider? = nil) {
-        let instruction = moment.instruction.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !instruction.isEmpty, instruction.count <= 2000 else { return }
+        let instruction = moment.trimmedInstruction
+        guard !instruction.isEmpty, instruction.count <= MomentRequest.instructionLimit else { return }
         do {
             let request = try momentRequest()
             let provider = try override ?? MomentProvider.current()

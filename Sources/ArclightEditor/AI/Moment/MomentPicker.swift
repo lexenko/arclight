@@ -23,7 +23,8 @@ extension EditorDocument {
     }
 
     func confirmMomentSelection() {
-        guard let keys = moment.choosing, !keys.isEmpty, keys.count <= 64, !moment.needsAttention else { return }
+        guard let keys = moment.choosing, !keys.isEmpty, keys.count <= MomentScope.targetLimit, !moment.needsAttention
+        else { return }
         moment.picked = keys
         moment.choosing = nil
         moment.excluded.removeAll()
@@ -101,35 +102,7 @@ struct MomentPicker: View {
                             .font(UI.font).foregroundStyle(UI.label2)
                     }
                     ForEach(targets, id: \.key) { item in
-                        HStack(spacing: 8) {
-                            ThemedCheckbox(
-                                isOn: Binding(
-                                    get: { session.choosing?.contains(item.key) == true },
-                                    set: { enabled in
-                                        if enabled {
-                                            session.choosing?.insert(item.key)
-                                        } else {
-                                            session.choosing?.remove(item.key)
-                                        }
-                                    })
-                            ) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.name).font(UI.font).foregroundStyle(UI.text).lineLimit(1)
-                                        .truncationMode(.middle).help(item.name)
-                                    if let copy = hints[item.id] {
-                                        Text(verbatim: copy).font(UI.small).foregroundStyle(UI.label2).lineLimit(1)
-                                            .help(copy)
-                                    }
-                                }
-                            }
-                            .disabled(keys.count >= 64 && !keys.contains(item.key))
-                            Spacer(minLength: 0)
-                            Button {
-                                doc.locateMomentTarget(item)
-                            } label: {
-                                Text(TransportBar.timecode(item.cue)).font(UI.monoSmall).foregroundStyle(UI.focus)
-                            }.buttonStyle(.plain).cursor(.pointingHand).help("Go just before \(item.name)")
-                        }.frame(minHeight: 24)
+                        row(item, copy: hints[item.id], selected: keys)
                     }
                     if !scope.protected.isEmpty && query.isEmpty {
                         Hairline()
@@ -150,7 +123,8 @@ struct MomentPicker: View {
                 Button("Cancel") { session.choosing = nil }.buttonStyle(PillButtonStyle())
                 Spacer()
                 Button("Use selection") { doc.confirmMomentSelection() }
-                    .buttonStyle(PillButtonStyle(primary: true)).disabled(keys.isEmpty || keys.count > 64)
+                    .buttonStyle(PillButtonStyle(primary: true)).disabled(
+                        keys.isEmpty || keys.count > MomentScope.targetLimit)
             }
         }
         .padding(16)
@@ -168,5 +142,37 @@ struct MomentPicker: View {
                 }
             }
         }
+    }
+
+    private func row(_ item: MomentScope.Target, copy: String?, selected keys: Set<MomentScope.Key>) -> some View {
+        HStack(spacing: 8) {
+            ThemedCheckbox(
+                isOn: Binding(
+                    get: { session.choosing?.contains(item.key) == true },
+                    set: { enabled in
+                        if enabled {
+                            session.choosing?.insert(item.key)
+                        } else {
+                            session.choosing?.remove(item.key)
+                        }
+                    })
+            ) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.name).font(UI.font).foregroundStyle(UI.text).lineLimit(1)
+                        .truncationMode(.middle).help(item.name)
+                    if let copy {
+                        Text(verbatim: copy).font(UI.small).foregroundStyle(UI.label2).lineLimit(1)
+                            .help(copy)
+                    }
+                }
+            }
+            .disabled(keys.count >= MomentScope.targetLimit && !keys.contains(item.key))
+            Spacer(minLength: 0)
+            Button {
+                doc.locateMomentTarget(item)
+            } label: {
+                Text(TransportBar.timecode(item.cue)).font(UI.monoSmall).foregroundStyle(UI.focus)
+            }.buttonStyle(.plain).cursor(.pointingHand).help("Go just before \(item.name)")
+        }.frame(minHeight: 24)
     }
 }

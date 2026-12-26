@@ -45,6 +45,9 @@ struct MomentPanel: View {
         let receipt = session.receipt
         let scope = review?.scope ?? receipt?.proposal.scope ?? session.pending?.scope ?? doc.momentScope()
         let selecting = review == nil && receipt == nil && session.pending == nil
+        let selectedCount = scope.excluding(session.excluded).editable.count
+        let hasTargets = selectedCount > 0
+        let tooLong = session.instruction.count > MomentRequest.instructionLimit
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "wand.and.stars").foregroundStyle(UI.focus)
@@ -62,7 +65,14 @@ struct MomentPanel: View {
                 TabPage(selection: receipt != nil ? 2 : review != nil ? 1 : 0) {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 18) {
-                            selection(scope, editable: selecting)
+                            MomentSelection(
+                                doc: doc, session: session, scope: scope, editable: selecting,
+                                selectedCount: selectedCount,
+                                showProtected: $showProtected
+                            ) {
+                                editing = false
+                                doc.beginMomentSelection()
+                            }
                             if let receipt {
                                 applied(receipt)
                             } else if let review {
@@ -73,7 +83,7 @@ struct MomentPanel: View {
                                     Text("Preparing a preview…").font(UI.font).foregroundStyle(UI.text)
                                 }
                             } else if !scope.editable.isEmpty {
-                                composer(scope)
+                                composer(scope, enabled: hasTargets, tooLong: tooLong)
                             }
                         }
                         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
@@ -84,7 +94,7 @@ struct MomentPanel: View {
                         .frame(maxWidth: .infinity, alignment: .leading).padding(16)
                 }
                 Hairline()
-                footer(scope).padding(16)
+                footer(scope, canSend: hasTargets && !tooLong && !session.trimmedInstruction.isEmpty).padding(16)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -104,159 +114,8 @@ struct MomentPanel: View {
         connected = (try? MomentProvider.current()) != nil
     }
 
-    private func selection(_ scope: MomentScope, editable: Bool) -> some View {
+    private func composer(_ scope: MomentScope, enabled: Bool, tooLong: Bool) -> some View {
         let audio = scope.kind.isSound
-        return VStack(alignment: .leading, spacing: 12) {
-            SmallCapsLabel(scope.mixed ? "Picture and sound" : audio ? "Sound" : "Picture")
-            if editable {
-                HStack {
-                    Button {
-                        editing = false; doc.beginMomentSelection()
-                    } label: {
-                        Label("Choose layers & sounds", systemImage: "checklist")
-                    }.buttonStyle(PillButtonStyle(primary: scope.editable.isEmpty, compact: true))
-                    Spacer(minLength: 0)
-                }
-            }
-            HStack(spacing: 10) {
-                Image(systemName: scope.mixed ? "play.rectangle" : audio ? "waveform" : "square.on.square")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(audio ? UI.stemTint(.sfx) : UI.focus)
-                    .frame(width: 36, height: 36)
-                    .background(UI.raised, in: RoundedRectangle(cornerRadius: 8))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(scope.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(UI.text)
-                        .lineLimit(1).truncationMode(.middle).help(scope.title)
-                    if scope.window != nil {
-                        Text(scope.timeLabel).font(UI.monoSmall).foregroundStyle(UI.label2)
-                    }
-                }
-            }
-            if let hint = scope.hint, scope.kind != .unmarked {
-                Text(hint).font(UI.font).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
-            }
-            if editable {
-                if session.picked != nil {
-                    Button("Follow timeline selection") { session.followTimeline() }
-                        .buttonStyle(PillButtonStyle(compact: true))
-                } else if audio && doc.soundStudio.active && doc.soundStudio.range != nil {
-                    Button("Clear passage") {
-                        doc.clearSoundRange()
-                        session.excluded.removeAll()
-                    }.buttonStyle(PillButtonStyle(compact: true))
-                }
-                if scope.hint == nil || scope.kind == .unmarked {
-                    Text(
-                        scope.editable.isEmpty
-                            ? "Pick items across the scene, or Shift-drag the ruler for complete Foley clips."
-                            : "Describe a change or try a local edit. Compare Before and Proposed, then apply or discard."
-                    )
-                    .font(UI.small).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            if scope.editable.count > 1 || scope.editable.contains(where: { session.excluded.contains($0.id) }) {
-                if editable && session.picked == nil {
-                    let count = scope.excluding(session.excluded).editable.count
-                    HStack {
-                        Text("\(count) selected").foregroundStyle(UI.label2)
-                        Spacer()
-                        Button(count == scope.editable.count ? "Clear selection" : "Select all") {
-                            session.excluded = count == scope.editable.count ? Set(scope.editable.map(\.id)) : []
-                        }.buttonStyle(.plain).cursor(.pointingHand).foregroundStyle(UI.focus)
-                    }
-                    .font(UI.small.weight(.medium))
-                }
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(scope.editable, id: \.key) { item in
-                            if editable && session.picked == nil {
-                                ThemedCheckbox(
-                                    audio
-                                        ? TransportBar.timecode(item.firstCue ?? item.span.lowerBound) + "  "
-                                            + item.name : item.name,
-                                    isOn: Binding(
-                                        get: { !session.excluded.contains(item.id) },
-                                        set: { included in
-                                            if included {
-                                                session.excluded.remove(item.id)
-                                            } else {
-                                                session.excluded.insert(item.id)
-                                            }
-                                        })
-                                )
-                                .font(UI.font).foregroundStyle(UI.text)
-                                .lineLimit(1).help(item.name)
-                            } else {
-                                HStack(spacing: 6) {
-                                    Label(item.name, systemImage: item.symbol).font(UI.small)
-                                        .foregroundStyle(UI.text).lineLimit(1).help(item.name)
-                                    Spacer(minLength: 0)
-                                    Button(TransportBar.timecode(item.cue)) { doc.locateMomentTarget(item) }
-                                        .buttonStyle(.plain).cursor(.pointingHand).font(UI.monoSmall).foregroundStyle(
-                                            UI.focus
-                                        )
-                                        .help("Go just before this cue")
-                                }
-                            }
-                        }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .frame(height: CGFloat(min(scope.editable.count, 4)) * 24)
-                .scrollBounceBehavior(.basedOnSize)
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Image(systemName: "lock.fill").font(.system(size: 10))
-                Text(
-                    scope.mixed
-                        ? "Only selected layers and clips can change"
-                        : audio ? "Picture and all other audio locked" : "All other layers and audio locked"
-                )
-                .font(UI.small.weight(.medium)).fixedSize(horizontal: false, vertical: true)
-            }
-            .foregroundStyle(UI.label2)
-            if !scope.protected.isEmpty {
-                if scope.editable.isEmpty {
-                    Text("\(scope.protected.count) protected").font(UI.small.weight(.medium)).foregroundStyle(UI.dim)
-                } else {
-                    Button {
-                        withMotion(Motion.snappy) { showProtected.toggle() }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: showProtected ? "chevron.down" : "chevron.right")
-                                .font(.system(size: 9, weight: .semibold))
-                            Text("\(scope.protected.count) protected").font(UI.small)
-                        }.foregroundStyle(UI.dim)
-                    }
-                    .buttonStyle(.plain).cursor(.pointingHand)
-                }
-                if showProtected || scope.editable.isEmpty {
-                    ForEach(Array(scope.protected.enumerated()), id: \.offset) { _, item in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(item.name).font(UI.small.weight(.medium)).foregroundStyle(UI.text).lineLimit(1)
-                                Text(item.reason).font(UI.small).foregroundStyle(UI.dim)
-                            }
-                            Spacer()
-                            if editable, let range = item.wholeClip, let id = item.clipID {
-                                Button(item.includesTail ? "Include tail" : "Whole clip") {
-                                    doc.useWholeClip(range, id: id)
-                                }
-                                .buttonStyle(PillButtonStyle(compact: true))
-                                .help(
-                                    item.includesTail
-                                        ? "Include \(item.name) through the end of the scene"
-                                        : "Select only \(item.name) across its full duration")
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func composer(_ scope: MomentScope) -> some View {
-        let audio = scope.kind.isSound
-        let enabled = !scope.excluding(session.excluded).editable.isEmpty
         return VStack(alignment: .leading, spacing: 12) {
             Hairline()
             SmallCapsLabel("Direction")
@@ -280,7 +139,7 @@ struct MomentPanel: View {
             }
             .padding(11).background(UI.field, in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(editing ? UI.focus : UI.fieldBorder))
-            if session.instruction.count > 2000 {
+            if tooLong {
                 Text("Keep the direction under 2,000 characters.").font(UI.small).foregroundStyle(UI.warning)
             }
             Text(
@@ -359,7 +218,7 @@ struct MomentPanel: View {
         }
     }
 
-    private func footer(_ scope: MomentScope) -> some View {
+    private func footer(_ scope: MomentScope, canSend: Bool) -> some View {
         HStack(spacing: 10) {
             if session.receipt != nil {
                 Button("New direction") { doc.discardMoment() }
@@ -412,9 +271,7 @@ struct MomentPanel: View {
                 Button("Preview with AI  ⌘↩") { doc.requestMoment() }
                     .keyboardShortcut(.return, modifiers: .command)
                     .buttonStyle(PillButtonStyle(primary: true))
-                    .disabled(
-                        session.instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                            || session.instruction.count > 2000 || scope.excluding(session.excluded).editable.isEmpty)
+                    .disabled(!canSend)
             }
         }
         .buttonStyle(PillButtonStyle())
