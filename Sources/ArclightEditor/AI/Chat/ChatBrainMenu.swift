@@ -2,78 +2,35 @@ import ArclightCore
 import SwiftUI
 
 struct ChatBrainMenu: View {
-    @State private var backend = ChatSettings.backend
-    @State private var endpoint = ChatSettings.endpoint(ChatSettings.backend)
-    @State private var model = ChatSettings.model
-    @State private var hermesModel = ChatSettings.acpModel
-    @State private var hermesPath = ChatSettings.acpPath
-    @State private var hermesCatalog = HermesModelCatalog.Snapshot()
-    @State private var loadingHermes = false
-    @State private var gatewayModel = ChatSettings.gatewayModel
-    @State private var gatewayCatalog = VercelGatewayCatalog.cached()
-    @State private var loadingGateway = false
-    @State private var codexModel = ChatSettings.codexModel
-    @State private var codexCatalog = CodexModelCatalog.load()
+    @State private var models = ChatModelBrowser(inSettings: false)
+    private var backend: ChatBackendKind { models.backend }
     @State private var modelPopover = false
     @State private var effort = ChatSettings.effort
     @State private var effortPopover = false
 
-    private var modelDisplayName: String {
-        if backend.acp != nil {
-            let active = hermesModel.isEmpty ? hermesCatalog.current : hermesModel
-            return active.map(HermesModelOption.shortId) ?? backend.title
-        }
-        if backend == .codex {
-            let active = codexModel.isEmpty ? (codexCatalog.current ?? "") : codexModel
-            return active.isEmpty ? "Codex" : CodexModelCatalog.displayName(for: active, in: codexCatalog)
-        }
-        if backend == .gateway {
-            let active = gatewayModel.isEmpty ? ChatSettings.defaultGatewayModel : gatewayModel
-            return gatewayCatalog.first(where: { $0.id == active })?.shortName ?? GatewayModelOption.shortId(active)
-        }
-        if let endpoint { return endpoint.model.isEmpty ? backend.title : endpoint.model }
-        return model.label
-    }
+    private var modelDisplayName: String { models.displayName }
 
     var body: some View {
         // The floating panel can be as narrow as 280 pt. Queue and Stop
         // share this row, so size the labels from the space actually left.
         GeometryReader { space in
             let width = space.size.width
-            let compact = endpoint == nil && width < 144
+            let compact = !models.isEndpoint && width < 144
             let effortWidth: CGFloat = effort == .medium ? 70 : 50
             let modelWidth: CGFloat = compact ? 48 : 104
             HStack(spacing: 2) {
                 modelButton(compact: compact)
-                if endpoint == nil {
+                if !models.isEndpoint {
                     effortButton(compact: width < modelWidth + effortWidth).fixedSize()
                 }
             }
             .frame(maxHeight: .infinity)
         }
         .frame(height: 24)
-        .onAppear {
-            if backend.acp != nil { loadHermesModels() }
-            if backend == .codex { codexCatalog = CodexModelCatalog.load() }
-            if backend == .gateway { loadGatewayModels() }
-        }
+        .onAppear { models.refresh(.appear) }
         .onReceive(NotificationCenter.default.publisher(for: .chatSettingsChanged)) { _ in
-            let backendChanged = backend != ChatSettings.backend || hermesPath != ChatSettings.acpPath
-            if backendChanged { hermesCatalog = .init() }
-            backend = ChatSettings.backend
-            endpoint = ChatSettings.endpoint(backend)
-            model = ChatSettings.model
-            hermesModel = ChatSettings.acpModel
-            hermesPath = ChatSettings.acpPath
-            gatewayModel = ChatSettings.gatewayModel
-            codexModel = ChatSettings.codexModel
+            models.refresh(.settingsChanged)
             effort = ChatSettings.effort
-            if backend.acp != nil, backendChanged || hermesCatalog.models.isEmpty { loadHermesModels() }
-            if backend == .codex { codexCatalog = CodexModelCatalog.load() }
-            if backend == .gateway, backendChanged || gatewayCatalog.count <= VercelGatewayCatalog.fallbackModels.count
-            {
-                loadGatewayModels()
-            }
         }
     }
 
@@ -98,50 +55,12 @@ struct ChatBrainMenu: View {
             VStack(alignment: .leading, spacing: 8) {
                 HarnessMenu(selected: backend)
                 Divider()
-                switch backend {
-                case .hermes, .antigravity, .opencode, .gemini:
-                    HermesModelPickerContent(
-                        catalog: hermesCatalog, selected: hermesModel, loading: loadingHermes,
-                        showAISettingsLink: true, onReload: { loadHermesModels(force: true) }
-                    ) { id in
-                        ChatSettings.acpModel = id; hermesModel = id
-                        NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                        modelPopover = false
-                    }
-                    .onAppear { loadHermesModels() }
-                case .codex:
-                    CodexModelPickerContent(
-                        catalog: codexCatalog, selected: codexModel, showAISettingsLink: true,
-                        onReload: { codexCatalog = CodexModelCatalog.load() }
-                    ) { id in
-                        ChatSettings.codexModel = id; codexModel = id
-                        NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                        modelPopover = false
-                    }
-                    .onAppear { codexCatalog = CodexModelCatalog.load() }
-                case .openAI, .openRouter, .ollama, .lmStudio, .llamaCpp, .compatible:
-                    EndpointSettings(kind: backend, compact: true).id(backend)
-                case .gateway:
-                    GatewayModelPickerContent(
-                        catalog: gatewayCatalog, selected: gatewayModel, loading: loadingGateway,
-                        showAISettingsLink: true, onReload: { loadGatewayModels(force: true) }
-                    ) { id in
-                        ChatSettings.gatewayModel = id; gatewayModel = id
-                        NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                        modelPopover = false
-                    }
-                    .onAppear { loadGatewayModels() }
-                case .api, .cli:
-                    AnthropicModelList(selected: model) { m in
-                        ChatSettings.model = m; model = m
-                        NotificationCenter.default.post(name: .chatSettingsChanged, object: nil)
-                        modelPopover = false
-                    }
-                }
+                ChatProviderPicker(models: models) { modelPopover = false }
+                    .onAppear { models.refresh(.appear) }
             }
             .popoverChrome(
                 width: (backend.acp != nil || backend == .codex)
-                    ? 310 : (backend == .gateway || endpoint != nil) ? 340 : 250)
+                    ? 310 : (backend == .gateway || models.isEndpoint) ? 340 : 250)
         }
     }
 
@@ -185,36 +104,6 @@ struct ChatBrainMenu: View {
         }
     }
 
-    private func loadGatewayModels(force: Bool = false) {
-        let baseURL = KeychainStore.vercelGatewayBaseURL()
-        Task.detached {
-            await MainActor.run { loadingGateway = true }
-            let items = await VercelGatewayCatalog.fetch(baseURL: baseURL, force: force)
-            await MainActor.run {
-                gatewayCatalog = items
-                loadingGateway = false
-            }
-        }
-    }
-
-    private func loadHermesModels(force: Bool = false) {
-        guard let provider = backend.acp else { return }
-        let custom = ChatSettings.acpPath
-        Task.detached {
-            guard let exe = CLILocator.locate(name: provider.command, custom: custom) else { return }
-            if !force, let cached = HermesModelCatalog.cached(for: exe) {
-                await MainActor.run { hermesCatalog = cached }
-                return
-            }
-            await MainActor.run { loadingHermes = true }
-            let snap = await HermesModelCatalog.fetch(executable: exe, provider: provider, force: force)
-            await MainActor.run {
-                guard backend.acp == provider else { return }
-                hermesCatalog = snap
-                loadingHermes = false
-            }
-        }
-    }
 }
 
 struct HarnessMenu: View {
