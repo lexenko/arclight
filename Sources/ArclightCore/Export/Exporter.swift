@@ -245,18 +245,14 @@ public final class Exporter {
     private func muxAudio(
         _ mix: Stereo, to url: URL, options o: ExportOptions, assets: URL?, seconds: Double
     ) throws {
-        let tmp = url.deletingLastPathComponent().appendingPathComponent(
-            ".\(url.lastPathComponent).audio.\(o.format.ext)")
         let wav = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).mix.wav")
         defer { try? FileManager.default.removeItem(at: wav) }
         try SceneMix.write(mix, to: wav)
         guard
             try SceneAudio.mux(
                 video: url, clips: [AudioRef(src: wav.path)], assets: assets, sceneDuration: seconds,
-                output: tmp, fileType: o.format.fileType)
+                output: url, fileType: o.format.fileType)
         else { throw RenderError.setup("Could not add the audio track to the movie.") }
-        try FileManager.default.removeItem(at: url)
-        try FileManager.default.moveItem(at: tmp, to: url)
     }
 
     static func checkNumbers(scene: Scene, project: Project, options o: ExportOptions) throws {
