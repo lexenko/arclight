@@ -42,12 +42,10 @@ struct EditorView: View {
                     Hairline()
                     GeometryReader { g in
                         let docked = doc.moment.isPresented || (Pref.panelEnabled && aiOpen && !aiFloating)
-                        let widths = PanelWidths.workspace(
-                            total: g.size.width,
-                            left: !studio && leftVisible ? leftW : 0,
-                            right: !studio && rightVisible ? rightW : 0,
-                            dock: docked ? liveChatWidth ?? aiW : 0, studio: studio)
-                        panels(widths, height: g.size.height)
+                        let layout = SoundWorkspaceLayout(
+                            size: g.size, browser: leftVisible ? leftW : 0, inspector: rightVisible ? rightW : 0,
+                            timeline: timelineH, dock: docked ? liveChatWidth ?? aiW : 0)
+                        panels(layout)
                     }
                 }
             }
@@ -129,31 +127,35 @@ struct EditorView: View {
         let right: Bool
         let timeline: Bool
         let ai: Bool
-        let soundStudio: Bool
     }
 
     private var studio: Bool { doc.soundStudio.active && !doc.isThumbnail && !doc.isEmptyWorkspace }
 
-    /// The time axis extends under the project browser so the names column never
-    /// competes with the canvas for space. Only one full-height inspector is present.
-    private func motionPanels(_ w: PanelWidths, height: CGFloat) -> some View {
+    /// Keep the Metal canvas, its pan/zoom state, transport and time axis mounted.
+    /// Only the contents of the browser, inspector and tracks belong to a mode.
+    private func panels(_ w: SoundWorkspaceLayout) -> some View {
         let showTimeline = !doc.isThumbnail && !doc.isEmptyWorkspace && timelineVisible
-        let trackHeight = min(max(140, timelineH), max(140, height - 254))
         return HStack(spacing: 0) {
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
-                    if w.left > 0 {
-                        VSplit(
-                            collapsed: !doc.isThumbnail || doc.isEmptyWorkspace,
-                            top: { LeftSidebar(doc: doc) },
-                            bottom: {
-                                if doc.isThumbnail && !doc.isEmptyWorkspace { ThumbnailLayersPanel(doc: doc) }
+                    if w.browser > 0 {
+                        TabPage(selection: studio) {
+                            if studio {
+                                StudioBrowser(doc: doc)
+                            } else {
+                                VSplit(
+                                    collapsed: !doc.isThumbnail || doc.isEmptyWorkspace,
+                                    top: { LeftSidebar(doc: doc) },
+                                    bottom: {
+                                        if doc.isThumbnail && !doc.isEmptyWorkspace { ThumbnailLayersPanel(doc: doc) }
+                                    })
                             }
-                        )
-                        .frame(width: w.left).clipped()
+                        }
+                        .frame(width: w.browser).background(UI.panel)
                         .transition(.move(edge: .leading).combined(with: .opacity))
                         SideResizeHandle(
-                            width: $leftW, range: 160...420, growsRight: true, defaultWidth: 232, fittedWidth: w.left)
+                            width: $leftW, range: SoundWorkspaceLayout.minimumBrowser...420,
+                            growsRight: true, defaultWidth: 232, fittedWidth: w.browser)
                     }
                     if doc.isThumbnail && !doc.isEmptyWorkspace {
                         ThumbnailToolBar(doc: doc).padding(.horizontal, 6).frame(maxHeight: .infinity).background(UI.bg)
@@ -165,14 +167,14 @@ struct EditorView: View {
                 .frame(maxHeight: .infinity)
                 .clipped()
                 if showTimeline {
-                    ResizeHandle(height: Binding(get: { trackHeight }, set: { timelineH = $0 }))
+                    ResizeHandle(height: Binding(get: { w.timeline }, set: { timelineH = $0 }))
                 }
                 if !doc.isEmptyWorkspace {
                     Parked(parked: !showTimeline) {
-                        TimelineView(doc: doc, presentation: .motion)
+                        TimelineView(doc: doc)
                             .environment(\.notePresenter, notes)
                     }
-                    .frame(height: showTimeline ? trackHeight : 0)
+                    .frame(height: showTimeline ? w.timeline : 0)
                     .opacity(showTimeline ? 1 : 0)
                     .allowsHitTesting(showTimeline)
                     .accessibilityHidden(!showTimeline)
@@ -181,62 +183,61 @@ struct EditorView: View {
             }
             .frame(minWidth: PanelWidths.minCenter)
             .zIndex(1)
-            if w.right > 0 {
+            if w.inspector > 0 {
                 SideResizeHandle(
-                    width: $rightW, range: 300...640, growsRight: false, defaultWidth: 340, fittedWidth: w.right
+                    width: $rightW, range: 300...640, growsRight: false, defaultWidth: 340, fittedWidth: w.inspector
                 )
                 .background(UI.panel).zIndex(11)
-                InspectorView(doc: doc)
-                    .frame(width: w.right).background(UI.panel)
-                    .clipped()
-                    .zIndex(2)
-                    .transition(.opacity)
+                TabPage(selection: studio) {
+                    if studio {
+                        SoundMixConsole(doc: doc)
+                    } else if doc.isEmptyWorkspace {
+                        Text(doc.isThumbnail ? "No artboard selected" : "No scene selected")
+                            .font(UI.font).foregroundStyle(UI.dim)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        InspectorView(doc: doc)
+                    }
+                }
+                .frame(width: w.inspector).background(UI.panel)
+                .zIndex(2)
+                .transition(.opacity)
             }
-        }
-    }
-
-    private func panels(_ w: PanelWidths, height: CGFloat) -> some View {
-        HStack(spacing: 0) {
-            if studio {
-                SoundWorkspace(doc: doc, leftVisible: leftVisible, rightVisible: rightVisible && w.ai == 0)
-                    .environment(\.notePresenter, notes)
-            } else {
-                motionPanels(w, height: height)
-            }
-            if w.ai > 0 {
+            if w.dock > 0 {
                 SideResizeHandle(
-                    width: Binding(get: { liveChatWidth ?? w.ai }, set: { liveChatWidth = $0 }),
-                    range: 340...w.aiMaximum, growsRight: false, defaultWidth: 390, fittedWidth: w.ai,
+                    width: Binding(get: { liveChatWidth ?? w.dock }, set: { liveChatWidth = $0 }),
+                    range: 340...w.dockMaximum, growsRight: false, defaultWidth: 390, fittedWidth: w.dock,
                     onEnd: {
                         if let liveChatWidth { aiW = liveChatWidth }
                         liveChatWidth = nil
                     }
                 )
                 .background(UI.panel).zIndex(12)
-                Group {
+                TabPage(selection: doc.moment.isPresented) {
                     if doc.moment.isPresented {
                         MomentPanel(doc: doc, session: doc.moment)
                     } else {
                         DockedAIPane(doc: doc)
                     }
                 }
-                .frame(width: w.ai)
+                .frame(width: w.dock)
                 .clipped()
                 .zIndex(3)
                 .transition(.opacity)
             }
         }
         .animation(
-            Motion.snappy,
+            Motion.animation(UI.snappy),
             value: PanelAnimKey(
-                left: leftVisible, right: rightVisible, timeline: timelineVisible, ai: w.ai > 0,
-                soundStudio: studio)
+                left: leftVisible, right: rightVisible, timeline: timelineVisible, ai: w.dock > 0)
         )
         .overlay {
             if !doc.moment.isPresented && (aiFloating || w.autoFloat) { FloatingAIPanel(doc: doc, pill: pill) }
         }
         .overlay {
-            if let ws = doc.switching { WorkspaceCurtain(workspace: ws).transition(.opacity) }
+            UI.bg.opacity(doc.switching == nil ? 0 : 0.88)
+                .allowsHitTesting(doc.switching != nil)
+                .accessibilityHidden(true)
         }
         .clipped()
     }
@@ -250,20 +251,6 @@ struct PanelWidths: Equatable {
     static let minCenter: Double = 440
     static let handle: Double = 7
     static let mins = (left: 160.0, right: 300.0, ai: 320.0)
-
-    /// Chat borrows the inspector slot without changing its visibility or saved width.
-    /// Budget the time axis before the browser, even with an oversized saved inspector.
-    static func workspace(total: Double, left: Double, right: Double, dock: Double, studio: Bool) -> PanelWidths {
-        let maxDock = max(340, total - 736 - handle)
-        let width = dock > 0 ? min(max(340, dock), maxDock) : 0
-        let inspector = width > 0 ? 0 : min(right, maxDock)
-        let occupied = max(width, inspector)
-        let available = total - occupied - (occupied > 0 ? handle : 0)
-        let center = min(600, max(PanelWidths.minCenter, available - (left > 0 ? 213 : 0)))
-        var result = fit(total: total, left: left, right: inspector, ai: width, minimumCenter: studio ? 736 : center)
-        if width > 0 { result.aiMaximum = max(340, min(maxDock, result.aiMaximum)) }
-        return result
-    }
 
     static func fit(
         total: Double, left: Double, right: Double, ai: Double = 0, minimumCenter: Double = minCenter
@@ -357,22 +344,5 @@ struct VSplit<Top: View, Bottom: View>: View {
             }
         }
         .clipped()
-    }
-}
-
-private struct WorkspaceCurtain: View {
-    let workspace: Workspace
-
-    var body: some View {
-        VStack(spacing: 10) {
-            Image(systemName: workspace.symbol).font(.system(size: 22, weight: .light)).foregroundStyle(UI.dim)
-            HStack(spacing: 7) {
-                ProgressView().controlSize(.small)
-                Text(workspace.title).font(UI.font).foregroundStyle(UI.label2)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(UI.bg)
-        .contentShape(Rectangle())
     }
 }

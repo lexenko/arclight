@@ -58,8 +58,11 @@ struct ReleaseGuide: View {
                 AnimatedTabs(options: Array(Self.pages.indices), selection: $index) { n in
                     "\(n + 1)  " + Self.pages[n].1
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 22).padding(.vertical, 13)
-                ScrollView {
-                    page.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 22).padding(.vertical, 8)
+                TabPage(selection: index) {
+                    ScrollView {
+                        page.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 22).padding(
+                            .vertical, 8)
+                    }
                 }
             }
             Hairline()

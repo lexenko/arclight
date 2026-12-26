@@ -16,7 +16,7 @@ import QuartzCore
         }
     }
     var workspace: Workspace = .motion
-    var switching: Workspace?
+    var switching: EditorMode?
     var target: EditTarget = .none
     var tool: ThumbnailTool = .move
     var marquee: CGRect?

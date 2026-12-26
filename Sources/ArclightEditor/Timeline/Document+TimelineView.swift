@@ -22,7 +22,7 @@ extension EditorDocument {
     }
 
     func fitSpan() -> Double {
-        if soundStudio.active { return max(1 / fps, scene.duration * 1.045) }
+        if soundStudio.active && soundStudio.savedMotionView != nil { return max(1 / fps, scene.duration * 1.045) }
         let e = contentEnd
         return e + max(2, e * 0.055)
     }

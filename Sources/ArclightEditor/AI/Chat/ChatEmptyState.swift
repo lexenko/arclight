@@ -74,6 +74,7 @@ struct ChatEmptyState: View {
                     }
                 }
             }
+            .animation(Motion.tabs, value: chat.firstCut)
             if chat.hasCredentials {
                 VStack(alignment: .leading, spacing: 7) {
                     SmallCapsLabel("Try a request")

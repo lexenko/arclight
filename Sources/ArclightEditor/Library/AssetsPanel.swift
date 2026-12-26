@@ -41,38 +41,42 @@ struct AssetsPanel: View {
                 .padding(.horizontal, 7).padding(.top, 7)
             AnimatedTabs(options: ["In use", "Unused", "All"], selection: $filter, fill: true) { $0 }
                 .padding(6).help("Filter video, images and audio. Unused files stay in your project.")
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    if searching && videos.isEmpty && images.isEmpty && audio.isEmpty && fonts.isEmpty
-                        && symbols.isEmpty
-                        && templates.isEmpty
-                    {
-                        Text("No matches in this filter. Try All or another name.").font(UI.small).foregroundStyle(
-                            UI.dim
-                        ).padding(12)
-                    }
-                    if !videos.isEmpty {
-                        section("Video", count: videos.count) {
-                            ForEach(videos, id: \.self) { file in
-                                Menu {
-                                    Button("Score with original audio") { doc.importMovie(file, includeAudio: true) }
-                                    Button("Score without original audio") {
-                                        doc.importMovie(file, includeAudio: false)
+            TabPage(selection: filter) {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        if searching && videos.isEmpty && images.isEmpty && audio.isEmpty && fonts.isEmpty
+                            && symbols.isEmpty
+                            && templates.isEmpty
+                        {
+                            Text("No matches in this filter. Try All or another name.").font(UI.small).foregroundStyle(
+                                UI.dim
+                            ).padding(12)
+                        }
+                        if !videos.isEmpty {
+                            section("Video", count: videos.count) {
+                                ForEach(videos, id: \.self) { file in
+                                    Menu {
+                                        Button("Score with original audio") {
+                                            doc.importMovie(file, includeAudio: true)
+                                        }
+                                        Button("Score without original audio") {
+                                            doc.importMovie(file, includeAudio: false)
+                                        }
+                                    } label: {
+                                        Label(file.lastPathComponent, systemImage: "film").lineLimit(1)
                                     }
-                                } label: {
-                                    Label(file.lastPathComponent, systemImage: "film").lineLimit(1)
+                                    .help("Open in an empty scene or add a scene for this video")
                                 }
-                                .help("Open in an empty scene or add a scene for this video")
                             }
                         }
+                        section("Images", count: images.count) { ImagesSection(doc: doc, files: images) }
+                        section("Audio", count: audio.count) { AudioSection(doc: doc, files: audio, preview: preview) }
+                        section("Fonts", count: fonts.count) { FontsSection(files: fonts) }
+                        section("Symbols", count: symbols.count) { SymbolsSection(doc: doc, all: symbols) }
+                        section("Templates", count: templates.count) { TemplatesSection(doc: doc, files: templates) }
                     }
-                    section("Images", count: images.count) { ImagesSection(doc: doc, files: images) }
-                    section("Audio", count: audio.count) { AudioSection(doc: doc, files: audio, preview: preview) }
-                    section("Fonts", count: fonts.count) { FontsSection(files: fonts) }
-                    section("Symbols", count: symbols.count) { SymbolsSection(doc: doc, all: symbols) }
-                    section("Templates", count: templates.count) { TemplatesSection(doc: doc, files: templates) }
+                    .padding(.bottom, 12)
                 }
-                .padding(.bottom, 12)
             }
         }
         .background(UI.panel)

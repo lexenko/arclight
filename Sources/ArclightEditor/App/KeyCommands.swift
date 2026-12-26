@@ -158,19 +158,11 @@ enum KeyCommands {
         case ("l", false): doc.toggleLoop(); return nil
         case ("/", _), ("?", _): NotificationCenter.default.post(name: .showShortcuts, object: doc); return nil
         case ("0", false): doc.postBoard(.fitArtboard); return nil
-        case ("1", false):
-            if doc.soundStudio.active {
-                doc.setSoundStudioActive(false)
-            } else {
-                doc.switchWorkspace(.motion)
-            }
-            return nil
+        case ("1", false): doc.switchWorkspace(.motion); return nil
         case ("2", false) where Pref.thumbnailsEnabled: doc.switchWorkspace(.thumbnail); return nil
         case ("3", false):
-            if doc.canOpenSoundStudio {
-                doc.toggleSoundStudio()
-            } else if doc.isThumbnail {
-                doc.openStudioWorkspace()
+            if !e.isARepeat, doc.canOpenSoundStudio || doc.isThumbnail {
+                doc.switchWorkspace(doc.editorMode == .sound ? .motion : .sound)
             }
             return nil
         case ("b", true) where doc.moment.reviewing:

@@ -129,6 +129,7 @@ struct ChoiceViewer: View {
                     Text(c.title).font(.system(size: 28, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
                 }
             }
+            .animation(Motion.tabs, value: index)
             .padding(isWorld ? 12 : 28)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             arrow("chevron.right", 1)

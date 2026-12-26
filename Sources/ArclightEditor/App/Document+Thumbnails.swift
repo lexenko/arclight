@@ -9,6 +9,14 @@ enum Workspace: String, CaseIterable, Identifiable {
     var symbol: String { self == .motion ? "film" : "photo.on.rectangle" }
 }
 
+/// Motion and Sound share the same scene on disk. A tab names the editor
+/// destination separately so an artboard can return directly to Sound.
+enum EditorMode: String {
+    case motion, sound, thumbnail
+
+    var workspace: Workspace { self == .thumbnail ? .thumbnail : .motion }
+}
+
 enum EditTarget: Equatable {
     case scene(String)
     case artboard(thumbnail: String, artboard: String)
@@ -55,19 +63,41 @@ extension EditorDocument {
 
     var themeIsDetached: Bool { openThumbnail?.theme.isDetached ?? false }
 
-    func switchWorkspace(_ ws: Workspace) {
-        guard ws != workspace, switching == nil else { return }
-        guard !Motion.reduce else { setWorkspace(ws); return }
-        withAnimation(.easeOut(duration: Self.curtainIn)) { switching = ws }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.curtainIn) { [self] in
-            setWorkspace(ws)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [self] in
-                withAnimation(.easeOut(duration: 0.16)) { switching = nil }
+    var editorMode: EditorMode {
+        if let switching { return switching }
+        if isThumbnail { return .thumbnail }
+        return soundStudio.active ? .sound : .motion
+    }
+
+    func switchWorkspace(_ mode: EditorMode) {
+        guard mode != editorMode else { return }
+        if mode.workspace == workspace || Motion.reduce {
+            switching = nil
+            activate(mode)
+            return
+        }
+
+        // Only a different project target needs a cutover. Keep the tab bar live
+        // and ignore callbacks superseded by a more recent click or keystroke.
+        let fade = 0.09
+        withMotion(.easeIn(duration: fade)) { switching = mode }
+        DispatchQueue.main.asyncAfter(deadline: .now() + fade) { [weak self] in
+            guard let self, self.switching == mode else { return }
+            self.activate(mode)
+            // The target swap disables implicit animation. Finish in a fresh
+            // transaction so the new surface can fade in, even for empty projects.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.switching == mode else { return }
+                withMotion(UI.fade) { self.switching = nil }
             }
         }
     }
 
-    static let curtainIn = 0.06
+    private func activate(_ mode: EditorMode) {
+        if workspace != mode.workspace { setWorkspace(mode.workspace) }
+        guard workspace == mode.workspace, workspace == .motion else { return }
+        setSoundStudioActive(mode == .sound, framing: .keep)
+    }
 
     func setWorkspace(_ ws: Workspace) {
         guard ws != workspace else { return }

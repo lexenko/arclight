@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 struct AddLayerMenu: View {
     let doc: EditorDocument
+    var compact = false
     @State private var popover = false
     @State private var showSymbols = false
     @State private var hover = false
@@ -16,11 +17,13 @@ struct AddLayerMenu: View {
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "plus").font(.system(size: 10.5, weight: .semibold))
-                Text("Layer").font(UI.small)
+                if !compact { Text("Layer").font(UI.small) }
             }
+            .frame(width: compact ? 12 : 54)
             .outlinedChip(hover: hover || popover, padding: 8, height: 22, cornerRadius: 5)
         }
         .buttonStyle(.plain).fixedSize().onHover { hover = $0 }.cursor(.pointingHand)
+        .accessibilityLabel("Add layer")
         .help("Add a layer at the playhead: text, shapes, a symbol, an image, a 3D crowd, audio or a template")
         .fastPopover(isPresented: $popover, edge: .bottom, align: .leading) {
             if showSymbols {

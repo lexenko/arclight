@@ -5,8 +5,6 @@ import SwiftUI
 struct SettingsView: View {
     let doc: EditorDocument?
     @State private var tab: String
-    @State private var forward = true
-    @Namespace private var tabNS
 
     init(doc: EditorDocument?, initialTab: String? = nil) {
         self.doc = doc
@@ -27,21 +25,22 @@ struct SettingsView: View {
             HStack(spacing: 0) {
                 ForEach(tabs, id: \.self) { t in
                     Button {
-                        select(t, in: tabs)
+                        tab = t
                     } label: {
-                        Text(Self.label(t)).font(.system(size: 12.5, weight: tab == t ? .semibold : .regular))
+                        Text(Self.label(t)).font(.system(size: 12.5, weight: .medium))
                             .tabPill(
-                                selected: tab == t, padding: 9, height: 28, cornerRadius: 6, gap: 2, hitHeight: 40,
-                                id: "tab", in: tabNS)
+                                selected: tab == t, padding: 9, height: 28, gap: 2, hitHeight: 40)
                     }
                     .buttonStyle(.plain).cursor(.pointingHand).help(Self.help(t))
+                    .accessibilityAddTraits(tab == t ? .isSelected : [])
                 }
                 Spacer()
             }
+            .tabIndicator(for: tab)
             .padding(.horizontal, 14).padding(.top, 30).padding(.bottom, 6)
             .background(WindowDragArea())
             Hairline()
-            ZStack {
+            TabPage(selection: tab) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
                         if tab != "About" {
@@ -60,20 +59,12 @@ struct SettingsView: View {
                     .padding(20)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .id(tab)
-                .transition(Motion.page(forward: forward))
             }
             .clipped()
         }
         .frame(width: 640, height: 560)
         .background(UI.panel)
 
-    }
-
-    private func select(_ t: String, in tabs: [String]) {
-        guard t != tab else { return }
-        forward = (tabs.firstIndex(of: t) ?? 0) > (tabs.firstIndex(of: tab) ?? 0)
-        DispatchQueue.main.async { withAnimation(Motion.snappy) { tab = t } }
     }
 
     private static func label(_ tab: String) -> String {

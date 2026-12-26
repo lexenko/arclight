@@ -55,7 +55,6 @@ struct AIPanelContent: View {
     @Preference private var seen: String
     @Preference(Pref.aiPanelTab) private var preferredTab = "chat"
     private var tab: String { Pref.chatEnabled ? (Pref.agentsEnabled ? preferredTab : "chat") : "activity" }
-    @Namespace private var tabNS
     @State private var dragPress = PressTracker()
 
     init(
@@ -90,6 +89,7 @@ struct AIPanelContent: View {
                         ChatView(doc: doc, chat: doc.chat).id(doc.chat.id)
                             .environment(\.chatVisible, tab == "chat")
                             .opacity(tab == "chat" ? 1 : 0)
+                            .offset(y: tab == "chat" || Motion.reduce ? 0 : 6)
                             .allowsHitTesting(tab == "chat")
                             .accessibilityHidden(tab != "chat")
                     }
@@ -99,9 +99,11 @@ struct AIPanelContent: View {
                             Hairline()
                             ActivityPanel(doc: doc)
                         }
+                        .transition(Motion.tabPage)
                     }
                 }
                 .clipped()
+                .animation(Motion.tabs, value: tab)
             }
         }
         .frame(maxHeight: collapsed ? AIPanelLayout.headerHeight : .infinity, alignment: .top)
@@ -115,32 +117,33 @@ struct AIPanelContent: View {
             HStack(spacing: 0) {
                 if Pref.chatEnabled {
                     Button {
-                        withMotion(Motion.snappy) { preferredTab = "chat" }
+                        preferredTab = "chat"
                     } label: {
-                        Text("Chat").font(.system(size: 11.5, weight: tab == "chat" ? .semibold : .regular))
+                        Text("Chat").font(.system(size: 11.5, weight: .medium))
                             .tabPill(
-                                selected: tab == "chat", padding: 7, height: 22, cornerRadius: 5, gap: 1, hitHeight: 30,
-                                id: "aitab", in: tabNS)
+                                selected: tab == "chat", padding: 7, height: 22, gap: 1, hitHeight: 30)
                     }
                     .buttonStyle(.plain).cursor(.pointingHand).help("Chat with the AI")
+                    .accessibilityAddTraits(tab == "chat" ? .isSelected : [])
                 }
                 if Pref.agentsEnabled {
                     Button {
-                        withMotion(Motion.snappy) { preferredTab = "activity" }
+                        preferredTab = "activity"
                     } label: {
                         HStack(spacing: 4) {
-                            Text("Activity").font(.system(size: 11.5, weight: tab == "activity" ? .semibold : .regular))
+                            Text("Activity").font(.system(size: 11.5, weight: .medium))
                             if !monitor.agents.isEmpty {
                                 AIStatusDot(doc: doc)
                             }
                         }
                         .tabPill(
-                            selected: tab == "activity", padding: 7, height: 22, cornerRadius: 5, gap: 1, hitHeight: 30,
-                            id: "aitab", in: tabNS)
+                            selected: tab == "activity", padding: 7, height: 22, gap: 1, hitHeight: 30)
                     }
                     .buttonStyle(.plain).cursor(.pointingHand).help("Connected agents and live edits")
+                    .accessibilityAddTraits(tab == "activity" ? .isSelected : [])
                 }
             }
+            .tabIndicator(for: tab, radius: 5)
             .fixedSize()
             if tab == "chat", !collapsed {
                 ChatThreadButton(doc: doc, chats: doc.chats)

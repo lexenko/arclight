@@ -133,6 +133,8 @@ struct StudioAuditionButton: View {
         .onChange(of: doc.scene.room) { preview.stop() }
         .onChange(of: doc.soloSound) { preview.stop() }
         .onChange(of: doc.soundStudio.soloStem) { preview.stop() }
+        .onChange(of: doc.soundStudio.active) { preview.stop() }
+        .onChange(of: doc.soundStudio.inspectorTab) { preview.stop() }
         .onChange(of: doc.soundStudio.browserTab) { if doc.soundStudio.browserTab == .library { preview.stop() } }
         .onChange(of: doc.soundStudio.comparison.side) { preview.stop() }
         .onChange(of: doc.soundStudio.comparison.active) { preview.stop() }

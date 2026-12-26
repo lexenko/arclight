@@ -8,8 +8,6 @@ struct ActivityPanel: View {
     @Preference(Pref.activityThisScene) private var thisScene = false
     @Preference(Pref.activityReads) private var showReads = true
     @State private var expanded: String?
-    @Namespace private var tabNS
-    @State private var forward = true
 
     var body: some View {
         let filter = ActivityFeed.Filter(
@@ -18,14 +16,10 @@ struct ActivityPanel: View {
         VStack(spacing: 0) {
             filters
             Hairline()
-            ZStack {
+            TabPage(selection: "\(who)|\(thisScene)|\(showReads)") {
                 list(days)
                     .animation(doc.playing ? nil : Motion.animation(UI.fade), value: days.isEmpty)
-                    .id("\(who)|\(thisScene)|\(showReads)")
-                    .transition(Motion.page(forward: forward))
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
         }
         .frame(maxHeight: .infinity, alignment: .top)
     }
@@ -58,18 +52,6 @@ struct ActivityPanel: View {
         }
     }
 
-    private func setWho(_ w: ActivityFeed.Who) {
-        guard w.rawValue != who else { return }
-        let order = ActivityFeed.Who.allCases
-        forward = (order.firstIndex(of: w) ?? 0) > (order.firstIndex { $0.rawValue == who } ?? 0)
-        DispatchQueue.main.async { withAnimation(Motion.snappy) { who = w.rawValue } }
-    }
-
-    private func toggle(_ change: () -> Void) {
-        forward = true
-        withAnimation(Motion.snappy) { change() }
-    }
-
     private var filters: some View {
         HStack(spacing: 0) {
             SmallCapsLabel("Activity").padding(.leading, 4).padding(.trailing, 6)
@@ -77,27 +59,27 @@ struct ActivityPanel: View {
             ForEach(ActivityFeed.Who.allCases, id: \.self) { w in
                 let on = who == w.rawValue
                 Button {
-                    setWho(w)
+                    who = w.rawValue
                 } label: {
-                    Text(w.title).font(.system(size: 11, weight: on ? .semibold : .regular))
+                    Text(w.title).font(.system(size: 11, weight: .medium))
                         .tabPill(
-                            selected: on, padding: 7, height: 20, cornerRadius: 5, gap: 1, hitHeight: 32, id: "who",
-                            in: tabNS)
+                            selected: on, padding: 7, height: 20, gap: 1, hitHeight: 32)
                 }
-                .buttonStyle(.plain).cursor(.pointingHand).help(w.help)
+                .buttonStyle(.plain).cursor(.pointingHand).help(w.help).accessibilityAddTraits(on ? .isSelected : [])
             }
             Spacer(minLength: 2)
             IconButton(
                 symbol: "scope",
                 help: thisScene ? "Showing this scene only — click to show all scenes" : "Show this scene only",
                 active: thisScene
-            ) { toggle { thisScene.toggle() } }
+            ) { thisScene.toggle() }
             IconButton(
                 symbol: showReads ? "eye" : "eye.slash",
                 help: showReads ? "Hide read-only calls (scene_get, previews…)" : "Show read-only calls",
                 active: !showReads
-            ) { toggle { showReads.toggle() } }
+            ) { showReads.toggle() }
         }
+        .tabIndicator(for: who, radius: 5)
         .padding(.horizontal, 8).padding(.vertical, 5)
     }
 

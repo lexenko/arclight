@@ -1,36 +1,68 @@
 import SwiftUI
 
-extension View {
-    func tabPill(
-        selected: Bool, padding: CGFloat, height: CGFloat, cornerRadius: CGFloat, gap: CGFloat, hitHeight: CGFloat?,
-        id: String, in namespace: Namespace.ID
-    ) -> some View {
-        modifier(
-            TabPill(
-                selected: selected, padding: padding, height: height, cornerRadius: cornerRadius, gap: gap,
-                hitHeight: hitHeight, id: id, namespace: namespace))
+/// Only replace the page inside a stable slot. An animation on the whole
+/// editor also interpolates the playhead, the Metal view and scroll positions.
+struct TabPage<Selection: Hashable, Content: View>: View {
+    let selection: Selection
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            content.id(selection).transition(Motion.tabPage)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .clipped()
+        .animation(Motion.tabs, value: selection)
     }
 }
 
-private struct TabPill: ViewModifier {
-    let selected: Bool
-    let padding, height, cornerRadius, gap: CGFloat
-    let hitHeight: CGFloat?
-    let id: String
-    let namespace: Namespace.ID
+private struct TabBounds: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        if let next = nextValue() { value = next }
+    }
+}
 
-    @ViewBuilder
+private struct TabTarget: ViewModifier {
+    let selected: Bool
+    @State private var hovering = false
+
     func body(content: Content) -> some View {
-        let pill =
-            content
-            .foregroundStyle(selected ? UI.text : UI.dim)
+        content
+            .background {
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(hovering && !selected ? UI.hover.opacity(0.65) : .clear)
+                    .animation(Motion.animation(UI.fade), value: hovering)
+            }
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+            .anchorPreference(key: TabBounds.self, value: .bounds) { selected ? $0 : nil }
+    }
+}
+
+extension View {
+    func tabRail() -> some View {
+        padding(2)
+            .background(RoundedRectangle(cornerRadius: 8).fill(UI.panel))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(UI.border))
+    }
+
+    /// Standalone pills can supply a namespace. Strips with a shared indicator
+    /// only report their target rectangle so the same shape survives each click.
+    @ViewBuilder
+    func tabPill(
+        selected: Bool, padding: CGFloat, height: CGFloat, cornerRadius: CGFloat = 6, gap: CGFloat,
+        hitHeight: CGFloat?, id: String = "tab", in namespace: Namespace.ID? = nil
+    ) -> some View {
+        let pill = foregroundStyle(selected ? UI.text : UI.dim)
             .padding(.horizontal, padding).frame(height: height)
             .background {
-                if selected {
-                    RoundedRectangle(cornerRadius: cornerRadius).fill(UI.selected).matchedGeometryEffect(
-                        id: id, in: namespace)
+                if selected, let namespace {
+                    RoundedRectangle(cornerRadius: cornerRadius).fill(UI.selected)
+                        .matchedGeometryEffect(id: id, in: namespace)
                 }
             }
+            .tabTarget(selected && namespace == nil)
             .padding(.horizontal, gap)
         if let hitHeight {
             pill.frame(height: hitHeight).hitArea()
@@ -38,16 +70,35 @@ private struct TabPill: ViewModifier {
             pill.frame(maxHeight: .infinity).hitArea()
         }
     }
+
+    func tabTarget(_ selected: Bool) -> some View {
+        modifier(TabTarget(selected: selected))
+    }
+
+    /// Keep one highlight behind the buttons. A per-button matched geometry
+    /// effect can disappear when AppKit replaces the selected button's label.
+    func tabIndicator<Selection: Equatable>(for selection: Selection, radius: CGFloat = 6) -> some View {
+        backgroundPreferenceValue(TabBounds.self) { anchor in
+            GeometryReader { proxy in
+                if let anchor {
+                    let rect = proxy[anchor]
+                    RoundedRectangle(cornerRadius: radius, style: .continuous).fill(UI.selected)
+                        .frame(width: rect.width, height: rect.height)
+                        .position(x: rect.midX, y: rect.midY)
+                        .animation(Motion.tabs, value: selection)
+                }
+            }.allowsHitTesting(false).accessibilityHidden(true)
+        }
+        .transformPreference(TabBounds.self) { $0 = nil }
+        .animation(Motion.tabs, value: selection)
+    }
 }
 
-/// Text-only tabs use the same sliding selection as the workspace and Settings.
 struct AnimatedTabs<Value: Hashable>: View {
     let options: [Value]
     @Binding var selection: Value
     var fill = false
     let title: (Value) -> String
-    @Environment(\.layoutDirection) private var direction
-    @Namespace private var ns
 
     var body: some View {
         let layout = fill ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(FlowLayout(spacing: 0))
@@ -57,39 +108,19 @@ struct AnimatedTabs<Value: Hashable>: View {
                 Button {
                     if !on { selection = option }
                 } label: {
-                    Text(title(option)).font(.system(size: 12, weight: on ? .semibold : .regular))
+                    Text(title(option)).font(.system(size: 12, weight: .medium))
                         .lineLimit(1).minimumScaleFactor(0.85)
                         .frame(maxWidth: fill ? .infinity : nil)
                         .padding(.horizontal, fill ? 0 : 8)
-                        .frame(height: 26)
+                        .frame(height: 24)
                         .foregroundStyle(on ? UI.text : UI.dim)
-                        .background {
-                            if !fill && on {
-                                RoundedRectangle(cornerRadius: 6).fill(UI.selected)
-                                    .matchedGeometryEffect(id: "selection", in: ns).padding(1)
-                            }
-                        }.contentShape(Rectangle())
+                        .tabTarget(on).padding(1).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).cursor(.pointingHand)
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .background {
-            // One persistent indicator. Moving a background between separate native buttons
-            // can tear it down before the next button receives the selection.
-            if fill, let index = options.firstIndex(of: selection) {
-                GeometryReader { proxy in
-                    let width = proxy.size.width / CGFloat(options.count)
-                    let slot = direction == .rightToLeft ? options.count - 1 - index : index
-                    RoundedRectangle(cornerRadius: 6).fill(UI.selected).padding(1)
-                        .frame(width: width, height: proxy.size.height)
-                        .position(x: (CGFloat(slot) + 0.5) * width, y: proxy.size.height / 2)
-                }.allowsHitTesting(false)
-            }
-        }
-        .padding(2)
-        .background(RoundedRectangle(cornerRadius: 8).fill(UI.panel))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(UI.border))
-        .animation(Motion.animation(UI.snappy), value: selection)
+        .tabIndicator(for: selection)
+        .tabRail()
     }
 }

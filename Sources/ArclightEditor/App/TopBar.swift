@@ -7,7 +7,6 @@ struct TopBar: View {
     let export: () -> Void
     @Preference(Pref.thumbnails) private var thumbnails = false
     @State private var renamingProject = false
-    @State private var width: CGFloat = 1600
     @State private var leading: CGFloat = TopBar.defaultLeading
     @State private var height: CGFloat = TopBar.defaultHeight
     private static let defaultHeight: CGFloat = 46
@@ -19,58 +18,61 @@ struct TopBar: View {
         static func < (a: Density, b: Density) -> Bool { a.rawValue < b.rawValue }
     }
 
-    private var density: Density { width >= 1400 ? .full : width >= 1220 ? .medium : .compact }
-
     var body: some View {
-        HStack(spacing: 8) {
-            HomeLogoButton()
-            if let preview = ArclightVersion.preview {
-                Text("PREVIEW").font(UI.monoSmall).foregroundStyle(UI.accent)
-                    .fixedSize().help(preview).accessibilityLabel("Preview build \(preview)")
-            }
-            InlineRename(
-                text: doc.project.name, placeholder: "Project name", bold: true, editing: $renamingProject,
-                help: "Project — click to rename"
-            ) { n in
-                doc.renameProject(n)
-                let own = NSApp.windows.first { ($0.windowController as? EditorWindowController)?.doc === doc }
-                own?.title = doc.project.name
-            }
-            .layoutPriority(1)
-            if !doc.isEmptyWorkspace, density != .compact || !thumbnails {
-                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(UI.faint).accessibilityHidden(true)
-                SceneNameRename(doc: doc)
-            }
-            Spacer(minLength: 6)
-            if doc.canOpenSoundStudio || thumbnails || doc.isThumbnail {
-                WorkspaceSwitch(doc: doc, thumbnails: thumbnails || doc.isThumbnail, compact: density == .compact)
-                    .fixedSize().layoutPriority(3)
-            }
-            Spacer(minLength: 6)
-            right.fixedSize().layoutPriority(2)
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            let density: Density = width >= 1400 ? .full : width >= 1220 ? .medium : .compact
+            controls(width: width, density: density)
         }
-        .padding(.leading, leading).padding(.trailing, 12).frame(height: height)
-        .environment(\.barHitHeight, height)
-        .background(WindowDragArea())
-        .background(UI.bg)
-        .background(
-            GeometryReader { g in
-                Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { _, w in width = w }
-            }
-        )
+        .frame(height: height)
         .background(
             WindowObserver { w in
                 leading = TopBar.leading(for: w); height = TopBar.height(for: w)
             }
         )
-        .animation(UI.fade, value: density)
         .onReceive(NotificationCenter.default.publisher(for: .renameProject)) { n in
             if (n.object as? EditorDocument) === doc { renamingProject = true }
         }
     }
 
-    private var right: some View {
+    private func controls(width: CGFloat, density: Density) -> some View {
+        TopBarLayout {
+            HStack(spacing: 8) {
+                HomeLogoButton()
+                if let preview = ArclightVersion.preview {
+                    Text("PREVIEW").font(UI.monoSmall).foregroundStyle(UI.accent)
+                        .fixedSize().help(preview).accessibilityLabel("Preview build \(preview)")
+                }
+                InlineRename(
+                    text: doc.project.name, placeholder: "Project name", bold: true, editing: $renamingProject,
+                    help: "Project — click to rename"
+                ) { n in
+                    doc.renameProject(n)
+                    let own = NSApp.windows.first { ($0.windowController as? EditorWindowController)?.doc === doc }
+                    own?.title = doc.project.name
+                }
+                .layoutPriority(1)
+                if !doc.isEmptyWorkspace, density != .compact || !thumbnails {
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(UI.faint).accessibilityHidden(true)
+                    SceneNameRename(doc: doc)
+                }
+            }
+            .padding(.leading, leading)
+            HStack(spacing: 0) {
+                if doc.canOpenSoundStudio || thumbnails || doc.isThumbnail {
+                    WorkspaceSwitch(doc: doc, thumbnails: thumbnails || doc.isThumbnail, compact: density == .compact)
+                }
+            }
+            right(width: width, density: density).padding(.trailing, 12)
+        }
+        .frame(height: height)
+        .environment(\.barHitHeight, height)
+        .background(WindowDragArea())
+        .background(UI.bg)
+    }
+
+    private func right(width: CGFloat, density: Density) -> some View {
         HStack(spacing: 8) {
             ProblemsButton(doc: doc)
             if let b = doc.busy {
@@ -144,6 +146,27 @@ struct TopBar: View {
         guard let w, w.styleMask.contains(.titled), !w.styleMask.contains(.fullScreen) else { return defaultHeight }
         let titlebar = w.frame.height - w.contentLayoutRect.height
         return titlebar >= 28 ? max(38, titlebar.rounded()) : defaultHeight
+    }
+}
+
+/// Changing the scene name, hiding canvas tools in Thumbnails, or refreshing
+/// a status icon must not move the tab under the pointer. Give the title the
+/// remaining space and shift the tabs only if the trailing tools require it.
+private struct TopBarLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let natural = ProposedViewSize(width: nil, height: bounds.height)
+        let trailing = bounds.maxX - subviews[2].sizeThatFits(natural).width
+        let tabs = subviews[1].sizeThatFits(natural).width
+        let ideal = bounds.midX - 72 - tabs / 2
+        let start = tabs > 0 ? min(ideal, trailing - 12 - tabs).rounded() : trailing
+        let title = ProposedViewSize(width: max(0, start - bounds.minX - 12), height: bounds.height)
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: title)
+        subviews[1].place(at: CGPoint(x: start, y: bounds.midY), anchor: .leading, proposal: natural)
+        subviews[2].place(at: CGPoint(x: trailing, y: bounds.midY), anchor: .leading, proposal: natural)
     }
 }
 
@@ -246,7 +269,7 @@ private struct PanelToggles: View {
                 active: leftVisible,
                 help: leftVisible ? "Hide left sidebar (⌥⌘L)" : "Show left sidebar (⌥⌘L)"
             ) { withMotion(Motion.snappy) { leftVisible.toggle() } }
-            if !doc.isThumbnail && !doc.soundStudio.active {
+            if !doc.isThumbnail {
                 PanelToggleButton(
                     symbol: "rectangle.bottomthird.inset.filled",
                     active: timelineVisible,
@@ -312,52 +335,38 @@ private struct WorkspaceSwitch: View {
     let doc: EditorDocument
     let thumbnails: Bool
     let compact: Bool
-    @Namespace private var ns
 
     var body: some View {
-        let workspace = doc.switching ?? doc.workspace
         HStack(spacing: 1) {
-            mode("Motion", symbol: "film", active: workspace == .motion && !doc.soundStudio.active, key: "⌘1") {
-                if doc.soundStudio.active { doc.setSoundStudioActive(false) }
-                doc.switchWorkspace(.motion)
-            }
-            if doc.canOpenSoundStudio || doc.isThumbnail {
-                mode("Sound Studio", symbol: "waveform", active: doc.soundStudio.active, key: "⌘3") {
-                    doc.openStudioWorkspace()
-                }
-            }
+            mode(.motion, "Motion", symbol: "film", key: "⌘1")
+            mode(.sound, "Sound", symbol: "waveform", key: "⌘3")
+                .disabled(!doc.canOpenSoundStudio && !doc.isThumbnail)
             if thumbnails {
-                mode("Thumbnails", symbol: "photo.on.rectangle", active: workspace == .thumbnail, key: "⌘2") {
-                    doc.switchWorkspace(.thumbnail)
-                }
+                mode(.thumbnail, "Thumbnails", symbol: "photo.on.rectangle", key: "⌘2")
             }
         }
+        .tabIndicator(for: doc.editorMode)
         .padding(3)
         .background(UI.panel, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(UI.border))
     }
 
-    private func mode(
-        _ title: String, symbol: String, active: Bool, key: String, action: @escaping () -> Void
-    )
-        -> some View
-    {
-        Button {
-            if !active {
-                ClickTrace.fired("workspace " + title)
-                action()
-            }
+    private func mode(_ mode: EditorMode, _ title: String, symbol: String, key: String) -> some View {
+        let active = doc.editorMode == mode
+        return Button {
+            guard !active else { return }
+            ClickTrace.fired("workspace " + title)
+            doc.switchWorkspace(mode)
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: symbol).font(.system(size: 12, weight: .medium))
                     .foregroundStyle(active ? UI.focus : UI.dim)
-                if !compact || !thumbnails || active {
+                if !compact || mode != .thumbnail {
                     Text(title).font(UI.small.weight(.medium)).lineLimit(1)
                 }
             }
             .tabPill(
-                selected: active, padding: compact ? 8 : 12, height: 26, cornerRadius: 6, gap: 0, hitHeight: 26,
-                id: "workspace", in: ns)
+                selected: active, padding: compact ? 8 : 12, height: 26, gap: 0, hitHeight: 26)
         }
         .buttonStyle(.plain).cursor(.pointingHand)
         .help(title + " (" + key + ")")
@@ -377,12 +386,5 @@ extension EditorDocument {
                 PrefChanges.shared.write(Pref.rightVisible, !visible)
             }
         }
-    }
-
-    func openStudioWorkspace() {
-        // The animated thumbnail switch adopts the scene later. Establish a real
-        // motion target first so the Studio command also works from an artboard.
-        if isThumbnail { setWorkspace(.motion) }
-        if canOpenSoundStudio { setSoundStudioActive(true) }
     }
 }

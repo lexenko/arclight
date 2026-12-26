@@ -9,11 +9,6 @@ struct TLRow: Identifiable {
     var id: String { prop.map { "\(node.id).\($0)" } ?? node.id }
 }
 
-enum TimelinePresentation: Equatable {
-    case motion
-    case soundStudio
-}
-
 enum TL {
     static let nameW: CGFloat = 250
     static var rowH: CGFloat {
@@ -86,38 +81,47 @@ struct TimeMap {
 
 struct TimelineView: View {
     let doc: EditorDocument
-    var presentation: TimelinePresentation = .motion
-    var passageInTransport = false
     @State private var scroll = TimelineScrollMonitor()
+    @State private var layersPosition = TrackPosition()
+    @State private var stemsPosition = TrackPosition()
 
     var body: some View {
-        let isStudio = presentation == .soundStudio
+        let isStudio = doc.soundStudio.active
         VStack(spacing: 0) {
-            TransportBar(doc: doc, isSoundStudio: isStudio, passageInTransport: passageInTransport)
+            TransportBar(doc: doc, isSoundStudio: isStudio)
             Hairline()
             GeometryReader { geo in
-                let names = isStudio ? min(TL.nameW, max(226, geo.size.width * 0.31)) : TL.nameW
+                let names = TL.nameW
                 let trackW = max(geo.size.width - names - 1, 50)
                 let viewH = max(geo.size.height - TL.rulerH - 1, 60)
                 VStack(spacing: 0) {
                     HStack(spacing: 0) {
-                        if isStudio {
-                            SoundStudioTrackListHeader(width: names, doc: doc)
-                        } else {
-                            LayerListHeader(doc: doc)
+                        TabPage(selection: isStudio) {
+                            if isStudio {
+                                SoundStudioTrackListHeader(width: names, doc: doc)
+                            } else {
+                                LayerListHeader(doc: doc)
+                            }
                         }
+                        .frame(width: names)
                         Hairline(vertical: true)
                         Ruler(doc: doc, width: trackW, isSoundStudio: isStudio)
                     }
                     .frame(height: TL.rulerH)
                     Hairline()
-                    if isStudio {
-                        soundStudioTracks(trackW: trackW, viewH: viewH, names: names)
-                    } else {
-                        motionTracks(trackW: trackW, viewH: viewH)
+                    TabPage(selection: isStudio) {
+                        if isStudio {
+                            soundStudioTracks(trackW: trackW, viewH: viewH, names: names)
+                        } else {
+                            motionTracks(trackW: trackW, viewH: viewH)
+                        }
                     }
                 }
                 .onAppear { scroll.attach(doc) }
+                .onChange(of: doc.selection) { _, selection in
+                    // An explicit picture selection takes priority over where the list was parked.
+                    if isStudio, selection != nil { layersPosition.scene = nil }
+                }
                 .onChange(of: doc.scene) { _, s in
                     let ui = doc.timelineUI
                     let k = KeyEdit.existing(s, ui.selectedKeys)
@@ -136,16 +140,19 @@ struct TimelineView: View {
 
     private func soundStudioTracks(trackW: CGFloat, viewH: CGFloat, names: CGFloat) -> some View {
         let layout = doc.soundStemLayout(includeReference: true)
-        return ScrollView(.vertical) {
-            HStack(alignment: .top, spacing: 0) {
-                SoundStemHeaderColumn(doc: doc, layout: layout)
-                    .frame(width: names, alignment: .top)
-                Hairline(vertical: true)
-                SoundStemTracksView(doc: doc, layout: layout, width: trackW)
+        return ScrollViewReader { proxy in
+            ScrollView(.vertical) {
+                HStack(alignment: .top, spacing: 0) {
+                    SoundStemHeaderColumn(doc: doc, layout: layout)
+                        .frame(width: names, alignment: .top)
+                    Hairline(vertical: true)
+                    SoundStemTracksView(doc: doc, layout: layout, width: trackW)
+                }
+                .frame(minHeight: max(TL.stemLayoutHeight(layout), viewH), alignment: .top)
+                .trackPosition(stemsPosition, scene: doc.scene.id, proxy: proxy)
             }
-            .frame(minHeight: max(TL.stemLayoutHeight(layout), viewH), alignment: .top)
+            .scrollIndicators(.never)
         }
-        .scrollIndicators(.never)
     }
 
     private enum LaneAnchor { case sounds }
@@ -214,9 +221,11 @@ struct TimelineView: View {
                         if !pinAudio { audio }
                         layers
                     }
+                    .trackPosition(layersPosition, scene: doc.scene.id, proxy: proxy)
                 }
                 .scrollIndicators(.never)
                 .onChange(of: expanded, initial: true) { wasExpanded, isExpanded in
+                    if wasExpanded == isExpanded && layersPosition.scene == doc.scene.id { return }
                     if isExpanded && !wasExpanded {
                         proxy.scrollTo(LaneAnchor.sounds, anchor: .top)
                         return
@@ -248,8 +257,7 @@ private struct SoundStudioTrackListHeader: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            SmallCapsLabel("Stems")
-            Spacer(minLength: 4)
+            StudioPassageControls(doc: doc)
             IconButton(
                 symbol: "point.topleft.down.to.point.bottomright.curvepath",
                 help: doc.soundStudio.showsAutomation ? "Hide automation curves" : "Show automation curves",
@@ -279,7 +287,37 @@ private struct SoundStudioTrackListHeader: View {
     }
 }
 
+/// Preserve each list's vertical position when switching modes. Recording an
+/// offset must not invalidate the timeline on every scroll event.
+private final class TrackPosition {
+    var scene: String?
+    var offset: CGFloat = 0
+}
+
 extension View {
+    fileprivate func trackPosition(_ position: TrackPosition, scene: String, proxy: ScrollViewProxy) -> some View {
+        let target = ObjectIdentifier(position)
+        return id(target).background {
+            GeometryReader { geo in
+                let viewport = geo.bounds(of: .scrollView)
+                Color.clear
+                    .onAppear {
+                        guard position.scene == scene, let viewport else { return }
+                        let travel = geo.size.height - viewport.height
+                        guard travel > 0, position.offset > 0 else { return }
+                        // Align the same fraction of the content and viewport to restore a point offset.
+                        let anchor = UnitPoint(x: 0, y: min(1, position.offset / travel))
+                        proxy.scrollTo(target, anchor: anchor)
+                    }
+                    .onChange(of: viewport?.minY) { _, y in
+                        guard let y else { return }
+                        position.scene = scene
+                        position.offset = max(0, y)
+                    }
+            }
+        }
+    }
+
     func reportsLane(_ key: String, to monitor: TimelineScrollMonitor) -> some View {
         background(
             GeometryReader { g in

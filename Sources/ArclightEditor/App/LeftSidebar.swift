@@ -4,15 +4,13 @@ import SwiftUI
 
 struct LeftSidebar: View {
     let doc: EditorDocument
-    @Namespace private var tabNS
-    @State private var forward = true
 
-    struct Tab { let id, title, icon, help: String }
+    struct Tab { let id, title, help: String }
     static let tabs = [
-        Tab(id: "scenes", title: "Scenes", icon: "film", help: "Scenes in this project"),
-        Tab(id: "assets", title: "Assets", icon: "photo.on.rectangle", help: "Images, audio and fonts in this project"),
+        Tab(id: "scenes", title: "Scenes", help: "Scenes in this project"),
+        Tab(id: "assets", title: "Assets", help: "Images, audio and fonts in this project"),
         Tab(
-            id: "history", title: "History", icon: "clock.arrow.circlepath",
+            id: "history", title: "History",
             help: "Saved versions of the current scene — yours and the AI's. Restore or compare any of them."),
     ]
 
@@ -20,11 +18,9 @@ struct LeftSidebar: View {
         guard doc.isThumbnail else { return Self.tabs }
         var t = Self.tabs
         t[0] = Tab(
-            id: "scenes", title: "Thumbnails", icon: "photo.on.rectangle.angled",
-            help: "Thumbnail pages and their artboards")
+            id: "scenes", title: "Thumbnails", help: "Thumbnail pages and their artboards")
         t[2] = Tab(
-            id: "history", title: "History", icon: "clock.arrow.circlepath",
-            help: "Saved versions of the current thumbnail page — yours and the AI's.")
+            id: "history", title: "History", help: "Saved versions of the current thumbnail page — yours and the AI's.")
         return t
     }
 
@@ -32,19 +28,14 @@ struct LeftSidebar: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ViewThatFits(in: .horizontal) {
-                tabBar(compact: false)
-                tabBar(compact: true)
+            HStack(spacing: 0) {
+                ForEach(tabs, id: \.id) { tab($0) }
             }
-            .padding(.horizontal, 7).frame(height: 44)
+            .tabIndicator(for: current)
+            .tabRail()
+            .padding(7)
             Hairline()
-            ZStack {
-                page(current)
-                    .id(current)
-                    .transition(Motion.page(forward: forward))
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
+            TabPage(selection: current) { page(current) }
         }
         .background(UI.panel)
     }
@@ -57,35 +48,21 @@ struct LeftSidebar: View {
         }
     }
 
-    private func tabBar(compact: Bool) -> some View {
-        HStack(spacing: 0) {
-            ForEach(tabs, id: \.id) { tab($0, compact: compact) }
-            Spacer(minLength: 0)
-        }
-    }
-
     private func select(_ id: String) {
         ClickTrace.fired("sidebar tab \(id)")
         guard id != current else { return }
-        let order = Self.tabs.map(\.id)
-        forward = (order.firstIndex(of: id) ?? 0) > (order.firstIndex(of: current) ?? 0)
-        DispatchQueue.main.async { withAnimation(Motion.snappy) { doc.leftTab = id } }
+        doc.leftTab = id
     }
 
-    private func tab(_ t: Tab, compact: Bool) -> some View {
+    private func tab(_ t: Tab) -> some View {
         let on = current == t.id
         return Button {
             select(t.id)
         } label: {
-            HStack(spacing: 5) {
-                if compact { Image(systemName: t.icon).font(.system(size: 11.5)) }
-                if !compact || on {
-                    Text(t.title).font(.system(size: 12, weight: on ? .semibold : .regular)).lineLimit(1).fixedSize()
-                }
-            }
-            .tabPill(
-                selected: on, padding: 8, height: 26, cornerRadius: 6, gap: 1, hitHeight: nil,
-                id: compact ? "tab-compact" : "tab", in: tabNS)
+            Text(t.title).font(.system(size: 12, weight: .medium))
+                .lineLimit(1).minimumScaleFactor(0.82)
+                .frame(maxWidth: .infinity)
+                .tabPill(selected: on, padding: 0, height: 24, gap: 1, hitHeight: 26)
         }
         .accessibilityAddTraits(on ? .isSelected : [])
         .buttonStyle(TracedPlainButtonStyle(name: "tab \(t.id)")).cursor(.pointingHand).help(t.help).accessibilityLabel(

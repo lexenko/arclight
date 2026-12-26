@@ -43,6 +43,7 @@ struct LayerInspector: View {
             }
             if expanded { CustomSection(doc: doc, node: node) }
         }
+        .animation(Motion.tabs, value: showAll)
     }
 
     @ViewBuilder private func section(_ title: String, _ fields: [Field]) -> some View {

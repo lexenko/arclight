@@ -18,37 +18,46 @@ struct SoundMixConsole: View {
             }
             .padding(7)
             Hairline()
-            if studio.comparison.active && studio.inspectorTab != .direction && studio.comparison.candidateScene != nil
-            {
-                Label("Hearing \(doc.studioComparisonTitle) · editing live mix", systemImage: "headphones")
-                    .font(UI.small).foregroundStyle(UI.label2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, UI.inset).padding(.vertical, 8).background(UI.raised)
-            } else if studio.comparison.active && studio.comparison.side == .a && studio.inspectorTab != .direction {
-                HStack {
-                    Text("Hearing A · editing B").font(UI.small).foregroundStyle(UI.label2)
-                    Spacer()
-                    Button("Hear B") { doc.setSoundCompareSide(.b) }.buttonStyle(PillButtonStyle(compact: true))
-                }.padding(.horizontal, UI.inset).padding(.vertical, 6).background(UI.raised)
-            }
-            ScrollView {
-                switch studio.inspectorTab {
-                case .mix: mixer
-                case .clip:
-                    if let id = doc.selectedSound {
-                        SoundInspector(doc: doc, id: id)
-                    } else {
-                        VStack(spacing: 10) {
-                            Image(systemName: "waveform").font(.title2)
-                            Text("Select a clip in the list or timeline to edit its level, pan and fades.")
-                                .font(UI.font).multilineTextAlignment(.center).fixedSize(
-                                    horizontal: false, vertical: true)
-                        }.foregroundStyle(UI.label2).padding(20).frame(maxWidth: .infinity)
+            if studio.comparison.active {
+                let saved = studio.comparison.side == .a
+                let preview = studio.comparison.candidateScene != nil
+                HStack(spacing: 6) {
+                    Label(
+                        preview
+                            ? "Hearing \(doc.studioComparisonTitle) · editing live mix"
+                            : (saved ? "Hearing A · editing B" : "Hearing B · current mix"),
+                        systemImage: "headphones"
+                    )
+                    .font(UI.small).foregroundStyle(UI.label2).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if !preview {
+                        Button(saved ? "Hear B" : "Hear A") { doc.setSoundCompareSide(saved ? .b : .a) }
+                            .buttonStyle(PillButtonStyle(compact: true))
                     }
-                case .direction:
-                    SoundDirectionEditor(doc: doc, inline: true) { studio.inspectorTab = .mix }
                 }
-            }.id(studio.inspectorTab)
+                .padding(.horizontal, UI.inset).frame(height: 36).background(UI.raised)
+                .animation(Motion.tabs, value: saved)
+            }
+            TabPage(selection: studio.inspectorTab) {
+                ScrollView {
+                    switch studio.inspectorTab {
+                    case .mix: mixer
+                    case .clip:
+                        if let id = doc.selectedSound {
+                            SoundInspector(doc: doc, id: id)
+                        } else {
+                            VStack(spacing: 10) {
+                                Image(systemName: "waveform").font(.title2)
+                                Text("Select a clip in the list or timeline to edit its level, pan and fades.")
+                                    .font(UI.font).multilineTextAlignment(.center).fixedSize(
+                                        horizontal: false, vertical: true)
+                            }.foregroundStyle(UI.label2).padding(20).frame(maxWidth: .infinity)
+                        }
+                    case .direction:
+                        SoundDirectionEditor(doc: doc, inline: true) { studio.inspectorTab = .mix }
+                    }
+                }
+            }
         }.background(UI.panel)
     }
 
@@ -374,7 +383,7 @@ struct SoundCompareControls: View {
             Text(changes.isEmpty ? "No changes since A" : changes)
                 .font(UI.font.weight(.medium)).foregroundStyle(UI.text)
             Text(
-                "A holds the scene’s sound until you leave Sound Studio or switch scenes. Restore replaces the full mix and keeps picture edits."
+                "A holds the scene’s sound until you leave Sound or switch scenes. Restore replaces the full mix and keeps picture edits."
             )
             .font(UI.small).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
             if overwrite {

@@ -58,6 +58,7 @@ private struct CanvasToolbar: View {
             }
         }
         .modifier(ToolbarPill())
+        .animation(Motion.tabs, value: doc.soundStudio.active)
     }
 }
 

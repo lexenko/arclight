@@ -68,7 +68,7 @@ extension EditorDocument {
         var scope = MomentScope(kind: .layer)
         let selected = selectedLayerIds
         guard selected.count == 1, let id = selected.first, let node = scene.node(id) else {
-            scope.hint = "Select one layer to change its motion, or open Sound Studio to revise a Foley passage."
+            scope.hint = "Select one layer to change its motion, or open Sound to revise a Foley passage."
             return scope
         }
         let name = node.name ?? id

@@ -6,28 +6,28 @@ extension EditorDocument {
         !isThumbnail && !isEmptyWorkspace && !cinema && !viewerOnly && overview == nil
     }
 
-    func toggleSoundStudio() {
-        setSoundStudioActive(!soundStudio.active)
-    }
+    /// Explicitly opening a fitted audio overview can still restore the previous
+    /// Motion view. The workspace switch shares a single live viewport both ways.
+    enum SoundFraming { case keep, fitScene }
 
-    func setSoundStudioActive(_ on: Bool) {
+    func setSoundStudioActive(_ on: Bool, framing: SoundFraming = .fitScene) {
         if on != soundStudio.active { hideMoment() }
         if on {
             guard !isThumbnail, !isEmptyWorkspace else { return }
             if cinema { cinema = false }
             if viewerOnly { viewerOnly = false }
             guard !soundStudio.active else { return }
-            soundStudio.savedMotionView = (tlOffset, tlVisible)
+            soundStudio.savedMotionView = framing == .fitScene ? (tlOffset, tlVisible) : nil
             soundStudio.inspectorTab = selectedSound == nil ? .mix : .clip
             soundStudio.active = true
-            zoomToFit(animated: false)
+            if framing == .fitScene { zoomToFit(animated: false) }
         } else {
             guard soundStudio.active else { return }
             endSoundComparison()
             clearAnySolo()
             soundStudio.active = false
-            zoomToFit(animated: false)
             if let saved = soundStudio.savedMotionView {
+                zoomTween?.invalidate(); zoomTween = nil
                 tlVisible = saved.span
                 setTimelineOffset(saved.offset)
                 soundStudio.savedMotionView = nil

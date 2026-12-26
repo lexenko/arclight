@@ -5,18 +5,27 @@ import SwiftUI
 struct TransportBar: View {
     let doc: EditorDocument
     var isSoundStudio = false
-    var passageInTransport = false
 
     @AppStorage("timeline.detailedControls") private var detailed = false
     @State private var showAIActions = false
+    @Preference(Pref.leftVisible) private var browserVisible = true
+    @Preference(Pref.rightVisible) private var inspectorVisible = true
+    @Preference(Pref.aiPanel) private var chatOpen = false
+    @Preference(Pref.aiFloating) private var floating = false
+    @State private var libraryOpen = false
+    @State private var mixerOpen = false
+    @State private var hoverAdd = false
 
     enum Density { case full, compact, tight }
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            if detailed { bar(.full) }
-            bar(.compact)
-            bar(.tight)
+        // Density depends on available space, never on the active workspace.
+        // This keeps play, timecode, Direct a Moment and zoom under the pointer.
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            bar(detailed && width >= 1160 ? .full : width >= 920 ? .compact : .tight)
+                .frame(width: width, height: proxy.size.height)
+                .animation(Motion.tabs, value: isSoundStudio)
         }
         .padding(.horizontal, 8).frame(height: 40)
         .environment(\.barHitHeight, 40)
@@ -65,19 +74,22 @@ struct TransportBar: View {
                 info(duration: false, frame: false, chips: false)
             }
             Spacer(minLength: 4)
-            if passageInTransport {
-                StudioPassageControls(doc: doc, compact: d == .tight)
-                Spacer(minLength: 4)
+            if isSoundStudio {
+                if !inspectorVisible || doc.moment.isPresented || (chatOpen && !floating && Pref.panelEnabled) {
+                    IconButton(symbol: "slider.horizontal.3", help: "Open mix and clip controls", active: mixerOpen) {
+                        mixerOpen.toggle()
+                    }
+                    .fastPopover(isPresented: $mixerOpen, edge: .top, align: .trailing) {
+                        SoundMixConsole(doc: doc).frame(width: 340, height: 470)
+                    }
+                }
                 if !doc.moment.reviewing {
                     StudioBeforeAfter(doc: doc, comparison: doc.soundStudio.comparison, compact: d == .tight)
-                        .padding(.trailing, 4)
                 }
+                StudioChatActions(doc: doc, isPresented: $showAIActions, compact: d != .full)
             }
             if doc.canDirectMoment {
                 MomentButton(doc: doc).fixedSize()
-            }
-            if isSoundStudio {
-                StudioChatActions(doc: doc, isPresented: $showAIActions, compact: d != .full).fixedSize()
             }
             MonitorButton(doc: doc)
             Button {
@@ -114,15 +126,24 @@ struct TransportBar: View {
             Hairline(vertical: true).frame(height: 16).padding(.horizontal, d == .tight ? 1 : 4)
             if isSoundStudio {
                 Button {
-                    NotificationCenter.default.post(name: .openStudioLibrary, object: doc)
+                    doc.soundStudio.browserTab = .library
+                    if !browserVisible { libraryOpen.toggle() }
                 } label: {
-                    if d == .tight { Image(systemName: "plus") } else { Label("Sound", systemImage: "plus") }
+                    HStack(spacing: 4) {
+                        Image(systemName: "plus").font(.system(size: 10.5, weight: .semibold))
+                        if d != .tight { Text("Sound").font(UI.small) }
+                    }
+                    .frame(width: d == .tight ? 12 : 54)
+                    .outlinedChip(hover: hoverAdd || libraryOpen)
                 }
-                .buttonStyle(PillButtonStyle(compact: true))
-                .fixedSize().help("Browse included sounds or import an audio file")
+                .buttonStyle(.plain).fixedSize().cursor(.pointingHand).onHover { hoverAdd = $0 }
+                .help("Browse included sounds or import an audio file")
                 .accessibilityLabel("Add sound")
+                .fastPopover(isPresented: $libraryOpen, edge: .top, align: .trailing) {
+                    StudioBrowser(doc: doc).frame(width: 270, height: 420)
+                }
             } else {
-                AddLayerMenu(doc: doc)
+                AddLayerMenu(doc: doc, compact: d == .tight)
             }
             TimelineOptions(doc: doc, detailed: $detailed, showSteps: d != .full)
         }
@@ -242,18 +263,16 @@ struct SoundRangeChip: View {
             Button {
                 editing.toggle()
             } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "selection.pin.in.out").font(.system(size: 8.5, weight: .semibold))
-                        .foregroundStyle(UI.ai)
-                    Text(
-                        "\(TransportBar.timecode(range.startSeconds))–\(TransportBar.timecode(range.endSeconds))"
-                    )
-                    .font(UI.monoSmall).foregroundStyle(UI.text)
-                }
-                .contentShape(Rectangle())
+                Text(String(format: "%.2fs", range.endSeconds - range.startSeconds))
+                    .font(UI.monoSmall).foregroundStyle(UI.text).lineLimit(1).minimumScaleFactor(0.8)
+                    .frame(maxHeight: .infinity).contentShape(Rectangle())
             }
             .buttonStyle(.plain).cursor(.pointingHand)
-            .help("Passage (f\(range.startFrame)–f\(range.endFrameExclusive)) · click to edit or loop")
+            .accessibilityLabel("Edit selected passage")
+            .help(
+                "Passage " + TransportBar.timecode(range.startSeconds) + " – " + TransportBar.timecode(range.endSeconds)
+                    + " (f\(range.startFrame)–f\(range.endFrameExclusive)) · click to edit or loop"
+            )
             .fastPopover(isPresented: $editing, edge: .top, align: .trailing) {
                 SoundRangeEditor(doc: doc, range: range) { editing = false }
             }

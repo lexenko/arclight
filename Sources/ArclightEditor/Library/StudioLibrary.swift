@@ -79,6 +79,7 @@ struct StudioLibrary: View {
         .onChange(of: family) { preview.stop() }
         .onChange(of: doc.target) { preview.stop() }
         .onChange(of: doc.soundStudio.active) { preview.stop() }
+        .onChange(of: doc.soundStudio.browserTab) { _, tab in if tab != .library { preview.stop() } }
         .onChange(of: playing) { if playing { preview.stop() } }
     }
 

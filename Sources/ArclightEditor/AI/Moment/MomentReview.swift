@@ -20,6 +20,7 @@ struct MomentReview: View {
                 side(.a, title: "Before")
                 side(.b, title: "Proposed")
             }
+            .tabIndicator(for: doc.moment.side)
             .padding(3).background(UI.bg, in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(UI.border))
             HStack(spacing: 7) {
@@ -94,10 +95,9 @@ struct MomentReview: View {
         } label: {
             Text(title).font(UI.font.weight(.medium)).foregroundStyle(active ? UI.text : UI.dim)
                 .frame(maxWidth: .infinity).frame(height: 30)
-                .background(active ? UI.selected : .clear, in: RoundedRectangle(cornerRadius: 6))
+                .tabTarget(active)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain).cursor(.pointingHand).accessibilityAddTraits(active ? .isSelected : [])
-        .animation(UI.fade, value: active)
     }
 }

@@ -30,15 +30,17 @@ struct VisualStyleEditor: View {
                 }
             } else {
                 AnimatedTabs(options: Page.allCases, selection: $page, fill: true) { $0.rawValue }
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        switch page {
-                        case .style: overview
-                        case .library: library
-                        case .details: details
-                        }
-                    }.padding(.vertical, 2).frame(maxWidth: .infinity, alignment: .leading)
-                }.id(page)
+                TabPage(selection: page) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) {
+                            switch page {
+                            case .style: overview
+                            case .library: library
+                            case .details: details
+                            }
+                        }.padding(.vertical, 2).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
                 if let statusMessage { Text(statusMessage).font(UI.small).foregroundStyle(UI.label2).lineLimit(2) }
                 Hairline()
                 footer

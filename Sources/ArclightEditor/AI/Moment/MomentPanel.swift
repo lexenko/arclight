@@ -56,25 +56,26 @@ struct MomentPanel: View {
             }
             .padding(.horizontal, 15).frame(height: 44)
             Hairline()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    selection(scope, editable: selecting)
-                    if let receipt {
-                        applied(receipt)
-                    } else if let review {
-                        MomentReview(doc: doc, proposal: review)
-                    } else if session.pending != nil {
-                        HStack(spacing: 10) {
-                            ProgressView().controlSize(.small)
-                            Text("Preparing a preview…").font(UI.font).foregroundStyle(UI.text)
+            TabPage(selection: receipt != nil ? 2 : review != nil ? 1 : 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        selection(scope, editable: selecting)
+                        if let receipt {
+                            applied(receipt)
+                        } else if let review {
+                            MomentReview(doc: doc, proposal: review)
+                        } else if session.pending != nil {
+                            HStack(spacing: 10) {
+                                ProgressView().controlSize(.small)
+                                Text("Preparing a preview…").font(UI.font).foregroundStyle(UI.text)
+                            }
+                        } else if !scope.editable.isEmpty {
+                            composer(scope)
                         }
-                    } else if !scope.editable.isEmpty {
-                        composer(scope)
                     }
+                    .padding(18).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(18).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .id(receipt != nil ? 2 : review != nil ? 1 : 0)
             if let error = session.error {
                 Text(error).font(UI.small).foregroundStyle(UI.warning).fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(16)

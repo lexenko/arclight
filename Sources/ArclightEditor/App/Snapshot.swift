@@ -168,10 +168,10 @@ public enum EditorSnapshot {
             let kv = it.split(separator: ":").map(String.init)
             if kv.count == 2, let key = heights[kv[0]], let v = Double(kv[1]) {
                 Pref.store.set(v, forKey: key)
-            } else if it.hasPrefix("switching:"), let ws = Workspace(rawValue: String(it.dropFirst(10))) {
+            } else if it.hasPrefix("switching:"), let ws = EditorMode(rawValue: String(it.dropFirst(10))) {
                 doc.switching = ws
             } else if it == "sound-studio" {
-                doc.setSoundStudioActive(true)
+                doc.setSoundStudioActive(true, framing: .keep)
             } else if ["moment", "moment-before", "moment-proposed"].contains(it) {
                 // Use the real in-memory review path. No submission or Apply in snapshot mode.
                 doc.openMoment()
