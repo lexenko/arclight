@@ -37,8 +37,21 @@ Set on 2026-11-21 from the baseline below. A goal is met when the median holds o
   the cost (its Motion → Thumbnails switch measures 92 ms against 429 ms here).
 - **Size and code**: `Scripts/metrics.sh` (source and comment lines, whole-document observers, long functions, and
   the size of `dist/Arclight.app` and its zip after `Scripts/bundle.sh`).
-- **Behaviour**: `swift test` and `Scripts/verify.sh` (renders, snapshots, the MCP transcript and CLI output compared
+- **Behaviour**: `swift test --no-parallel` and `Scripts/verify.sh` (renders, snapshots, the MCP transcript and CLI output compared
   with a recorded baseline) must pass after every step.
+
+### Finding code to review
+
+Run `Scripts/metrics.sh --audit` from the checkout with the same Xcode toolchain used for the build.
+It lists Swift files over 300 lines in `Sources`, declarations of at least 80 lines, and repeated runs of
+six or more matching code lines. The declaration count uses Swift parser ranges for functions, initializers
+and accessors, including multiline signatures. Older numbers below used a line-based estimate. Run the
+same audit on both revisions for a comparison.
+
+The duplicate scan skips indentation, blank lines, `//` comments and punctuation-only lines. It can flag
+repeated user interface layouts and miss equivalent logic with different names. Inspect the callers before
+extracting a helper. A useful test is whether the same change should apply at every site.
+Run `python3 Scripts/verify/test_audit.py` after changing the audit.
 
 ## Baseline (2026-11-21, 0.1.4 + `uibench` upgrade)
 

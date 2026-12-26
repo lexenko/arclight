@@ -34,10 +34,13 @@ Start at [main.swift](../Sources/Arclight/main.swift). With no arguments it open
 
 | If you are changing… | Follow this path | Run a focused check |
 |---|---|---|
-| Text wrapping or styling | [TextLayoutInput](../Sources/ArclightCore/Text/TextLayoutInput.swift) → [TextLayout](../Sources/ArclightCore/Text/TextLayout.swift) → [drawing](../Sources/ArclightCore/Render/Renderer+Text.swift) and [bounds](../Sources/ArclightCore/Model/SceneCritic+Layout.swift) | `swift test --filter TextLayout` |
-| A visual warning | [SceneCritic](../Sources/ArclightCore/Model/SceneCritic.swift) → the matching layout, images, motion, space or contrast extension | `swift test --filter SceneCritic` |
-| Which chat server receives a turn | [BackendSetup](../Sources/ArclightEditor/AI/Chat/BackendSetup.swift) → [backend construction](../Sources/ArclightEditor/AI/Chat/ChatController+Backend.swift) → [provider HTTP policy](../Sources/ArclightCore/Support/ProviderHTTP.swift) | `swift test --filter 'ProviderBoundary|BetaChat'` |
-| What an audio review uploads | [Tool and approval](../Sources/ArclightMCP/Tools+AudioReview.swift) → [clip preparation](../Sources/ArclightMCP/AudioReview/AudioReviewPreparer.swift) → [upload](../Sources/ArclightMCP/AudioReview/AudioReviewUpload.swift) | `swift test --filter AudioReview` |
+| Text wrapping or styling | [TextLayoutInput](../Sources/ArclightCore/Text/TextLayoutInput.swift) → [TextLayout](../Sources/ArclightCore/Text/TextLayout.swift) → [drawing](../Sources/ArclightCore/Render/Renderer+Text.swift) and [bounds](../Sources/ArclightCore/Model/SceneCritic+Layout.swift) | `swift test --no-parallel --filter TextLayout` |
+| A visual warning | [SceneCritic](../Sources/ArclightCore/Model/SceneCritic.swift) → the matching layout, images, motion, space or contrast extension | `swift test --no-parallel --filter SceneCritic` |
+| Which chat server receives a turn | [BackendSetup](../Sources/ArclightEditor/AI/Chat/BackendSetup.swift) → [backend construction](../Sources/ArclightEditor/AI/Chat/ChatController+Backend.swift) → [provider HTTP policy](../Sources/ArclightCore/Support/ProviderHTTP.swift) | `swift test --no-parallel --filter 'ProviderBoundary|BetaChat'` |
+| Which context survives a chat retry | [Turn](../Sources/ArclightEditor/AI/Chat/ChatController+Turn.swift) → [events](../Sources/ArclightEditor/AI/Chat/ChatController+Events.swift) → [transcript](../Sources/ArclightCore/Chat/ChatTranscript+Persistence.swift) | `swift test --no-parallel --filter 'ChatTurnLifecycle|ChatTranscript'` |
+| Moving a layer or subtree | [Layer edits](../Sources/ArclightEditor/Layers/LayerTree+Edits.swift) → [node operations](../Sources/ArclightCore/Model/SceneOps+Nodes.swift) → [hierarchy](../Sources/ArclightCore/Model/NodeHierarchy.swift) | `swift test --no-parallel --filter 'LayerMove|SceneOpsHierarchy|NodeHierarchy'` |
+| How a clip sounds after a drag | [SoundClipDrag](../Sources/ArclightEditor/Timeline/SoundClipDrag.swift) → [SceneMix](../Sources/ArclightCore/Audio/SceneMix.swift) → [project timing](../Sources/ArclightCore/Export/ProjectTimeline.swift) | `swift test --no-parallel --filter 'SoundClip|PerformanceEditing|StudioRevision'` |
+| What an audio review uploads | [Tool and approval](../Sources/ArclightMCP/Tools+AudioReview.swift) → [clip preparation](../Sources/ArclightMCP/AudioReview/AudioReviewPreparer.swift) → [upload](../Sources/ArclightMCP/AudioReview/AudioReviewUpload.swift) | `swift test --no-parallel --filter AudioReview` |
 
 Keep new behavior in the narrowest target that owns it. A renderer or model test should run without opening
 the editor. A tool test can inject a temporary project, a permission decision and a mock network session.
@@ -55,9 +58,9 @@ The engine. No UI code; everything the editor, the MCP server and the CLI share.
 | `Schema/` | The single description of every layer type and property: `SchemaNodes` (layer types), `SchemaScene` (scene settings), `SchemaObjects` (nested objects), `SchemaTypes`, plus `SchemaCheck` (validation against it), `Schema+Docs` (generates `docs/scene-format.md`) and `Schema+Summary` (one-line layer summaries) |
 | `Animation/` | `Evaluator` (scene + time → resolved layers: keyframes, expressions, theme tokens, parenting), `Easing`, `Color`, `Matrix` |
 | `Script/` | `ExprEngine`: JavaScript expressions on JavaScriptCore (`wiggle`, `smoothstep`, markers, repeater stats) |
-| `Render/` | The Metal renderer, split by area: `Renderer` (setup), `Renderer+Frame` (the frame pipeline), `+World` (3D floor and repeaters), `+Cones`, `+Shapes`, `+Text`, `+Image`, `+Post`, `+Bounds`; `Camera`, `Instancer` (repeater layout), `SVGPath`, `SymbolRaster`, `Shaders` (compiled at runtime), `ImageEncoding`, `ContactSheet` |
+| `Render/` | The Metal renderer, including `RenderSetup`, `Renderer+Frame` (the frame pipeline), `+World` (3D floor and repeaters), `+Cones`, `+Shapes`, `+Text`, `+Image`, `+Effects`, `LayerCompositor`, `+Post`, `+Bounds`; `Camera`, `Instancer` (repeater layout), `SVGPath`, `SymbolRaster`, `Shaders` (compiled at runtime), `ImageEncoding`, `ContactSheet` |
 | `Text/` | `TextLayout`: glyph layout and the glyph atlas |
-| `Export/` | `Exporter`: H.264, HEVC, ProRes 4444 and PNG sequences through AVFoundation |
+| `Export/` | `ExportPlan` validates the destination geometry and maps frames. `Exporter` drives the render. `MovieEncoder` and `MovieMux` handle video encoding and audio muxing. `StillExporter` writes stills. |
 | `Audio/` | Decoding, synthesis, effects, speech analysis, per-scene mixing and the joined project soundtrack |
 | `Library/` | Symbol packs (`Symbols`, `ChessPack`), templates (`Templates`, `BuiltInTemplates`), `ThemePresets`, `AssetWriter` (`symbol_save` / `asset_write`), `SymbolPreview` |
 | `Generate/` | Image and model providers, model catalogs, credential lookup and generation logs |
@@ -75,14 +78,16 @@ The MCP server that `arclight mcp` runs: JSON-RPC 2.0 over stdio, one process pe
 | `Tools.swift` | Collects the tool groups below |
 | `Tools+Project.swift` | `guide`, `project_create`, `project_open`, `project_get`, `project_update`, `theme_set`, `font_list` |
 | `Tools+Scene.swift` | `scene_create`, `scene_get`, `scene_apply`, `scene_delete` |
-| `Tools+Output.swift` | `render_frames`, `export`, `asset_import` |
+| `Tools+Output.swift`, `Tools+RenderFrames.swift`, `Tools+AssetImport.swift` | `export`, `render_frames`, `asset_import` |
 | `Tools+Library.swift` | `template_list`, `template_instantiate`, `template_save`, `project_check`, `asset_write`, `symbol_save`, `symbol_list` |
 | `SVGMarks.swift` | Expands bounded numeric repeats in inline `asset_write` SVG before rasterisation. The scene stores a normal image layer. See `guide("marks")`. |
 | `Tools+Themes.swift` | `theme_presets`, `theme_apply`, `theme_preset_save` |
 | `Tools+Editor.swift` | `editor_state`, `note_list`, `note_resolve`, `history` |
-| `Tools+Audio.swift`, `Tools+AudioAnalysis.swift` | Sound placement, measurements and mix checks |
+| `Tools+Audio.swift`, `Tools+AudioPlacement.swift`, `Tools+SoundGeneration.swift` | Audio sources and providers, clip placement and generation |
+| `Tools+AudioAnalysis.swift`, `Tools+MixCheck.swift`, `Tools+AudioListen.swift` | Measurements, mix checks and listening to a range |
+| `Tools+Score.swift`, `Tools+SoundPhrase.swift`, `Tools+SoundBridge.swift`, `Tools+SoundPrinting.swift` | Score and phrase tools, transitions and saving rendered sound |
 | `Tools+AudioReview.swift`, `AudioReview/` | Audio review input validation, clip preparation, consent and upload |
-| `Tools+Generate.swift`, `Tools+Style.swift` | Image generation, references and style settings |
+| `Tools+Generate.swift`, `Tools+ImageEditing.swift`, `Tools+ImageProviders.swift`, `Tools+Style.swift` | Image generation, editing, provider selection, references and style settings |
 | `Tools+Shared.swift`, `ToolSupport.swift` | Validated saving, schema helpers, `ToolError` |
 | `Server+Activity.swift`, `Server+Presence.swift` | Logging each call to the project's activity feed; keeping this session's presence file up to date |
 | `Guide.swift` | The `guide` tool's text. Layer and scene references are generated from the schema; workflow, animation, ops, export and recipes are written by hand |
@@ -127,6 +132,17 @@ Argument parsing and the commands: `open`, `render`, `export`, `mcp`, `validate`
 - **The schema** is the one description of every property: the inspector draws its rows from it, the validator checks
   scenes against it, and the MCP guide and `docs/scene-format.md` are generated from it.
 
+### Cuts and sound
+
+[`ProjectTimeline`](../Sources/ArclightCore/Export/ProjectTimeline.swift) rounds each shot up to a whole
+number of frames. The frame at a cut belongs to the incoming shot. Use the resulting frame starts for joined
+exports, previews and review ranges. Summing the unrounded durations first can move later cuts by several frames.
+
+[`SceneMix+Window`](../Sources/ArclightCore/Audio/SceneMix+Window.swift) reads only the required part of a
+long source. Keep fades and ducking on the original clock when the range starts inside a clip.
+[`AudioFileRevision`](../Sources/ArclightCore/Audio/AudioFileRevision.swift) identifies the source on disk
+for playback and analysis caches. A replacement can keep both the old path and the old modification time.
+
 ### Agent, project folder and editor
 
 ```
@@ -165,11 +181,18 @@ Argument parsing and the commands: `open`, `render`, `export`, `mcp`, `validate`
    The next turn can still include a bounded conversation summary.
 2. `BackendSetup` captures the credential and prior session state. `BackendIdentity` compares only the selected
    connection, effort and credential digest. The digest stays in memory. Transcript growth does not invalidate a client.
-3. `ChatController+Backend` creates the transport. `ChatController+Turn` consumes events, handles cancellation
-   and records the outcome. A failed connection can be replaced on the next turn. Never retry a project write
-   automatically after a lost response because the server may already have committed it.
+3. `ChatController+Backend` creates the transport. `ChatController+Approvals` scopes grants to a turn.
+   `APIToolBatch` runs the API backend's tool calls in order and accounts for unanswered calls on cancellation.
+   Never retry a project write automatically after a lost response because it may already have committed.
+4. `ChatController+Turn` drains the last batch from `ChatController+Events` before recording the context
+   that reached the author. An unavailable review in that batch means the next turn needs the full context.
+   `ChatTranscript+Persistence` bounds saved history, and `ChatItemIDs` repairs legacy item references on load.
 
 ### Rendering and diagnostics
+
+Build `NodeHierarchy` for one immutable layer list. Rebuild it after a structural edit. Its indices belong
+to the original order. In the renderer, each sibling list owns its clipping base. An isolated group can
+reuse textures internally, so keep its children’s clipping state separate from the parent’s.
 
 `TextLayoutInput` resolves the font, formatting, runs, wrapping and alignment once per layout request.
 The renderer uses that value as a dictionary key. The critic constructs the same value for measuring text.
@@ -184,6 +207,10 @@ Pixel contrast checks need rendered frames. A clean report covers only the suppl
 - The editor, CLI and MCP use `ProjectStore` for scene and thumbnail mutations. A directory lock coordinates
   cooperating processes. Keep the revision check and commit together. Propagate write errors to the caller and
   preserve the draft. Rebuildable indexes and caches may fall back to their source data.
+- [`FileInstall`](../Sources/ArclightCore/Support/FileInstall.swift) publishes completed files on the same
+  volume. Select fail, number or replace at the call site. Exclusive rename handles a name taken by another
+  writer between staging and publication. This makes a single rename atomic. Multi-file edits still need
+  the project lock and explicit rollback.
 - `ActivityMonitor` owns the activity cursor and recent entries. `EditorDocument` coordinates refreshes.
   `ChatPersistence` queues writes in order and retains the latest failed operation per file until retry or discard.
 - `AuthorizationPolicy` owns MCP decisions. Only the running stdio server enables native prompts. Tests inject
