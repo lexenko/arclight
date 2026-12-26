@@ -27,7 +27,7 @@ struct MomentButton: View {
         .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }
         .animation(UI.fade, value: hover)
         .accessibilityAddTraits(session.isPresented ? .isSelected : [])
-        .help("Preview a change to one layer or a Foley passage (⇧R)")
+        .help("Preview changes to selected layers or Foley clips (⇧R)")
     }
 }
 
@@ -103,7 +103,7 @@ struct MomentPanel: View {
     private func selection(_ scope: MomentScope, editable: Bool) -> some View {
         let audio = scope.kind.isSound
         return VStack(alignment: .leading, spacing: 12) {
-            SmallCapsLabel(audio ? "Foley passage" : "Picture layer")
+            SmallCapsLabel(audio ? "Foley passage" : "Picture layers")
             HStack(spacing: 10) {
                 Image(systemName: audio ? "waveform" : "square.on.square")
                     .font(.system(size: 15, weight: .medium))
@@ -118,12 +118,29 @@ struct MomentPanel: View {
                     }
                 }
             }
-            if let hint = scope.hint {
+            if let hint = scope.hint, scope.kind != .unmarked {
                 Text(hint).font(UI.font).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
             }
-            if audio
-                && (scope.editable.count > 1 || scope.editable.contains(where: { session.excluded.contains($0.id) }))
-            {
+            if editable {
+                if audio && doc.soundStudio.active {
+                    HStack {
+                        Button("Browse all Foley") { doc.chooseMomentClips() }
+                        if doc.soundStudio.range != nil {
+                            Button("Clear range") {
+                                doc.clearSoundRange()
+                                session.excluded.removeAll()
+                            }
+                        }
+                    }.buttonStyle(PillButtonStyle(compact: true))
+                }
+                Text(
+                    audio
+                        ? "Browse effects or Shift-drag a passage. Times show first cues or clip starts. Changes affect whole clips."
+                        : "Select layers, preview a change, then compare both versions before applying."
+                )
+                .font(UI.small).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
+            }
+            if scope.editable.count > 1 || scope.editable.contains(where: { session.excluded.contains($0.id) }) {
                 if editable {
                     let count = scope.excluding(session.excluded).editable.count
                     HStack {
@@ -140,7 +157,9 @@ struct MomentPanel: View {
                         ForEach(scope.editable) { item in
                             if editable {
                                 Toggle(
-                                    item.name,
+                                    audio
+                                        ? TransportBar.timecode(item.firstCue ?? item.span.lowerBound) + "  "
+                                            + item.name : item.name,
                                     isOn: Binding(
                                         get: { !session.excluded.contains(item.id) },
                                         set: { included in
@@ -154,7 +173,8 @@ struct MomentPanel: View {
                                 .toggleStyle(.checkbox).font(UI.font).foregroundStyle(UI.text)
                                 .lineLimit(1).help(item.name)
                             } else {
-                                Label(item.name, systemImage: "waveform").font(UI.small).foregroundStyle(UI.text)
+                                Label(item.name, systemImage: audio ? "waveform" : "square.on.square").font(UI.small)
+                                    .foregroundStyle(UI.text)
                                     .lineLimit(1).help(item.name)
                             }
                         }
@@ -339,7 +359,7 @@ struct MomentPanel: View {
                     Spacer()
                     Button("Clear marks") { doc.clearSoundRange() }.disabled(doc.soundStudio.range == nil)
                 } else {
-                    Text("Choose a layer on the timeline").font(UI.small).foregroundStyle(UI.label2)
+                    Text("Select layers in Motion").font(UI.small).foregroundStyle(UI.label2)
                     Spacer()
                 }
             } else if !connected {

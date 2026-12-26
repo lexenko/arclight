@@ -1,12 +1,33 @@
 # Sound design for animation in Arclight
 
-## Try Sound Studio
+## Edit individual clips
+
+Open **Sound**. Click a clip in the browser to reveal its lane without moving the playhead.
+Overlapping clips open in pairs. Click **Lanes** to cycle through them, or click a track name
+to switch between individual clips and the combined waveform. Drag the middle of a clip to move
+it or its edges to trim. For a printed part with leading silence, **Go to first cue** jumps to the
+first scheduled note. The whole file still moves together.
+
+## Direct a Moment
+
+1. In **Sound**, open **Direct a Moment** (⇧R) and choose **Browse all Foley**. Check the effects
+   you want to change. You can pick clips that occur at different times. To work inside one
+   passage instead, Shift-drag on the ruler. Only whole clips inside the marks can change.
+2. Try **−3 dB** locally, or describe a level, pan or fade change and click **Preview with AI**.
+   The AI receives text and clip properties. Picture, Score, Voice and Ambience stay locked.
+3. Compare **Before** and **Proposed**. Apply or discard the change. **Undo** reverses the applied
+   changes together. For a new sound source or a rewrite of the music, use the main chat.
+
+In **Motion**, Command-click layer names to select multiple layers before opening **Direct a Moment**.
+Uncheck any you want to leave alone. Locked layers, groups and lights are protected.
+
+## Compare mixes
 
 Press **⌘3** in a motion project. Play a scene and listen to the four rows. **Score** carries music,
 **Ambience** locates the scene, **Foley** holds physical sounds and effects, and **Voice** carries speech.
 Use **S** to listen to a row alone. **M** mutes that row in playback and export.
 
-1. Click **Set A** before changing the mix. Move a row’s fader or drag a clip’s gain and fade handles.
+1. Click **Save A to compare** before changing the mix. Move a row’s fader or drag a clip’s gain and fade handles.
 2. Choose a **Shared room** to put several sounds in one space. Select a clip and lower its **Send** to bring it closer. For scenes longer than three minutes, streaming playback omits the room return and approximates loop transitions. Check the export.
 3. For a continuous bed, choose **Repeat in scene → To end** or **For time**. Adjust **Loop crossfade** to smooth the seam. Use zero for a precisely cut beat. **Preview loop** only repeats the listening range.
 4. Shift-drag over a moment and choose **Direct with AI**. The action prepares a chat draft with the scene, timing and clip context. Add what the viewer should notice, then send it.
@@ -106,7 +127,7 @@ The built-in Codex connection checks the selected model’s declared input modal
 
 - `audio_listen {"take":"foley-cream"}` auditions a bundled recording.
 - `audio_listen {"scene":"main","scope":"foley"}` solos tracks matching the bundled originals by content. It reports excluded tracks, including printed phrases. Their ducking is also excluded.
-- `audio_listen {"scene":"main","start":0,"duration":3}` auditions the scene. Sending project recordings requires approval. In the editor, choose **Allow once** or **Allow for this reply**. The latter covers up to ten requests (including this one) for the same scene on this connection, including subsequent edits. It expires when the reply ends or is stopped. Each request remains limited to 15 seconds. Separate provider reviews always require their own approval. This is a scene render, excluding project-level soundtrack and tails. Judge stereo and the full joined mix in playback.
+- `audio_listen {"scene":"main","start":0,"duration":3}` auditions the scene. Sending project recordings requires approval. In the editor, choose **Allow once** or **Allow for this reply**. The latter covers up to ten requests (including this one) for the same scene on this connection, including subsequent edits. It expires when the reply ends or is stopped. Each request remains limited to 15 seconds. In Codex, **Allow audio for this chat** also covers other scenes and drafts across replies on this connection. Revoke it above the chat. Separate provider reviews always require their own approval. This is a scene render, excluding project-level soundtrack and tails. Judge stereo and the full joined mix in playback.
 
 To check several edits together, use `audio_listen {"scene":"main","picture":true,"windows":[[0,2.5],[6,3]]}`. Each pair gives the start and duration in seconds. Two to four excerpts share one scene master and one approval decision when required. The 15-second budget includes 0.15 seconds of silence between excerpts. Frame labels show WAV and scene times. A mix report can identify the last revision returned in this connection. Only the receiving client can confirm that it actually heard the audio.
 

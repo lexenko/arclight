@@ -225,6 +225,7 @@ final class SoundStemSlotCache {
     var soloStem: SoundStemRole?
     var focusedStem: SoundStemRole?
     var expandedStems: Set<SoundStemRole> = []
+    var openedClipLanes = false
     var slotPageByRole: [SoundStemRole: Int] = [:]
     var rangeStartFrame: Int?
     var rangeEndFrameExclusive: Int?

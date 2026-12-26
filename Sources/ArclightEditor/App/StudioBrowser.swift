@@ -78,8 +78,8 @@ extension EditorDocument {
         if moment.reviewing { hideMoment() }
         soundStudio.focusedStem = placement.role
         soundStudio.slotPageByRole[placement.role] = placement.slot / 2
+        soundStudio.expandedStems.insert(placement.role)
         if placement.key.selectionId == nil {
-            soundStudio.expandedStems.insert(placement.role)
             selectSoundClip(nil)
         } else {
             selectSoundClip(placement.key)
@@ -89,7 +89,7 @@ extension EditorDocument {
     func cueStudioClip(_ placement: SoundClipPlacement) {
         inspectStudioClip(placement)
         playing = false
-        time = clampedTime(placement.clip.audibleStart)
+        time = clampedTime(placement.firstScheduledCue ?? placement.clip.audibleStart)
         followPlayhead()
     }
 
@@ -335,7 +335,11 @@ private struct StudioClipRow: View {
                             } else if quiet {
                                 Text("Quiet here")
                             } else {
-                                Text("\(p.role.title) at \(fmt(rounded(p.clip.audibleStart, places: 2)))s")
+                                if let cue = p.firstScheduledCue {
+                                    Text("\(p.role.title) · cue \(fmt(rounded(cue, places: 2)))s")
+                                } else {
+                                    Text("\(p.role.title) at \(fmt(rounded(p.clip.audibleStart, places: 2)))s")
+                                }
                             }
                         }
                         .font(.system(size: 11)).monospacedDigit()
@@ -395,7 +399,7 @@ private struct StudioClipRow: View {
                 }
                 Divider()
             }
-            Button("Go to clip start") { doc.cueStudioClip(p) }
+            Button(p.firstScheduledCue == nil ? "Go to clip start" : "Go to first cue") { doc.cueStudioClip(p) }
             Button("Select clip range") { doc.selectStudioRange(for: p.clip) }
                 .disabled(doc.moment.pinnedPassage != nil || p.clip.audibleEnd <= p.clip.audibleStart)
             Divider()

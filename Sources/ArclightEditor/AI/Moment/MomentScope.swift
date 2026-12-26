@@ -8,6 +8,7 @@ struct MomentScope: Equatable, Sendable {
         let id: String
         let name: String
         let span: ClosedRange<Double>
+        var firstCue: Double?
     }
 
     struct Protected: Equatable, Sendable {
@@ -33,7 +34,14 @@ struct MomentScope: Equatable, Sendable {
 
     var window: ClosedRange<Double>? {
         switch kind {
-        case .layer: editable.first?.span
+        case .layer:
+            if let start = editable.map({ $0.span.lowerBound }).min(),
+                let end = editable.map({ $0.span.upperBound }).max()
+            {
+                start...end
+            } else {
+                nil
+            }
         case .unmarked: nil
         case .foley(let range): range.closedRange
         }
@@ -41,7 +49,8 @@ struct MomentScope: Equatable, Sendable {
 
     var title: String {
         switch kind {
-        case .layer: return editable.first?.name ?? "Select a layer"
+        case .layer:
+            return editable.count > 1 ? "\(editable.count) layers" : editable.first?.name ?? "Select layers"
         case .unmarked: return "Choose a clip or passage"
         case .foley:
             if editable.isEmpty { return "No editable clips" }
@@ -55,7 +64,6 @@ struct MomentScope: Equatable, Sendable {
     }
 
     func excluding(_ ids: Set<String>) -> Self {
-        guard kind.isSound else { return self }
         var result = self
         result.editable.removeAll { ids.contains($0.id) }
         return result
@@ -67,32 +75,44 @@ extension EditorDocument {
         if soundStudio.active || selectedSound != nil { return foleyScope() }
         var scope = MomentScope(kind: .layer)
         let selected = selectedLayerIds
-        guard selected.count == 1, let id = selected.first, let node = scene.node(id) else {
-            scope.hint = "Select one layer to change its motion, or open Sound to revise a Foley passage."
-            return scope
+        let counts = Dictionary(grouping: scene.nodes, by: \.id)
+        let parents = Set(scene.nodes.compactMap(\.parent))
+        for id in selected {
+            guard let node = counts[id]?.first else { continue }
+            let name = node.name ?? id
+            let start = max(0, node.start ?? 0)
+            let end = min(scene.duration, node.end ?? scene.duration)
+            let reason: String?
+            if counts[id]?.count != 1 {
+                reason = "Shared layer ID"
+            } else if isLocked(id) {
+                reason = "Locked layer or parent"
+            } else if node.type == "group" || node.type == "light" || parents.contains(id) {
+                reason = "Affects other layers"
+            } else if end <= start {
+                reason = "Outside scene"
+            } else {
+                reason = nil
+            }
+            if let reason {
+                scope.protected.append(.init(name: name, reason: reason))
+            } else {
+                scope.editable.append(.init(id: id, name: name, span: start...end))
+            }
         }
-        let name = node.name ?? id
-        let spanStart = max(0, node.start ?? 0)
-        let spanEnd = min(scene.duration, node.end ?? scene.duration)
-        let reason: String?
-        if isLocked(id) {
-            reason = "Locked layer or parent"
-        } else if scene.nodes.filter({ $0.id == id }).count != 1 {
-            reason = "Shared layer ID"
-        } else if node.type == "group" || node.type == "light" || scene.nodes.contains(where: { $0.parent == id }) {
-            reason = "Affects other layers"
-        } else if spanEnd <= spanStart {
-            reason = "Outside scene"
-        } else {
-            reason = nil
-        }
-        if let reason {
-            scope.protected.append(.init(name: name, reason: reason))
-            scope.hint = "Choose one unlocked picture layer to preview a change."
-        } else {
-            scope.editable = [.init(id: id, name: name, span: spanStart...spanEnd)]
+        if scope.editable.isEmpty {
+            scope.hint = "Select unlocked layers in Motion, or switch to Sound to edit Foley clips."
         }
         return scope
+    }
+
+    func chooseMomentClips() {
+        guard soundStudio.active, !moment.needsAttention else { return }
+        let previous = Set(momentScope().excluding(moment.excluded).editable.map(\.id))
+        setSoundRange(frames: 0, endExclusive: max(1, Int((scene.duration * fps).rounded())))
+        // Widen the list without silently opting any extra clips into a revision.
+        moment.excluded = Set(momentScope().editable.map(\.id)).subtracting(previous)
+        moment.error = nil
     }
 
     private func foleyScope() -> MomentScope {
@@ -117,7 +137,7 @@ extension EditorDocument {
             guard clip.audibleStart < range.endSeconds, clip.audibleEnd > range.startSeconds else { continue }
             let name = item.displayName
             let reason: String?
-            if item.isReference || item.role != .sfx || item.ref.phrase != nil {
+            if item.isReference || item.role != .sfx {
                 reason = "Protected audio"
             } else if item.ref.role != SoundStemRole.sfx.rawValue {
                 reason = "Assign Foley first"
@@ -153,7 +173,10 @@ extension EditorDocument {
             if let reason {
                 scope.protected.append(.init(name: name, reason: reason))
             } else if let id = item.key.selectionId {
-                scope.editable.append(.init(id: id, name: name, span: clip.audibleStart...clip.audibleEnd))
+                scope.editable.append(
+                    .init(
+                        id: id, name: name, span: clip.audibleStart...clip.audibleEnd, firstCue: item.firstScheduledCue)
+                )
             }
         }
         if scope.editable.isEmpty {

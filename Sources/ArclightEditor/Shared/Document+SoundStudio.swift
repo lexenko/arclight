@@ -19,6 +19,10 @@ extension EditorDocument {
             guard !soundStudio.active else { return }
             soundStudio.savedMotionView = framing == .fitScene ? (tlOffset, tlVisible) : nil
             soundStudio.inspectorTab = selectedSound == nil ? .mix : .clip
+            if !soundStudio.openedClipLanes {
+                soundStudio.expandedStems = [.music, .sfx, .voice, .ambience]
+                soundStudio.openedClipLanes = true
+            }
             soundStudio.active = true
             if framing == .fitScene { zoomToFit(animated: false) }
         } else {

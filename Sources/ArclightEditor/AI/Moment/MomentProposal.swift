@@ -81,7 +81,7 @@ struct MomentRequest: Sendable {
                     target.span.upperBound <= min(before.duration, range.endSeconds)
                         || range.endFrameExclusive == Int((before.duration * fps).rounded()),
                     var list = after.sounds, let index = list.firstIndex(where: { $0.id == target.id }),
-                    list[index].role == SoundStemRole.sfx.rawValue, list[index].phrase == nil,
+                    list[index].role == SoundStemRole.sfx.rawValue,
                     list.filter({ $0.id == target.id }).count == 1
                 else { throw MomentError.conflict }
                 description = try edit.apply(to: &list[index], fields: &fields, span: target.span)
@@ -151,14 +151,15 @@ private extension MomentEdit {
             let preset = AnimationPresets.preset(operation), preset.applies(node), value == 1
         {
             let latest = span.upperBound - preset.duration
-            guard animation == nil, latest >= span.lowerBound else { throw MomentError.unsupported }
+            guard fields.insert("preset").inserted, latest >= span.lowerBound else { throw MomentError.unsupported }
             let start: Double
             switch preset.group {
             case .entrance: start = span.lowerBound
             case .exit: start = latest
             case .emphasis: start = min(max(time, span.lowerBound), latest)
             }
-            animation = start...(start + preset.duration)
+            let end = start + preset.duration
+            animation = min(start, animation?.lowerBound ?? start)...max(end, animation?.upperBound ?? end)
             let patch = preset.make(node, start - (node.start ?? 0), fps)
             for (key, prop) in patch {
                 guard fields.insert(key).inserted else { throw MomentError.unsupported }

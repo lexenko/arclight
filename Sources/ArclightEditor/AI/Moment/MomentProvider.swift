@@ -113,6 +113,7 @@ extension MomentRequest {
                 "seconds": [.number(item.span.lowerBound), .number(item.span.upperBound)],
             ]
             if scope.kind.isSound, let ref = before.sound(item.id) {
+                if let cue = item.firstCue { fields["firstCueSeconds"] = .number(cue) }
                 fields["linearGain"] = .number(ref.gain ?? 1)
                 fields["pan"] = .number((ref.pan ?? 0) * 100)
                 fields["fadeIn"] = .number(ref.fadeIn ?? 0)
@@ -128,7 +129,7 @@ extension MomentRequest {
             : """
             moveX or moveY (relative pixels -500 to 500, positive right/down), rotate (relative degrees -180 to 180), \
             scale (25 to 250 percent of current), opacity (0 to 100 percent of current), \
-            or one preset with value 1 (fadeIn, fadeOut, slideUp, scalePop, pulse at playhead).
+            or one preset per selected layer with value 1 (fadeIn, fadeOut, slideUp, scalePop, pulse at playhead).
             """
         let data: JSONValue = ["targets": .array(targets), "playhead": .number(time), "request": .string(instruction)]
         let payload = String(decoding: try JSONEncoder().encode(data), as: UTF8.self)

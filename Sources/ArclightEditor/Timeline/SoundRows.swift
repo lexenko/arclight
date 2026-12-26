@@ -68,6 +68,15 @@ struct SoundClipPlacement: Identifiable, Equatable {
         if isReference { return (ref.src as NSString).lastPathComponent }
         return ref.id ?? (ref.src as NSString).lastPathComponent
     }
+    // A printed part can have a long silent lead-in. Keep its actual edit boundaries intact.
+    var firstScheduledCue: Double? {
+        guard let phrase = ref.phrase, !clip.isLooped else { return nil }
+        let unit = phrase.bpm.map { 60 / $0 } ?? 1
+        guard unit.isFinite, unit > 0 else { return nil }
+        return phrase.notes.compactMap(\.first).map { clip.offset + $0 * unit - clip.trim }
+            .filter { $0 >= clip.audibleStart && $0 < clip.audibleEnd }.min()
+    }
+
     var isAudiblySuppressed: Bool { isMutedByClip || isMutedByStem || isIntensityExcluded }
     var statusText: String? {
         if isMissingMedia { return "Missing media" }
@@ -142,7 +151,7 @@ struct SoundStemLayout {
 }
 
 extension EditorDocument {
-    /// Build stable, role-grouped stem layout in fixed order (Score, Ambience, Foley, Voice).
+    /// Keep occupied tracks together in Sound, preserving role order within each section.
     /// Retains cached slot indices across moves, trims, gain edits, intensity changes, and async peak loads.
     func soundStemLayout(includeReference: Bool = true, onLoad: @escaping () -> Void = {}) -> SoundStemLayout {
         soundStudio.slotCache.ensureScene(scene.id)
@@ -180,7 +189,12 @@ extension EditorDocument {
         var rows: [SoundStemRow] = []
         var cursorY: CGFloat = 0
 
-        for role in SoundStemRole.ordered {
+        let roles = SoundStemRole.ordered
+        let visibleOrder =
+            soundStudio.active
+            ? roles.filter { validByRole[$0] != nil } + roles.filter { validByRole[$0] == nil }
+            : roles
+        for role in visibleOrder {
             let roleItems = rawItems.filter { $0.role == role }
             struct ResolvedItem {
                 let key: SoundClipKey

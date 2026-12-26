@@ -372,7 +372,7 @@ struct SoundStemHeaderRow: View {
     private var soloed: Bool { doc.soundStudio.soloStem == role }
 
     private var count: String {
-        if row.expanded && row.pageCount > 1 { return "Page \(row.page + 1)/\(row.pageCount)" }
+        if row.showsOverview { return "Edit clips" }
         return "\(row.placements.count) \(row.placements.count == 1 ? "clip" : "clips")"
     }
 
@@ -456,6 +456,15 @@ struct SoundStemHeaderRow: View {
                     .fastPopover(isPresented: $showOverflow, edge: .trailing, align: .leading) {
                         SoundStemOverflowPicker(doc: doc, row: row) { showOverflow = false }
                     }
+                }
+                if row.expanded && row.pageCount > 1 {
+                    Button {
+                        doc.soundStudio.slotPageByRole[role] = (row.page + 1) % row.pageCount
+                    } label: {
+                        Label("Lanes \(row.page + 1)/\(row.pageCount)", systemImage: "arrow.right.circle")
+                            .font(UI.small).foregroundStyle(tint)
+                    }.buttonStyle(.plain).cursor(.pointingHand)
+                        .help("Show the next pair of overlapping clip lanes")
                 }
             }
             .lineLimit(1)
