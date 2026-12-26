@@ -6,13 +6,19 @@ import Observation
 enum StudioLibraryCatalog {
     static let families = SoundLibrary.familyCounts(SoundLibrary.localItems)
 
+    // The editor filters substrings in display order. Keep display names and
+    // families searchable without rebuilding the catalog for every keystroke.
+    private static let entries = SoundLibrary.localItems.map { item in
+        let family = SoundLibrary.family(of: item.id) ?? ""
+        let text = ([item.id, displayName(item), item.title, family] + item.tags).joined(separator: " ").lowercased()
+        return (item: item, family: family, text: text)
+    }
+
     static func items(query: String, family: String) -> [SoundLibrary.Item] {
         let words = query.lowercased().split(whereSeparator: \.isWhitespace)
-        return SoundLibrary.localItems.filter { item in
-            let group = SoundLibrary.family(of: item.id) ?? ""
-            guard family.isEmpty || group == family else { return false }
-            let text = ([item.id, displayName(item), item.title, group] + item.tags).joined(separator: " ").lowercased()
-            return words.allSatisfy { text.contains($0) }
+        return entries.compactMap { entry in
+            guard family.isEmpty || entry.family == family else { return nil }
+            return words.allSatisfy { entry.text.contains($0) } ? entry.item : nil
         }
     }
 

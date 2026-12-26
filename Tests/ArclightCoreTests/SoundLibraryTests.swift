@@ -5,6 +5,37 @@ import Testing
 @testable import ArclightCore
 
 struct SoundLibraryTests {
+    @Test func rankingPreservesTiesAndFiltersWithoutChangingTheNextSearch() throws {
+        var first = try #require(SoundLibrary.localItems.first)
+        first.id = "first"
+        first.title = "Timber"
+        first.tags = ["red", "blue"]
+        var second = first
+        second.id = "second"
+        var titled = first
+        titled.id = "titled"
+        titled.title = "Red timber"
+        var other = first
+        other.id = "other"
+        other.tags = []
+        let index = SoundLibrary.SearchIndex([first, other, second, titled])
+        let matches = index.matches("red", requireAll: true, fits: { $0.id != "first" })
+        #expect(matches == [titled, second])
+        #expect(index.matches("red", requireAll: true) == [titled, first, second])
+        #expect(index.matches("red", requireAll: false) == [titled, first, second, other])
+        #expect(index.matches("", requireAll: true) == [first, other, second, titled])
+        #expect(index.matches("the sound of", requireAll: true).isEmpty)
+        #expect(index.matches("red amber", requireAll: true).isEmpty)
+    }
+
+    @Test func exactIDSearchStillHonorsFilters() async throws {
+        let library = SoundLibrary()
+        let query = "  FOLEY-WIND  "
+        #expect(try await library.search(query, source: .local).map(\.id) == ["foley-wind"])
+        #expect(try await library.search(query, maxSeconds: 0, source: .local).isEmpty)
+        #expect(try await library.search(query, kind: .music, source: .local).isEmpty)
+    }
+
     @Test func fullLocalPaletteAndFamiliesCoverEveryItem() {
         let items = SoundLibrary.localItems
         #expect(items.count == 59)

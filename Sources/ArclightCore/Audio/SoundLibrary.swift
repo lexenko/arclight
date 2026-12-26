@@ -206,11 +206,11 @@ public struct SoundLibrary: Sendable {
             return [exact]
         }
         if source != .online, kind == .music || (kind == .any && Self.words(term).contains("music")) {
-            let matches = Self.ranked(Music.allCases.map(Self.musicItem).filter(fits), query: term, requireAll: true)
+            let matches = Self.musicIndex.matches(term, requireAll: true, fits: fits)
             if !matches.isEmpty { return Array(matches.prefix(limit)) }
         }
         if source != .online, kind != .music {
-            let local = Self.ranked(Self.localItems.filter(fits), query: term, requireAll: true)
+            let local = Self.recordingIndex.matches(term, requireAll: true, fits: fits)
             if !local.isEmpty { return Array(local.prefix(limit)) }
         }
         guard source != .local, !term.isEmpty else { return [] }
@@ -233,7 +233,7 @@ public struct SoundLibrary: Sendable {
                 out.append(item)
             }
         }
-        return Array(Self.ranked(out, query: term, requireAll: false).prefix(limit))
+        return Array(SearchIndex(out).matches(term, requireAll: false).prefix(limit))
     }
 
     static func item(_ r: JSONValue) -> Item? {
