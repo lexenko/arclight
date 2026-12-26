@@ -25,6 +25,7 @@ box room: {"id":"room","type":"box","x":960,"y":540,"z":1200,"size":[2600,1300,3
 
 ## Inspect, style & motion craft
 Before changing or extending an existing scene, inspect its outline (`scene_get`) AND see how it actually looks (`render_frames`).
+For a new aspect or longer copy use scene_refit (guide("ops")). For delivery constraints run layout_check on the saved revision with the specified insets in left, top, right, bottom order. Use brand:true for a locked theme, continuous for UI swaps, and bars for exact chart values (guide("data")). Check reported frames and the settled render.
 Follow `<visual_style>` and the brief. Choose techniques per element and keep what needs independent motion editable. See guide("direction") for look exploration, guide("symbols") for custom artwork and guide("motion") for choreography. Use style_set for approved decisions and explicit project preferences.
 
 ## Free library, sound & verification loop

@@ -7,6 +7,8 @@ extension MCPServer {
             sceneCreateTool(),
             sceneGetTool(),
             sceneApplyTool(),
+            layoutCheckTool(),
+            sceneRefitTool(),
             sceneDeleteTool(),
         ]
     }
@@ -147,7 +149,7 @@ extension MCPServer {
         Tool(
             name: "scene_apply",
             description:
-                "Atomic batch ops on a scene (add, set, key, remove, move, duplicate, shift, scene, sound). Returns rev, changed outlines, and critic checks. "
+                "Atomic batch ops on a scene (add, set, key, bars, remove, move, duplicate, shift, scene, sound). See guide('data') for bars. Returns rev, changed outlines, and critic checks. "
                 + "Multi-scene: edits:[{scene,rev,ops}] prevalidates every edit, then saves the valid ones with per-scene results. "
                 + "rev is required per edit (optimistic lock); stale or invalid edits are reported, not saved — re-read and retry just those. "
                 + "strict:true saves nothing if any edit fails. Cancellation between scenes leaves saved scenes intact.",

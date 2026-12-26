@@ -182,6 +182,9 @@ public enum SceneOps {
             for id in targets { let i = try index(s, id); try merge(o, into: &s.nodes[i]) }
             return targets
 
+        case "bars":
+            return try setBars(o, in: &s)
+
         case "key":
             guard let id = o["id"]?.string, let prop = o["prop"]?.string, let keys = o["keys"]?.array else {
                 throw ModelError.invalid("needs id, prop, keys")

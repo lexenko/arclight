@@ -107,7 +107,8 @@ public final class APIChatBackend: ChatBackend, @unchecked Sendable {
             // A question sent alongside the render was composed before the model
             // could see the result, even when the render comes first in the batch.
             let changingPreview = calls.contains {
-                ["scene_create", "scene_apply", "scene_delete", "render_frames"].contains($0["name"]?.string ?? "")
+                ["scene_create", "scene_apply", "scene_refit", "scene_delete", "render_frames"].contains(
+                    $0["name"]?.string ?? "")
             }
             var results: [JSONValue] = []
             var cancelled = false

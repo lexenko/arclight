@@ -32,6 +32,9 @@ Switching connections can send a summary of earlier messages to the new provider
 
 ## Review and recovery
 
+For a new aspect ratio, a copy change or a revised chart, see [delivery checks for short 2D scenes](layout-checks.md).
+These tools can measure every export frame and preview a refit before saving it.
+
 Review chat edits under **Activity**. Chat can restore existing scenes when the checkpoint, history and
 ending revisions agree. It leaves project settings, media files and thumbnails alone. Changes to scene
 membership or conflicting edits block restoration. If a write fails after other scenes were restored, the

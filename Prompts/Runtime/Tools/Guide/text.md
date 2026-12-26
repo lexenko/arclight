@@ -1,4 +1,5 @@
 Count-up: "text":"{v}%", "value":{"k":[[0,0],[1.5,45,"outExpo"]]}, "tabular":true.
+Check delivery size in layout_check. Use minSize for all type or typeRules:[{"ids":["intro","ending"],"minSize":54,"maxLines":2,"sameSize":true}] for recurring headings. For longer copy, fit related layers together with scene_refit and guide("ops").
 Entrances: the generic one (fade + slide up by word, outExpo, 0.05 s stagger) reads as auto-generated. Use it rarely, never on every text, and pick a treatment for what the words do:
   Hard cut on a beat: no reveal; set "in" on the beat. Swap a word in place with two layers cut at the same time.
   Punch: "reveal":{"by":"word","stagger":0.12,"duration":0.35,"ease":"outBack","from":{"opacity":1,"scale":1.6}} (no fade: the word is there at once, just too big).

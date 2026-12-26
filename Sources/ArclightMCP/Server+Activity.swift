@@ -34,6 +34,10 @@ extension MCPServer {
             return parts.prefix(6).joined(separator: "; ") + (parts.count > 6 ? "; +\(parts.count - 6) more" : "")
         case "scene_create":
             return "create scene \(a["id"]?.string ?? "?") with \(a["nodes"]?.array?.count ?? 0) layers"
+        case "layout_check": return "check layout on every frame"
+        case "scene_refit":
+            let action = a["dryRun"]?.bool == true ? "preview refit" : "refit"
+            return "\(action) of \(a["scene"]?.string ?? "?")"
         case "scene_get":
             if let i = a["ids"]?.array?.compactMap(\.string) { return "read layers " + i.joined(separator: ", ") }
             return a["full"]?.bool == true ? "read full scene" : "read scene outline"

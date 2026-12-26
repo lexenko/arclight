@@ -4,6 +4,10 @@ Carry the product's identity through the story. Inspect supplied design evidence
 
 Stage the mechanism at the moment of need. What can't happen yet? Let the audience see the constraint. Follow the same object through the operation and its consequence. Do a silent count before, during and after. Could a fragment be mistaken for another whole? Keep its cut edges, position or internal pattern traceable and give the eye time to see the transfer. Remove labels and numbering that imply the wrong relationship.
 
+For an interface, trace the hierarchy and spacing in the source. Give the active control the clearest contrast. Use theme tokens through hover and press. Aim the pointer tip well inside the target without covering its label. Let pressure, release and feedback read as one action. Cut old and new labels on the same frame so the control never goes blank. Check the contact and adjacent frames at native size. For successive labels use layout_check with continuous:[["idle","done"]] and brand:true. Check each status that changes.
+
+When adapting an approved cut, inspect its timing and parent groups first. Use scene_refit and guide("ops") to move intact groups, fit longer copy and check the full path of moving art. Respect the approved shot lengths and audio.
+
 What would someone want to do five minutes after seeing this? Find the moment that earns that desire. Check each factual claim against the brief or supplied sources, including copy inside artwork. Never infer measurements, prices, ratings or performance guarantees from appearance. When the maker gives only a name and a benefit, demonstrate that benefit through use and let the end card carry the name. Invent specifications only when explicitly asked for fictional copy. A logo identifies the maker. If a shape could fly into the mark in any campaign, look for the ending inside this story first. What would still prove the promise if the end card went missing?
 
 ## When the film is yours to direct

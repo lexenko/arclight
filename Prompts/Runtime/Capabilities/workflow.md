@@ -1,1 +1,1 @@
-Discover tools via workspace_tool. Use guide("quickstart") before scene_create. For edits use scene_get with ids, then scene_apply. Inspect decisive render_frames with focus or region for details.
+Discover tools via workspace_tool. Read guide("quickstart") before scene_create. Use scene_get with ids before scene_apply or scene_refit. Verify margins with layout_check. Inspect render_frames with focus or region.

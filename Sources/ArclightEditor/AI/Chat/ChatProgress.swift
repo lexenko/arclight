@@ -22,6 +22,8 @@ enum ChatToolNames {
         "model_generate": ("Making a 3D model (1–2 min)", "Made a 3D model"),
         "scene_create": ("Building the scene", "Built the scene"),
         "scene_apply": ("Editing the scene", "Edited the scene"),
+        "scene_refit": ("Fitting the scene", "Checked the refit"),
+        "layout_check": ("Checking every frame", "Checked the layout"),
         "scene_get": ("Reading the scene", "Read the scene"),
         "scene_delete": ("Deleting a scene", "Deleted a scene"),
         "visual_review": ("Reviewing the artwork independently", "Reviewed the artwork"),
