@@ -88,6 +88,22 @@ struct ScorePlanTests {
         #expect(throws: ModelError.self) { try VoiceLeading.parseChord("C/ß", in: key) }
     }
 
+    @Test func voiceSearchHandlesSingleChordsAndUnavailableTransitions() throws {
+        let key = try VoiceLeading.parseKey("C")
+        let one = try VoiceLeading.voiceLead(
+            key: key, chords: ["C13"], beats: [1], voices: 6, range: 36...96)
+        #expect(one.count == 1)
+        #expect(one[0].notes.count == 6)
+        #expect(one[0].notes.map { $0 % 12 }.sorted() == [0, 2, 4, 5, 7, 10])
+        #expect(throws: ModelError.self) {
+            try VoiceLeading.voiceLead(
+                key: key, chords: ["C", "F#"], beats: [1, 1], voices: 3, range: 48...76, maxLeap: 0)
+        }
+        #expect(throws: ModelError.self) {
+            try VoiceLeading.voiceLead(key: key, chords: ["C"], beats: [1], voices: 3, range: 48...Double.infinity)
+        }
+    }
+
     @Test func tiesRequireContiguousChordsOnEachLane() {
         let chords = [0.0, 1.0, 3.0].map {
             VoiceLeading.VoicedChord(symbol: "C", startBeat: $0, beats: 1, notes: [48, 64], bass: 48)
