@@ -16,10 +16,10 @@ struct TextLayout {
         let font: CTFont
         let glyph: CGGlyph
         let x: CGFloat
-        let baseline: CGFloat
+        fileprivate(set) var baseline: CGFloat
         let advance: CGFloat
         let char: Int
-        let word: Int
+        fileprivate(set) var word: Int
         let line: Int
         var run: Int = 0
     }
@@ -108,13 +108,26 @@ struct TextLayout {
         tabular: Bool = false, maxWidth: CGFloat = 0, valign: String = "top", runs: [Run]? = nil
     ) {
         let base = Self.makeFont(name: fontName, size: size, tabular: tabular)
-        let cap = CTFontGetCapHeight(base), asc = CTFontGetAscent(base), desc = CTFontGetDescent(base)
-        capHeight = cap
-        let runs = runs.flatMap { $0.isEmpty ? nil : $0 }
+        capHeight = CTFontGetCapHeight(base)
         self.runs = runs ?? []
+        let source = attributedText(
+            text, base: base, fontName: fontName, size: size, tabular: tabular, tracking: tracking)
+        let ascent = CTFontGetAscent(base), descent = CTFontGetDescent(base)
+        var wordIdx = -1
+        for piece in Self.linePieces(source, maxWidth: maxWidth) {
+            let baseline = capHeight + CGFloat(lines.count) * size * lineHeight
+            appendGlyphs(piece, baseline: baseline, align: align, wordIdx: &wordIdx)
+            lines.append(Line(top: baseline - ascent, bottom: baseline + descent))
+        }
+        alignVertically(valign)
+        measureUnits()
+        measureInkGap()
+    }
 
-        let source: NSAttributedString
-        if let runs {
+    private func attributedText(
+        _ text: String, base: CTFont, fontName: String, size: CGFloat, tabular: Bool, tracking: CGFloat
+    ) -> NSAttributedString {
+        if !runs.isEmpty {
             let m = NSMutableAttributedString()
             for (i, r) in runs.enumerated() {
                 let f = Self.makeFont(
@@ -129,16 +142,18 @@ struct TextLayout {
                             Self.runAttribute: i,
                         ]))
             }
-            source = m
+            return m
         } else {
-            source = NSAttributedString(
+            return NSAttributedString(
                 string: text,
                 attributes: [
                     NSAttributedString.Key(kCTFontAttributeName as String): base,
                     Self.kernAttribute: tracking,
                 ])
         }
+    }
 
+    private static func linePieces(_ source: NSAttributedString, maxWidth: CGFloat) -> [NSAttributedString] {
         var pieces: [NSAttributedString] = []
         let ns = source.string as NSString
         var start = 0
@@ -154,97 +169,123 @@ struct TextLayout {
             if found.location == NSNotFound { break }
             start = found.location + 1
         }
+        return pieces
+    }
 
-        var charIdx = 0, wordIdx = -1
-        var bounds: [String: [Int: (CGFloat, CGFloat, CGFloat)]] = ["char": [:], "word": [:], "line": [:]]
+    /// Core Text indexes the source by UTF-16 offset. Walk it in logical
+    /// order for word IDs even when the glyph runs are right-to-left.
+    private mutating func appendGlyphs(
+        _ piece: NSAttributedString, baseline: CGFloat, align: String, wordIdx: inout Int
+    ) {
+        let line = lines.count
+        let ctLine = CTLineCreateWithAttributedString(piece)
+        var w = CGFloat(CTLineGetTypographicBounds(ctLine, nil, nil, nil))
+        let lineText = piece.string
+        if !lineText.isEmpty {
+            let kern = piece.attribute(Self.kernAttribute, at: piece.length - 1, effectiveRange: nil) as? NSNumber
+            w -= CGFloat(kern?.doubleValue ?? 0)
+        }
+        width = max(width, w)
+        let offset: CGFloat = align == "center" ? -w / 2 : align == "right" ? -w : 0
 
-        for (li, piece) in pieces.enumerated() {
-            let baseline = cap + CGFloat(li) * size * lineHeight
-            lines.append(Line(top: baseline - asc, bottom: baseline + desc))
-            let ctLine = CTLineCreateWithAttributedString(piece)
-            var w = CGFloat(CTLineGetTypographicBounds(ctLine, nil, nil, nil))
-            let lineText = piece.string
-            if !lineText.isEmpty {
-                let kern = piece.attribute(Self.kernAttribute, at: piece.length - 1, effectiveRange: nil) as? NSNumber
-                w -= CGFloat(kern?.doubleValue ?? 0)
-            }
-            width = max(width, w)
-            let offset: CGFloat = align == "center" ? -w / 2 : align == "right" ? -w : 0
+        let units = Array(lineText.utf16)
+        var wordOf = [Int](repeating: 0, count: units.count)
+        var inWord = false
+        for (k, u) in units.enumerated() {
+            let space = Self.isSpace(u)
+            if !space && !inWord { wordIdx += 1 }
+            inWord = !space
+            wordOf[k] = wordIdx
+        }
 
-            let units = Array(lineText.utf16)
-            var wordOf = [Int](repeating: 0, count: units.count + 1)
-            var inWord = false
-            for (k, u) in units.enumerated() {
-                let space = Self.isSpace(u)
-                if !space && !inWord { wordIdx += 1 }
-                inWord = !space
-                wordOf[k] = wordIdx
-            }
-
-            for run in CTLineGetGlyphRuns(ctLine) as! [CTRun] {
-                let n = CTRunGetGlyphCount(run)
-                guard n > 0 else { continue }
-                let attrs = CTRunGetAttributes(run) as NSDictionary
-                let font = attrs[kCTFontAttributeName as String] as! CTFont
-                let runIdx = attrs[Self.runAttribute.rawValue] as? Int ?? 0
-                var gl = [CGGlyph](repeating: 0, count: n), pos = [CGPoint](repeating: .zero, count: n)
-                var adv = [CGSize](repeating: .zero, count: n), idx = [CFIndex](repeating: 0, count: n)
-                CTRunGetGlyphs(run, CFRange(location: 0, length: n), &gl)
-                CTRunGetPositions(run, CFRange(location: 0, length: n), &pos)
-                CTRunGetAdvances(run, CFRange(location: 0, length: n), &adv)
-                CTRunGetStringIndices(run, CFRange(location: 0, length: n), &idx)
-                for k in 0..<n {
-                    let si = idx[k]
-                    let u = si < units.count ? units[si] : 32
-                    if Self.isSpace(u) { continue }
-                    let g = Glyph(
-                        font: font, glyph: gl[k], x: offset + pos[k].x, baseline: baseline,
-                        advance: adv[k].width, char: charIdx, word: wordOf[min(si, units.count)], line: li,
-                        run: runIdx)
-                    glyphs.append(g)
-                    for (mode, unit) in [("char", g.char), ("word", g.word), ("line", g.line)] {
-                        let b = bounds[mode]![unit] ?? (g.x, g.x + g.advance, baseline)
-                        bounds[mode]![unit] = (min(b.0, g.x), max(b.1, g.x + g.advance), baseline)
-                    }
-                    charIdx += 1
-                }
+        for run in CTLineGetGlyphRuns(ctLine) as! [CTRun] {
+            let n = CTRunGetGlyphCount(run)
+            guard n > 0 else { continue }
+            let attrs = CTRunGetAttributes(run) as NSDictionary
+            let font = attrs[kCTFontAttributeName as String] as! CTFont
+            let runIdx = attrs[Self.runAttribute.rawValue] as? Int ?? 0
+            var gl = [CGGlyph](repeating: 0, count: n), pos = [CGPoint](repeating: .zero, count: n)
+            var adv = [CGSize](repeating: .zero, count: n), idx = [CFIndex](repeating: 0, count: n)
+            CTRunGetGlyphs(run, CFRange(location: 0, length: n), &gl)
+            CTRunGetPositions(run, CFRange(location: 0, length: n), &pos)
+            CTRunGetAdvances(run, CFRange(location: 0, length: n), &adv)
+            CTRunGetStringIndices(run, CFRange(location: 0, length: n), &idx)
+            for k in 0..<n {
+                let si = idx[k]
+                guard units.indices.contains(si), !Self.isSpace(units[si]) else { continue }
+                let g = Glyph(
+                    font: font, glyph: gl[k], x: offset + pos[k].x, baseline: baseline,
+                    advance: adv[k].width, char: glyphs.count, word: wordOf[si], line: line,
+                    run: runIdx)
+                glyphs.append(g)
             }
         }
-        let wordIds = Array(Set(glyphs.map(\.word))).sorted()
-        let remap = Dictionary(uniqueKeysWithValues: wordIds.enumerated().map { ($1, $0) })
-        glyphs = glyphs.map {
-            Glyph(
-                font: $0.font, glyph: $0.glyph, x: $0.x, baseline: $0.baseline, advance: $0.advance,
-                char: $0.char, word: remap[$0.word]!, line: $0.line, run: $0.run)
-        }
-        var wb: [Int: (CGFloat, CGFloat, CGFloat)] = [:]
-        for (old, b) in bounds["word"]! { if let n = remap[old] { wb[n] = b } }
-        bounds["word"] = wb
+    }
 
-        var shift: CGFloat = 0
-        if let first = lines.first, let last = lines.last {
-            switch valign {
-            case "middle": shift = -(first.top + (last.bottom - first.top) / 2)
-            case "bottom": shift = -last.bottom
-            default: break
-            }
+    private mutating func alignVertically(_ valign: String) {
+        guard let first = lines.first, let last = lines.last else { return }
+        let shift: CGFloat
+        switch valign {
+        case "middle": shift = -(first.top + (last.bottom - first.top) / 2)
+        case "bottom": shift = -last.bottom
+        default: shift = 0
         }
         if shift != 0 {
-            glyphs = glyphs.map {
-                Glyph(
-                    font: $0.font, glyph: $0.glyph, x: $0.x, baseline: $0.baseline + shift, advance: $0.advance,
-                    char: $0.char, word: $0.word, line: $0.line, run: $0.run)
-            }
+            for i in glyphs.indices { glyphs[i].baseline += shift }
             lines = lines.map { Line(top: $0.top + shift, bottom: $0.bottom + shift) }
-            for mode in bounds.keys { bounds[mode] = bounds[mode]!.mapValues { ($0.0, $0.1, $0.2 + shift) } }
-        }
-
-        for (mode, dict) in bounds {
-            unitCount[mode] = dict.count
-            unitCenter[mode] = dict.mapValues { CGPoint(x: ($0.0 + $0.1) / 2, y: $0.2 - cap / 2) }
         }
         height = (lines.last?.bottom ?? 0) - (lines.first?.top ?? 0)
+    }
 
+    private struct Span {
+        var left: CGFloat
+        var right: CGFloat
+        let baseline: CGFloat
+
+        init(_ glyph: Glyph) {
+            left = glyph.x
+            right = glyph.x + glyph.advance
+            baseline = glyph.baseline
+        }
+
+        mutating func include(_ glyph: Glyph) {
+            left = min(left, glyph.x)
+            right = max(right, glyph.x + glyph.advance)
+        }
+
+        func center(capHeight: CGFloat) -> CGPoint {
+            CGPoint(x: (left + right) / 2, y: baseline - capHeight / 2)
+        }
+    }
+
+    private mutating func measureUnits() {
+        var characters = [Int: CGPoint](minimumCapacity: glyphs.count)
+        var words: [Int: Span] = [:]
+        var rows: [Int: Span] = [:]
+        for g in glyphs {
+            characters[g.char] = Span(g).center(capHeight: capHeight)
+            words[g.word, default: Span(g)].include(g)
+            rows[g.line, default: Span(g)].include(g)
+        }
+        // A source word can yield no visible glyphs. Compress only those
+        // gaps, preserving logical word order and explicit empty line indices.
+        if let last = words.keys.max(), last != words.count - 1 {
+            let ordered = words.sorted { $0.key < $1.key }.enumerated()
+            let remap = Dictionary(uniqueKeysWithValues: ordered.map { ($1.key, $0) })
+            for i in glyphs.indices {
+                if let index = remap[glyphs[i].word] { glyphs[i].word = index }
+            }
+            words = Dictionary(uniqueKeysWithValues: ordered.map { ($0, $1.value) })
+        }
+        unitCount = ["char": characters.count, "word": words.count, "line": rows.count]
+        unitCenter = [
+            "char": characters,
+            "word": words.mapValues { $0.center(capHeight: capHeight) },
+            "line": rows.mapValues { $0.center(capHeight: capHeight) },
+        ]
+    }
+
+    private mutating func measureInkGap() {
         var prev: (line: Int, maxX: CGFloat)?
         for g in glyphs {
             var glyph = g.glyph
