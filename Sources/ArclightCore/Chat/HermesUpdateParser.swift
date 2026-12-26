@@ -5,31 +5,17 @@ struct HermesUpdateParser {
     private(set) var contextWindow: Int?
     private var choices: [String: [String: JSONValue]] = [:]
     private var plans: Set<String> = []
-    private var openTools: Set<String> = []
-    private var modelPhaseStart: Date?
-    private(set) var activeModelTime: Double = 0
+    private var timing = ChatModelTime()
 
     init(model: String? = nil) { self.model = model }
 
     mutating func beginTurn(now: Date = Date()) {
-        modelPhaseStart = now
-        activeModelTime = 0
-    }
-
-    private mutating func pauseModelTime(now: Date) {
-        if let start = modelPhaseStart {
-            activeModelTime += max(0, now.timeIntervalSince(start))
-            modelPhaseStart = nil
-        }
-    }
-
-    private mutating func resumeModelTime(now: Date) {
-        if modelPhaseStart == nil { modelPhaseStart = now }
+        timing.begin(at: now)
     }
 
     mutating func finalizeModelTime(now: Date = Date()) -> Double {
-        pauseModelTime(now: now)
-        return activeModelTime
+        timing.pause(at: now)
+        return timing.elapsed
     }
 
     mutating func feed(_ update: JSONValue, now: Date = Date()) -> [ChatEvent] {
@@ -37,11 +23,11 @@ struct HermesUpdateParser {
         switch kind {
         case "agent_message_chunk":
             guard let text = update["content"]?["text"]?.string, !text.isEmpty else { return [] }
-            if openTools.isEmpty { resumeModelTime(now: now) }
+            timing.resume(at: now)
             return [.text(text)]
         case "agent_thought_chunk":
             guard let text = update["content"]?["text"]?.string, !text.isEmpty else { return [] }
-            if openTools.isEmpty { resumeModelTime(now: now) }
+            timing.resume(at: now)
             return [.thinking(text)]
         case "tool_call":
             return feedToolCall(update, now: now)
@@ -73,9 +59,7 @@ struct HermesUpdateParser {
             choices[id] = rawInput ?? [:]
             return []
         }
-        let wasEmpty = openTools.isEmpty
-        openTools.insert(id)
-        if wasEmpty { pauseModelTime(now: now) }
+        timing.startTool(id, at: now)
         let inputStr: String
         if let rawInput {
             inputStr = ChatPrompt.compact(.object(rawInput))
@@ -102,8 +86,7 @@ struct HermesUpdateParser {
                 .toolEnd(id: id, ok: false, summary: ChatPrompt.summary(content), image: nil),
             ]
         }
-        guard openTools.remove(id) != nil else { return [] }
-        if openTools.isEmpty { resumeModelTime(now: now) }
+        guard timing.endTool(id, at: now) else { return [] }
         return [
             .toolEnd(
                 id: id, ok: ok, summary: ChatPrompt.summary(content), image: ChatPrompt.firstImage(content))
