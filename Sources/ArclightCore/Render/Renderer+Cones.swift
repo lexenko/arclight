@@ -36,10 +36,9 @@ extension Renderer {
     }
 
     func drawCones(
-        _ cone: [String: JSONValue], n: EvalNode, instances: [Instance], world: [SIMD3<Float>], depths: [Float],
-        order: [Int], atlas: SpriteAtlas, up: SIMD3<Float>, ax: SIMD3<Float>, az: SIMD3<Float>,
-        cam: CameraState, enc: MTLRenderCommandEncoder
+        _ cone: [String: JSONValue], sprites: SpriteBatch, cam: CameraState, enc: MTLRenderCommandEncoder
     ) {
+        let batch = sprites.batch, n = batch.node
         let hMul = Float(cone["height"]?.double ?? 5.4)
         let poolR = n.props["pool"]?.object?["radius"]?.double
         let intensity = Float(cone["intensity"]?.double ?? 1)
@@ -51,14 +50,16 @@ extension Renderer {
             return SIMD2(c.x / c.w, c.y / c.w)
         }
         func px(_ v: SIMD2<Float>) -> SIMD2<Float> { SIMD2(v.x * cam.aspect, v.y) }
-        for i in order where instances[i].lit > 0.001 {
-            let inst = instances[i], cell = atlas.cell(for: inst)
+        for i in sprites.order where batch.instances[i].lit > 0.001 {
+            let inst = batch.instances[i], cell = sprites.atlas.cell(for: inst)
             let r = Float(cone["radius"]?.double ?? poolR ?? Double(cell.height * 0.55)) * inst.scale
-            guard let apex = project(world[i] + up * cell.height * inst.scale * hMul) else { continue }
+            guard let apex = project(batch.world[i] + batch.up * cell.height * inst.scale * hMul) else { continue }
             var ring: [SIMD2<Float>] = []
             for k in 0..<14 {
                 let a = Float(k) / 14 * 2 * .pi
-                guard let q = project(world[i] + ax * r * cos(a) + az * r * sin(a)) else { ring.removeAll(); break }
+                guard let q = project(batch.world[i] + batch.ax * r * cos(a) + batch.az * r * sin(a)) else {
+                    ring.removeAll(); break
+                }
                 ring.append(q)
             }
             guard ring.count == 14 else { continue }
@@ -70,7 +71,7 @@ extension Renderer {
             let k = intensity * min(inst.lit, 1.5) * inst.opacity * Float(n.opacity)
             let color = SIMD4(col.x, col.y, col.z, k)
             func v(_ p: SIMD2<Float>) -> ConeV {
-                ConeV(pos: SIMD4(p.x, p.y, simd_dot(px(p) - S, d) / dd, depths[i]), color: color)
+                ConeV(pos: SIMD4(p.x, p.y, simd_dot(px(p) - S, d) / dd, batch.depths[i]), color: color)
             }
             for j in 1..<(hull.count - 1) { verts += [v(hull[0]), v(hull[j]), v(hull[j + 1])] }
         }

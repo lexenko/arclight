@@ -201,28 +201,8 @@ extension Renderer {
                 enc.setFragmentBytes(&pixel, length: MemoryLayout<PixelRays>.stride, index: 5)
             }
             enc.setDepthStencilState(depthTest)
-            frameInstances.removeAll(keepingCapacity: true)
-            let instancers = world.filter { $0.node.type == "repeater" || $0.node.type == "light" }
-            let models = world.filter { $0.node.type == "model" }
-            let cards = world.filter { !["repeater", "light", "model"].contains($0.node.type) }
-            // Finish opaque depth before compositing transparent cards, even when a solid is listed later.
-            let blended = cards.filter { $0.cardBlend != nil }.sorted { a, b in
-                (cam.viewProj * a.world.columns.3).w > (cam.viewProj * b.world.columns.3).w
-            }
-            for phase in WorldPhase.allCases {
-                if phase == .pools {
-                    for n in models { drawModel(n, cam: cam, pass: rig.pass(for: n), assets: assets, enc: enc) }
-                    for n in cards where n.cardBlend == nil {
-                        drawCard(n, cam: cam, pass: rig.pass(for: n), scale: scale, assets: assets, enc: enc)
-                    }
-                    for n in blended {
-                        drawCard(n, cam: cam, pass: rig.pass(for: n), scale: scale, assets: assets, enc: enc)
-                    }
-                }
-                for n in instancers {
-                    drawInstancer(n, phase: phase, cam: cam, scene: scene, T: T, scale: scale, assets: assets, enc: enc)
-                }
-            }
+            drawWorldContent(
+                world, rig: rig, duration: scene.duration, time: T, cam: cam, scale: scale, assets: assets, enc: enc)
             enc.endEncoding()
         }
 

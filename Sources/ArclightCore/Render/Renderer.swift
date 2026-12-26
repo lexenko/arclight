@@ -77,7 +77,6 @@ public final class Renderer {
     var missingImages: Set<String> = []
     var layouts: [TextLayoutInput: TextLayout] = [:]
     var atlases: [String: SpriteAtlas] = [:]
-    var frameInstances: [String: [Instance]] = [:]
     public var draft = false
     public var only: Set<String>?
 
