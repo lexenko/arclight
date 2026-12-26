@@ -7,7 +7,7 @@ extension SceneOps {
         let raw = JSONValue.object(fields)
         try LayoutAudit.BarScale.checkFields(raw, editing: true)
         let scale = try raw.decoded(as: LayoutAudit.BarScale.self)
-        try scale.validate(scene: scene, last: scene.duration)
+        let rows = try scale.validate(scene: scene, last: scene.duration)
         let grow = try fields["grow"]?.decoded(as: Double.self) ?? 0
         let gap = try fields["labelGap"]?.decoded(as: Double.self)
         guard grow >= 0, (gap ?? 0) >= 0 else { throw ModelError.invalid("grow and labelGap must be nonnegative") }
@@ -31,8 +31,7 @@ extension SceneOps {
             ])
         }
         var changed = [String]()
-        for row in scale.rows {
-            let i = try index(scene, row.bar), j = try index(scene, row.label)
+        for (row, i, j) in rows {
             let bar = scene.nodes[i], label = scene.nodes[j]
             guard simple(bar), (bar.props["shape"] ?? .value("rect")) == .value("rect"),
                 bar.props[thickness]?.isAnimated != true, grow < (bar.end ?? scene.duration) - (bar.start ?? 0)

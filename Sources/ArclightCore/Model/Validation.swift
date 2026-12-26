@@ -12,14 +12,14 @@ public enum Validator {
         var issues: [ValidationIssue] = []
         if scene.duration <= 0 { issues.append(.init(node: nil, message: "duration must be > 0")) }
         issues += Schema.checkScene(scene).map { .init(node: nil, message: $0) }
-        var seen = Set<String>()
-        let byId = Dictionary(scene.nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        for n in scene.nodes {
+        let positions = scene.nodes.indicesByID
+        let cycles = parentCycles(scene.nodes, positions: positions)
+        for (i, n) in scene.nodes.enumerated() {
             func bad(_ m: String, expression: Bool = false) {
                 issues.append(.init(node: n.id, message: m, isExpression: expression))
             }
             if n.id.isEmpty { bad("empty id") }
-            if !seen.insert(n.id).inserted { bad("duplicate id") }
+            if positions[n.id] != i { bad("duplicate id") }
             guard Node.types.contains(n.type) else {
                 bad(
                     "unknown type '\(n.type)' (expected \(Node.types.sorted().joined(separator: ", ")))"
@@ -27,11 +27,8 @@ public enum Validator {
                 continue
             }
             if let p = n.parent {
-                if byId[p] == nil { bad("parent '\(p)' does not exist") }
-                var cur: String? = p, hops = 0
-                while let c = cur, hops <= scene.nodes.count {
-                    if c == n.id { bad("parent cycle"); break }; cur = byId[c]?.parent; hops += 1
-                }
+                if positions[p] == nil { bad("parent '\(p)' does not exist") }
+                if cycles.contains(i) { bad("parent cycle") }
             }
             if let s = n.start, let e = n.end, e <= s { bad("out must be after in") }
             Schema.check(n).forEach { bad($0) }
@@ -77,6 +74,39 @@ public enum Validator {
             }
         }
         return issues
+    }
+
+    /// Walk each parent chain once. Only the repeated suffix belongs to the cycle,
+    /// so a child that leads into a loop still gets its own diagnostics in scene order.
+    private static func parentCycles(_ nodes: [Node], positions: [String: Int]) -> Set<Int> {
+        var visited = Set<Int>()
+        var cycles = Set<Int>()
+        var path: [Int] = []
+        for i in nodes.indices where nodes[i].parent != nil && !visited.contains(i) {
+            path.removeAll(keepingCapacity: true)
+            var next: Int? = i
+            while let index = next {
+                guard visited.insert(index).inserted else {
+                    if let start = path.firstIndex(of: index) { cycles.formUnion(path[start...]) }
+                    break
+                }
+                path.append(index)
+                next = nodes[index].parent.flatMap { positions[$0] }
+            }
+        }
+        // Duplicate entries cannot be reached through the first-ID lookup. Validate
+        // their own parent link as well, even though they already carry a duplicate issue.
+        if positions.count != nodes.count {
+            for (i, node) in nodes.enumerated() where positions[node.id] != i {
+                var parent = node.parent
+                for _ in nodes.indices {
+                    guard let id = parent, let index = positions[id] else { break }
+                    if id == node.id { cycles.insert(i); break }
+                    parent = nodes[index].parent
+                }
+            }
+        }
+        return cycles
     }
 
     private static func missingBuiltIn(_ sym: String) -> String? {

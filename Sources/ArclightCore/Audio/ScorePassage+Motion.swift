@@ -33,7 +33,7 @@ extension ScorePassage {
     }
 
     static func turns(_ scene: Scene, fps: Double) -> [Turns] {
-        let byID = Dictionary(scene.nodes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let byID = scene.nodes.byID
         var result = [Turns]()
         for node in scene.nodes {
             let start = node.start ?? 0

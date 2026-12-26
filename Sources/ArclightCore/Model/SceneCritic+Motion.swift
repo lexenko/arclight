@@ -11,7 +11,7 @@ extension SceneCritic {
     ) -> [SceneIssue] {
         guard !scene.isDraft, samples.count >= 2, W > 0, H > 0 else { return [] }
         let maskIds = Set(scene.nodes.compactMap { $0.props["mask"]?.json["node"]?.string })
-        let byId = Dictionary(scene.nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let byId = scene.nodes.byID
         let longEdge = max(W, H)
         let areaMin = 0.008 * W * H
         let longMin = 0.06 * longEdge

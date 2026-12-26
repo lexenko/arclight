@@ -102,7 +102,7 @@ public final class Renderer {
             }
         }
         guard let only, !only.isEmpty else { return visible }
-        let parent = Dictionary(scene.nodes.map { ($0.id, $0.parent) }, uniquingKeysWith: { a, _ in a })
+        let parent = scene.nodes.parentsByID
         func included(_ id: String) -> Bool {
             var cur: String? = id, hops = 0
             while let c = cur, hops < 64 { if only.contains(c) { return true }; cur = parent[c] ?? nil; hops += 1 }

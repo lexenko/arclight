@@ -125,7 +125,7 @@ extension SceneCritic {
             return (n, b)
         }
         let boxes = objs.filter { $0.0.node.type == "box" }
-        let byId = Dictionary(scene.nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let byId = scene.nodes.byID
 
         for (n, b) in objs {
             let c = b.center

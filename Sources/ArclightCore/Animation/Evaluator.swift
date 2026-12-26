@@ -162,7 +162,7 @@ public final class Evaluator {
             let end = node.end ?? scene.duration
             return T >= (node.start ?? 0) && (T < end || end >= scene.duration)
         }
-        let byId = Dictionary(active.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let byId = active.byID
         var memo: [String: EvalNode?] = [:]
         var plainWorlds: [String: simd_float4x4] = [:]
         var camCtxs: [String: CamCtx?] = [:]

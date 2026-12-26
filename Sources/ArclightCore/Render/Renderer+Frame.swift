@@ -21,7 +21,7 @@ extension Renderer {
         let overlay = nodes.filter { !$0.is3D }
         let post = evaluator.sceneValue(scene.post, scene, T: T)?.object ?? [:]
         let proj = M.ortho(width: W, height: H)
-        let parentOf = Dictionary(scene.nodes.map { ($0.id, $0.parent) }, uniquingKeysWith: { a, _ in a })
+        let parentOf = scene.nodes.parentsByID
 
         var cur: MTLTexture
         let mb = post["motionBlur"]

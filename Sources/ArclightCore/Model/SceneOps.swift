@@ -23,12 +23,9 @@ public enum SceneOps {
                 throw ModelError.invalid("op \(i) (\(kind)): \(error)")
             }
         }
-        for clip in s.sounds ?? [] {
-            if let target = clip.follow, s.node(target) == nil, scene.node(target) == nil {
-                throw ModelError.notFound("follow layer '\(target)'")
-            }
+        try s.followLayerEdits(from: scene) { target in
+            throw ModelError.notFound("follow layer '\(target)'")
         }
-        s.followLayerEdits(from: scene)
         var seen = Set<String>()
         return Result(
             scene: s, changed: changed.filter { seen.insert($0).inserted }, summary: summary.joined(separator: "; "))

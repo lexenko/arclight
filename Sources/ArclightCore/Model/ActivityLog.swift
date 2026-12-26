@@ -106,8 +106,8 @@ public enum SceneDiff {
 
     public static func diff(_ a: Scene?, _ b: Scene) -> Result {
         var r = Result()
-        let old = Dictionary((a?.nodes ?? []).map { ($0.id, $0) }, uniquingKeysWith: { x, _ in x })
-        let new = Dictionary(b.nodes.map { ($0.id, $0) }, uniquingKeysWith: { x, _ in x })
+        let old = (a?.nodes ?? []).byID
+        let new = b.nodes.byID
         for n in b.nodes {
             if let o = old[n.id] { if o != n { r.modified.append(n.id) } } else { r.added.append(n.id) }
         }

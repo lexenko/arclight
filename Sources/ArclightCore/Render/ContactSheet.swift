@@ -34,7 +34,7 @@ public enum ContactSheet {
         let masks = Renderer.maskAndClipBases(overlay).masks
         let byId = Dictionary(overlay.map { ($0.node.id, $0) }, uniquingKeysWith: { first, _ in first })
         guard let target = byId[id], !masks.contains(id) else { return nil }
-        let parents = Dictionary(scene.nodes.map { ($0.id, $0.parent) }, uniquingKeysWith: { first, _ in first })
+        let parents = scene.nodes.parentsByID
         let (w, h) = project.size(for: scene)
         let canvas = CGRect(x: 0, y: 0, width: w, height: h)
         var imageSizes: [String: CGSize?] = [:]

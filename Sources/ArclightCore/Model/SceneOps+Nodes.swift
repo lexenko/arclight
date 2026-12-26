@@ -78,16 +78,12 @@ extension SceneOps {
             }
             return ids
         }
-        let positions = positions(in: scene)
+        let positions = scene.nodes.indicesByID
         for id in ids {
             guard let i = positions[id] else { throw ModelError.notFound("node '\(id)'") }
             try change(&scene.nodes[i])
         }
         return ids
-    }
-
-    private static func positions(in scene: Scene) -> [String: Int] {
-        Dictionary(scene.nodes.indices.lazy.map { (scene.nodes[$0].id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// Build adjacency once for this edit. Emit siblings in scene order before expanding
@@ -119,7 +115,7 @@ extension SceneOps {
     }
 
     static func remove(_ o: [String: JSONValue], in scene: inout Scene) throws -> [String] {
-        let order = try subtree(ids(o), in: scene, positions: positions(in: scene))
+        let order = try subtree(ids(o), in: scene, positions: scene.nodes.indicesByID)
         let removed = order.map { scene.nodes[$0].id }
         let gone = Set(removed)
         scene.nodes.removeAll { gone.contains($0.id) }
@@ -130,7 +126,7 @@ extension SceneOps {
         guard let id = o["id"]?.string, let newID = o["as"]?.string else {
             throw ModelError.invalid("needs id and 'as'")
         }
-        let positions = positions(in: scene)
+        let positions = scene.nodes.indicesByID
         if positions[newID] != nil { throw ModelError.invalid("id '\(newID)' already exists") }
         let order = try subtree([id], in: scene, positions: positions)
         guard let first = order.first else { throw ModelError.notFound("node '\(id)'") }

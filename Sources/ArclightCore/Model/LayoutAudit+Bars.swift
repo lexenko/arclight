@@ -37,7 +37,8 @@ extension LayoutAudit {
             (prefix ?? "") + String(format: "%.\(decimals)f", row.value) + (suffix ?? "")
         }
 
-        func validate(scene: Scene, last: Double) throws {
+        @discardableResult
+        func validate(scene: Scene, last: Double) throws -> [(row: Row, bar: Int, label: Int)] {
             guard maximum.isFinite, maximum > 0, zero.isFinite, end.isFinite, zero != end,
                 (end - zero).isFinite, (0...6).contains(decimals), (0...last).contains(from ?? last),
                 (prefix ?? "").count <= 32, (suffix ?? "").count <= 32, (1...128).contains(rows.count)
@@ -45,16 +46,19 @@ extension LayoutAudit {
                 throw ModelError.invalid(
                     "bars need distinct axis endpoints, positive maximum, decimals 0…6, a valid start and 1…128 rows")
             }
+            let positions = scene.nodes.indicesByID
             var seen = Set<String>()
-            for row in rows {
+            return try rows.map { row in
                 guard (0...maximum).contains(row.value), seen.insert(row.bar).inserted, seen.insert(row.label).inserted,
-                    scene.node(row.bar)?.type == "shape", scene.node(row.label)?.type == "text",
+                    let bar = positions[row.bar], scene.nodes[bar].type == "shape",
+                    let label = positions[row.label], scene.nodes[label].type == "text",
                     Double(String(format: "%.\(decimals)f", row.value)) == row.value
                 else {
                     throw ModelError.invalid(
                         "\(row.bar) needs unique shape and text ids and an in-range value exact at \(decimals) decimals"
                     )
                 }
+                return (row, bar, label)
             }
         }
     }
