@@ -335,7 +335,8 @@ import simd
         #expect(ShaderSource.main.hasSuffix(suffix))
         let recorded = String(ShaderSource.main.dropLast(suffix.count))
         let hex = SHA256.hash(data: Array(recorded.utf8)).map { String(format: "%02x", $0) }.joined()
-        #expect(hex == "3a707668d0dc36ac5e141dce2c4e86080ffc8c9293867b6f150758d4604e5bb1")
+        // Includes the shared distance and pixel footprint used by both color and depth passes.
+        #expect(hex == "753a889c753dc7114d11d9a0a8a1a9f2519d7ab3ee4870016ec60d3e6665f6ed")
     }
 
     func pixel(_ img: CGImage, _ x: Int, _ y: Int) -> (UInt8, UInt8, UInt8, UInt8) {

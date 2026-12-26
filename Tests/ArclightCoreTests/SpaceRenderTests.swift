@@ -36,6 +36,24 @@ import Testing
         #expect(edge.r > 150 && edge.b < 30)
     }
 
+    @Test(.requiresMetal) func depthOccludesOnlyInsideThePaintedSilhouette() throws {
+        let far = square("red", "#FF0000", z: 300, size: 400)
+        for (kind, radius, coversCorner) in [("rect", 0, true), ("rect", 32, false), ("ellipse", 0, false)] {
+            var near = square("blue", "#0000FF", z: 0)
+            near.props["shape"] = .value(.string(kind))
+            near.props["radius"] = .value(.number(Double(radius)))
+            let image = try render([near, far])
+            let inside = pixel(image, 100, 66)
+            let corner = pixel(image, 66, 66)
+            #expect(inside.b > 200 && inside.r < 30)
+            if coversCorner {
+                #expect(corner.b > 200 && corner.r < 30)
+            } else {
+                #expect(corner.r > 200 && corner.b < 30)
+            }
+        }
+    }
+
     @Test(.requiresMetal) func layersOnOnePlaneKeepListOrder() throws {
         let img = try render([square("panel", "#0000FF", z: 0), square("label", "#00FF00", z: 0, size: 30)])
         let c = pixel(img, 100, 100)
