@@ -122,7 +122,7 @@ public enum SoundCompareMix {
         if scene.duration <= 180 {
             let rendered = SceneMix.render(scene, assets: assets, retainStems: false)
             let mastered = SceneMix.master(rendered.mix, loudness: scene.loudness)
-            let slice = Stereo(l: Array(mastered.l[startIdx..<endIdx]), r: Array(mastered.r[startIdx..<endIdx]))
+            let slice = mastered.slice(startIdx..<endIdx)
             return (slice, false, rendered.missing)
         }
 
@@ -134,8 +134,7 @@ public enum SoundCompareMix {
         let ctxHi = Double(ctxEnd) / Stereo.rate
         let ctxTotal = ctxEnd - ctxStart
 
-        var mix = Stereo(count: ctxTotal)
-        var sends = scene.room == nil ? nil : Stereo(count: ctxTotal)
+        var bus = SceneMix.Bus(count: ctxTotal, room: scene.room)
         var missing: [String] = []
         let speech = SoundAudit.speechPhrases(scene, assets: assets)
 
@@ -152,30 +151,14 @@ public enum SoundCompareMix {
                     ref, clip: clip, url: url, from: ctxLo, to: ctxHi,
                     isRef: entry.isReference, gain: entry.stemGain)
             else { missing.append(ref.src); continue }
-            let send = scene.room == nil ? 0 : Float(RoomBus.effectiveSend(for: ref, isReference: entry.isReference))
-            for i in stem.audio.l.indices {
-                let index = stem.start + i
-                mix.l[index] += stem.audio.l[i]
-                mix.r[index] += stem.audio.r[i]
-                if send > 0 {
-                    sends?.l[index] += stem.audio.l[i] * send
-                    sends?.r[index] += stem.audio.r[i] * send
-                }
-            }
-        }
-        if let room = scene.room, let sends {
-            let wet = RoomBus.renderReturn(sends, room: room)
-            for i in 0..<ctxTotal {
-                mix.l[i] += wet.l[i]
-                mix.r[i] += wet.r[i]
-            }
+            bus.add(stem)
         }
 
         // A quiet passage cannot tell us the full scene's integrated loudness.
         // Preserve local dynamics and let the optional A/B match set monitor gain.
-        let mastered = SceneMix.master(mix)
+        let mastered = SceneMix.master(bus.finish())
         let selection = (startIdx - ctxStart)..<(endIdx - ctxStart)
-        let slice = Stereo(l: Array(mastered.l[selection]), r: Array(mastered.r[selection]))
+        let slice = mastered.slice(selection)
         return (slice, true, missing)
     }
 

@@ -18,6 +18,36 @@ public enum ProjectSound {
         }
     }
 
+    static func withDefaultGain(_ ref: AudioRef) -> AudioRef {
+        var result = ref
+        if result.gain == nil { result.gain = roleGain(ref.role) }
+        return result
+    }
+
+    /// Resolve cut points from cumulative video frames. The joined critic and
+    /// export must agree even when one video frame spans a fractional sample.
+    struct SampleTimeline {
+        let offsets: [Int]
+        let count: Int
+
+        init(counts: [Int], fps: Double) throws {
+            var offsets: [Int] = []
+            var frames = 0
+            var total = 0
+            for length in counts {
+                offsets.append(total)
+                let (next, overflow) = frames.addingReportingOverflow(length)
+                guard length >= 0, !overflow, fps.isFinite, fps > 0,
+                    let samples = Int(exactly: (Double(next) / fps * Stereo.rate).rounded())
+                else { throw ModelError.invalid("Invalid joined audio timeline.") }
+                frames = next
+                total = samples
+            }
+            self.offsets = offsets
+            count = total
+        }
+    }
+
     public struct Plan: Sendable {
         public var tail: Double
         public var soundtrack: [AudioRef]
@@ -45,17 +75,17 @@ public enum ProjectSound {
         var mix = Stereo(count: 0)
         var any = false
         for (n, sc) in scenes.enumerated() {
-            let len = Int((Double(counts[n]) / fps * Stereo.rate).rounded())
-            var part = Stereo(count: len)
-            if !sc.audibleClips.isEmpty {
-                let rendered = try SceneMix.checkedRender(sc, assets: assets)
-                if !rendered.stems.isEmpty {
-                    any = true
-                    let m = SceneMix.master(rendered.mix, loudness: sc.loudness)
-                    let k = min(len, m.count)
-                    part.l.replaceSubrange(0..<k, with: m.l[..<k])
-                    part.r.replaceSubrange(0..<k, with: m.r[..<k])
-                }
+            // Keep legacy frame rounding per scene when tails are disabled.
+            guard let len = Int(exactly: (Double(counts[n]) / fps * Stereo.rate).rounded()), len >= 0 else {
+                throw ModelError.invalid("Invalid scene audio duration.")
+            }
+            let rendered = sc.audibleClips.isEmpty ? nil : try SceneMix.checkedRender(sc, assets: assets)
+            let part: Stereo
+            if let rendered, !rendered.stems.isEmpty {
+                any = true
+                part = SceneMix.master(rendered.mix, loudness: sc.loudness).resized(to: len)
+            } else {
+                part = Stereo(count: len)
             }
             mix.l += part.l; mix.r += part.r
         }
@@ -83,14 +113,10 @@ public enum ProjectSound {
         }
         guard p.enabled, !scenes.isEmpty, counts.count == scenes.count, fps > 0 else { return nil }
         let rate = Stereo.rate
-        var offsets: [Int] = []
-        var frames = 0
-        for c in counts {
-            offsets.append(Int((Double(frames) / fps * rate).rounded()))
-            frames += c
-        }
+        let timeline = try SampleTimeline(counts: counts, fps: fps)
         let tailSamples = Int((p.tail * rate).rounded())
-        let total = Int((Double(frames) / fps * rate).rounded()) + tailSamples
+        let (total, overflow) = timeline.count.addingReportingOverflow(tailSamples)
+        guard !overflow else { throw ModelError.invalid("Invalid joined audio duration.") }
         guard total > 0 else { return nil }
         var mix = Stereo(count: total)
         var any = false
@@ -109,13 +135,7 @@ public enum ProjectSound {
                 fadeOutTail(&part, from: body)
             }
             if n > 0 { fadeIn(&part, length: fadeSamples) }
-            let off = offsets[n]
-            let k = min(part.count, total - off)
-            guard k > 0 else { continue }
-            for i in 0..<k {
-                mix.l[off + i] += part.l[i]
-                mix.r[off + i] += part.r[i]
-            }
+            mix.add(part, at: timeline.offsets[n])
         }
 
         let seconds = Double(total) / rate
@@ -131,36 +151,14 @@ public enum ProjectSound {
             guard let file = try? Stereo.read(url), file.count > 0 else {
                 throw ModelError.invalid("Unreadable soundtrack source: " + ref.src)
             }
-            var r = ref
-            if r.gain == nil { r.gain = roleGain(r.role) }
+            let r = withDefaultGain(ref)
             let clip = AudioClip(
                 r, fileDuration: file.duration, sceneDuration: seconds, speech: r.role == "voice" ? [] : speech)
-            let a = Int((clip.audibleStart * rate).rounded())
-            let b = min(total, Int((clip.audibleEnd * rate).rounded()))
-            guard b > a else { continue }
+            guard let range = clip.audibleSamples else { continue }
             any = true
-            let pan = clip.panGains
-            if clip.isLooped {
-                let trimSamples = max(0, min(file.count, Int((clip.trim * rate).rounded())))
-                guard file.count > trimSamples else { continue }
-                let fadeSamples = Int((clip.effectiveLoopFade * rate).rounded())
-                let relStart = max(0, Int(((clip.audibleStart - clip.offset) * rate).rounded()))
-                for i in 0..<(b - a) {
-                    let s = AudioClip.sampleLooped(
-                        file, trimSamples: trimSamples, sampleIndex: relStart + i, fadeSamples: fadeSamples)
-                    let g = Float(clip.envelope(at: Double(a + i) / rate))
-                    mix.l[a + i] += s.l * g * Float(pan.l)
-                    mix.r[a + i] += s.r * g * Float(pan.r)
-                }
-            } else {
-                let filePos = Int((clip.filePosition(at: clip.audibleStart) * rate).rounded())
-                for i in 0..<(b - a) {
-                    let j = filePos + i
-                    guard j >= 0, j < file.count else { continue }
-                    let g = Float(clip.envelope(at: Double(a + i) / rate))
-                    mix.l[a + i] += file.l[j] * g * Float(pan.l)
-                    mix.r[a + i] += file.r[j] * g * Float(pan.r)
-                }
+            clip.renderSamples(file, in: range) { frame, left, right in
+                mix.l[frame] += left
+                mix.r[frame] += right
             }
         }
 
