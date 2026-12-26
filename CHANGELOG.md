@@ -8,12 +8,17 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
-## [0.2.3] - Unreleased
+## [0.3.0-beta.1] - Unreleased
 
+- **Motion and Sound** share the canvas and timeline. Switch tabs without losing your place. Transitions respect Reduce Motion.
+- **Direct a Moment.** Select a passage or layer, compare the proposed change with the original at the same playhead, then apply or discard it. Undo an applied revision in one step.
+- **Commercial layouts.** Check brand colours, chart proportions and text placement across export frames. Refit editable scenes for another aspect ratio.
+- **Recorded performances.** Shape notes with touch-sensitive instruments, vary Foley takes at their original speed and move a sound closer or farther away.
+- **Light and type.** Project light through haze, soften shadows, adjust surface finishes and flow editable text along a curve.
 - **Product direction.** The agent is prompted to demonstrate benefits and check specifications against the brief before including them in an ad.
 - **Mask fades.** Fading a 2D mask to zero keeps the image hidden. Fading out the last masked layer no longer reveals the mask itself.
 - **Direct a first cut.** Give the agent a feeling and let it choose a direction, or compare short World previews with sound. Optional Director’s Eye in Codex checks the cut against your brief and can request repairs. Additional reviews use quota.
-- **Sound Studio.** Compare a saved mix with the current edit, loop a selected range, shape fades and balance Score, Ambience, Foley and Voice. Ask for a change from the timeline with the selected passage and comparison context.
+- **Sound mixing.** Compare a saved mix with the current edit, loop a selected range, shape fades and balance Score, Ambience, Foley and Voice. Ask for a change from the timeline with the selected passage and comparison context.
 - **Music and sound design.** Turn recorded gestures into harmony, compose editable parts over tempo changes, carry sound across a cut and place clips in a shared stereo room. Audition several bundled Foley takes together on supported clients.
 - **Check sound against motion.** Inspect movement between accents, compare measured attacks with contact times and check how the mix changes through the ending. These checks can flag passages for listening.
 - **Lighting.** Shape depth with point and spot lights, emissive materials, fog and filmic tone mapping.
@@ -589,7 +594,7 @@ Found while preparing the release and fixed before it:
 - The project format may still change before 1.0. Old projects will keep loading.
 
 [Unreleased]: https://github.com/xndrpr/arclight/compare/v0.2.1...HEAD
-[0.2.3]: https://github.com/xndrpr/arclight/compare/v0.2.1...HEAD
+[0.3.0-beta.1]: https://github.com/xndrpr/arclight/compare/v0.2.1...HEAD
 [0.2.1]: https://github.com/xndrpr/arclight/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/xndrpr/arclight/compare/v0.2.0-rc.1...v0.2.0
 [0.2.0-rc.1]: https://github.com/xndrpr/arclight/compare/v0.2.0-beta.3...v0.2.0-rc.1
