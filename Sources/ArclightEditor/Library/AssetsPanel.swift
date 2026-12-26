@@ -8,17 +8,18 @@ struct AssetsPanel: View {
 
     @State private var filter = "In use"
     @State private var query = ""
-    @State private var index = AssetIndex()
+    @State private var indexedRevision: [Int]?
     @State private var refresh = 0
-    @State private var used = Set<String>()
     @State private var searchCollapsed = Set<String>()
     @State private var preview = AssetAudioPreview()
 
     var body: some View {
+        let index = doc.browserAssets ?? BrowserAssets()
+        let used = index.used
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let searching = !term.isEmpty
         let matches: (String) -> Bool = { !searching || $0.localizedCaseInsensitiveContains(term) }
-        let images = index.images.filter { visible($0, used) && matches($0.lastPathComponent) }
+        let images = index.images.filter { visible($0.url, used) && matches($0.url.lastPathComponent) }
         let videos = index.videos.filter { visible($0, used) && matches($0.lastPathComponent) }
         let audio = index.audio.filter { visible($0, used) && matches($0.lastPathComponent) }
         let fonts = index.fonts.filter { matches($0.lastPathComponent) }
@@ -43,39 +44,50 @@ struct AssetsPanel: View {
                 .padding(6).help("Filter video, images and audio. Unused files stay in your project.")
             TabPage(selection: filter) {
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        if searching && videos.isEmpty && images.isEmpty && audio.isEmpty && fonts.isEmpty
-                            && symbols.isEmpty
-                            && templates.isEmpty
-                        {
-                            Text("No matches in this filter. Try All or another name.").font(UI.small).foregroundStyle(
-                                UI.dim
-                            ).padding(12)
-                        }
-                        if !videos.isEmpty {
-                            section("Video", count: videos.count) {
-                                ForEach(videos, id: \.self) { file in
-                                    Menu {
-                                        Button("Score with original audio") {
-                                            doc.importMovie(file, includeAudio: true)
+                    if doc.browserAssets != nil {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            if searching && videos.isEmpty && images.isEmpty && audio.isEmpty && fonts.isEmpty
+                                && symbols.isEmpty
+                                && templates.isEmpty
+                            {
+                                Text("No matches in this filter. Try All or another name.").font(UI.small)
+                                    .foregroundStyle(
+                                        UI.dim
+                                    ).padding(12)
+                            }
+                            if !videos.isEmpty {
+                                section("Video", count: videos.count) {
+                                    ForEach(videos, id: \.self) { file in
+                                        ThemedMenu(title: file.lastPathComponent, stretch: true, edge: .bottom) {
+                                            dismiss in
+                                            PopoverMenuRow(title: "Score with original audio", symbol: "speaker.wave.2")
+                                            {
+                                                dismiss()
+                                                doc.importMovie(file, includeAudio: true)
+                                            }
+                                            PopoverMenuRow(
+                                                title: "Score without original audio", symbol: "speaker.slash"
+                                            ) {
+                                                dismiss()
+                                                doc.importMovie(file, includeAudio: false)
+                                            }
                                         }
-                                        Button("Score without original audio") {
-                                            doc.importMovie(file, includeAudio: false)
-                                        }
-                                    } label: {
-                                        Label(file.lastPathComponent, systemImage: "film").lineLimit(1)
+                                        .help("Open in an empty scene or add a scene for this video")
                                     }
-                                    .help("Open in an empty scene or add a scene for this video")
                                 }
                             }
+                            section("Images", count: images.count) { ImagesSection(doc: doc, files: images) }
+                            section("Audio", count: audio.count) {
+                                AudioSection(doc: doc, files: audio, preview: preview)
+                            }
+                            section("Fonts", count: fonts.count) { FontsSection(files: fonts) }
+                            section("Symbols", count: symbols.count) { SymbolsSection(doc: doc, all: symbols) }
+                            section("Templates", count: templates.count) {
+                                TemplatesSection(doc: doc, files: templates)
+                            }
                         }
-                        section("Images", count: images.count) { ImagesSection(doc: doc, files: images) }
-                        section("Audio", count: audio.count) { AudioSection(doc: doc, files: audio, preview: preview) }
-                        section("Fonts", count: fonts.count) { FontsSection(files: fonts) }
-                        section("Symbols", count: symbols.count) { SymbolsSection(doc: doc, all: symbols) }
-                        section("Templates", count: templates.count) { TemplatesSection(doc: doc, files: templates) }
+                        .padding(.bottom, 12)
                     }
-                    .padding(.bottom, 12)
                 }
             }
         }
@@ -87,18 +99,21 @@ struct AssetsPanel: View {
         .onChange(of: doc.playing) { _, playing in
             if playing { preview.stop() }
         }
-        .task(id: [version, refresh]) {
-            let project = doc.url
-            let updated = await Task.detached(priority: .utility) { AssetIndex(project: project) }.value
-            guard !Task.isCancelled else { return }
-            index = updated
-        }
         .task(id: UsageKey(media: media, version: version, refresh: refresh)) {
-            // Coalesce a burst of layer edits, including live drags.
-            try? await Task.sleep(for: .milliseconds(120))
-            guard !Task.isCancelled else { return }
-            let names = await Task.detached(priority: .utility) { media.inventory().used }.value
-            if !Task.isCancelled { used = names }
+            let revision = [version, refresh]
+            if indexedRevision != revision {
+                let index = await BrowserAssets.load(media)
+                guard !Task.isCancelled else { return }
+                doc.browserAssets = index
+                indexedRevision = revision
+            } else {
+                // Only coalesce live edits. Don't delay a first visit or explicit refresh.
+                try? await Task.sleep(for: .milliseconds(120))
+                guard !Task.isCancelled else { return }
+                let used = await Task.detached(priority: .utility) { media.inventory().used }.value
+                guard !Task.isCancelled else { return }
+                if doc.browserAssets?.used != used { doc.browserAssets?.used = used }
+            }
         }
         .onChange(of: query) { _, _ in searchCollapsed.removeAll() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -154,16 +169,49 @@ private struct UsageKey: Equatable {
     let refresh: Int
 }
 
-private struct AssetIndex {
-    var images: [URL] = []
+/// Keep the last complete list for this document while a refresh is running.
+/// File names and usage counts belong to the same snapshot.
+struct BrowserAssets {
+    struct ImageFile {
+        let url: URL
+        let key: String
+    }
+
+    var used = Set<String>()
+    var images: [ImageFile] = []
     var videos: [URL] = []
     var audio: [URL] = []
     var fonts: [URL] = []
     var symbols: [Symbols.Info] = []
     var templates: [LibraryModel.TemplateFile] = []
 
+    static func load(_ media: MediaSnapshot) async -> BrowserAssets {
+        await Task.detached(priority: .utility) {
+            var index = BrowserAssets(project: media.url)
+            index.used = media.inventory().used
+            return index
+        }.value
+    }
+
+    /// The project sidebar is already visible. Prepare its first few rows
+    /// once, without mounting an inactive scroll view or decoding every file.
+    @MainActor static func prepare(for doc: EditorDocument) async {
+        guard doc.browserAssets == nil, !doc.playing else { return }
+        let version = doc.libraryVersion
+        let media = MediaSnapshot(doc)
+        let index = await load(media)
+        guard !Task.isCancelled, doc.browserAssets == nil, version == doc.libraryVersion,
+            media == MediaSnapshot(doc)
+        else { return }
+        doc.browserAssets = index
+        for file in index.images.lazy.filter({ index.used.contains($0.url.lastPathComponent) }).prefix(8) {
+            guard !Task.isCancelled, !doc.playing, version == doc.libraryVersion else { return }
+            _ = await LibraryThumbs.shared.image(file.key) { await LibraryThumbs.asset(file.url) }
+        }
+    }
+
     init() {}
-    init(project: URL) {
+    private init(project: URL) {
         let assets = project.appendingPathComponent(ProjectLayout.assets)
         let files =
             (try? FileManager.default.contentsOfDirectory(
@@ -172,7 +220,8 @@ private struct AssetIndex {
             $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
         }) {
             switch LibraryModel.AssetKind.classify(file) {
-            case .image: images.append(file)
+            case .image:
+                images.append(ImageFile(url: file, key: "asset|\(file.path)|\(FileStamp.of(file.path))"))
             case .video: videos.append(file)
             case .audio: audio.append(file)
             default: break

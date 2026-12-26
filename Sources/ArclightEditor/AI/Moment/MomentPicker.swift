@@ -90,7 +90,7 @@ struct MomentPicker: View {
             HStack {
                 Text("\(keys.count) selected").foregroundStyle(UI.label2)
                 Spacer()
-                Button("Clear all") { session.choosing = [] }.buttonStyle(.plain)
+                Button("Clear all") { session.choosing = [] }.buttonStyle(.plain).cursor(.pointingHand)
                     .disabled(keys.isEmpty).foregroundStyle(UI.focus)
             }.font(UI.small)
             Hairline()
@@ -102,7 +102,7 @@ struct MomentPicker: View {
                     }
                     ForEach(targets, id: \.key) { item in
                         HStack(spacing: 8) {
-                            Toggle(
+                            ThemedCheckbox(
                                 isOn: Binding(
                                     get: { session.choosing?.contains(item.key) == true },
                                     set: { enabled in
@@ -121,14 +121,14 @@ struct MomentPicker: View {
                                             .help(copy)
                                     }
                                 }
-                            }.toggleStyle(.checkbox)
-                                .disabled(keys.count >= 64 && !keys.contains(item.key))
+                            }
+                            .disabled(keys.count >= 64 && !keys.contains(item.key))
                             Spacer(minLength: 0)
                             Button {
                                 doc.locateMomentTarget(item)
                             } label: {
                                 Text(TransportBar.timecode(item.cue)).font(UI.monoSmall).foregroundStyle(UI.focus)
-                            }.buttonStyle(.plain).help("Go just before \(item.name)")
+                            }.buttonStyle(.plain).cursor(.pointingHand).help("Go just before \(item.name)")
                         }.frame(minHeight: 24)
                     }
                     if !scope.protected.isEmpty && query.isEmpty {

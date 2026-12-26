@@ -57,12 +57,12 @@ struct MomentReview: View {
                 Button("Retry audition") { doc.prepareSoundComparison() }.buttonStyle(PillButtonStyle())
             } else if audio, let match = monitor.match {
                 if match.status.isMatched {
-                    Toggle(
+                    ThemedCheckbox(
                         "Match loudness",
                         isOn: Binding(
                             get: { !monitor.originalLevels }, set: { monitor.originalLevels = !$0 })
                     )
-                    .toggleStyle(.checkbox).font(UI.small).foregroundStyle(UI.label2)
+                    .font(UI.small).foregroundStyle(UI.label2)
                     .help("Monitor only. Leave off to judge level changes.")
                 }
                 Text(monitor.originalLevels ? "Original levels" : match.status.label)

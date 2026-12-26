@@ -118,6 +118,7 @@ import QuartzCore
     var redoStack: [HistoryEntry<Scene>] = []
     var themeHistories: [ThemeScope: ThemeHistory] = [:]
     var libraryVersion = 0
+    var browserAssets: BrowserAssets?
     var assetImportCount = 0
     @ObservationIgnored var inGesture = false
     var saveFailure: String?

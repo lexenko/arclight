@@ -111,14 +111,18 @@ struct SoundClipMixRow: View {
                     .accessibilityLabel("Center pan").help("Center pan")
                 }
             }.frame(width: 50, alignment: .leading)
-            Slider(
+            ThemedSlider(
                 value: Binding(
                     get: { min(range.upperBound, max(range.lowerBound, value)) },
                     set: { v in
-                        let snapped = min(range.upperBound, parameter.snapped(v, fps: doc.fps))
-                        if dragging { draft = snapped } else { commit(snapped) }
+                        if dragging {
+                            draft = min(range.upperBound, parameter.snapped(v, fps: doc.fps))
+                        } else {
+                            // Fine keyboard steps must be able to leave the pan detent.
+                            commit(v)
+                        }
                     }),
-                in: range,
+                in: range, step: parameter.isFade ? 1 / doc.fps : 1,
                 onEditingChanged: { active in
                     dragging = active
                     if !active, let draft {
@@ -127,7 +131,6 @@ struct SoundClipMixRow: View {
                     }
                 }
             )
-            .controlSize(.small)
             .accessibilityLabel(parameter.title)
             .accessibilityValue(label)
             TextCommitField(text: fmt(value), mono: true) { input in

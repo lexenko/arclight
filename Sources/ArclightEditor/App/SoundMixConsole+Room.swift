@@ -28,26 +28,22 @@ struct SharedRoomControls: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                SmallCapsLabel("Shared room")
+                Text("Preset").font(UI.small).foregroundStyle(UI.label2)
                 Spacer()
-                Picker(
-                    "Shared room",
-                    selection: Binding(get: { doc.scene.room?.preset }, set: { doc.setSharedRoom($0) })
-                ) {
-                    Text("Off").tag(RoomSpace.Preset?.none)
-                    ForEach(RoomSpace.Preset.allCases, id: \.self) { preset in
-                        Text(preset.rawValue.capitalized).tag(Optional(preset))
-                    }
-                }
-                .labelsHidden().pickerStyle(.menu).controlSize(.regular)
-                .fixedSize()
+                ThemedPicker(
+                    label: "Shared room preset",
+                    selection: Binding(get: { doc.scene.room?.preset }, set: { doc.setSharedRoom($0) }),
+                    options: [nil] + RoomSpace.Preset.allCases.map(Optional.some),
+                    stretch: true
+                ) { $0?.rawValue.capitalized ?? "Off" }
+                .frame(width: 138)
             }
             .help("Give clips the same natural echo. Adjust each clip’s contribution in Clip controls.")
             if let room = doc.scene.room {
                 let amount = (draft ?? room.effectiveMix).formatted(.percent.precision(.fractionLength(0)))
                 HStack(spacing: 6) {
                     Text("Amount").font(UI.small).foregroundStyle(UI.dim)
-                    Slider(
+                    ThemedSlider(
                         value: Binding(
                             get: { draft ?? room.effectiveMix },
                             set: { value in
@@ -55,7 +51,7 @@ struct SharedRoomControls: View {
                                 if draft != nil { draft = snapped } else { doc.setSharedRoomAmount(snapped) }
                             }
                         ),
-                        in: 0...1,
+                        in: 0...1, step: 0.01,
                         onEditingChanged: { editing in
                             // Render the mix once per drag, while keeping keyboard adjustments immediate.
                             if editing {
@@ -66,7 +62,6 @@ struct SharedRoomControls: View {
                             }
                         }
                     )
-                    .controlSize(.small)
                     .accessibilityLabel("Shared room amount")
                     .accessibilityValue(amount)
                     Text(amount)

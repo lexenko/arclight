@@ -1,18 +1,17 @@
 import SwiftUI
 
-/// Only replace the page inside a stable slot. An animation on the whole
-/// editor also interpolates the playhead, the Metal view and scroll positions.
+/// Change pages in one frame. Fading both copies of a sidebar or timeline
+/// together shows overlapping text, including live updates to the old page.
+/// Only the selection indicator moves.
 struct TabPage<Selection: Hashable, Content: View>: View {
     let selection: Selection
     @ViewBuilder let content: Content
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            content.id(selection).transition(Motion.tabPage)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .clipped()
-        .animation(Motion.tabs, value: selection)
+        content.id(selection)
+            .transition(.identity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .clipped()
     }
 }
 
@@ -90,7 +89,6 @@ extension View {
             }.allowsHitTesting(false).accessibilityHidden(true)
         }
         .transformPreference(TabBounds.self) { $0 = nil }
-        .animation(Motion.tabs, value: selection)
     }
 }
 

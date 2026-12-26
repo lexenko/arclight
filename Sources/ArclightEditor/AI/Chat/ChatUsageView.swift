@@ -110,7 +110,7 @@ private struct ChatUsagePopover: View {
                     if let compacted = turn.codexCompacted {
                         row("Compaction", compacted ? "Confirmed" : "None reported")
                     }
-                    Toggle("Ask Codex to compact at 80%", isOn: $early).font(UI.small)
+                    ThemedCheckbox("Ask Codex to compact at 80%", isOn: $early).font(UI.small)
                     Text(
                         early
                             ? "For Arclight chats, starting next turn with a measured window. Codex may summarize older details."

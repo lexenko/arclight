@@ -3,29 +3,32 @@ import SwiftUI
 
 struct ProjectDirectionButton: View {
     let doc: EditorDocument
+    private enum Page { case choices, sound, visual }
     @State private var shown = false
-    @State private var audio = false
+    @State private var page = Page.choices
 
     var body: some View {
-        Menu {
-            if !doc.isThumbnail {
-                Button("Sound direction…") {
-                    audio = true; shown = true
-                }
-            }
-            Button("Visual style…") {
-                audio = false; shown = true
-            }
+        HeaderChip(raised: true, active: shown) {
+            page = doc.isThumbnail ? .visual : .choices
+            shown.toggle()
         } label: {
-            Label("Direction", systemImage: "slider.horizontal.3")
-        }.menuStyle(.borderlessButton).fixedSize().help("Project sound and visual preferences")
-            .fastPopover(isPresented: $shown, edge: .bottom, align: .trailing) {
-                if audio {
-                    SoundDirectionEditor(doc: doc) { shown = false }
-                } else {
-                    VisualStyleEditor(doc: doc) { shown = false }
-                }
+            Label("Direction", systemImage: "slider.horizontal.3").font(UI.small)
+        }
+        .fixedSize()
+        .help("Project sound and visual preferences")
+        .fastPopover(isPresented: $shown, edge: .bottom, align: .trailing) {
+            switch page {
+            case .choices:
+                VStack(spacing: 1) {
+                    PopoverMenuRow(title: "Sound direction", symbol: "waveform", hasSubmenu: true) { page = .sound }
+                    PopoverMenuRow(title: "Visual style", symbol: "paintpalette", hasSubmenu: true) { page = .visual }
+                }.padding(6).frame(width: 198)
+            case .sound:
+                SoundDirectionEditor(doc: doc) { shown = false }
+            case .visual:
+                VisualStyleEditor(doc: doc) { shown = false }
             }
+        }
     }
 }
 
@@ -88,12 +91,10 @@ struct SoundDirectionEditor: View {
                 HStack {
                     Text(name).font(UI.small.weight(.medium)).foregroundStyle(UI.label2)
                     Spacer(minLength: 4)
-                    Picker(name, selection: binding) {
-                        Text("Auto").tag(T?.none)
-                        ForEach(options, id: \.self) { item in
-                            Text(item.rawValue.capitalized).tag(Optional(item))
-                        }
-                    }.labelsHidden().fixedSize().controlSize(.small)
+                    ThemedPicker(
+                        label: name, selection: binding, options: [nil] + options.map(Optional.some), stretch: true
+                    ) { $0?.rawValue.capitalized ?? "Auto" }
+                    .frame(width: 126)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 4) {

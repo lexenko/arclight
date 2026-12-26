@@ -89,7 +89,6 @@ struct AIPanelContent: View {
                         ChatView(doc: doc, chat: doc.chat).id(doc.chat.id)
                             .environment(\.chatVisible, tab == "chat")
                             .opacity(tab == "chat" ? 1 : 0)
-                            .offset(y: tab == "chat" || Motion.reduce ? 0 : 6)
                             .allowsHitTesting(tab == "chat")
                             .accessibilityHidden(tab != "chat")
                     }
@@ -103,11 +102,10 @@ struct AIPanelContent: View {
                                 Spacer(minLength: 0)
                             }
                         }
-                        .transition(Motion.tabPage)
+                        .transition(.identity)
                     }
                 }
                 .clipped()
-                .animation(Motion.tabs, value: tab)
             }
         }
         .frame(maxHeight: collapsed ? AIPanelLayout.headerHeight : .infinity, alignment: .top)

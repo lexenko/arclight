@@ -54,43 +54,6 @@ struct ScrubLabel: View {
     }
 }
 
-struct ThinSlider: View {
-    let value: Double
-    let range: ClosedRange<Double>
-    let step: Double
-    let onChange: (Double, ScrubLabel.Phase) -> Void
-    @State private var dragging = false
-
-    var body: some View {
-        GeometryReader { g in
-            let w = max(1, g.size.width)
-            let u = CGFloat(
-                (min(max(value, range.lowerBound), range.upperBound) - range.lowerBound)
-                    / max(range.upperBound - range.lowerBound, 1e-9))
-            ZStack(alignment: .leading) {
-                Capsule().fill(UI.fieldBorder).frame(height: 2)
-                Capsule().fill(UI.label2).frame(width: u * w, height: 2)
-                Circle().fill(UI.text).overlay(Circle().stroke(UI.panel, lineWidth: 1)).frame(width: 10, height: 10)
-                    .offset(x: u * w - 5)
-            }
-            .frame(maxHeight: .infinity)
-            .hitArea()
-            .gesture(
-                DragGesture(minimumDistance: 0).onChanged { d in
-                    if !dragging { endEditing(); dragging = true; onChange(value, .began) }
-                    let f = min(max(d.location.x / w, 0), 1)
-                    var v = range.lowerBound + Double(f) * (range.upperBound - range.lowerBound)
-                    v = (v / step).rounded() * step
-                    onChange(rounded(v, places: 4), .changed)
-                }.onEnded { _ in
-                    dragging = false; onChange(value, .ended)
-                })
-        }
-        .frame(height: 26)
-        .cursor(.pointingHand)
-    }
-}
-
 struct VectorFields: View {
     let labels: [String]
     let values: [Double]

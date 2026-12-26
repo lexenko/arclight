@@ -2,7 +2,7 @@
 
 Open **Chat** in the top bar or press **⌥⌘A**. Enable built-in chat under **Settings → Chat & AI** if needed.
 Click a suggestion to start a draft. Use **+** to attach files or the current frame and to choose image or 3D models.
-The sliders beside Send open **Chat options**.
+Choose **Options** beside **Send** to set how often the agent pauses and to review permissions.
 
 Chat follows new replies while you’re at the bottom. Scroll up to read earlier messages without losing your place.
 Scroll back to the bottom or click the down arrow (**⌘↓**) to follow replies again.
@@ -58,12 +58,12 @@ Outside agents get the same steps from `guide("direction")`.
 ### Let the agent direct a first cut
 
 New chats default to **Make it for me** unless you selected creative approvals in **Settings → Chat & AI → New chats**.
-**Step by step** uses those approvals, or all four stages when none are selected. Switch modes with the sliders beside Send. A conversation that already has messages keeps its existing workflow. The agent
+**Step by step** uses those approvals, or all four stages when none are selected. Switch modes under **Options** beside **Send**. A conversation that already has messages keeps its existing workflow. The agent
 can still ask for essential missing information. In a new Codex chat, you can allow imports of images
-generated in that chat for the first reply. **Audio review** starts off. In **Chat options**, select **First reply only**
-to allow up to ten excerpts from one scene during the first reply.
+generated in that chat for the first reply. **Audio review** starts off. Choose **Options → Audio review → First reply only**
+to allow up to ten excerpts from one scene during the first reply. Each clip can be up to 15 seconds long.
 
-For longer Codex sessions, choose **Allow for this chat** under **Audio review**, or
+For longer Codex sessions, choose **Options → Audio review → Allow for this chat**, or
 **Allow audio for this chat** on the permission card. Codex can then receive repeated excerpts of
 up to 15 seconds each from any scene or draft in this project across replies. Audio becomes part
 of the conversation. **Revoke** stops new requests from using this permission. Stopping the run or

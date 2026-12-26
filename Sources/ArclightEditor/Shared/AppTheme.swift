@@ -139,12 +139,18 @@ enum AppTheme: String, CaseIterable, Identifiable {
     }
 }
 
-private struct ThemedRoot: ViewModifier {
-    func body(content: Content) -> some View {
-        content.preferredColorScheme(UI.scheme).tint(UI.accent).defaultAppStorage(Pref.store)
+/// Every AppHostingView installs the same theme, including new windows
+/// whose callers haven't selected a button or field style explicitly.
+struct ThemedRoot<Content: View>: View {
+    let content: Content
+    var body: some View {
+        content
+            .buttonStyle(PillButtonStyle(compact: true))
+            .textFieldStyle(.plain)
+            .preferredColorScheme(UI.scheme).tint(UI.accent).defaultAppStorage(Pref.store)
     }
 }
 
 extension View {
-    func themedRoot() -> some View { modifier(ThemedRoot()) }
+    func themedRoot() -> ThemedRoot<Self> { ThemedRoot(content: self) }
 }

@@ -165,7 +165,7 @@ struct FeedThumbnail: View {
                 } label: {
                     Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(UI.dim)
                 }
-                .buttonStyle(.plain).help("Hide the feed-size preview")
+                .buttonStyle(.plain).cursor(.pointingHand).help("Hide the feed-size preview")
             }
             HStack(alignment: .top, spacing: 8) {
                 tile(width: 246, dark: true)

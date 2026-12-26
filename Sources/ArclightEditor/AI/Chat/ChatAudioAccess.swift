@@ -53,69 +53,101 @@ struct ChatOptions: View {
     @Bindable var chat: ChatController
     let dismiss: () -> Void
 
+    @State private var audioDetails = false
+
+    private var canReviewAudio: Bool {
+        chat.kind == .codex && (!chat.running || chat.listeningAccess != nil)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("New scenes").font(UI.font.weight(.semibold)).foregroundStyle(UI.text)
-            AnimatedTabs(options: [true, false], selection: $chat.firstCut, fill: true) {
-                $0 ? "Make it for me" : "Step by step"
-            }
-            Text(
-                chat.firstCut
-                    ? "Arclight makes creative decisions and builds a playable cut. Some actions still need permission."
-                    : "Review creative decisions as you go."
-            )
-            .fixedSize(horizontal: false, vertical: true)
-            if !chat.firstCut {
-                Button("Choose when to pause…") {
-                    dismiss(); ChatSettingsLink.open(.direction)
+        VStack(alignment: .leading, spacing: 4) {
+            if audioDetails && canReviewAudio {
+                audioReview
+            } else {
+                SmallCapsLabel("New scenes").padding(.horizontal, 7).padding(.vertical, 4)
+                OptionRow(
+                    title: "Make it for me", detail: "Build a first draft for you to review.",
+                    on: chat.firstCut
+                ) {
+                    if !chat.firstCut { chat.firstCut = true }
                 }
-                .buttonStyle(.plain).cursor(.pointingHand).foregroundStyle(UI.focus)
-            }
-            if chat.canPrepareFirstReply {
-                ThemedCheckbox(
-                    "Import images generated in the first reply", isOn: $chat.firstCutPermissions.generatedImages)
-            }
-            if chat.kind == .codex, !chat.running || chat.listeningAccess != nil {
-                Hairline()
-                HStack {
-                    Text("Audio review").font(UI.font.weight(.semibold)).foregroundStyle(UI.text)
-                    Spacer()
-                    Text(accessLabel).foregroundStyle(chat.listeningAccess == nil ? UI.dim : UI.ai)
+                OptionRow(
+                    title: "Step by step", detail: "Pause for your creative decisions.", on: !chat.firstCut
+                ) {
+                    if chat.firstCut { chat.firstCut = false }
                 }
-                if chat.listeningAccess != .reply {
-                    Text(
-                        "For this chat, Codex can hear up to 15s per clip from any scene or draft across replies. Clips stay in the chat. Access ends on revoke, stop or disconnect."
-                    )
-                    .fixedSize(horizontal: false, vertical: true)
+                if !chat.firstCut {
+                    Button("Choose when to pause…") {
+                        dismiss()
+                        ChatSettingsLink.open(.direction)
+                    }
+                    .buttonStyle(.plain).cursor(.pointingHand).foregroundStyle(UI.focus)
+                    .padding(.leading, 26).frame(height: 24)
                 }
-                if chat.listeningAccess == .reply || (chat.listeningAccess == nil && chat.canPrepareFirstReply) {
-                    Text(
-                        "One reply allows up to \(ChatController.listeningLimit) clips of up to 15s each from one scene."
-                    )
-                    .fixedSize(horizontal: false, vertical: true)
+                if canReviewAudio || chat.canPrepareFirstReply {
+                    PopoverMenuDivider()
                 }
-                if chat.listeningAccess != nil {
-                    Button("Revoke audio access") { chat.revokeChatAudio() }
-                        .buttonStyle(PillButtonStyle(compact: true))
-                } else {
-                    HStack(spacing: 6) {
-                        if chat.canPrepareFirstReply {
-                            Button("First reply only") {
-                                chat.firstCutPermissions.audioReview = true
-                                dismiss()
-                            }
-                        }
-                        Button("Allow for this chat") {
-                            chat.firstCutPermissions.audioReview = false
-                            chat.preparedAudio = .current(.codex)
-                            dismiss()
-                        }
-                    }.buttonStyle(PillButtonStyle(compact: true))
+                if canReviewAudio {
+                    PopoverMenuRow(
+                        title: "Audio review", symbol: "waveform", trailing: accessLabel, hasSubmenu: true
+                    ) { audioDetails = true }
+                    .accessibilityValue(accessLabel)
+                }
+                if chat.canPrepareFirstReply {
+                    ThemedCheckbox(
+                        "Import images generated in the first reply", isOn: $chat.firstCutPermissions.generatedImages
+                    ).padding(.horizontal, 8).padding(.vertical, 6)
                 }
             }
         }
         .font(UI.small).foregroundStyle(UI.label2)
-        .popoverChrome(width: 316)
+        .padding(9).frame(width: 306)
+    }
+
+    @ViewBuilder private var audioReview: some View {
+        PopoverMenuRow(title: "Audio review", symbol: "chevron.left") { audioDetails = false }
+            .accessibilityLabel("Back to Chat options")
+        PopoverMenuDivider()
+        VStack(alignment: .leading, spacing: 15) {
+            Text(
+                chat.listeningAccess == nil
+                    ? "Codex asks before listening. Clips stay in this chat."
+                    : "Clips shared with Codex stay in this chat."
+            ).foregroundStyle(UI.text)
+            if chat.listeningAccess == .reply || (chat.listeningAccess == nil && chat.canPrepareFirstReply) {
+                VStack(alignment: .leading, spacing: 5) {
+                    if chat.listeningAccess == nil {
+                        Button("First reply only") {
+                            chat.firstCutPermissions.audioReview = true
+                            dismiss()
+                        }.buttonStyle(PillButtonStyle(compact: true))
+                    }
+                    Text("Up to \(ChatController.listeningLimit) clips from one scene, each up to 15 seconds.")
+                }
+            }
+            if chat.listeningAccess != .reply {
+                VStack(alignment: .leading, spacing: 5) {
+                    if chat.listeningAccess == nil {
+                        Button("Allow for this chat") {
+                            chat.firstCutPermissions.audioReview = false
+                            chat.preparedAudio = .current(.codex)
+                            dismiss()
+                        }.buttonStyle(PillButtonStyle(compact: true))
+                    }
+                    Text(
+                        "Up to 15 seconds per clip from any scene or draft across replies. Revoke, stop or disconnect to end access."
+                    )
+                }
+            }
+            if chat.listeningAccess != nil {
+                Button("Revoke audio access") {
+                    chat.revokeChatAudio()
+                    audioDetails = false
+                }.buttonStyle(PillButtonStyle(compact: true))
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(7)
     }
 
     private var accessLabel: String {

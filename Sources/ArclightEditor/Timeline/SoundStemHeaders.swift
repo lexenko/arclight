@@ -180,7 +180,7 @@ struct SoundStemHeaderRow: View {
                     StudioStemButton(doc: doc, role: role, control: .mute)
                     StudioStemButton(doc: doc, role: role, control: .solo)
                 }
-                Slider(
+                ThemedSlider(
                     value: Binding(
                         get: { draftDB ?? SoundStemStyle.dB(fromLinear: mix.effectiveGain) },
                         set: { v in
@@ -192,7 +192,7 @@ struct SoundStemHeaderRow: View {
                             }
                         }
                     ),
-                    in: -60...12,
+                    in: -60...12, tint: tint,
                     onEditingChanged: { editing in
                         if editing {
                             draftDB = SoundStemStyle.dB(fromLinear: mix.effectiveGain)

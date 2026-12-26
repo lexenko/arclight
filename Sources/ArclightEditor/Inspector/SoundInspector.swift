@@ -200,35 +200,23 @@ struct SoundInspector: View {
 
     private func instrumentMenu(_ key: SoundClipKey, part: PhraseTimeline) -> some View {
         let phrase = part.phrase
-        let name = phrase.voice ?? phrase.sample ?? "Sound"
-        return Menu {
-            ForEach(phrase.voiceFamilies, id: \.title) { family in
-                Menu(family.title) {
-                    ForEach(family.names, id: \.self) { voice in
-                        Button {
-                            guard let p = doc.soundStemLayout().placement(for: key), p.ref.phrase == phrase else {
-                                doc.flash("This part changed. Select it again.")
-                                return
-                            }
-                            doc.editEvent(.voice(voice), in: p)
-                        } label: {
-                            if phrase.voice == voice { Label(voice, systemImage: "checkmark") } else { Text(voice) }
-                        }.disabled(voice == phrase.voice || !phrase.supportsVoice(voice))
-                    }
-                }
+        let name = phrase.voice.map(StudioLibraryCatalog.voiceName) ?? phrase.sample ?? "Sound"
+        return InstrumentPicker(name: name, phrase: phrase) { voice in
+            guard let p = doc.soundStemLayout().placement(for: key), p.ref.phrase == phrase else {
+                doc.flash("This part changed. Select it again.")
+                return
             }
-        } label: {
-            Text(name).font(UI.small).lineLimit(1).truncationMode(.middle)
-        }.menuStyle(.borderlessButton).fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: 130, alignment: .trailing)
-            .disabled(doc.soundStudio.printing != nil)
-            .accessibilityLabel("Change instrument, \(name)")
-            .help("Change the sound of this whole part. Notes, timing and clip effects stay in place. Undo with ⌘Z.")
+            doc.editEvent(.voice(voice), in: p)
+        }
+        .frame(maxWidth: 130, alignment: .trailing)
+        .disabled(doc.soundStudio.printing != nil)
+        .accessibilityLabel("Change instrument, \(name)")
+        .help("Change the sound of this whole part. Notes, timing and clip effects stay in place. Undo with ⌘Z.")
     }
 
     private func roleMenu(_ key: SoundClipKey, ref: AudioRef, role: SoundStemRole) -> some View {
         let assigned = SoundStemRole.isKnown(ref.role)
-        return TimelineMenu(title: assigned ? role.title : "\(role.title) · Auto") { dismiss in
+        return ThemedMenu(title: assigned ? role.title : "\(role.title) · Auto") { dismiss in
             ForEach(SoundStemRole.ordered, id: \.self) { option in
                 PopoverMenuRow(title: option.title, symbol: SoundStemStyle.symbol(for: option), checked: option == role)
                 {
@@ -253,7 +241,7 @@ struct SoundInspector: View {
                     .truncationMode(.middle).help("\(name)\n\(ref.src)")
                 Spacer(minLength: 0)
                 roleMenu(key, ref: ref, role: role).fixedSize()
-                TimelineMenu(title: "Clip actions", symbol: "ellipsis", align: .trailing) { dismiss in
+                ThemedMenu(title: "Clip actions", symbol: "ellipsis", align: .trailing) { dismiss in
                     if let clip = info?.0, clip.audibleEnd > clip.audibleStart {
                         PopoverMenuRow(title: "Loop for playback", symbol: "repeat") {
                             dismiss()
@@ -315,6 +303,72 @@ struct SoundInspector: View {
             }
             IconButton(symbol: "trash", help: "Remove (⌫)") { doc.deleteSelection() }
             IconButton(symbol: "xmark", help: "Back to the scene") { doc.selectedSound = nil }
+        }
+    }
+}
+
+private struct InstrumentPicker: View {
+    let name: String
+    let phrase: SoundPhrase
+    let choose: (String) -> Void
+    @State private var open = false
+    @State private var group: SoundPhrase.VoiceFamily?
+
+    private func voiceOrder(_ a: String, _ b: String) -> Bool {
+        StudioLibraryCatalog.voiceName(a).localizedStandardCompare(StudioLibraryCatalog.voiceName(b))
+            == .orderedAscending
+    }
+
+    var body: some View {
+        FieldButton(
+            spacing: 5, height: 24,
+            action: {
+                group = nil
+                open.toggle()
+            }
+        ) {
+            Text(name).font(UI.small).foregroundStyle(UI.text).lineLimit(1).truncationMode(.middle)
+        }
+        .fastPopover(isPresented: $open, align: .trailing) {
+            VStack(alignment: .leading, spacing: 1) {
+                if let group {
+                    PopoverMenuRow(title: group.title, symbol: "chevron.left") { self.group = nil }
+                    PopoverMenuDivider()
+                    // Keep Back above the scroll view, including for the full Foley catalog.
+                    ScrollViewReader { reader in
+                        ScrollView {
+                            LazyVStack(spacing: 1) {
+                                ForEach(group.names.sorted(by: voiceOrder), id: \.self) { voice in
+                                    let supported = phrase.supportsVoice(voice)
+                                    PopoverMenuRow(
+                                        title: StudioLibraryCatalog.voiceName(voice), checked: phrase.voice == voice,
+                                        disabled: !supported
+                                    ) {
+                                        open = false
+                                        if voice != phrase.voice { choose(voice) }
+                                    }
+                                    .help(supported ? voice : "\(voice) is outside this part’s pitch range")
+                                    .id(voice)
+                                }
+                            }
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .frame(height: min(13, CGFloat(group.names.count)) * 26)
+                        .onAppear {
+                            if let voice = phrase.voice, group.names.contains(voice) {
+                                reader.scrollTo(voice, anchor: .center)
+                            }
+                        }
+                    }
+                } else {
+                    ForEach(phrase.voiceFamilies, id: \.title) { family in
+                        PopoverMenuRow(
+                            title: family.title, checked: phrase.voice.map(family.names.contains) == true,
+                            hasSubmenu: true
+                        ) { group = family }
+                    }
+                }
+            }.padding(6).frame(width: 238)
         }
     }
 }
@@ -448,15 +502,14 @@ struct SoundToneControl: View {
 
             HStack(spacing: 8) {
                 Text("Warm").font(UI.small).foregroundStyle(UI.dim)
-                Slider(
+                ThemedSlider(
                     value: Binding(
                         get: { effectiveAmount },
                         set: { v in
-                            let snapped = abs(v) < 0.04 ? 0 : v
                             if editing {
-                                draftAmount = snapped
+                                draftAmount = abs(v) < 0.04 ? 0 : v
                             } else {
-                                doc.editSoundClip(key) { SoundClipMacros.applyTone(snapped, to: &$0) }
+                                doc.editSoundClip(key) { SoundClipMacros.applyTone(v, to: &$0) }
                             }
                         }
                     ),

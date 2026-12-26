@@ -17,7 +17,7 @@ struct ReleaseGuide: View {
         ),
         (
             "bubble.left.and.bubble.right", "Chat", "Working with AI is optional",
-            "Open Chat with ⌥⌘A. Click a suggestion to start a draft. The sliders beside Send open Chat options. To connect another app, choose Activity → Connect an agent."
+            "Open Chat with ⌥⌘A. Click a suggestion to start a draft. Choose Options beside Send to set when the agent pauses. To connect another app, choose Activity → Connect an agent."
         ),
         (
             "paintpalette", "Style", "Give your project a look",

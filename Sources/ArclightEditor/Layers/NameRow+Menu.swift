@@ -66,14 +66,14 @@ struct LayerRowActions: View {
                 } label: {
                     Circle().fill(LayerLabel.color(name) ?? UI.dim).frame(width: 16, height: 16)
                         .overlay { if LayerLabel.name(node) == name { Circle().strokeBorder(UI.text, lineWidth: 2) } }
-                }.buttonStyle(.plain).help(name.capitalized).accessibilityLabel("Label \(name)")
+                }.buttonStyle(.plain).cursor(.pointingHand).help(name.capitalized).accessibilityLabel("Label \(name)")
             }
             Button {
                 dismiss(); doc.setLabel(ids, nil)
             } label: {
                 Image(systemName: "circle.slash").foregroundStyle(UI.dim)
             }
-            .buttonStyle(.plain).help("Clear label").accessibilityLabel("Clear label")
+            .buttonStyle(.plain).cursor(.pointingHand).help("Clear label").accessibilityLabel("Clear label")
         }.padding(8)
         PopoverMenuDivider()
         PopoverMenuRow(title: "Clear Keyframes", symbol: "diamond", destructive: true) {

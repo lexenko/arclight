@@ -70,22 +70,23 @@ struct ChatInput: View {
             .frame(height: height)
             .overlay(alignment: .topLeading) {
                 if chat.draft.isEmpty {
-                    Text(placeholder).font(UI.font).foregroundStyle(UI.dim)
+                    Text(placeholder).font(.system(size: ChatTextView.fontSize)).foregroundStyle(UI.dim)
                         .padding(.leading, ChatTextView.inset.width + 5).padding(.top, ChatTextView.inset.height)
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
             composerToolbar
         }
-        .padding(.top, 3)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(UI.field))
+        .padding(.top, 2)
+        .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(UI.raised))
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(focused ? UI.ai : UI.fieldBorder, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                .strokeBorder(focused ? UI.focus.opacity(0.55) : UI.border, lineWidth: 1)
                 .animation(Motion.animation(UI.fade), value: focused)
         )
-        .shadow(color: .black.opacity(UI.isDark ? 0.16 : 0.05), radius: 4, y: 2)
     }
+
+    private var showsQueue: Bool { chat.running && chat.canSend && canCompose }
 
     private var composerToolbar: some View {
         HStack(spacing: 3) {
@@ -120,17 +121,24 @@ struct ChatInput: View {
                     }.padding(6).frame(width: 232)
                 }
             }
-            ChatBrainMenu().layoutPriority(1)
-            Spacer(minLength: 2)
-            IconButton(symbol: "slider.horizontal.3", help: optionsHelp, active: options) { options.toggle() }
-                .accessibilityLabel("Chat options")
-                .accessibilityValue(optionsHelp)
-                .fastPopover(isPresented: $options, edge: .top, align: .trailing) {
-                    ChatOptions(chat: chat) { options = false }
+            ChatBrainMenu()
+            HeaderChip(active: options, action: { options.toggle() }) {
+                HStack(spacing: 5) {
+                    if !showsQueue {
+                        Image(systemName: "slider.horizontal.3").font(.system(size: 11, weight: .medium))
+                    }
+                    Text("Options").font(UI.small)
                 }
+            }
+            .fixedSize().help(optionsHelp)
+            .accessibilityLabel("Chat options")
+            .accessibilityValue(optionsHelp)
+            .fastPopover(isPresented: $options, edge: .top, align: .trailing) {
+                ChatOptions(chat: chat) { options = false }
+            }
             actionButton.fixedSize().layoutPriority(3)
         }
-        .padding(.horizontal, 7).padding(.bottom, 7)
+        .padding(.horizontal, 8).padding(.top, 2).padding(.bottom, 8)
     }
 
     private var optionsHelp: String {
@@ -141,7 +149,7 @@ struct ChatInput: View {
     @ViewBuilder
     private var actionButton: some View {
         if chat.running {
-            if chat.canSend && canCompose {
+            if showsQueue {
                 IconButton(
                     symbol: "text.line.last.and.arrowtriangle.forward",
                     help: "Queue: sent when the AI finishes (Return)", active: true
@@ -173,10 +181,11 @@ struct ChatInput: View {
                 Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold))
                     .foregroundStyle(chat.canSend && canCompose ? UI.onAccent : UI.faint)
                     .frame(width: 28, height: 28)
-                    .background(Circle().fill(chat.canSend && canCompose ? UI.accent : UI.raised))
+                    .background(Circle().fill(chat.canSend && canCompose ? UI.accent : UI.label2.opacity(0.09)))
                     .contentShape(Circle())
             }
-            .buttonStyle(.plain).cursor(.pointingHand).disabled(!chat.canSend || !canCompose).help("Send (Return)")
+            .buttonStyle(.plain).cursor(chat.canSend && canCompose ? .pointingHand : .arrow)
+            .disabled(!chat.canSend || !canCompose).help("Send (Return)")
             .accessibilityLabel("Send message")
         }
     }

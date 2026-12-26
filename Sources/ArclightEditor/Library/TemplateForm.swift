@@ -66,7 +66,14 @@ private struct ParamField: View {
             FieldBox { TextField("0", text: $text) }
         case "color":
             HStack(spacing: 6) {
-                ColorPicker("", selection: colorBinding, supportsOpacity: true).labelsHidden().frame(width: 34)
+                Button {
+                    ColorPanelBridge.shared.open(color: swatchColor) { text = $0.hex }
+                } label: {
+                    ColorSwatch(color: swatchColor)
+                }
+                .buttonStyle(.plain).cursor(.pointingHand)
+                .accessibilityLabel("Choose color").accessibilityValue(text)
+                .help("Choose color")
                 FieldBox { TextField("#FFFFFF or $token", text: $text) }
             }
         case "symbol":
@@ -96,12 +103,8 @@ private struct ParamField: View {
         }
     }
 
-    private var colorBinding: Binding<Color> {
-        Binding(
-            get: {
-                let v: JSONValue =
-                    text.hasPrefix("$") ? (theme[String(text.dropFirst())] ?? .string(text)) : .string(text)
-                return Color(arclight: v) ?? .white
-            }, set: { text = $0.hex })
+    private var swatchColor: Color {
+        let value: JSONValue = text.hasPrefix("$") ? (theme[String(text.dropFirst())] ?? .string(text)) : .string(text)
+        return Color(arclight: value) ?? .white
     }
 }

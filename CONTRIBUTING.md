@@ -38,7 +38,7 @@ python3 Scripts/check-repo.py
 swift format lint --strict --parallel -r Sources Tests Scripts Prompts Package.swift
 ```
 
-The first check catches merge markers, native segmented controls in the editor, malformed JSON, missing
+The first check catches merge markers, unwanted system controls in the editor, malformed JSON, missing
 example scenes or media, and missing sound recordings. The second checks Swift formatting.
 
 ### Local Mac checks
@@ -189,8 +189,14 @@ something else seems to work:
   flicker and moves click targets.
 - **Re-check state after every async hop** (`DispatchQueue.main.asyncAfter`, a background render returning): the
   document, queue or selection may have changed. Removing from an emptied queue crashed the history thumbnails.
-- **Borderless `Menu`s are for real menus only.** Their clickable band is about 6 points tall whatever the label
-  frame, so don't use them as buttons.
+- **Use the shared editor controls.** Use `ThemedPicker` for a value, `ThemedMenu` for actions,
+  `ThemedCheckbox` or `ThemedSwitch` for a toggle and `ThemedSlider` for a range. Label controls for
+  VoiceOver. Create windows through `AppWindows` so buttons and fields inherit the theme. Keep
+  hover feedback on the full hit area. `Scripts/check-repo.py` checks new Swift files
+  too. Native controls in `.accessibilityRepresentation` and submenus in `.contextMenu` are intentional.
+- **Animate the selection indicator only.** Use `TabPage` to replace the content in one frame. Check the
+  intermediate frames when switching between text-heavy pages or workspaces. A settled screenshot
+  can miss overlapping labels and a flash of empty results.
 
 ### Debugging UI bugs
 

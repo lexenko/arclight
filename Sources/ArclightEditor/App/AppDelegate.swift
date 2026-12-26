@@ -103,7 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 open: { [weak self] in self?.openDocument(nil) },
                 new: { [weak self] in self?.newDocument(nil) },
                 openURL: { [weak self] u in self?.open(u) }
-            ).themedRoot())
+            ))
     }
 
     func goHome(from wc: EditorWindowController) {
@@ -127,8 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 cancel: { [weak self] in
                     self?.newProjectWindow?.close(); self?.newProjectWindow = nil
                 }
-            )
-            .themedRoot())
+            ))
         newProjectWindow = w
         newProjectCloseObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.willCloseNotification, object: w, queue: nil
@@ -150,14 +149,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow?.close()
         settingsWindow = AppWindows.open(
             width: 640, height: 560, title: doc.map { "Settings — \($0.project.name)" } ?? "Settings",
-            background: .panel, content: SettingsView(doc: doc, initialTab: tab, detail: detail).themedRoot())
+            background: .panel, content: SettingsView(doc: doc, initialTab: tab, detail: detail))
     }
 
     @objc func showInstallHelp(_ sender: Any?) {
         installHelpWindow?.close()
         installHelpWindow = AppWindows.open(
             width: 560, height: 560, title: "Install & Security", background: .panel,
-            content: InstallHelpView(close: { [weak self] in self?.installHelpWindow?.close() }).themedRoot())
+            content: InstallHelpView(close: { [weak self] in self?.installHelpWindow?.close() }))
     }
 
     private func guide(news: Bool) {
@@ -165,7 +164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guideWindow = AppWindows.open(
             width: ReleaseGuide.width, height: ReleaseGuide.height,
             title: news ? "What’s New" : "Quick Start", background: .panel, fillsTitlebar: true,
-            content: ReleaseGuide(news: news, close: { [weak self] in self?.guideWindow?.close() }).themedRoot())
+            content: ReleaseGuide(news: news, close: { [weak self] in self?.guideWindow?.close() }))
     }
 
     @objc func showTutorial(_ sender: Any?) { guide(news: false) }

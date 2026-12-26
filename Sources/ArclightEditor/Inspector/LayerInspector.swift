@@ -169,7 +169,7 @@ private struct AnimateMenu: View {
 private struct CustomSection: View {
     let doc: EditorDocument
     let node: Node
-    @AppStorage("inspector.showAll") private var showAll = false
+    @State private var adding = false
     @Environment(\.inspectorQuery) private var query
 
     var body: some View {
@@ -180,7 +180,13 @@ private struct CustomSection: View {
         if query.isEmpty || !custom.isEmpty {
             CollapsibleSection(
                 title: "Custom",
-                trailing: AnyView(IconButton(symbol: "plus", help: "Add a custom property") { promptCustomProp() }),
+                trailing: AnyView(
+                    IconButton(symbol: "plus", help: "Add a custom property", active: adding) { adding.toggle() }
+                        .fastPopover(isPresented: $adding, edge: .leading, align: .trailing) {
+                            CustomPropertyForm(doc: doc, nodeID: node.id) { adding = false }
+                        }
+                        .onChange(of: node.id) { _, _ in adding = false }
+                ),
                 forceOpen: !query.isEmpty
             ) {
                 VStack(spacing: UI.rowSpacing) {
@@ -213,19 +219,39 @@ private struct CustomSection: View {
             IconButton(symbol: "minus", help: "Remove") { doc.setRaw(node.id, k, nil) }
         }
     }
+}
 
-    private func promptCustomProp() {
-        let a = NSAlert()
-        a.messageText = "Add property"
-        a.informativeText = "Name and JSON value"
-        let name = NSTextField(frame: NSRect(x: 0, y: 30, width: 260, height: 22)); name.placeholderString = "_name"
-        let value = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 22));
-        value.placeholderString = "value, e.g. 1 or \"#fff\""
-        let box = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: 54)); box.addSubview(name); box.addSubview(value)
-        a.accessoryView = box
-        a.addButton(withTitle: "Add"); a.addButton(withTitle: "Cancel")
-        guard a.runModal() == .alertFirstButtonReturn, !name.stringValue.isEmpty else { return }
-        let v = JSONValue.parse(value.stringValue) ?? .string(value.stringValue)
-        doc.setRaw(node.id, name.stringValue, try? Prop(json: v))
+private struct CustomPropertyForm: View {
+    let doc: EditorDocument
+    let nodeID: String
+    let dismiss: () -> Void
+    @State private var name = ""
+    @State private var value = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Add property").font(UI.font.weight(.semibold)).foregroundStyle(UI.text)
+            ThemedTextField(placeholder: "_name", text: $name, mono: true)
+                .accessibilityLabel("Property name")
+            ThemedTextField(placeholder: "JSON value or text", text: $value, mono: true, onSubmit: add)
+                .accessibilityLabel("Property value")
+            HStack {
+                Spacer()
+                Button("Cancel", action: dismiss)
+                Button("Add", action: add).buttonStyle(PillButtonStyle(primary: true, compact: true))
+                    .disabled(name.isEmpty)
+            }
+        }.popoverChrome(width: 278)
+    }
+
+    private func add() {
+        guard !name.isEmpty else { return }
+        let json = JSONValue.parse(value) ?? .string(value)
+        guard let prop = try? Prop(json: json) else {
+            doc.flash("Invalid property value")
+            return
+        }
+        doc.setRaw(nodeID, name, prop)
+        dismiss()
     }
 }

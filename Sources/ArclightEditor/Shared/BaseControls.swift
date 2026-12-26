@@ -25,6 +25,7 @@ struct IconButton: View {
     var help: String = ""
     var active = false
     let action: () -> Void
+    @Environment(\.isEnabled) private var enabled
     @State private var hover = false
     var body: some View {
         Button(action: {
@@ -41,8 +42,8 @@ struct IconButton: View {
         .buttonStyle(TracedPlainButtonStyle(name: "icon \(symbol)"))
         .helpIfPresent(help)
         .accessibilityLabel(help.isEmpty ? symbol : help)
-        .onHover { hover = $0 }
-        .cursor(.pointingHand)
+        .onHover { hover = enabled && $0 }
+        .cursor(enabled ? .pointingHand : .arrow)
     }
 }
 

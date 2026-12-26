@@ -29,7 +29,7 @@ actor ThumbWorker {
     private var inflight: [String: Task<CGImage?, Never>] = [:]
     init() { cache.countLimit = 400 }
 
-    fileprivate func cached(_ key: String) -> CGImage? { cache.object(forKey: key as NSString) }
+    func cached(_ key: String) -> CGImage? { cache.object(forKey: key as NSString) }
 
     func image(_ key: String, disk: Bool = false, make: @escaping @Sendable () async -> CGImage?) async -> CGImage? {
         if let c = cached(key) { return c }

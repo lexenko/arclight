@@ -13,11 +13,11 @@ private struct EmptyNote: View {
 
 struct ImagesSection: View {
     let doc: EditorDocument
-    let files: [URL]
+    let files: [BrowserAssets.ImageFile]
     var body: some View {
         if files.isEmpty { EmptyNote(text: "Import PNG, JPEG or HEIC files to use them as image layers.") }
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 6)], spacing: 6) {
-            ForEach(files, id: \.self) { u in ImageCell(doc: doc, url: u) }
+            ForEach(files, id: \.key) { file in ImageCell(doc: doc, url: file.url, key: file.key) }
         }
     }
 }
@@ -25,6 +25,7 @@ struct ImagesSection: View {
 private struct ImageCell: View {
     let doc: EditorDocument
     let url: URL
+    let key: String
     @State private var image: CGImage?
     @State private var hover = false
 
@@ -32,7 +33,9 @@ private struct ImageCell: View {
         VStack(spacing: 3) {
             ZStack {
                 Checker()
-                if let image { Image(decorative: image, scale: 2).resizable().aspectRatio(contentMode: .fit) }
+                if let image = image ?? LibraryThumbs.shared.cached(key) {
+                    Image(decorative: image, scale: 2).resizable().aspectRatio(contentMode: .fit)
+                }
                 if hover {
                     Button {
                         doc.addImageLayer(url.lastPathComponent)
@@ -56,7 +59,9 @@ private struct ImageCell: View {
             Button("Add to scene") { doc.addImageLayer(url.lastPathComponent) }
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         }
-        .task(id: url) { image = await LibraryThumbs.asset(url) }
+        .task(id: key) {
+            image = await LibraryThumbs.shared.image(key) { await LibraryThumbs.asset(url) }
+        }
     }
 
 }

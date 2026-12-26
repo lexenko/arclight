@@ -46,7 +46,7 @@ struct ProjectPlayerView: View {
                 if let error = playback.error {
                     Text("Audio unavailable · " + error).lineLimit(1).foregroundStyle(UI.warning).help(error)
                 }
-                TimelineMenu(title: String(format: "%g×", playback.speed), align: .trailing) { dismiss in
+                ThemedMenu(title: String(format: "%g×", playback.speed), align: .trailing) { dismiss in
                     ForEach([0.5, 0.75, 1, 1.25, 1.5, 2], id: \.self) { rate in
                         PopoverMenuRow(title: String(format: "%g×", rate), checked: Float(rate) == playback.speed) {
                             dismiss()
@@ -57,7 +57,7 @@ struct ProjectPlayerView: View {
                     }
                 }.fixedSize()
                 Image(systemName: playback.volume == 0 ? "speaker.slash" : "speaker.wave.2")
-                Slider(value: $playback.volume, in: 0...1).frame(width: 84).controlSize(.small).accessibilityLabel(
+                ThemedSlider(value: $playback.volume, in: 0...1).frame(width: 84).accessibilityLabel(
                     "Monitor volume")
             }.padding(.horizontal, 12).frame(height: 42).environment(\.barHitHeight, 36)
             ProjectStrip(playback: playback).frame(height: 104).padding(.horizontal, 16)

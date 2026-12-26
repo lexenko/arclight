@@ -30,7 +30,7 @@ struct SoundMixConsole: View {
                 }
                 Spacer(minLength: 0)
                 if studio.inspectorTab != .direction {
-                    TimelineMenu(title: "Mix options", symbol: "ellipsis", align: .trailing) { dismiss in
+                    ThemedMenu(title: "Mix options", symbol: "ellipsis", align: .trailing) { dismiss in
                         PopoverMenuRow(
                             title: "Sound direction…", symbol: "waveform",
                             trailing: doc.project.audioDirection == nil ? nil : "Active"
@@ -208,19 +208,18 @@ struct SoundStemFader: View {
                     .accessibilityLabel("Import \(role.title.lowercased()) audio")
                     .help("Add a file to \(role.title) at the playhead")
             } else {
-                Slider(
+                ThemedSlider(
                     value: Binding(
                         get: { db },
                         set: { value in
                             let snapped = (value * 2).rounded() / 2
                             if draft != nil { draft = snapped } else { setLevel(snapped) }
                         }
-                    ), in: -60...12,
+                    ), in: -60...12, step: 0.5, tint: tint,
                     onEditingChanged: { dragging in
                         if dragging { draft = db } else if let v = draft { draft = nil; setLevel(v) }
                     }
                 )
-                .controlSize(.small).tint(tint)
                 .accessibilityLabel("\(role.title) level")
                 .accessibilityValue("\(label) decibels")
                 .accessibilityAdjustableAction { direction in
@@ -349,7 +348,7 @@ struct SoundOutputMeter: View {
                         Text("CLIP").font(UI.label).foregroundStyle(UI.text)
                             .padding(.horizontal, 5).frame(height: 22)
                             .background(UI.danger.opacity(0.27), in: RoundedRectangle(cornerRadius: 4))
-                    }.buttonStyle(.plain)
+                    }.buttonStyle(.plain).cursor(.pointingHand)
                         .accessibilityLabel("Clear peak warning")
                         .help("Peak reached 0 dBFS · click to reset")
                 }
@@ -439,7 +438,7 @@ struct SoundCompareControls: View {
             if comparison.isWindowPreview {
                 Text("Window preview. Whole-scene loudness applies on export.").font(UI.small).foregroundStyle(UI.dim)
             }
-            Toggle(
+            ThemedCheckbox(
                 "Play at original levels",
                 isOn: Binding(
                     get: { comparison.originalLevels }, set: { comparison.originalLevels = $0 })

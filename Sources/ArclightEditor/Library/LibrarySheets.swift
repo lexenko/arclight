@@ -14,7 +14,7 @@ import SwiftUI
             backing: .buffered, defer: false)
         sheet.minSize = NSSize(width: size.width * 0.8, height: size.height * 0.8)
         let close: () -> Void = { [weak parent, weak sheet] in if let sheet { parent?.endSheet(sheet) } }
-        AppWindows.configure(sheet, content: make(close).themedRoot())
+        AppWindows.configure(sheet, content: make(close))
         parent.beginSheet(sheet)
     }
 

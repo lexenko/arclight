@@ -135,7 +135,7 @@ private struct SoundAmountSlider: View {
                         .buttonStyle(.plain).font(UI.small).foregroundStyle(UI.dim).cursor(.pointingHand)
                 }
             }
-            Slider(
+            ThemedSlider(
                 value: Binding(
                     get: { amount },
                     set: { v in

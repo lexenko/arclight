@@ -11,7 +11,7 @@ enum StudioLibraryCatalog {
         return SoundLibrary.localItems.filter { item in
             let group = SoundLibrary.family(of: item.id) ?? ""
             guard family.isEmpty || group == family else { return false }
-            let text = ([item.id, item.title, group] + item.tags).joined(separator: " ").lowercased()
+            let text = ([item.id, displayName(item), item.title, group] + item.tags).joined(separator: " ").lowercased()
             return words.allSatisfy { text.contains($0) }
         }
     }

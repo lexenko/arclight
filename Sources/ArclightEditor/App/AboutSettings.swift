@@ -37,15 +37,15 @@ struct SupportFooter: View {
             }
             .buttonStyle(.plain).cursor(.pointingHand).help("Donate to Arclight development on Ko-fi")
             Spacer(minLength: 0)
-            Menu {
+            ThemedMenu(title: "GitHub and feedback", symbol: "ellipsis", align: .trailing, width: 174) { dismiss in
                 ForEach(CommunityLink.allCases, id: \.self) { link in
-                    Button(link.rawValue) { link.open() }
+                    PopoverMenuRow(title: link.rawValue) {
+                        dismiss()
+                        link.open()
+                    }
                 }
-            } label: {
-                Image(systemName: "ellipsis").frame(width: 24, height: 24)
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .accessibilityLabel("GitHub and feedback").help("GitHub and feedback")
+            .help("GitHub and feedback")
         }.frame(maxWidth: 206)
     }
 }

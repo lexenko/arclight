@@ -43,7 +43,7 @@ to make the edit. You can change every keyframe and sound cue afterwards.
 
 ## Make your first video
 
-Open **Chat** (⌥⌘A) and describe your film. **Make it for me** lets Arclight make creative decisions through the first playable edit. To review choices along the way, open the sliders beside Send and choose **Step by step**. Ask for an export if you want a movie file. The agent can plan, animate, check the result and revise it while you keep the individual layers and sound cues. [See permissions and model requirements](docs/agents.md#let-the-agent-direct-a-first-cut).
+Open **Chat** (⌥⌘A) and describe your film. **Make it for me** lets Arclight make creative decisions through the first playable edit. To review choices along the way, open **Options** beside **Send** and choose **Step by step**. Ask for an export if you want a movie file. The agent can plan, animate, check the result and revise it while you keep the individual layers and sound cues. [See permissions and model requirements](docs/agents.md#let-the-agent-direct-a-first-cut).
 
 Making a series? Pause on a representative frame and choose **Chat → … → Visual style → Save as style…**.
 Select it under **Series style** in the next project's creation window. Each episode gets its own copy of the look.

@@ -16,8 +16,9 @@ struct ChatTextView: NSViewRepresentable {
     var files: ([URL]) -> Void
     var image: (Data) -> Void
 
-    static let inset = NSSize(width: 6, height: 7)
-    static let lineHeight: CGFloat = 16
+    static let fontSize: CGFloat = 14
+    static let inset = NSSize(width: 8, height: 10)
+    static let lineHeight: CGFloat = 17
     static var minHeight: CGFloat { lineHeight + inset.height * 2 }
     static var maxHeight: CGFloat { lineHeight * 10 + inset.height * 2 }
 
@@ -37,7 +38,7 @@ struct ChatTextView: NSViewRepresentable {
         tv.textContainer?.widthTracksTextView = true
         tv.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
         tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-        tv.font = NSFont.systemFont(ofSize: 13)
+        tv.font = NSFont.systemFont(ofSize: Self.fontSize)
         tv.setAccessibilityLabel(label)
         tv.setAccessibilityHelp("Return to send. Shift-Return for a new line.")
         tv.isEditable = enabled
@@ -80,7 +81,9 @@ struct ChatTextView: NSViewRepresentable {
         if tv.string != text {
             tv.string = text
             tv.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
-            context.coordinator.measure(tv)
+            // SwiftUI can discard a height change made during updateNSView.
+            // Measure a restored or queued draft once this update has finished.
+            context.coordinator.measureAfterLayout(tv)
         }
         if visible != previous.visible || enabled != previous.enabled {
             DispatchQueue.main.async {
@@ -100,7 +103,7 @@ struct ChatTextView: NSViewRepresentable {
         if tv.textColor != c { tv.textColor = c }
         if tv.insertionPointColor != c { tv.insertionPointColor = c }
         tv.typingAttributes[.foregroundColor] = c
-        tv.typingAttributes[.font] = NSFont.systemFont(ofSize: 13)
+        tv.typingAttributes[.font] = NSFont.systemFont(ofSize: fontSize)
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
@@ -120,6 +123,13 @@ struct ChatTextView: NSViewRepresentable {
             ) { [weak self, weak tv] _ in
                 guard let self, let tv, abs(tv.frame.width - self.lastWidth) > 0.5 else { return }
                 self.lastWidth = tv.frame.width
+                self.measureAfterLayout(tv)
+            }
+        }
+
+        func measureAfterLayout(_ tv: NSTextView) {
+            DispatchQueue.main.async { [weak self, weak tv] in
+                guard let self, let tv else { return }
                 self.measure(tv)
             }
         }

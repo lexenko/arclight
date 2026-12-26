@@ -24,7 +24,6 @@ struct TransportBar: View {
             let width = proxy.size.width
             bar(detailed && width >= 1160 ? .full : width >= 920 ? .compact : .tight)
                 .frame(width: width, height: proxy.size.height)
-                .animation(Motion.tabs, value: isSoundStudio)
         }
         .padding(.horizontal, 8).frame(height: 40)
         .environment(\.barHitHeight, 40)
@@ -227,7 +226,7 @@ private struct TimelineOptions: View {
             if studio, (n.object as? EditorDocument) === doc { chatActions = true; open = true }
         }
         .fastPopover(isPresented: $open, edge: .top, align: .trailing) {
-            TimelinePanel {
+            PopoverMenuList {
                 if studio && chatActions {
                     PopoverMenuRow(title: "Timeline options", symbol: "chevron.left") { chatActions = false }
                     SoundAIActionMenu(doc: doc, target: doc.makeSoundTimelineTarget()) { open = false }

@@ -36,10 +36,22 @@ struct ChatBrainMenu: View {
     }
 
     var body: some View {
-        HStack(spacing: 2) {
-            modelButton.layoutPriority(1)
-            if endpoint == nil { effortButton }
+        // The floating panel can be as narrow as 280 pt. Queue and Stop
+        // share this row, so size the labels from the space actually left.
+        GeometryReader { space in
+            let width = space.size.width
+            let compact = endpoint == nil && width < 144
+            let effortWidth: CGFloat = effort == .medium ? 70 : 50
+            let modelWidth: CGFloat = compact ? 48 : 104
+            HStack(spacing: 2) {
+                modelButton(compact: compact)
+                if endpoint == nil {
+                    effortButton(compact: width < modelWidth + effortWidth).fixedSize()
+                }
+            }
+            .frame(maxHeight: .infinity)
         }
+        .frame(height: 24)
         .onAppear {
             if backend.acp != nil { loadHermesModels() }
             if backend == .codex { codexCatalog = CodexModelCatalog.load() }
@@ -65,23 +77,20 @@ struct ChatBrainMenu: View {
         }
     }
 
-    private var modelButton: some View {
+    private func modelButton(compact: Bool) -> some View {
         HeaderChip(active: modelPopover, action: { modelPopover.toggle() }) {
             HStack(spacing: 4) {
-                if backend == .cli || backend.acp != nil || backend == .codex {
-                    Image(systemName: "terminal").font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(UI.dim)
-                } else if backend == .gateway || endpoint != nil {
-                    Image(systemName: "network").font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(UI.dim)
+                if compact {
+                    Text("Model").font(UI.small)
+                } else {
+                    Text(modelDisplayName).font(UI.small.weight(.medium)).lineLimit(1)
+                        .minimumScaleFactor(0.92).truncationMode(.middle)
+                    Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
+                        .foregroundStyle(UI.faint)
+                        .rotationEffect(.degrees(modelPopover ? 180 : 0))
                 }
-                Text(modelDisplayName).font(UI.small.weight(.medium)).lineLimit(1).truncationMode(.middle)
-                Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
-                    .foregroundStyle(UI.faint)
-                    .rotationEffect(.degrees(modelPopover ? 180 : 0))
             }
         }
-        .frame(minWidth: 52, alignment: .leading)
         .help(modelHelpText)
         .accessibilityLabel("Chat model")
         .accessibilityValue(modelDisplayName)
@@ -147,20 +156,13 @@ struct ChatBrainMenu: View {
         }
     }
 
-    private var effortButton: some View {
+    private func effortButton(compact: Bool) -> some View {
         HeaderChip(active: effortPopover, action: { effortPopover.toggle() }) {
             HStack(spacing: 3) {
-                let gauge = Image(systemName: "gauge.with.dots.needle.33percent").font(
-                    .system(size: 10, weight: .medium)
-                )
-                .foregroundStyle(UI.dim)
-                let title = Text(effort.label).font(UI.small.weight(.medium))
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 3) {
-                        gauge; title
-                    }.fixedSize()
-                    title.fixedSize()
-                    gauge
+                if compact {
+                    Image(systemName: "gauge.with.dots.needle.33percent").font(.system(size: 11))
+                } else {
+                    Text(effort.label).font(UI.small).foregroundStyle(UI.dim)
                 }
                 Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
                     .foregroundStyle(UI.faint)

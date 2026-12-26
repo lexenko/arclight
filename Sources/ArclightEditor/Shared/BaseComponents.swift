@@ -103,6 +103,7 @@ struct OptionRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

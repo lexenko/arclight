@@ -67,6 +67,7 @@ struct ThemedSwitch: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain).cursor(.pointingHand)
+        .accessibilityRepresentation { Toggle("", isOn: $isOn).toggleStyle(.switch) }
     }
 }
 
@@ -82,7 +83,7 @@ struct ThemedCheckbox<Label: View>: View {
 
     init(_ title: String, isOn: Binding<Bool>) where Label == Text {
         _isOn = isOn
-        self.label = Text(title).font(UI.font).foregroundStyle(UI.text)
+        self.label = Text(title).foregroundStyle(UI.text)
     }
 
     var body: some View {
@@ -109,6 +110,7 @@ struct ThemedCheckbox<Label: View>: View {
             .hitArea()
         }
         .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }
+        .accessibilityRepresentation { Toggle(isOn: $isOn) { label } }
     }
 }
 

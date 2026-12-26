@@ -18,6 +18,30 @@ import Testing
         #expect(StudioLibraryCatalog.file(missing) == nil)
     }
 
+    @Test func compactLabelsPreserveDescriptionsSearchAndPreviewOrder() throws {
+        let items = SoundLibrary.localItems
+        let names = items.map(StudioLibraryCatalog.displayName)
+        #expect(Set(names).count == items.count)
+        #expect(items.map { StudioLibraryCatalog.voiceName($0.id) } == names)
+        #expect(names.allSatisfy { !$0.isEmpty && $0.count <= 20 })
+        let rain = try #require(items.first { $0.id == "foley-rain" })
+        #expect(StudioLibraryCatalog.items(query: "Rain on the street", family: "").contains(rain))
+        #expect(StudioLibraryCatalog.items(query: rain.title, family: "").contains(rain))
+
+        let groups = StudioLibraryCatalog.sections(items)
+        #expect(groups.first?.items.first == items.first)
+        #expect(Set(groups.map(\.family)).count == groups.count)
+        #expect(groups.flatMap(\.items).map(\.id).sorted() == items.map(\.id).sorted())
+        for group in groups {
+            #expect(group.items == items.filter { (SoundLibrary.family(of: $0.id) ?? "Other") == group.family })
+        }
+
+        var unknown = rain
+        unknown.id = "future-take"
+        #expect(StudioLibraryCatalog.displayName(unknown) == unknown.title)
+        #expect(StudioLibraryCatalog.sections([unknown, rain]).first?.items == [unknown])
+    }
+
     @MainActor @Test func repeatedAddPreservesAssetsAndCreditsAcrossUndo() throws {
         let box = try TempProject(scenes: [Scene(id: "test", duration: 6)])
         defer { box.remove() }

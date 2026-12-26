@@ -96,7 +96,6 @@ struct EditorView: View {
                     .padding(.top, 52)
             }
         }
-        .themedRoot()
         .sheet(isPresented: $showExport) {
             if doc.isThumbnail {
                 StillExportSheet(doc: doc, isPresented: $showExport).dismissOnOutsideClick($showExport)

@@ -25,7 +25,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         w.delegate = self
         w.collectionBehavior.insert(.fullScreenPrimary)
         AppWindows.configure(w, content: EditorView(doc: doc))
-        (w.contentView as? NSHostingView<EditorView>)?.sizingOptions = []
+        (w.contentView as? AppHostingView<EditorView>)?.sizingOptions = []
         w.contentMinSize = NSSize(width: 1100, height: 640)
         AppWindows.addTitlebarToolbar(to: w, identifier: "arclight.editor")
         doc.onCinemaChange = { [weak self] on in self?.setCinema(on) }
@@ -154,7 +154,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
                     let win =
                         panel == "settings"
-                        ? NSApp.windows.first { $0.contentView is NSHostingView<SettingsView> }
+                        ? NSApp.windows.first { $0.contentView is AppHostingView<SettingsView> }
                         : self.window?.attachedSheet
                     if let v = win?.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
                         v.cacheDisplay(in: v.bounds, to: rep)

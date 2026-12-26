@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-final class AppHostingView<Content: View>: NSHostingView<Content>, ThemedWindowContent {
+final class AppHostingView<Content: View>: NSHostingView<ThemedRoot<Content>>, ThemedWindowContent {
     nonisolated(unsafe) var windowBackground: WindowBackground = .bg
 
     override var mouseDownCanMoveWindow: Bool { false }
@@ -28,7 +28,7 @@ enum AppWindows {
         w.titleVisibility = .hidden
         w.isMovableByWindowBackground = false
         w.isReleasedWhenClosed = false
-        let host = AppHostingView(rootView: content)
+        let host = AppHostingView(rootView: content.themedRoot())
         host.windowBackground = background
         if fillsTitlebar { host.safeAreaRegions = [] }
         w.contentView = host

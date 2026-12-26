@@ -297,7 +297,7 @@ private struct ReviewBanner: View {
             } label: {
                 Image(systemName: "xmark")
             }
-            .buttonStyle(.plain).help("Dismiss without approving the draft")
+            .buttonStyle(.plain).cursor(.pointingHand).help("Dismiss without approving the draft")
         }
     }
 }

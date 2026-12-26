@@ -63,7 +63,7 @@ struct ScenesSidebar: View {
                             } label: {
                                 Label(draft.name ?? draft.id, systemImage: "doc.on.doc").lineLimit(1)
                             }
-                            .buttonStyle(.plain).help(draft.id)
+                            .buttonStyle(.plain).cursor(.pointingHand).help(draft.id)
                             .foregroundStyle(doc.target == .scene(draft.id) ? UI.accent : UI.text)
                             if doc.target == .scene(draft.id) {
                                 Button("Include in Scenes") { doc.includeRecoveryDraft(draft.id) }

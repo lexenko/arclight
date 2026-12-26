@@ -34,7 +34,7 @@ struct SoundsLaneHeader: View {
                 }
                 Spacer(minLength: 2)
                 if layered {
-                    TimelineMenu(title: "Sound intensity", symbol: "slider.horizontal.3") { dismiss in
+                    ThemedMenu(title: "Sound intensity", symbol: "slider.horizontal.3") { dismiss in
                         PopoverMenuSection("Sound intensity")
                         ForEach(SoundIntensity.allCases, id: \.self) { level in
                             PopoverMenuRow(
@@ -55,7 +55,7 @@ struct SoundsLaneHeader: View {
                 ) {
                     doc.editSounds { list in for i in list.indices { list[i].mute = allMuted ? nil : true } }
                 }
-                TimelineMenu(title: "Sound actions", symbol: "ellipsis") { dismiss in
+                ThemedMenu(title: "Sound actions", symbol: "ellipsis") { dismiss in
                     PopoverMenuRow(title: "Remove all sounds", symbol: "trash", destructive: true) {
                         dismiss()
                         doc.apply([["op": "scene", "sounds": .array([])]])

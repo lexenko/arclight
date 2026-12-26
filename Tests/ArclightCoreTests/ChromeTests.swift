@@ -23,6 +23,7 @@ import Testing
             backing: .buffered, defer: true)
         w.isMovableByWindowBackground = true
         AppWindows.configure(w, background: .panel, content: Text("x"))
+        #expect(w.contentView is AppHostingView<Text>)
         #expect(!w.isMovableByWindowBackground)
         #expect(w.titlebarAppearsTransparent)
         #expect(w.contentView?.mouseDownCanMoveWindow == false)

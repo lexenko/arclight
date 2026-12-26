@@ -38,6 +38,9 @@ struct LeftSidebar: View {
             TabPage(selection: current) { page(current) }
         }
         .background(UI.panel)
+        .task(priority: .utility) {
+            if current != "assets" { await BrowserAssets.prepare(for: doc) }
+        }
     }
 
     @ViewBuilder private func page(_ id: String) -> some View {

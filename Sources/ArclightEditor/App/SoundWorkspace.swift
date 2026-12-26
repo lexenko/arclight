@@ -85,7 +85,7 @@ private struct StudioTrackMenu: View {
     var body: some View {
         let total = doc.soundTrackCount
         let title = total == 0 ? "Tracks" : total == 1 ? "1 track" : "\(total) tracks"
-        TimelineMenu(title: title, symbol: compact ? "list.bullet" : nil) { dismiss in
+        ThemedMenu(title: title, symbol: compact ? "list.bullet" : nil) { dismiss in
             StudioTrackOptions(doc: doc, dismiss: dismiss)
         }.help("Jump to a group, import audio, mark a passage or change the track layout")
     }
@@ -199,7 +199,8 @@ struct StudioBeforeAfter: View {
                         } label: {
                             ProgressView().controlSize(.mini).frame(width: 24, height: 22).barHit()
                         }
-                        .buttonStyle(.plain).help("Preparing comparison · open comparison options")
+                        .buttonStyle(.plain).cursor(.pointingHand).help(
+                            "Preparing comparison · open comparison options")
                     } else {
                         IconButton(
                             symbol: comparison.error == nil ? "ellipsis.circle" : "exclamationmark.triangle.fill",

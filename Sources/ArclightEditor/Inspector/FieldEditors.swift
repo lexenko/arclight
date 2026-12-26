@@ -60,9 +60,13 @@ private struct NumberEditor: View {
                 .frame(width: hasSlider(info) ? 62 : nil)
                 if let u = info?.unit { Text(u).font(UI.monoSmall).foregroundStyle(UI.faint).fixedSize() }
                 if hasSlider(info), let lo = info?.min, let hi = info?.max {
-                    ThinSlider(value: slot.shown?.double ?? lo, range: lo...hi, step: info?.step ?? 0.01) { v, phase in
-                        doc.scrub(slot, v, phase)
-                    }
+                    let value = slot.shown?.double ?? lo
+                    ThemedSlider(
+                        value: Binding(get: { value }, set: { doc.scrub(slot, rounded($0, places: 4), .changed) }),
+                        in: lo...hi, step: info?.step ?? 0.01
+                    ) { editing in
+                        doc.scrub(slot, value, editing ? .began : .ended)
+                    }.accessibilityLabel(slot.field.label)
                 }
             }
         }

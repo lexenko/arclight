@@ -306,12 +306,12 @@ struct Ruler: View {
                     } label: {
                         Circle().fill(Color(arclight: .string(c.hex)) ?? UI.text).frame(width: 16, height: 16)
                             .overlay { if c.hex == m.color { Circle().strokeBorder(UI.text, lineWidth: 2) } }
-                    }.buttonStyle(.plain).help(c.name).accessibilityLabel(c.name)
+                    }.buttonStyle(.plain).cursor(.pointingHand).help(c.name).accessibilityLabel(c.name)
                 }
                 Button("Default") {
                     dismiss(); doc.updateMarker(name, color: .some(nil))
                 }
-                .font(UI.small).buttonStyle(.plain).disabled(m.color == nil)
+                .font(UI.small).buttonStyle(.plain).cursor(.pointingHand).disabled(m.color == nil)
             }.padding(8)
             PopoverMenuRow(title: "Copy \(MarkerEdit.expression(name))", symbol: "doc.on.doc") {
                 dismiss()

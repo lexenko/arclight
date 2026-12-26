@@ -74,7 +74,7 @@ struct ChatRow: View, Equatable {
                             .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.plain).cursor(.pointingHand)
                         .accessibilityValue(reviewExpanded ? "Expanded" : "Collapsed")
                         if reviewExpanded {
                             Text(hold.feedback).textSelection(.enabled).lineSpacing(3)

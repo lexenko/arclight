@@ -150,6 +150,11 @@ enum KeyCommands {
     private static func routeResponderGuard(
         _ e: NSEvent, chars: String, mods: NSEvent.ModifierFlags
     ) -> (passThrough: Bool, Void)? {
+        if let slider = NSApp.keyWindow?.firstResponder as? SliderInputView, slider.acceptsFirstResponder,
+            (123...126).contains(e.keyCode), mods.isEmpty
+        {
+            return (true, ())
+        }
         if let t = NSApp.keyWindow?.firstResponder as? NSTextView, t.isEditable {
             if e.keyCode == 53 {
                 if (t as? ChatNSTextView)?.owner?.parent.escape() == true { return (false, ()) }

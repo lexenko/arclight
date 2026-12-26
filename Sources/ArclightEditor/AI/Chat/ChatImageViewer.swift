@@ -75,7 +75,7 @@ final class ChatImageWindowController: NSWindowController, NSWindowDelegate {
                 guard let w else { return }
                 if w.styleMask.contains(.fullScreen) { w.toggleFullScreen(nil) } else { w.performClose(nil) }
             })
-        AppWindows.configure(w, content: content.themedRoot())
+        AppWindows.configure(w, content: content)
         w.titleVisibility = .visible
         w.contentMinSize = NSSize(width: 360, height: 220)
         w.center()

@@ -407,7 +407,7 @@ struct SoundRowLabel: View {
                 } label: {
                     Text(id).font(UI.small).foregroundStyle(doc.selectedSound == id ? UI.text : UI.dim)
                         .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                }.buttonStyle(.plain).help(ref.src)
+                }.buttonStyle(.plain).cursor(.pointingHand).help(ref.src)
                 IconButton(symbol: "headphones", help: "Solo this sound for playback", active: doc.soloSound == id) {
                     doc.toggleClipSolo(id)
                 }
@@ -419,7 +419,7 @@ struct SoundRowLabel: View {
                 }
             } else if !clips.isEmpty {
                 let active = clips.first { $0.id != nil && $0.id == doc.selectedSound }
-                TimelineMenu(title: active?.id ?? "\(clips.count) clips", stretch: true) { dismiss in
+                ThemedMenu(title: active?.id ?? "\(clips.count) clips", stretch: true) { dismiss in
                     PopoverMenuSection("\(clips.count) clips")
                     ForEach(clips.sorted { ($0.offset ?? 0) < ($1.offset ?? 0) }, id: \.id) { ref in
                         PopoverMenuRow(

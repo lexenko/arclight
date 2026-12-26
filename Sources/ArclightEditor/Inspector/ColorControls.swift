@@ -67,7 +67,7 @@ struct ColorField: View {
     }
 }
 
-private struct ColorSwatch: View {
+struct ColorSwatch: View {
     let color: Color?
     var body: some View {
         ZStack {
@@ -192,17 +192,17 @@ struct CheckerSwatch: View {
     }
 }
 
-private final class ColorPanelBridge: NSObject {
+final class ColorPanelBridge: NSObject {
     static let shared = ColorPanelBridge()
     private var onChange: ((Color) -> Void)?
     private weak var doc: EditorDocument?
     private var closeObserver: Any?
 
-    func open(color: Color, doc: EditorDocument, onChange: @escaping (Color) -> Void) {
+    func open(color: Color, doc: EditorDocument? = nil, onChange: @escaping (Color) -> Void) {
         finish()
         self.onChange = onChange
         self.doc = doc
-        doc.beginGesture()
+        doc?.beginGesture()
         let p = NSColorPanel.shared
         p.showsAlpha = true
         p.setTarget(nil); p.setAction(nil)

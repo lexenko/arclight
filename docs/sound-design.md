@@ -3,8 +3,10 @@
 ## Find and edit a sound
 
 Open **Sound** (⌘3). **Score** contains music, **Foley** contains effects, **Ambience** is the background
-and **Voice** carries speech. If the scene is silent, **Library** opens first. Click **+** beside a sound
-to add it at the playhead or choose **Import** for a recording.
+and **Voice** carries speech. If the scene is silent, **Library** opens first. Choose a sound family or search
+by name or description. Click a sound’s name or waveform to preview it. Return plays or stops the
+first result. The **Preview** level only affects what you hear in the library. Click **+** to add a sound
+at the playhead or choose **Import** for a recording.
 
 In a large arrangement, each group starts as a waveform. Click a group to open it or **Show tracks**
 to expand the whole arrangement. Use the track count above the names to jump to a group, enlarge the

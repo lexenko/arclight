@@ -162,7 +162,7 @@ struct MomentPanel: View {
                         Spacer()
                         Button(count == scope.editable.count ? "Clear selection" : "Select all") {
                             session.excluded = count == scope.editable.count ? Set(scope.editable.map(\.id)) : []
-                        }.buttonStyle(.plain).foregroundStyle(UI.focus)
+                        }.buttonStyle(.plain).cursor(.pointingHand).foregroundStyle(UI.focus)
                     }
                     .font(UI.small.weight(.medium))
                 }
@@ -170,7 +170,7 @@ struct MomentPanel: View {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(scope.editable, id: \.key) { item in
                             if editable && session.picked == nil {
-                                Toggle(
+                                ThemedCheckbox(
                                     audio
                                         ? TransportBar.timecode(item.firstCue ?? item.span.lowerBound) + "  "
                                             + item.name : item.name,
@@ -184,7 +184,7 @@ struct MomentPanel: View {
                                             }
                                         })
                                 )
-                                .toggleStyle(.checkbox).font(UI.font).foregroundStyle(UI.text)
+                                .font(UI.font).foregroundStyle(UI.text)
                                 .lineLimit(1).help(item.name)
                             } else {
                                 HStack(spacing: 6) {
@@ -192,7 +192,9 @@ struct MomentPanel: View {
                                         .foregroundStyle(UI.text).lineLimit(1).help(item.name)
                                     Spacer(minLength: 0)
                                     Button(TransportBar.timecode(item.cue)) { doc.locateMomentTarget(item) }
-                                        .buttonStyle(.plain).font(UI.monoSmall).foregroundStyle(UI.focus)
+                                        .buttonStyle(.plain).cursor(.pointingHand).font(UI.monoSmall).foregroundStyle(
+                                            UI.focus
+                                        )
                                         .help("Go just before this cue")
                                 }
                             }

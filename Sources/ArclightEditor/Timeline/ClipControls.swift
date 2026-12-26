@@ -57,7 +57,7 @@ struct SoundFollowLayerPicker: View {
         HStack {
             Text("Follow layer").font(UI.small).foregroundStyle(UI.label2)
             Spacer(minLength: 6)
-            TimelineMenu(
+            ThemedMenu(
                 title: clip.follow.flatMap { doc.scene.node($0)?.name ?? $0 } ?? "Independent", stretch: true,
                 align: .trailing
             ) { dismiss in
@@ -134,9 +134,9 @@ struct MonitorButton: View {
                     )
                     .font(UI.small.weight(.medium)).foregroundStyle(UI.accent)
                 }
-                Toggle("Audio scrubbing", isOn: $doc.scrubAudio).font(UI.small).help(
+                ThemedCheckbox("Audio scrubbing", isOn: $doc.scrubAudio).font(UI.small).help(
                     "Hear a short preview when dragging the playhead or stepping through frames.")
-                Slider(value: $doc.monitorVolume, in: 0...1).accessibilityLabel("Monitor volume")
+                ThemedSlider(value: $doc.monitorVolume, in: 0...1).accessibilityLabel("Monitor volume")
                 HStack {
                     Button("Mute") { doc.monitorVolume = 0 }
                     Button("Reset") { doc.monitorVolume = 1 }

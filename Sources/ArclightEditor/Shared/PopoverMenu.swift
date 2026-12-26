@@ -63,8 +63,9 @@ struct PopoverMenuRow: View {
                 Spacer(minLength: 6)
                 if let trailing, !trailing.isEmpty {
                     Text(trailing)
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(UI.faint)
+                        .font(hasSubmenu ? UI.small : .system(size: 10, design: .monospaced))
+                        .foregroundStyle(hasSubmenu ? UI.dim : UI.faint)
+                        .lineLimit(1)
                 }
                 if hasSubmenu {
                     Image(systemName: "chevron.right")

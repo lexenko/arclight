@@ -209,7 +209,7 @@ struct AIContextBar: View {
                 } label: {
                     Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
                 }
-                .buttonStyle(.plain).foregroundStyle(UI.dim).help("Close (Esc)")
+                .buttonStyle(.plain).cursor(.pointingHand).foregroundStyle(UI.dim).help("Close (Esc)")
             } else {
                 if doc.selectedImageLayer != nil {
                     action("Remove background", "person.crop.rectangle", "⌥⌘B") { doc.removeBackground() }

@@ -1,48 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// Use the same panel for timeline selectors and secondary clicks. Long lists
-/// scroll inside the panel, so every clip remains reachable on small screens.
-struct TimelineMenu<Content: View>: View {
-    let title: String
-    var symbol: String? = nil
-    var stretch = false
-    var align = FastPopoverAlign.leading
-    @ViewBuilder let content: (@escaping () -> Void) -> Content
-    @State private var open = false
-    var body: some View {
-        Button {
-            open.toggle()
-        } label: {
-            if let symbol {
-                Image(systemName: symbol).font(UI.small).frame(width: 22, height: 22).hitArea()
-            } else {
-                HStack(spacing: 6) {
-                    Text(title).lineLimit(1).font(UI.small)
-                    if stretch { Spacer(minLength: 0) }
-                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(UI.dim)
-                }.fieldChrome(height: 23)
-            }
-        }
-        .buttonStyle(.plain).foregroundStyle(open ? UI.accent : UI.text)
-        .accessibilityLabel(title).cursor(.pointingHand)
-        .fastPopover(isPresented: $open, edge: .top, align: align) {
-            TimelinePanel { content { open = false } }
-        }
-    }
-}
-
-struct TimelinePanel<Content: View>: View {
-    @ViewBuilder let content: () -> Content
-    var body: some View {
-        ViewThatFits(in: .vertical) {
-            VStack(alignment: .leading, spacing: 1, content: content).fixedSize(horizontal: false, vertical: true)
-            ScrollView { VStack(alignment: .leading, spacing: 1, content: content) }.frame(height: 440)
-        }.frame(maxHeight: 440).fixedSize(horizontal: false, vertical: true).padding(6).frame(width: 238)
-    }
-}
-
 extension View {
     func timelineContext<Target, Actions: View>(
         at target: @escaping (CGPoint) -> Target?,
@@ -67,7 +25,7 @@ private struct TimelineContext<Target, Actions: View>: ViewModifier {
                 open = true
             }
         }.fastPopover(isPresented: $open, gap: 2, cursor: cursor) {
-            if let selection { TimelinePanel { actions(selection) { open = false } } }
+            if let selection { PopoverMenuList { actions(selection) { open = false } } }
         }
     }
 }
