@@ -100,7 +100,7 @@ private struct RowTrailing: View {
                 Color.clear.frame(width: 18, height: 22)
             }
             if slot.exprAllowed { exprButton } else { Color.clear.frame(width: 20, height: 22) }
-            RowMenu(doc: doc, slot: slot)
+            FieldMenu(doc: doc, slot: slot, kind: .value)
         }
         .fixedSize()
     }
@@ -123,60 +123,6 @@ private struct RowTrailing: View {
         }
         .buttonStyle(.plain).cursor(.pointingHand)
         .help(on ? "Expression on — click to turn back into a plain value" : "Drive this with an expression (t, T, i…)")
-    }
-}
-
-private struct RowMenu: View {
-    let doc: EditorDocument
-    let slot: Slot
-    @State private var popover = false
-    @State private var hover = false
-
-    var body: some View {
-        Button {
-            popover.toggle()
-        } label: {
-            Image(systemName: "ellipsis").font(.system(size: 11))
-                .foregroundStyle(hover || popover ? UI.text : UI.dim)
-                .frame(width: 18, height: 22)
-                .background(RoundedRectangle(cornerRadius: 4).fill(hover || popover ? UI.hover : .clear))
-                .hitArea()
-        }
-        .buttonStyle(.plain).frame(width: 18).cursor(.pointingHand).onHover { hover = $0 }
-        .helpIfPresent(slot.field.doc)
-        .fastPopover(isPresented: $popover, edge: .leading, align: .leading) {
-            VStack(alignment: .leading, spacing: 2) {
-                KeyEasingSection(doc: doc, slot: slot) { popover = false }
-                if slot.isTop && slot.rootAnimated {
-                    PopoverMenuRow(title: "Remove animation (keep current)", symbol: "xmark.circle") {
-                        popover = false
-                        doc.clearAnimation(in: slot.host, slot.root)
-                    }
-                }
-                if slot.isSet {
-                    PopoverMenuRow(
-                        title: slot.field.defaultValue.map { "Reset to default (\($0.compactString))" } ?? "Remove",
-                        symbol: "arrow.uturn.backward"
-                    ) {
-                        popover = false
-                        doc.write(slot, nil)
-                    }
-                } else if let d = slot.field.defaultValue {
-                    PopoverMenuRow(title: "Set to default (\(d.compactString))") {
-                        popover = false
-                        doc.write(slot, d)
-                    }
-                }
-                PopoverMenuDivider()
-                PopoverMenuRow(title: "Copy value", symbol: "doc.on.doc") {
-                    popover = false
-                    NSPasteboard.general.copyText(
-                        (slot.expr.map { "{\"expr\":\($0.debugDescription)}" }) ?? slot.shown?.compactString ?? "")
-                }
-            }
-            .padding(6)
-            .frame(width: 240)
-        }
     }
 }
 

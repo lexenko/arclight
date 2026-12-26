@@ -111,60 +111,7 @@ struct ObjectSection: View {
             }
         }
         if isOn {
-            ObjectMenu(doc: doc, slot: slot)
-        }
-    }
-}
-
-private struct ObjectMenu: View {
-    let doc: EditorDocument
-    let slot: Slot
-    @State private var popover = false
-    @State private var editing = false
-    @State private var hover = false
-
-    var body: some View {
-        Button {
-            editing = false
-            popover.toggle()
-        } label: {
-            Image(systemName: "ellipsis").font(.system(size: 11))
-                .foregroundStyle(hover || popover ? UI.text : UI.dim)
-                .frame(width: 18, height: 22)
-                .background(RoundedRectangle(cornerRadius: 4).fill(hover || popover ? UI.hover : .clear))
-                .hitArea()
-        }
-        .buttonStyle(.plain).frame(width: 18).cursor(.pointingHand).onHover { hover = $0 }
-        .help("More: edit as JSON, reset, remove")
-        .fastPopover(isPresented: $popover, edge: .leading, align: .leading) {
-            if editing {
-                JSONPopover(title: slot.field.label, text: slot.stored.map(prettyJSON) ?? "{}") { str in
-                    guard let j = JSONValue.parse(str) else { return "Not valid JSON" }
-                    doc.write(slot, j); editing = false; popover = false; return nil
-                } cancel: {
-                    editing = false; popover = false
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 2) {
-                    KeyEasingSection(doc: doc, slot: slot) { popover = false }
-                    if slot.isTop && slot.rootAnimated {
-                        PopoverMenuRow(title: "Remove animation (keep current)", symbol: "xmark.circle") {
-                            popover = false
-                            doc.clearAnimation(in: slot.host, slot.root)
-                        }
-                    }
-                    PopoverMenuRow(title: "Edit as JSON…", symbol: "curlybraces") { editing = true }
-                    PopoverMenuRow(title: "Reset all fields", symbol: "arrow.uturn.backward") {
-                        popover = false; doc.write(slot, .object([:]))
-                    }
-                    PopoverMenuRow(title: "Remove \(slot.field.label.lowercased())", symbol: "trash", destructive: true)
-                    {
-                        popover = false; doc.write(slot, nil)
-                    }
-                }
-                .padding(6)
-                .frame(width: 235)
-            }
+            FieldMenu(doc: doc, slot: slot, kind: .object)
         }
     }
 }
