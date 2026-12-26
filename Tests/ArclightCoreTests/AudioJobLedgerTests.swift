@@ -27,18 +27,13 @@ private struct CannedAudio: AudioProvider {
 }
 
 @Suite(.serialized) struct AudioJobLedgerTests {
-    static func run(_ server: MCPServer, _ name: String, _ a: [String: JSONValue]) throws -> String {
-        guard let tool = server.tools.first(where: { $0.name == name }) else { throw ToolError("no tool \(name)") }
-        return try tool.run(a).compactMap { $0.object?["text"]?.string }.joined(separator: "\n")
-    }
-
     @Test func successfulJobsRecordMetadataWithoutPromptsOrErrors() throws {
         let tp = try TempProject("audio-ledger", scenes: [Scene(id: "s", duration: 6)])
         defer { tp.remove() }
         let server = MCPServer(projectPath: tp.url.path)
         server.audioProviderOverride = LedgerAudio(wav: try AudioAITests.wavData())
-        _ = try Self.run(server, "sound_generate", ["kind": "sfx", "prompt": "secret door creak", "name": "creak"])
-        _ = try Self.run(server, "voice_generate", ["text": "private words", "engine": "fal"])
+        _ = try server.toolText("sound_generate", ["kind": "sfx", "prompt": "secret door creak", "name": "creak"])
+        _ = try server.toolText("voice_generate", ["text": "private words", "engine": "fal"])
         let jobs = AudioJobLedger.jobs(tp.store)
         #expect(jobs.count == 2)
         #expect(jobs[0].kind == "sfx" && jobs[0].model == AudioCatalog.models(.sfx)[0].id)
@@ -57,7 +52,7 @@ private struct CannedAudio: AudioProvider {
         let server = MCPServer(projectPath: tp.url.path)
         server.audioProviderOverride = BrokenAudio()
         #expect(throws: (any Error).self) {
-            try Self.run(server, "sound_generate", ["prompt": "anything"])
+            try server.toolText("sound_generate", ["prompt": "anything"])
         }
         #expect(AudioJobLedger.jobs(tp.store).isEmpty)
         #expect(!FileManager.default.fileExists(atPath: AudioJobLedger.url(tp.store).path))
@@ -69,10 +64,10 @@ private struct CannedAudio: AudioProvider {
         let server = MCPServer(projectPath: tp.url.path)
         let tool = try #require(server.tools.first { $0.name == "audio_jobs" })
         #expect(tool.readOnly)
-        #expect(try Self.run(server, "audio_jobs", [:]).contains("no audio jobs recorded"))
+        #expect(try server.toolText("audio_jobs", [:]).contains("no audio jobs recorded"))
         server.audioProviderOverride = LedgerAudio(wav: try AudioAITests.wavData())
-        _ = try Self.run(server, "sound_generate", ["kind": "music", "prompt": "lofi", "name": "bed"])
-        let out = try Self.run(server, "audio_jobs", [:])
+        _ = try server.toolText("sound_generate", ["kind": "music", "prompt": "lofi", "name": "bed"])
+        let out = try server.toolText("audio_jobs", [:])
         #expect(out.contains("1 audio job(s)") && out.contains(AudioCatalog.models(.music)[0].id))
         #expect(out.contains("no list prices in Arclight") && out.contains("bed.wav"))
         #expect(!out.contains("lofi"))
@@ -115,8 +110,8 @@ private struct CannedAudio: AudioProvider {
         server.audioProviderOverride = CannedAudio(
             data: try AudioAITests.silentWAV(), model: "elevenlabs/sound-effects/v3")
         do {
-            _ = try Self.run(
-                server, "sound_generate",
+            _ = try server.toolText(
+                "sound_generate",
                 ["kind": "sfx", "prompt": "silent hum", "duration": 2, "scene": "s", "role": "sfx"])
             Issue.record("expected silent generated audio to be rejected")
         } catch {
@@ -138,7 +133,7 @@ private struct CannedAudio: AudioProvider {
         #expect((job.measuredLUFS ?? 0) <= -50 && (job.measuredPeak ?? 0) <= -40)
         let raw = try String(contentsOf: AudioJobLedger.url(tp.store), encoding: .utf8)
         #expect(!raw.contains("silent hum") && !raw.contains("prompt"))
-        let out = try Self.run(server, "audio_jobs", [:])
+        let out = try server.toolText("audio_jobs", [:])
         #expect(out.contains("1 audio job(s)") && out.contains("ok 0, rejected 1"))
         #expect(out.contains("requested 2s") && !out.contains("silent hum"))
     }
@@ -150,8 +145,8 @@ private struct CannedAudio: AudioProvider {
         server.audioProviderOverride = CannedAudio(
             data: Data("OggS not a playable WAV".utf8), model: "elevenlabs/sound-effects/v3")
         do {
-            _ = try Self.run(
-                server, "sound_generate",
+            _ = try server.toolText(
+                "sound_generate",
                 ["kind": "sfx", "prompt": "bad bytes", "duration": 3, "scene": "s"])
             Issue.record("expected corrupt generated audio to be rejected")
         } catch {

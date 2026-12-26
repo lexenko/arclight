@@ -67,11 +67,6 @@ import Testing
     static let svg =
         ##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50" viewBox="0 0 100 50"><rect width="100" height="50" fill="#f00"/></svg>"##
 
-    static func run(_ server: MCPServer, _ name: String, _ a: [String: JSONValue]) throws -> String {
-        guard let tool = server.tools.first(where: { $0.name == name }) else { throw ToolError("no tool \(name)") }
-        return try tool.run(a).compactMap { $0.object?["text"]?.string }.joined(separator: "\n")
-    }
-
     static func pngData() throws -> Data {
         let rep = try #require(
             NSBitmapImageRep(
@@ -91,16 +86,16 @@ import Testing
         let box = try TempProject(scenes: [Scene(id: "s", duration: 3, nodes: [image])])
         defer { box.remove() }
         let server = MCPServer(projectPath: box.url.path)
-        let first = try Self.run(server, "asset_write", ["name": "icon.png", "svg": .string(Self.svg), "width": 16])
+        let first = try server.toolText("asset_write", ["name": "icon.png", "svg": .string(Self.svg), "width": 16])
         #expect(first.contains("src: icon.png"))
         let original = box.store.assetsURL.appendingPathComponent("icon.png")
         let before = try Data(contentsOf: original)
         let blue = Self.svg.replacingOccurrences(of: "#f00", with: "#00f")
-        let second = try Self.run(server, "asset_write", ["name": "icon.svg", "svg": .string(blue), "width": 16])
+        let second = try server.toolText("asset_write", ["name": "icon.svg", "svg": .string(blue), "width": 16])
         #expect(second.contains("src: icon-2.png"))
         let png = try Self.pngData()
-        let third = try Self.run(
-            server, "asset_write", ["name": "icon.png", "base64": .string(png.base64EncodedString())])
+        let third = try server.toolText(
+            "asset_write", ["name": "icon.png", "base64": .string(png.base64EncodedString())])
         #expect(third.contains("src: icon-3.png"))
         #expect(try Data(contentsOf: original) == before)
         #expect(try Data(contentsOf: box.store.assetsURL.appendingPathComponent("icon-2.png")) != before)
@@ -132,9 +127,9 @@ import Testing
         defer { try? FileManager.default.removeItem(at: ext) }
         let server = MCPServer(projectPath: tp.url.path)
         let args: [String: JSONValue] = ["name": "ext.png", "path": .string(ext.path)]
-        #expect(throws: ToolError.self) { try Self.run(server, "asset_write", args) }
+        #expect(throws: ToolError.self) { try server.toolText("asset_write", args) }
         server.authorization.approve = { $0.capability == .read }
-        let out = try Self.run(server, "asset_write", args)
+        let out = try server.toolText("asset_write", args)
         #expect(out.contains("src: ext.png"))
         #expect(FileManager.default.fileExists(atPath: tp.store.assetsURL.appendingPathComponent("ext.png").path))
     }
@@ -146,7 +141,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: ext) }
         let server = MCPServer(projectPath: tp.url.path)
         server.authorization.approve = { $0.capability == .read }
-        let out = try Self.run(server, "asset_write", ["name": "vec", "path": .string(ext.path), "width": 200])
+        let out = try server.toolText("asset_write", ["name": "vec", "path": .string(ext.path), "width": 200])
         #expect(out.contains("src: vec.png"))
         let data = try Data(contentsOf: tp.store.assetsURL.appendingPathComponent("vec.png"))
         #expect(NSBitmapImageRep(data: data)?.pixelsWide == 200)
@@ -159,7 +154,7 @@ import Testing
         try Self.pngData().write(to: tp.store.assetsURL.appendingPathComponent("src.png"))
         let server = MCPServer(projectPath: tp.url.path)
         server.authorization.approve = { _ in false }
-        let out = try Self.run(server, "asset_write", ["name": "copy.png", "path": "src.png"])
+        let out = try server.toolText("asset_write", ["name": "copy.png", "path": "src.png"])
         #expect(out.contains("src: copy.png"))
     }
 
@@ -174,9 +169,9 @@ import Testing
             ["name": "x", "svg": .string(Self.svg), "base64": .string(b64)],
         ]
         for a in cases {
-            #expect(throws: ToolError.self) { try Self.run(server, "asset_write", a) }
+            #expect(throws: ToolError.self) { try server.toolText("asset_write", a) }
         }
-        #expect(throws: ToolError.self) { try Self.run(server, "asset_write", ["name": "x"]) }
+        #expect(throws: ToolError.self) { try server.toolText("asset_write", ["name": "x"]) }
     }
 
     @Test func oversizedInlinePayloadsPointToPath() throws {
@@ -186,7 +181,7 @@ import Testing
         let big = String(repeating: "A", count: AssetSource.maxInlineBytes + 1)
         for key in ["svg", "base64"] {
             do {
-                _ = try Self.run(server, "asset_write", ["name": "x", key: .string(big)])
+                _ = try server.toolText("asset_write", ["name": "x", key: .string(big)])
                 Issue.record("\(key) payload was accepted")
             } catch {
                 #expect("\(error)".contains("path"), "\(error)")
@@ -198,10 +193,10 @@ import Testing
         let tp = try TempProject("aw-inline")
         defer { tp.remove() }
         let server = MCPServer(projectPath: tp.url.path)
-        let out = try Self.run(server, "asset_write", ["name": "badge", "svg": .string(Self.svg), "width": 400])
+        let out = try server.toolText("asset_write", ["name": "badge", "svg": .string(Self.svg), "width": 400])
         #expect(out.contains("src: badge.png"))
-        let out2 = try Self.run(
-            server, "asset_write", ["name": "photo.png", "base64": .string(Self.pngData().base64EncodedString())])
+        let out2 = try server.toolText(
+            "asset_write", ["name": "photo.png", "base64": .string(Self.pngData().base64EncodedString())])
         #expect(out2.contains("src: photo.png"))
     }
 
@@ -214,7 +209,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: ext) }
         let server = MCPServer(projectPath: tp.url.path)
         server.authorization.approve = { $0.capability == .read }
-        let out = try Self.run(server, "symbol_save", ["pack": "brand", "id": "mark", "svg_path": .string(ext.path)])
+        let out = try server.toolText("symbol_save", ["pack": "brand", "id": "mark", "svg_path": .string(ext.path)])
         #expect(out.contains("symbol: brand/mark"))
         let file = tp.url.appendingPathComponent(ProjectLayout.symbols).appendingPathComponent("brand.json")
         let j = try #require(JSONFile.read(JSONValue.self, from: file))
@@ -228,10 +223,10 @@ import Testing
         defer { try? FileManager.default.removeItem(at: ext) }
         let server = MCPServer(projectPath: tp.url.path)
         let args: [String: JSONValue] = ["pack": "brand", "id": "raw", "svg_path": .string(ext.path)]
-        #expect(throws: ToolError.self) { try Self.run(server, "symbol_save", args) }
+        #expect(throws: ToolError.self) { try server.toolText("symbol_save", args) }
         #expect(!Symbols.exists("brand/raw", project: tp.url))
         server.authorization.approve = { $0.capability == .read }
-        #expect(try Self.run(server, "symbol_save", args).contains("symbol: brand/raw"))
+        #expect(try server.toolText("symbol_save", args).contains("symbol: brand/raw"))
         #expect(Symbols.exists("brand/raw", project: tp.url))
     }
 
@@ -240,10 +235,10 @@ import Testing
         defer { tp.remove() }
         let server = MCPServer(projectPath: tp.url.path)
         #expect(throws: ToolError.self) {
-            try Self.run(server, "symbol_save", ["pack": "p", "id": "i", "path": "M0 0 L1 1 Z", "svg_path": "a.svg"])
+            try server.toolText("symbol_save", ["pack": "p", "id": "i", "path": "M0 0 L1 1 Z", "svg_path": "a.svg"])
         }
-        #expect(throws: ToolError.self) { try Self.run(server, "symbol_save", ["pack": "p", "id": "i"]) }
-        let out = try Self.run(server, "symbol_save", ["pack": "p", "id": "i", "path": "M0 0 L1 1 Z"])
+        #expect(throws: ToolError.self) { try server.toolText("symbol_save", ["pack": "p", "id": "i"]) }
+        let out = try server.toolText("symbol_save", ["pack": "p", "id": "i", "path": "M0 0 L1 1 Z"])
         #expect(out.contains("symbol: p/i"))
     }
 
