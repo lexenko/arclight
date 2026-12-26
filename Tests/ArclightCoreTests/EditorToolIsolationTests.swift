@@ -4,42 +4,6 @@ import Testing
 @testable import ArclightCore
 
 @Suite struct EditorToolIsolationTests {
-    final class FakeACPTransport: MCPTransport, @unchecked Sendable {
-        private var onLine: (@Sendable (Data) -> Void)?
-        private var onClose: (@Sendable () -> Void)?
-        private let lock = NSLock()
-        private(set) var sent: [JSONValue] = []
-        var onSend: ((JSONValue, FakeACPTransport) -> Void)?
-
-        func start(onLine: @escaping @Sendable (Data) -> Void, onClose: @escaping @Sendable () -> Void) throws {
-            lock.withLock {
-                self.onLine = onLine
-                self.onClose = onClose
-            }
-        }
-
-        func send(_ line: Data) {
-            guard let msg = try? JSONDecoder().decode(JSONValue.self, from: line) else { return }
-            lock.withLock { sent.append(msg) }
-            onSend?(msg, self)
-        }
-
-        var sentMessages: [JSONValue] { lock.withLock { sent } }
-
-        func push(_ v: JSONValue) {
-            let enc = JSONEncoder()
-            enc.outputFormatting = [.withoutEscapingSlashes]
-            guard let d = try? enc.encode(v) else { return }
-            let cb = lock.withLock { onLine }
-            cb?(d)
-        }
-
-        func close() {
-            let cb = lock.withLock { onClose }
-            cb?()
-        }
-    }
-
     static func hasPair(_ args: [String], _ first: String, _ second: String) -> Bool {
         args.indices.dropLast().contains { args[$0] == first && args[$0 + 1] == second }
     }
@@ -202,7 +166,7 @@ import Testing
     }
 
     @Test func hermesRetriesFailedFreshSessionWithEditorContext() async throws {
-        let transport = FakeACPTransport()
+        let transport = TestRPCTransport()
         var newAttempts = 0
         transport.onSend = { msg, t in
             guard let method = msg["method"]?.string, let id = msg["id"] else { return }
@@ -263,7 +227,7 @@ import Testing
     }
 
     @Test func hermesRetryAfterFailedFirstTurnResendsEditorContext() async throws {
-        let transport = FakeACPTransport()
+        let transport = TestRPCTransport()
         var promptAttempts = 0
         transport.onSend = { msg, t in
             guard let method = msg["method"]?.string, let id = msg["id"] else { return }

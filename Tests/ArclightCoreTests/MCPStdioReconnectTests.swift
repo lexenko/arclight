@@ -3,44 +3,8 @@ import Testing
 
 @testable import ArclightCore
 
-private final class RestartableTransport: MCPTransport, @unchecked Sendable {
-    private let lock = NSLock()
-    private var onLine: (@Sendable (Data) -> Void)?
-    private var onClose: (@Sendable () -> Void)?
-    private var sent: [JSONValue] = []
-    private(set) var starts = 0
-    var respond: ((JSONValue, RestartableTransport) -> Void)?
-
-    func start(onLine: @escaping @Sendable (Data) -> Void, onClose: @escaping @Sendable () -> Void) throws {
-        lock.withLock {
-            self.onLine = onLine
-            self.onClose = onClose
-            starts += 1
-        }
-    }
-
-    func send(_ line: Data) {
-        guard let msg = try? JSONDecoder().decode(JSONValue.self, from: line) else { return }
-        lock.withLock { sent.append(msg) }
-        respond?(msg, self)
-    }
-
-    func push(_ v: JSONValue) {
-        guard let d = try? JSONEncoder().encode(v) else { return }
-        let cb = lock.withLock { onLine }
-        cb?(d)
-    }
-
-    func close() {
-        let cb = lock.withLock { onClose }
-        cb?()
-    }
-
-    var sentMessages: [JSONValue] { lock.withLock { sent } }
-}
-
-private func serve(_ t: RestartableTransport, callReply: ((JSONValue) -> JSONValue?)? = nil) {
-    t.respond = { msg, t in
+private func serve(_ t: TestRPCTransport, callReply: ((JSONValue) -> JSONValue?)? = nil) {
+    t.onSend = { msg, t in
         guard let method = msg["method"]?.string, let id = msg["id"] else { return }
         switch method {
         case "initialize":
@@ -70,7 +34,7 @@ private func waitUntil(_ label: String, timeout: TimeInterval = 5, _ cond: @esca
 
 @Suite(.serialized) struct MCPStdioReconnectTests {
     @Test func reconnectFailsInFlightCallsWithoutReplayingWrites() async throws {
-        let t = RestartableTransport()
+        let t = TestRPCTransport()
         serve(t) { msg in
             if msg["params"]?["arguments"]?["hang"]?.bool == true { return nil }
             return ["content": [["type": "text", "text": "hi"]], "isError": false]
@@ -99,7 +63,7 @@ private func waitUntil(_ label: String, timeout: TimeInterval = 5, _ cond: @esca
     }
 
     @Test func requestTimeoutFailsPendingButKeepsTheConnection() async throws {
-        let t = RestartableTransport()
+        let t = TestRPCTransport()
         let rpc = JSONRPCClient(
             transport: t, closedError: { MCPClientError.closed }, serverError: { MCPClientError.server($0) })
         defer { rpc.close() }
@@ -108,7 +72,7 @@ private func waitUntil(_ label: String, timeout: TimeInterval = 5, _ cond: @esca
         #expect(!rpc.isClosed)
 
         t.push(["jsonrpc": "2.0", "id": 1, "result": [:]])
-        t.respond = { msg, t in
+        t.onSend = { msg, t in
             guard let id = msg["id"] else { return }
             t.push(["jsonrpc": "2.0", "id": id, "result": ["ok": true]])
         }
@@ -117,7 +81,7 @@ private func waitUntil(_ label: String, timeout: TimeInterval = 5, _ cond: @esca
     }
 
     @Test func connectTimesOutOnASilentServer() async throws {
-        let client = MCPStdioClient(transport: RestartableTransport())
+        let client = MCPStdioClient(transport: TestRPCTransport())
         defer { client.close() }
         client.handshakeTimeout = 0.05
         await #expect(throws: MCPClientError.timedOut) { try await client.connect(clientName: "c", version: "1") }
@@ -173,11 +137,11 @@ private func waitUntil(_ label: String, timeout: TimeInterval = 5, _ cond: @esca
     }
 
     @Test func malformedIDsCannotConsumeTheNextPendingRequest() async throws {
-        let transport = RestartableTransport()
+        let transport = TestRPCTransport()
         let rpc = JSONRPCClient(
             transport: transport, closedError: { MCPClientError.closed }, serverError: { MCPClientError.server($0) })
         defer { rpc.close() }
-        transport.respond = { message, transport in
+        transport.onSend = { message, transport in
             guard let id = message["id"] else { return }
             for invalid: JSONValue in [1.5, true, 1e100, "1.7", "NaN"] {
                 transport.push(["jsonrpc": "2.0", "id": invalid, "result": "wrong"])

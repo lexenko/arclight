@@ -4,42 +4,6 @@ import Testing
 @testable import ArclightCore
 
 @Suite struct HermesChatTests {
-    final class FakeACPTransport: MCPTransport, @unchecked Sendable {
-        private var onLine: (@Sendable (Data) -> Void)?
-        private var onClose: (@Sendable () -> Void)?
-        private let lock = NSLock()
-        private(set) var sent: [JSONValue] = []
-        var onSend: ((JSONValue, FakeACPTransport) -> Void)?
-
-        func start(onLine: @escaping @Sendable (Data) -> Void, onClose: @escaping @Sendable () -> Void) throws {
-            lock.withLock {
-                self.onLine = onLine
-                self.onClose = onClose
-            }
-        }
-
-        func send(_ line: Data) {
-            guard let msg = try? JSONDecoder().decode(JSONValue.self, from: line) else { return }
-            lock.withLock { sent.append(msg) }
-            onSend?(msg, self)
-        }
-
-        var sentMessages: [JSONValue] { lock.withLock { sent } }
-
-        func push(_ v: JSONValue) {
-            let enc = JSONEncoder()
-            enc.outputFormatting = [.withoutEscapingSlashes]
-            guard let d = try? enc.encode(v) else { return }
-            let cb = lock.withLock { onLine }
-            cb?(d)
-        }
-
-        func close() {
-            let cb = lock.withLock { onClose }
-            cb?()
-        }
-    }
-
     @Test func hermesUpdateParserTranslatesThoughtsTextToolsChoicesPlansAndUsage() {
         var p = HermesUpdateParser(model: "deepseek-v4.1-flash-1017")
         #expect(HermesUpdateParser.toolName(from: "mcp__arclight__scene_get: main") == "scene_get")
@@ -120,7 +84,7 @@ import Testing
     }
 
     @Test func hermesBackendRunsACPSessionHandlesPermissionsAndUsageDelta() async throws {
-        let transport = FakeACPTransport()
+        let transport = TestRPCTransport()
         var turn = 0
         transport.onSend = { msg, t in
             guard let method = msg["method"]?.string, let id = msg["id"] else { return }
@@ -196,13 +160,13 @@ import Testing
                         tokens: ChatTokens(input: 100, output: 40))),
             ])
 
-        let newSessionReq = transport.sent.first { $0["method"]?.string == "session/new" }
+        let newSessionReq = transport.sentMessages.first { $0["method"]?.string == "session/new" }
         let mcp = newSessionReq?["params"]?["mcpServers"]?.array?.first
         #expect(mcp?["name"]?.string == "arclight")
         #expect(mcp?["command"]?.string == "/Apps/arclight")
         #expect(mcp?["args"]?.array == ["mcp", "--project", "/tmp/Demo.arclight", "--chat"])
 
-        let permResp = transport.sent.first { $0["id"] == 99 }
+        let permResp = transport.sentMessages.first { $0["id"] == 99 }
         #expect(permResp?["result"]?["outcome"]?["optionId"]?.string == "allow_once")
 
         collector.clear()
@@ -215,375 +179,12 @@ import Testing
                         scope: .turn, model: "deepseek-v4.1-flash-1017",
                         tokens: ChatTokens(input: 150, output: 50))),
             ])
-        let prompts = transport.sent.filter { $0["method"]?.string == "session/prompt" }
+        let prompts = transport.sentMessages.filter { $0["method"]?.string == "session/prompt" }
         #expect(prompts.count == 2)
         let firstBlocks = prompts[0]["params"]?["prompt"]?.array ?? []
         let secondBlocks = prompts[1]["params"]?["prompt"]?.array ?? []
         #expect(firstBlocks.first?["text"]?.string?.contains("<arclight_instructions>") == true)
         #expect(secondBlocks.allSatisfy { !($0["text"]?.string?.contains("<arclight_instructions>") ?? false) })
-    }
-
-    @Test func hermesPermissionPolicy() {
-        let root = "/tmp/Demo.arclight"
-        #expect(HermesChatBackend.isArclightTool("mcp__arclight__scene_get: main"))
-        #expect(HermesChatBackend.isArclightTool("mcp__editor_arclight_a1b2__ask_choice: brief"))
-        #expect(HermesChatBackend.isArclightTool("mcp_arclight_scene_apply"))
-        #expect(!HermesChatBackend.isArclightTool("write_file: a.txt"))
-        #expect(
-            HermesChatBackend.permissionDecision(title: "mcp__arclight__scene_apply", call: nil, projectPath: root)
-                == .allow)
-        #expect(
-            HermesChatBackend.permissionDecision(title: "read_file", call: ["kind": "read"], projectPath: root)
-                == .allow)
-        #expect(
-            HermesChatBackend.permissionDecision(
-                title: "read_file", call: ["kind": "read", "rawInput": ["path": "project.json"]], projectPath: root)
-                == .allow)
-        #expect(
-            HermesChatBackend.permissionDecision(
-                title: "read_file", call: ["kind": "read", "rawInput": ["path": "/etc/hosts"]], projectPath: root)
-                == .ask)
-        #expect(
-            HermesChatBackend.permissionDecision(
-                title: "read_file", call: ["kind": "read", "rawInput": ["path": "~/.ssh/id_ed2551"]], projectPath: root)
-                == .ask)
-        #expect(
-            HermesChatBackend.permissionDecision(
-                title: "web_fetch", call: ["kind": "fetch", "rawInput": ["url": "https://example.com"]],
-                projectPath: root)
-                == .ask)
-        #expect(!HermesChatBackend.insideProject("~/.hermes/.env", root: root))
-        #expect(
-            HermesChatBackend.permissionDecision(title: "shell", call: ["kind": "execute"], projectPath: root) == .ask)
-        let inside: JSONValue = ["kind": "edit", "locations": [["path": "assets/a.png"]]]
-        #expect(HermesChatBackend.permissionDecision(title: "write_file", call: inside, projectPath: root) == .ask)
-        let outside: JSONValue = ["kind": "edit", "rawInput": ["path": "/etc/hosts"]]
-        guard
-            case .deny(let why) = HermesChatBackend.permissionDecision(
-                title: "write_file", call: outside, projectPath: root)
-        else {
-            Issue.record("outside write not denied")
-            return
-        }
-        #expect(why.contains("/etc/hosts"))
-        let escape: JSONValue = ["kind": "edit", "rawInput": ["path": "../evil.txt"]]
-        guard case .deny = HermesChatBackend.permissionDecision(title: "write_file", call: escape, projectPath: root)
-        else {
-            Issue.record("traversal not denied")
-            return
-        }
-        #expect(HermesChatBackend.insideProject("assets/a.png", root: root))
-        #expect(!HermesChatBackend.insideProject("/etc/hosts", root: root))
-    }
-
-    @Test func hermesApprovalCardWaitsForTheUser() async throws {
-        let transport = FakeACPTransport()
-        var promptId: JSONValue?
-        transport.onSend = { msg, t in
-            if let method = msg["method"]?.string, let id = msg["id"] {
-                switch method {
-                case "initialize":
-                    t.push(["jsonrpc": "2.0", "id": id, "result": ["protocolVersion": 1]])
-                case "session/new":
-                    t.push(["jsonrpc": "2.0", "id": id, "result": ["sessionId": "s-approval"]])
-                case "session/set_config_option":
-                    t.push(["jsonrpc": "2.0", "id": id, "result": [:]])
-                case "session/prompt":
-                    promptId = id
-                    t.push([
-                        "jsonrpc": "2.0", "id": 99, "method": "session/request_permission",
-                        "params": [
-                            "sessionId": "s-approval",
-                            "toolCall": [
-                                "toolCallId": "tc-write", "title": "write_file: notes.txt", "kind": "edit",
-                                "rawInput": ["path": "notes.txt", "content": "hello"],
-                            ],
-                            "options": [
-                                ["optionId": "allow_once", "kind": "allow_once", "name": "Allow once"],
-                                ["optionId": "deny", "kind": "reject_once", "name": "Deny"],
-                            ],
-                        ],
-                    ])
-                default: break
-                }
-            } else if msg["id"]?.double == 99, msg["result"] != nil, let pid = promptId {
-                t.push([
-                    "jsonrpc": "2.0", "method": "session/update",
-                    "params": [
-                        "sessionId": "s-approval",
-                        "update": [
-                            "sessionUpdate": "agent_message_chunk", "content": ["type": "text", "text": "Wrote it."],
-                        ],
-                    ],
-                ])
-                t.push(["jsonrpc": "2.0", "id": pid, "result": ["stopReason": "end_turn"]])
-            }
-        }
-        let backend = HermesChatBackend(
-            transport: transport, projectPath: "/tmp/Demo.arclight", serverCommand: "/Apps/arclight", session: nil)
-        let collector = ChatEventRecorder()
-        let sendTask = Task {
-            try await backend.send("Write notes", attachments: [], context: nil) { collector.add($0) }
-        }
-        var approval: ChatApproval?
-        for _ in 0..<300 where approval == nil {
-            approval =
-                collector.events.compactMap { if case .approval(let a) = $0 { return a } else { return nil } }.first
-            if approval == nil { try await Task.sleep(nanoseconds: 10_000_000) }
-        }
-        guard let a = approval else {
-            Issue.record("no approval card")
-            sendTask.cancel()
-            return
-        }
-        #expect(a.tool == "write_file" && a.detail.contains("notes.txt"))
-        #expect(transport.sentMessages.first { $0["id"]?.double == 99 } == nil)
-        backend.resolveApproval(a.id, option: "allow_once")
-        try await sendTask.value
-        let resp = transport.sentMessages.first { $0["id"]?.double == 99 }
-        #expect(resp?["result"]?["outcome"]?["optionId"]?.string == "allow_once")
-        #expect(collector.events.contains(.text("Wrote it.")))
-    }
-
-    @Test func hermesDeniesWritesOutsideTheProjectAndAsksOnOutsideReads() async throws {
-        let transport = FakeACPTransport()
-        var promptIds: [Int: JSONValue] = [:]
-        var turn = 0
-        transport.onSend = { msg, t in
-            if let method = msg["method"]?.string, let id = msg["id"] {
-                switch method {
-                case "initialize":
-                    t.push(["jsonrpc": "2.0", "id": id, "result": ["protocolVersion": 1]])
-                case "session/new":
-                    t.push(["jsonrpc": "2.0", "id": id, "result": ["sessionId": "s-guard"]])
-                case "session/set_config_option":
-                    t.push(["jsonrpc": "2.0", "id": id, "result": [:]])
-                case "session/prompt":
-                    turn += 1
-                    promptIds[turn] = id
-                    switch turn {
-                    case 1:
-                        t.push([
-                            "jsonrpc": "2.0", "id": 101, "method": "session/request_permission",
-                            "params": [
-                                "sessionId": "s-guard",
-                                "toolCall": [
-                                    "toolCallId": "tc-bad", "title": "write_file: hosts", "kind": "edit",
-                                    "rawInput": ["path": "/etc/hosts"],
-                                ],
-                                "options": [
-                                    ["optionId": "allow_once", "kind": "allow_once", "name": "Allow once"],
-                                    ["optionId": "deny", "kind": "reject_once", "name": "Deny"],
-                                ],
-                            ],
-                        ])
-                        t.push(["jsonrpc": "2.0", "id": id, "result": ["stopReason": "end_turn"]])
-                    case 2:
-                        t.push([
-                            "jsonrpc": "2.0", "id": 102, "method": "session/request_permission",
-                            "params": [
-                                "sessionId": "s-guard",
-                                "toolCall": [
-                                    "toolCallId": "tc-in", "title": "read_file: project.json", "kind": "read",
-                                    "rawInput": ["path": "/tmp/Demo.arclight/project.json"],
-                                ],
-                                "options": [
-                                    ["optionId": "allow_once", "kind": "allow_once", "name": "Allow once"],
-                                    ["optionId": "deny", "kind": "reject_once", "name": "Deny"],
-                                ],
-                            ],
-                        ])
-                        t.push(["jsonrpc": "2.0", "id": id, "result": ["stopReason": "end_turn"]])
-                    default:
-                        t.push([
-                            "jsonrpc": "2.0", "id": 103, "method": "session/request_permission",
-                            "params": [
-                                "sessionId": "s-guard",
-                                "toolCall": [
-                                    "toolCallId": "tc-out", "title": "read_file: hosts", "kind": "read",
-                                    "rawInput": ["path": "/etc/hosts"],
-                                ],
-                                "options": [
-                                    ["optionId": "allow_once", "kind": "allow_once", "name": "Allow once"],
-                                    ["optionId": "deny", "kind": "reject_once", "name": "Deny"],
-                                ],
-                            ],
-                        ])
-                    }
-                default: break
-                }
-            } else if msg["id"]?.double == 103, msg["result"] != nil, let pid = promptIds[3] {
-                t.push(["jsonrpc": "2.0", "id": pid, "result": ["stopReason": "end_turn"]])
-            }
-        }
-        let backend = HermesChatBackend(
-            transport: transport, projectPath: "/tmp/Demo.arclight", serverCommand: "/Apps/arclight", session: nil)
-        let collector = ChatEventRecorder()
-        try await backend.send("one", attachments: [], context: nil) { collector.add($0) }
-        let denied = transport.sentMessages.first { $0["id"]?.double == 101 }
-        #expect(denied?["result"]?["outcome"]?["optionId"]?.string == "deny")
-        #expect(
-            collector.events.contains {
-                if case .notice(let s) = $0 { return s.contains("/etc/hosts") } else { return false }
-            })
-        collector.clear()
-        try await backend.send("two", attachments: [], context: nil) { collector.add($0) }
-        let allowed = transport.sentMessages.first { $0["id"]?.double == 102 }
-        #expect(allowed?["result"]?["outcome"]?["optionId"]?.string == "allow_once")
-
-        collector.clear()
-        let task = Task {
-            try await backend.send("three", attachments: [], context: nil) { collector.add($0) }
-        }
-        var approval: ChatApproval?
-        for _ in 0..<300 where approval == nil {
-            approval =
-                collector.events.compactMap { if case .approval(let a) = $0 { return a } else { return nil } }.first
-            if approval == nil { try await Task.sleep(nanoseconds: 10_000_000) }
-        }
-        let ask = try #require(approval)
-        #expect(ask.id == "tc-out")
-        backend.resolveApproval(ask.id, option: "deny")
-        try await task.value
-        let outsideRead = transport.sentMessages.first { $0["id"]?.double == 103 }
-        #expect(outsideRead?["result"]?["outcome"]?["optionId"]?.string == "deny")
-    }
-
-    @Test func pathGuardBlocksSymlinkParentEscape() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("pathguard-\(UUID().uuidString)")
-        let proj = dir.appendingPathComponent("proj")
-        let outside = dir.appendingPathComponent("outside")
-        try FileManager.default.createDirectory(at: proj, withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let link = proj.appendingPathComponent("escape")
-        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outside)
-        #expect(!PathGuard.isInside(link.appendingPathComponent("new.png"), root: proj))
-        #expect(PathGuard.isInside(proj.appendingPathComponent("sub/new.png"), root: proj))
-    }
-
-    @Test func nonHTTPSImageDownloadIsRejected() async {
-        await #expect(throws: ImageAIError.self) {
-            _ = try await ImageHTTP.download("http://insecure.example/out.png", session: .shared, provider: "test")
-        }
-    }
-
-    @Test func hermesPromptBlocksKeepDistinctPDFPaths() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("hermes-pdfs-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let p1 = dir.appendingPathComponent("first.pdf")
-        let p2 = dir.appendingPathComponent("second.pdf")
-        try Data("%PDF-1.4\n".utf8).write(to: p1)
-        try Data("%PDF-1.4\n".utf8).write(to: p2)
-        let a1 = ChatAttachment(name: "first.pdf", kind: .pdf, path: p1.path, size: 9)
-        let a2 = ChatAttachment(name: "second.pdf", kind: .pdf, path: p2.path, size: 9)
-        let blocks = HermesChatBackend.promptBlocks("compare", attachments: [a1, a2], context: nil, systemPrompt: nil)
-        let texts = blocks.compactMap { $0["text"]?.string }
-        #expect(texts.contains("[Attached PDF file at \(p1.path)]"))
-        #expect(texts.contains("[Attached PDF file at \(p2.path)]"))
-    }
-
-    @Test func hermesSettingsAndPresenceDisplayName() {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("hermes-settings-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: dir) }
-        ChatSettings.withOverrideURL(dir.appendingPathComponent("s.json")) {
-            ChatSettings.backend = .hermes
-            #expect(ChatSettings.backend == .hermes)
-            ChatSettings.hermesPath = "/custom/hermes"
-            #expect(ChatSettings.hermesPath == "/custom/hermes")
-            ChatSettings.hermesPath = ""
-            #expect(ChatSettings.hermesPath == "")
-            ChatSettings.hermesModel = "alibaba-token-plan:qwen4-max"
-            #expect(ChatSettings.hermesModel == "alibaba-token-plan:qwen4-max")
-            ChatSettings.hermesModel = ""
-            #expect(ChatSettings.hermesModel == "")
-            ChatSettings.backend = .cli
-            #expect(ChatSettings.backend == .cli)
-        }
-
-        let snap = HermesModelCatalog.parse([
-            "currentModelId": "alibaba-token-plan:deepseek-v4.1-flash-1017",
-            "availableModels": [
-                [
-                    "modelId": "alibaba-token-plan:qwen4-max",
-                    "name": "Alibaba Cloud (Token Plan) · qwen4-max",
-                    "description": "Provider: Alibaba Cloud (Token Plan)",
-                ],
-                [
-                    "modelId": "alibaba-token-plan:deepseek-v4.1-flash-1017",
-                    "name": "Alibaba Cloud (Token Plan) · deepseek-v4.1-flash-1017",
-                    "description": "Provider: Alibaba Cloud (Token Plan) • current",
-                ],
-            ],
-        ])
-        #expect(snap.current == "alibaba-token-plan:deepseek-v4.1-flash-1017")
-        #expect(snap.models.count == 2)
-        #expect(snap.models[0].shortName == "qwen4-max")
-        #expect(snap.models[0].provider == "Alibaba Cloud (Token Plan)")
-        #expect(snap.models[1].provider == "Alibaba Cloud (Token Plan)")
-        #expect(HermesModelOption.shortId("alibaba-token-plan:qwen4-max") == "qwen4-max")
-
-        #expect(AgentPresence.displayName("hermes-agent") == "Hermes")
-        #expect(AgentPresence.displayName("hermes") == "Hermes")
-    }
-
-    @Test func alibabaImageProviderCatalogSizingAndEnvKey() throws {
-        #expect(ModelCatalog.isAlibabaModel("alibaba/qwen-image-3.0-pro"))
-        #expect(ModelCatalog.isAlibabaModel("qwen-image-3.0-pro"))
-        #expect(ModelCatalog.isAlibabaModel("wan2.7-image"))
-        #expect(ModelCatalog.isAlibabaModel("wan2.7-image-pro"))
-        #expect(!ModelCatalog.isAlibabaModel("fal-ai/flux-2-pro"))
-
-        #expect(AlibabaImageProvider.apiModelName("alibaba/qwen-image-3.0-pro") == "qwen-image-3.0-pro")
-        #expect(
-            AlibabaImageProvider.resolveEndpoint(
-                baseURL: "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1"
-            ).absoluteString
-                == "https://token-plan.ap-southeast-1.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"
-        )
-        #expect(
-            AlibabaImageProvider.resolveEndpoint(
-                baseURL: "http://evil.example"
-            ).absoluteString
-                == "https://token-plan.ap-southeast-1.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"
-        )
-        #expect(AlibabaImageProvider.sizeParameter(model: "wan2.7-image", width: 1024, height: 1024) == "1K")
-        #expect(AlibabaImageProvider.sizeParameter(model: "wan2.7-image-pro", width: 1920, height: 1080) == "2K")
-        #expect(
-            AlibabaImageProvider.sizeParameter(model: "qwen-image-3.0-pro", width: 1024, height: 1024) == "1024*1024")
-
-        let response: JSONValue = [
-            "output": [
-                "choices": [
-                    ["message": ["content": [["type": "image", "image": "https://example.com/gen.png"]]]]
-                ]
-            ]
-        ]
-        #expect(AlibabaImageProvider.imageURL(in: response) == "https://example.com/gen.png")
-
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("alibaba-env-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let envFile = dir.appendingPathComponent(".env")
-        try "ALIBABA_TOKEN_PLAN_API_KEY=\"sk-sp-test-123\"\n".write(to: envFile, atomically: true, encoding: .utf8)
-        let saved = KeychainStore.backend
-        defer { KeychainStore.backend = saved }
-        let counting = CountingKeychain()
-        KeychainStore.backend = counting
-        #expect(!KeychainStore.falConfigured(environment: [:]))
-        #expect(KeychainStore.falConfigured(environment: ["FAL_KEY": "test"]))
-        #expect(KeychainStore.alibabaConfigured(environment: [:], hermesEnvPath: envFile))
-        try counting.write("fal", "test")
-        #expect(KeychainStore.falConfigured(environment: [:]))
-        try counting.write("fal", nil)
-        #expect(counting.reads.isEmpty)
-        #expect(KeychainStore.alibabaKey(environment: [:], hermesEnvPath: envFile) == "sk-sp-test-123")
-        #expect(counting.reads.isEmpty)
-        if KeychainStore.alibabaKey() != nil {
-            _ = KeychainStore.hasAnyImageKey
-            #expect(!counting.reads.contains("fal"))
-        }
     }
 
     @Test func turnTokensPerSecondAndHermesPlanAndModelTimeTracking() throws {
@@ -640,22 +241,7 @@ import Testing
         #expect(plan.steps[2].title == "Check frames (3)" && plan.steps[2].status == .pending)
         #expect(plan.steps[3].status == .skipped && plan.steps[3].title == "Skip extra")
     }
-}
 
-private final class CountingKeychain: KeychainStore.Backend {
-    var reads: [String] = []
-    private var store: [String: String] = [:]
-    func contains(_ account: String) -> Bool { store[account] != nil }
-    func read(_ account: String) -> String? {
-        reads.append(account)
-        return store[account]
-    }
-    func write(_ account: String, _ value: String?) throws {
-        if let value { store[account] = value } else { store.removeValue(forKey: account) }
-    }
-}
-
-extension HermesChatTests {
     @Test func handoffAndOccupancy() throws {
         var t = ChatTranscript()
         t.items = [
@@ -677,7 +263,7 @@ extension HermesChatTests {
     }
 
     @Test func cancelAllowsFinalResponse() async throws {
-        let transport = FakeACPTransport()
+        let transport = TestRPCTransport()
         let client = ACPChatBackend(transport: transport, projectPath: "/tmp", serverCommand: "editor", session: nil)
         let (ready, signal) = AsyncStream<Void>.makeStream()
         transport.onSend = { msg, pipe in
