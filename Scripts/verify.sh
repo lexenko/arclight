@@ -324,15 +324,12 @@ if want clickprobe; then
   # rename field) and the Export button (x from about 1322): a tap that opens a sheet makes the window ignore every
   # later tap in the same process, so a grid reaching Export reports nothing after it.
   fresh; probe "$C/grid-tabs.txt" grid "$E" 44 76 0 208 4
-  # The keyboard-shortcuts icon opens a sheet too, so only its first hit in a process means anything: one process per
-  # row, which maps the icon's left edge. The settings gear opens nothing off-screen: one grid up to just before Export.
-  : > "$C/grid-topbar.txt"
-  for y in 2 8 14 20 26 32 38; do
-    fresh; probe "$WORK/grid.txt" grid "$E" $y $y 1256 1290 2
-    print -r -- "-- y=$y x=1256..1290" >> "$C/grid-topbar.txt"; grep -v "^x from" "$WORK/grid.txt" >> "$C/grid-topbar.txt"
-  done
-  fresh; probe "$WORK/grid.txt" grid "$E" 2 38 1290 1318 2
-  print -r -- "-- y=2..38 x=1290..1318" >> "$C/grid-topbar.txt"; grep -v "^x from" "$WORK/grid.txt" >> "$C/grid-topbar.txt"
+  # At 1400 pt the editor options button sits between canvas size and Chat.
+  # Restrict the grid to its edges so it cannot toggle Chat or open Export.
+  fresh; probe "$C/grid-topbar.txt" grid "$E" 2 44 1210 1246 2
+  if ! grep -qF ' = icon button ellipsis.circle' "$C/grid-topbar.txt"; then
+    fail "clickprobe: editor options did not receive any taps"
+  fi
   fresh
   if (( COMPARE )); then
     for f in buttons scroll grid-tabs grid-topbar; do text_compare "clickprobe/$f.txt" "clickprobe $f"; done

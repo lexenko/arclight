@@ -154,7 +154,7 @@ private struct FastPopoverAnchor: NSViewRepresentable {
                 attachedParentWindow = pw
                 let (target, resolvedEdge) = computeFrame(
                     size: size, anchor: screenRect(of: anchor, in: pw), edge: parent.edge, align: parent.align,
-                    gap: parent.gap, screen: pw.screen ?? NSScreen.main
+                    gap: parent.gap, visibleFrame: pw.screen?.visibleFrame ?? pw.frame
                 )
                 actualEdge = resolvedEdge
                 lastTargetFrame = target
@@ -181,6 +181,10 @@ private struct FastPopoverAnchor: NSViewRepresentable {
         private func repositionIfShowing() {
             guard isShowing, let anchor = anchorView, let pw = anchor.window, let host else { return }
             applyFrame(size: measuredSize(host), anchor: anchor, parentWindow: pw)
+            // A fit measured during the parent SwiftUI update can leave the content
+            // centered on the initial 100 × 100 panel. Lay it out at the final size.
+            host.needsLayout = true
+            host.layoutSubtreeIfNeeded()
         }
 
         private func measuredSize(_ host: FastPopoverHostView) -> NSSize {
@@ -193,7 +197,7 @@ private struct FastPopoverAnchor: NSViewRepresentable {
             guard let panel else { return }
             let (target, _) = computeFrame(
                 size: size, anchor: screenRect(of: anchor, in: pw), edge: actualEdge, align: parent.align,
-                gap: parent.gap, screen: pw.screen ?? NSScreen.main
+                gap: parent.gap, visibleFrame: pw.screen?.visibleFrame ?? pw.frame
             )
             if abs(lastTargetFrame.width - target.width) > 0.5 || abs(lastTargetFrame.height - target.height) > 0.5
                 || abs(lastTargetFrame.minX - target.minX) > 0.5 || abs(lastTargetFrame.minY - target.minY) > 0.5
@@ -323,12 +327,9 @@ private struct FastPopoverAnchor: NSViewRepresentable {
 
         private func computeFrame(
             size: NSSize, anchor: NSRect, edge: FastPopoverEdge, align: FastPopoverAlign, gap: CGFloat,
-            screen: NSScreen?
+            visibleFrame: NSRect
         ) -> (NSRect, FastPopoverEdge) {
-            let bounds =
-                (screen?.visibleFrame ?? NSScreen.screens.first?.visibleFrame
-                ?? NSRect(x: 0, y: 0, width: 1440, height: 900))
-                .insetBy(dx: 8, dy: 8)
+            let bounds = visibleFrame.insetBy(dx: 8, dy: 8)
             var chosen = edge
             switch edge {
             case .top:

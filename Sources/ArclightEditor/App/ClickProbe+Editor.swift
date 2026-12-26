@@ -102,9 +102,10 @@ extension ClickProbe {
         }
         var bad = 0
         for (label, x, yTop) in [
-            ("sidebar: AI launcher", 95.0, H - 25), ("top bar: Performance", 1170, 19), ("top bar: gear", 1300, 19),
-            ("top bar: Export", 1360, 19), ("top bar: top edge right", 1300, 4), ("tabs: History", 110, 58),
-            ("tabs: Assets", 180, 50), ("inspector: search", 1200, 62), ("transport: zoom", 900, 520),
+            ("top bar: Motion", 656.0, 21.0), ("top bar: Sound", 740, 21), ("top bar: canvas", 1150, 21),
+            ("top bar: editor options", 1229, 21), ("top bar: Chat", 1282, 21), ("top bar: Export", 1358, 21),
+            ("top bar: top edge right", 1300, 4), ("tabs: History", 186, 64), ("tabs: Assets", 114, 64),
+            ("inspector: search", 1200, 64), ("transport: zoom", 960, H - 274),
         ] {
             let n = viewName(x, yTop)
             if n.contains("Clip") || n.contains("Scroll") { bad += 1 }

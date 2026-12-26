@@ -296,6 +296,56 @@ extension ChromeTests {
 }
 
 extension ChromeTests {
+    private final class MenuState: ObservableObject {
+        @Published var shown = false
+        @Published var tall = false
+    }
+
+    private struct MenuFixture: View {
+        @ObservedObject var menu: MenuState
+
+        var body: some View {
+            Text("Options").fastPopover(isPresented: $menu.shown) {
+                Color(red: 0, green: 1, blue: 0).frame(width: 316, height: menu.tall ? 331 : 62)
+            }
+        }
+    }
+
+    @MainActor @Test func menuContentsFillTheirPanelOnOpenAndResize() async throws {
+        _ = NSApplication.shared
+        let menu = MenuState()
+        let w = Offscreen.window(NSSize(width: 600, height: 650))
+        defer {
+            w.dismissFastPopovers()
+            w.close()
+        }
+        let host = Offscreen.host(MenuFixture(menu: menu), in: w)
+        w.orderFrontRegardless()
+        host.layoutSubtreeIfNeeded()
+        menu.shown = true
+        for tall in [false, true, false] {
+            menu.tall = tall
+            for _ in 0..<5 {
+                await withCheckedContinuation { continuation in
+                    DispatchQueue.main.async { continuation.resume() }
+                }
+                host.layoutSubtreeIfNeeded()
+            }
+            let panel = try #require(w.childWindows?.first)
+            let view = try #require(panel.contentView)
+            #expect(panel.frame.maxX < 0)
+            #expect(view.bounds.size == NSSize(width: 316, height: tall ? 331 : 62))
+            let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            // A menu can respond to clicks even when its drawing is clipped.
+            for x in [32, bitmap.pixelsWide - 32] {
+                let sample = try #require(bitmap.colorAt(x: x, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.sRGB))
+                #expect(sample.alphaComponent > 0.95)
+                #expect(sample.greenComponent > sample.redComponent)
+            }
+        }
+    }
+
     @MainActor @Test(.requiresMetal) func styleTabsKeepPopoverSize() throws {
         let (doc, project) = try makeScrubDoc()
         defer { project.remove() }
