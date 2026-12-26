@@ -3,50 +3,6 @@ import CoreGraphics
 import CryptoKit
 import Foundation
 
-public struct DirectorRequest: Sendable {
-    public var brief: String
-    public var userTurns: [String]
-    public var resolutionsByTurn: [Int: NegationResolution] = [:]
-    public var pickedWorlds: [ChatChoice.Option]
-
-    public init(brief: String, userTurns: [String] = [], pickedWorlds: [ChatChoice.Option] = []) {
-        self.brief = brief
-        self.userTurns = userTurns.isEmpty && !brief.isEmpty ? [brief] : userTurns
-        self.pickedWorlds = pickedWorlds
-    }
-
-    public init(transcript: ChatTranscript, style: StyleProfile? = nil) {
-        self.brief = transcript.visualBrief(in: style)
-        var turns: [String] = []
-        var worlds: [ChatChoice.Option] = []
-        var retryRequest: String?
-        for item in transcript.items {
-            if let hold = item.reviewHold { retryRequest = hold.dismissed ? nil : hold.retryRequest }
-            if item.kind == .choice { retryRequest = nil }
-            if item.kind == .user {
-                if item.text == retryRequest { continue }
-                let trimmed = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmed.isEmpty {
-                    resolutionsByTurn[turns.count] = item.audioFeedback
-                    turns.append(trimmed)
-                }
-                continue
-            }
-            if let choice = item.choice, choice.stage == .world, let answer = choice.answer {
-                for id in answer.picked {
-                    if let option = choice.options.first(where: { $0.id == id }) {
-                        worlds.append(option)
-                    }
-                }
-                let comment = answer.comment.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !comment.isEmpty { turns.append(comment) }
-            }
-        }
-        self.userTurns = turns
-        self.pickedWorlds = worlds
-    }
-}
-
 public struct DirectorVerdict: Codable, Equatable, Sendable {
     public struct ColdRead: Codable, Equatable, Sendable {
         public var first3s: String

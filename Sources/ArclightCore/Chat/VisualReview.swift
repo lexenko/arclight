@@ -2,68 +2,6 @@ import ArclightPrompts
 import CryptoKit
 import Foundation
 
-extension ChatTranscript {
-    public func visualBrief(in style: StyleProfile?) -> String {
-        guard let style else { return visualBrief }
-        let palette = style.palette.trimmingCharacters(in: .whitespacesAndNewlines)
-        let avoid = style.avoid.joined(separator: ", ")
-        var result = visualBrief
-        if !palette.isEmpty { result += "\nProject palette: \(palette.prefix(500))" }
-        if !avoid.isEmpty { result += "\nProject exclusions: \(avoid.prefix(500))" }
-        return result
-    }
-
-    /// Keep the author's presentation, tool calls and private reasoning out of the second opinion.
-    public var visualBrief: String {
-        // Keep the assignment through retries and follow-ups while the card is withheld.
-        // Presenting the revised card must not turn the retry button into the new brief.
-        var notes: [String] = []
-        var retryRequest: String?
-        for item in items {
-            if let hold = item.reviewHold { retryRequest = hold.dismissed ? nil : hold.retryRequest }
-            if item.kind == .choice { retryRequest = nil }
-            if item.kind == .user {
-                if item.text == retryRequest { continue }
-                if retryRequest == nil { notes.removeAll(keepingCapacity: true) }
-                notes.append(String(item.text.prefix(3000)))
-                continue
-            }
-            guard let choice = item.choice, let answer = choice.answer else { continue }
-            if choice.stage == .brief, let body = choice.body, !answer.picked.isEmpty || answer.comment.isEmpty {
-                notes.append(String(body.prefix(1600)))
-            }
-            if choice.stage == .world {
-                let pickedWorlds = answer.picked.compactMap { id in choice.options.first { $0.id == id } }
-                for world in pickedWorlds {
-                    var summary = "World: \(world.title)"
-                    if let tags = world.tags, !tags.isEmpty {
-                        summary += " (\(tags.joined(separator: ", ")))"
-                    }
-                    if let note = world.note, !note.isEmpty { summary += " — \(note)" }
-                    var refs: [String] = []
-                    if let visual = world.visual {
-                        let times = visual.times.map { String(format: "%g", $0) }.joined(separator: ", ")
-                        refs.append("scene \(visual.scene) at \(times)s")
-                    }
-                    if let sound = world.sound {
-                        refs.append("motif \(sound.clip.src)")
-                    }
-                    if !refs.isEmpty { summary += " [\(refs.joined(separator: " · "))]" }
-                    notes.append(String(summary.prefix(800)))
-                }
-            }
-            if !answer.comment.isEmpty { notes.append(String(answer.comment.prefix(800))) }
-            for note in answer.frameNotes ?? [] {
-                notes.append("Option \(note.optionID), frame \(note.beat + 1): \(note.text.prefix(300))")
-            }
-        }
-        let brief = notes.joined(separator: "\n")
-        guard brief.count > 5000 else { return brief }
-        // Keep the opening premise as well as the most recent frame corrections.
-        return String(brief.prefix(2498)) + "\n…\n" + brief.suffix(2499)
-    }
-}
-
 struct VisualReview {
     // A reading alone never consumes a correction.
     static let maxCorrections = 3
