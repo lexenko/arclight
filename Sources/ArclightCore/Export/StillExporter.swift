@@ -67,40 +67,39 @@ public struct StillExporter {
     public func export(
         artboard: Artboard, thumbnail: Thumbnail, project: Project, assets: URL?, to url: URL, options o: Options
     ) throws -> Result {
-        let saved = (renderer.draft, renderer.only)
-        renderer.draft = false; renderer.only = nil
-        defer { renderer.draft = saved.0; renderer.only = saved.1 }
-        let destination = try ExportDestination(url, policy: collisionPolicy)
-        defer { destination.cleanup() }
-        let scene = artboard.asScene(thumbnail: thumbnail.id, rev: thumbnail.rev)
-        let renderedProject = project.rendering(thumbnail)
-        try MediaInventory.checkVisualInputs(
-            scene, project: renderedProject, assets: assets, expr: renderer.evaluator.expr)
-        let img = try renderer.image(
-            scene: scene, project: renderedProject, assets: assets, time: 0, scale: o.scale,
-            transparent: o.transparent && o.format == .png)
-        switch o.format {
-        case .png:
-            try ImageFile.writePNG(img, to: destination.staged)
-            let n = (try? FileManager.default.attributesOfItem(atPath: destination.staged.path)[.size] as? Int) ?? 0
-            return Result(
-                url: try destination.publish(), width: img.width, height: img.height, bytes: n, quality: nil,
-                overLimit: o.maxBytes.map { n > $0 } ?? false)
-        case .jpg:
-            let enc: (data: Data, quality: Double)?
-            if let q = o.quality {
-                enc = ImageFile.jpegData(img, quality: q).map { ($0, q) }
-            } else if let m = o.maxBytes {
-                enc = ImageFile.jpegFitting(img, maxBytes: m)
-            } else {
-                enc = ImageFile.jpegData(img, quality: 0.92).map { ($0, 0.92) }
+        try renderer.withExportSettings {
+            let destination = try ExportDestination(url, policy: collisionPolicy)
+            defer { destination.cleanup() }
+            let scene = artboard.asScene(thumbnail: thumbnail.id, rev: thumbnail.rev)
+            let renderedProject = project.rendering(thumbnail)
+            try MediaInventory.checkVisualInputs(
+                scene, project: renderedProject, assets: assets, expr: renderer.evaluator.expr)
+            let img = try renderer.image(
+                scene: scene, project: renderedProject, assets: assets, time: 0, scale: o.scale,
+                transparent: o.transparent && o.format == .png)
+            switch o.format {
+            case .png:
+                try ImageFile.writePNG(img, to: destination.staged)
+                let n = (try? FileManager.default.attributesOfItem(atPath: destination.staged.path)[.size] as? Int) ?? 0
+                return Result(
+                    url: try destination.publish(), width: img.width, height: img.height, bytes: n, quality: nil,
+                    overLimit: o.maxBytes.map { n > $0 } ?? false)
+            case .jpg:
+                let enc: (data: Data, quality: Double)?
+                if let q = o.quality {
+                    enc = ImageFile.jpegData(img, quality: q).map { ($0, q) }
+                } else if let m = o.maxBytes {
+                    enc = ImageFile.jpegFitting(img, maxBytes: m)
+                } else {
+                    enc = ImageFile.jpegData(img, quality: 0.92).map { ($0, 0.92) }
+                }
+                guard let enc else { throw RenderError.readback }
+                try enc.data.write(to: destination.staged, options: .atomic)
+                return Result(
+                    url: try destination.publish(), width: img.width, height: img.height, bytes: enc.data.count,
+                    quality: enc.quality,
+                    overLimit: o.maxBytes.map { enc.data.count > $0 } ?? false)
             }
-            guard let enc else { throw RenderError.readback }
-            try enc.data.write(to: destination.staged, options: .atomic)
-            return Result(
-                url: try destination.publish(), width: img.width, height: img.height, bytes: enc.data.count,
-                quality: enc.quality,
-                overLimit: o.maxBytes.map { enc.data.count > $0 } ?? false)
         }
     }
 

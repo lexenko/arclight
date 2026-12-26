@@ -1,7 +1,5 @@
 import AVFoundation
-import CoreVideo
 import Foundation
-import Metal
 
 public enum ExportFormat: String, CaseIterable, Sendable {
     case mp4
@@ -54,8 +52,6 @@ public final class Exporter {
 
     public var isCancelled: () -> Bool = { false }
 
-    static let framesInFlight = 3
-
     public func export(
         scene: Scene, project: Project, assets: URL?, to url: URL, options o: ExportOptions,
         progress: ((Int, Int) -> Void)? = nil
@@ -78,163 +74,43 @@ public final class Exporter {
             isSequence ? url.deletingLastPathComponent().appendingPathComponent(base + "_png", isDirectory: true) : url
         let destination = try ExportDestination(target, policy: collisionPolicy, directory: isSequence)
         defer { destination.cleanup() }
-        var result = try encode(
-            scenes: scenes, first: first, project: project, assets: assets, to: destination.staged,
-            sequenceName: scenes.count == 1 ? first.id : base, options: o, progress: progress)
+        var result = try renderer.withExportSettings {
+            let plan = try ExportPlan(scenes: scenes, project: project, options: o) { scene in
+                try MediaInventory.checkVisualInputs(
+                    scene, project: project, assets: assets, expr: renderer.evaluator.expr)
+            }
+            let start = Date()
+            let size: (Int, Int)
+            if isSequence {
+                size = try exportPNGSequence(
+                    plan, name: scenes.count == 1 ? first.id : base, assets: assets, to: destination.staged,
+                    progress: progress)
+            } else {
+                try exportMovie(plan, assets: assets, to: destination.staged, progress: progress)
+                size = plan.movieSize
+            }
+            return ExportResult(
+                url: destination.staged, frames: plan.timeline.frames, width: size.0, height: size.1,
+                fps: plan.timeline.fps, seconds: Date().timeIntervalSince(start))
+        }
         if isCancelled() { throw CancellationError() }
         result.url = try destination.publish()
         return result
     }
 
-    private func encode(
-        scenes: [Scene], first: Scene, project: Project, assets: URL?, to url: URL, sequenceName: String,
-        options o: ExportOptions, progress: ((Int, Int) -> Void)?
-    ) throws -> ExportResult {
-        let saved = (renderer.draft, renderer.only)
-        renderer.draft = false; renderer.only = nil
-        defer { renderer.draft = saved.0; renderer.only = saved.1 }
-        for sc in scenes {
-            try Exporter.checkNumbers(scene: sc, project: project, options: o)
-            try MediaInventory.checkVisualInputs(sc, project: project, assets: assets, expr: renderer.evaluator.expr)
-        }
-        let (cw, ch) = project.size(for: first)
-        for sc in scenes.dropFirst() {
-            let (w, h) = project.size(for: sc)
-            if abs(Double(w) / Double(h) - Double(cw) / Double(ch)) > 0.01 {
-                throw RenderError.setup(
-                    "can't join “\(sc.name ?? sc.id)” (\(w)×\(h)) after “\(first.name ?? first.id)” (\(cw)×\(ch)): "
-                        + "the scenes have different shapes")
-            }
-        }
-        let fps = o.fps ?? first.fps ?? project.fps
-        let timeline = ProjectTimeline(scenes: scenes, fps: fps)
-        let counts = timeline.counts, frames = timeline.frames
-        func segment(_ i: Int) -> (scene: Scene, local: Int) {
-            guard let shot = timeline.locate(frame: i) else { return (first, 0) }
-            return (scenes[shot.index], shot.local)
-        }
-        if o.format == .png {
-            return try exportPNGSequence(
-                name: sequenceName,
-                frames: frames, segment: segment, fps: fps, project: project, assets: assets, to: url, options: o,
-                progress: progress)
-        }
-        let start = Date()
-        func even(_ v: Double) -> Int { max(2, Int((v / 2).rounded()) * 2) }
-        let w = even(Double(cw) * o.scale), h = even(Double(ch) * o.scale)
-        let transparent = o.format == .prores ? (o.transparent ?? true) : false
-
-        let writer = try AVAssetWriter(outputURL: url, fileType: o.format.fileType)
-
-        var settings: [String: Any] = [
-            AVVideoCodecKey: o.format.codec, AVVideoWidthKey: w, AVVideoHeightKey: h,
-            AVVideoColorPropertiesKey: [
-                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
-                AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
-                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
-            ],
-        ]
-        if o.format != .prores {
-            let pixelsPerSec = Double(w * h) * fps
-            let defaultMbps = pixelsPerSec * (o.format == .hevc ? 0.15 : 0.25) / 1e6
-            var comp: [String: Any] = [
-                AVVideoAverageBitRateKey: Int((o.bitrateMbps ?? defaultMbps) * 1e6),
-                AVVideoExpectedSourceFrameRateKey: fps,
-                AVVideoMaxKeyFrameIntervalKey: Int(fps * 2),
-            ]
-            if o.format == .mp4 { comp[AVVideoProfileLevelKey] = AVVideoProfileLevelH264HighAutoLevel }
-            settings[AVVideoCompressionPropertiesKey] = comp
-        }
-        let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
-        input.expectsMediaDataInRealTime = false
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
-            assetWriterInput: input,
-            sourcePixelBufferAttributes: [
-                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-                kCVPixelBufferWidthKey as String: w, kCVPixelBufferHeightKey as String: h,
-                kCVPixelBufferMetalCompatibilityKey as String: true,
-            ])
-        guard writer.canAdd(input) else { throw RenderError.setup("writer rejected video settings") }
-        writer.add(input)
-        guard writer.startWriting() else { throw writer.error ?? RenderError.setup("cannot start writer") }
-        writer.startSession(atSourceTime: .zero)
-
-        var cacheRef: CVMetalTextureCache?
-        CVMetalTextureCacheCreate(nil, nil, renderer.device, nil, &cacheRef)
-        guard let cache = cacheRef else { throw RenderError.setup("texture cache") }
-        let targets = try renderer.makeTargets(width: w, height: h)
-        let timescale = Int32((fps * 1000).rounded())
-
-        var inFlight: [(cb: MTLCommandBuffer, pb: CVPixelBuffer, tex: CVMetalTexture, index: Int)] = []
-        func writeOldest() throws {
-            let f = inFlight.removeFirst()
-            f.cb.waitUntilCompleted()
-            if let e = f.cb.error { throw RenderError.setup("\(e)") }
-            if transparent {
-                CVBufferSetAttachment(
-                    f.pb, kCVImageBufferAlphaChannelModeKey, kCVImageBufferAlphaChannelMode_PremultipliedAlpha,
-                    .shouldPropagate)
-            }
-            while !input.isReadyForMoreMediaData {
-                if isCancelled() { throw CancellationError() }
-                if writer.status != .writing { throw writer.error ?? RenderError.setup("writer failed") }
-                usleep(500)
-            }
-            guard adaptor.append(f.pb, withPresentationTime: CMTime(value: Int64(f.index) * 1000, timescale: timescale))
-            else {
-                throw writer.error ?? RenderError.setup("append failed at frame \(f.index)")
-            }
-            progress?(f.index + 1, frames)
-        }
-        do {
-            for i in 0..<frames {
-                if isCancelled() { throw CancellationError() }
-                let (scene, local) = segment(i)
-                let scale = Double(w) / Double(project.size(for: scene).0)
-                if inFlight.count >= Self.framesInFlight { try writeOldest() }
-                guard let pool = adaptor.pixelBufferPool else {
-                    throw writer.error ?? RenderError.setup("no pixel buffer pool")
-                }
-                var pbRef: CVPixelBuffer?
-                CVPixelBufferPoolCreatePixelBuffer(nil, pool, &pbRef)
-                guard let pb = pbRef else { throw RenderError.setup("pixel buffer") }
-                var cvTex: CVMetalTexture?
-                CVMetalTextureCacheCreateTextureFromImage(nil, cache, pb, nil, Renderer.outFormat, w, h, 0, &cvTex)
-                guard let cvTex, let tex = CVMetalTextureGetTexture(cvTex), let cb = renderer.queue.makeCommandBuffer()
-                else {
-                    throw RenderError.setup("metal texture from pixel buffer")
-                }
-                renderer.encode(
-                    scene: scene, project: project, assets: assets, time: Double(local) / fps, scale: scale,
-                    transparent: transparent, commandBuffer: cb, targets: targets, output: tex)
-                if let movie = renderer.missingMovie {
-                    throw RenderError.setup("Cannot decode movie \(movie) in \(scene.id) at frame \(local)")
-                }
-                cb.commit()
-                inFlight.append((cb, pb, cvTex, i))
-            }
-            while !inFlight.isEmpty { try writeOldest() }
-        } catch {
-            for f in inFlight { f.cb.waitUntilCompleted() }
-            writer.cancelWriting()
-            try? FileManager.default.removeItem(at: url)
-            throw error
-        }
-        input.markAsFinished()
-        let done = DispatchSemaphore(value: 0)
-        writer.endSession(atSourceTime: CMTime(value: Int64(frames) * 1000, timescale: timescale))
-        writer.finishWriting { done.signal() }
-        done.wait()
-        guard writer.status == .completed else { throw writer.error ?? RenderError.setup("export failed") }
+    private func exportMovie(
+        _ plan: ExportPlan, assets: URL?, to url: URL, progress: ((Int, Int) -> Void)?
+    ) throws {
+        try MovieEncoder(plan: plan, renderer: renderer, url: url).write(
+            assets: assets, isCancelled: isCancelled, progress: progress)
         if isCancelled() { throw CancellationError() }
-        if let mix = try ProjectSound.exportMix(
-            scenes: scenes, counts: counts, fps: fps, project: project, assets: assets)
-        {
-            let seconds = ProjectSound.plan(project).enabled ? mix.duration : Double(frames) / fps
-            try muxAudio(mix, to: url, options: o, assets: assets, seconds: seconds)
-        }
-        return ExportResult(
-            url: url, frames: frames, width: w, height: h, fps: fps, seconds: Date().timeIntervalSince(start))
+        let timeline = plan.timeline
+        guard
+            let mix = try ProjectSound.exportMix(
+                scenes: plan.scenes, counts: timeline.counts, fps: timeline.fps, project: plan.project, assets: assets)
+        else { return }
+        let seconds = ProjectSound.plan(plan.project).enabled ? mix.duration : timeline.duration
+        try muxAudio(mix, to: url, options: plan.options, assets: assets, seconds: seconds)
     }
 
     public static func joinedName(_ projectName: String) -> String {
@@ -255,56 +131,51 @@ public final class Exporter {
         else { throw RenderError.setup("Could not add the audio track to the movie.") }
     }
 
-    static func checkNumbers(scene: Scene, project: Project, options o: ExportOptions) throws {
-        let (w, h) = project.size(for: scene)
-        _ = try SafeNumber.int(Double(w), "canvas width", in: 1...SafeNumber.maxCanvas)
-        _ = try SafeNumber.int(Double(h), "canvas height", in: 1...SafeNumber.maxCanvas)
-        _ = try SafeNumber.positive(o.fps ?? scene.fps ?? project.fps, "fps", max: SafeNumber.maxFPS)
-        _ = try SafeNumber.positive(o.scale, "scale", max: SafeNumber.maxScale)
-        if !(scene.duration <= 0) {
-            _ = try SafeNumber.positive(scene.duration, "scene duration (seconds)", max: SafeNumber.maxDuration)
-        }
-    }
-
-    func exportPNGSequence(
-        name: String, frames: Int, segment: (Int) -> (scene: Scene, local: Int), fps: Double, project: Project,
-        assets: URL?, to url: URL, options o: ExportOptions, progress: ((Int, Int) -> Void)?
-    ) throws -> ExportResult {
-        let start = Date()
+    private func exportPNGSequence(
+        _ plan: ExportPlan, name: String, assets: URL?, to dir: URL, progress: ((Int, Int) -> Void)?
+    ) throws -> (Int, Int) {
         try SafeName.component(name, what: "sequence name")
-        let dir = url
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
-        let width = Double(project.size(for: segment(0).scene).0) * o.scale
         var size = (0, 0)
-        for i in 0..<frames {
+        for i in 0..<plan.timeline.frames {
             if isCancelled() { throw CancellationError() }
-            let (scene, local) = segment(i)
+            let frame = plan.frame(i)
             let img = try renderer.image(
-                scene: scene, project: project, assets: assets, time: Double(local) / fps,
-                scale: width / Double(project.size(for: scene).0), transparent: o.transparent ?? false)
+                scene: frame.scene, project: plan.project, assets: assets, time: frame.time,
+                scale: frame.scale, transparent: plan.transparent)
             size = (img.width, img.height)
             try ImageFile.writePNG(img, to: dir.appendingPathComponent(String(format: "%@_%05d.png", name, i)))
-            progress?(i + 1, frames)
+            progress?(i + 1, plan.timeline.frames)
         }
-        return ExportResult(
-            url: dir, frames: frames, width: size.0, height: size.1, fps: fps, seconds: Date().timeIntervalSince(start))
+        return size
     }
 
     public func exportStill(
         scene: Scene, project: Project, assets: URL?, time: Double, to url: URL, scale: Double = 1,
         transparent: Bool = false
     ) throws -> URL {
-        let saved = (renderer.draft, renderer.only)
-        renderer.draft = false; renderer.only = nil
-        defer { renderer.draft = saved.0; renderer.only = saved.1 }
-        if isCancelled() { throw CancellationError() }
-        try MediaInventory.checkVisualInputs(scene, project: project, assets: assets, expr: renderer.evaluator.expr)
-        let destination = try ExportDestination(url, policy: collisionPolicy)
-        defer { destination.cleanup() }
-        let img = try renderer.image(
-            scene: scene, project: project, assets: assets, time: time, scale: scale, transparent: transparent)
-        try ImageFile.writePNG(img, to: destination.staged)
-        if isCancelled() { throw CancellationError() }
-        return try destination.publish()
+        try renderer.withExportSettings {
+            if isCancelled() { throw CancellationError() }
+            try MediaInventory.checkVisualInputs(scene, project: project, assets: assets, expr: renderer.evaluator.expr)
+            let destination = try ExportDestination(url, policy: collisionPolicy)
+            defer { destination.cleanup() }
+            let img = try renderer.image(
+                scene: scene, project: project, assets: assets, time: time, scale: scale, transparent: transparent)
+            try ImageFile.writePNG(img, to: destination.staged)
+            if isCancelled() { throw CancellationError() }
+            return try destination.publish()
+        }
+    }
+}
+
+extension Renderer {
+    /// Exports always include every layer at final quality, including during
+    /// preview isolation. Restore the editor's settings even on cancellation.
+    func withExportSettings<T>(_ work: () throws -> T) rethrows -> T {
+        let saved = (draft, only)
+        draft = false
+        only = nil
+        defer { (draft, only) = saved }
+        return try work()
     }
 }
