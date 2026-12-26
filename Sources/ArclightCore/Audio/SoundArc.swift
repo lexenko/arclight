@@ -83,135 +83,86 @@ public struct SoundArc: Equatable, Sendable {
         guard let object = json.object else {
             throw ModelError.invalid("arc needs an object with music, required, turns or foreground.")
         }
-        var music: String?
-        if let value = object["music"], !Self.isNull(value) {
+        let fields = SoundFields(object, path: "arc")
+        if let value = fields["music"] {
             guard case .string(let raw) = value, ["score", "none", "unspecified", "pulse"].contains(raw) else {
                 throw ModelError.invalid("arc.music must be \"score\", \"none\" or \"unspecified\".")
             }
             music = raw == "unspecified" ? nil : raw
         }
-        var required: [Required] = []
-        if let value = object["required"], !Self.isNull(value) {
-            guard let list = value.array, list.count <= 24 else {
-                throw ModelError.invalid("arc.required needs an array of up to 24 windows.")
+        required = try Self.entries(fields, "required", parse: Self.requirement)
+        turns = try Self.entries(fields, "turns", label: "turns", parse: Self.turn)
+        foreground = try Self.entries(fields, "foreground") { entry in
+            guard case .string(let id)? = entry["id"], !id.isEmpty else {
+                throw ModelError.invalid("\(entry.path).id needs a clip id.")
             }
-            for (index, item) in list.enumerated() {
-                guard let entry = item.object else {
-                    throw ModelError.invalid("arc.required[\(index)] needs an object.")
-                }
-                var role = "music"
-                if let raw = entry["role"], !Self.isNull(raw) {
-                    guard case .string(let s) = raw, !s.isEmpty else {
-                        throw ModelError.invalid("arc.required[\(index)].role needs a role name.")
-                    }
-                    role = s
-                }
-                let from = try Self.number(entry["from"], "arc.required[\(index)].from")
-                let to = try Self.number(entry["to"], "arc.required[\(index)].to")
-                guard from >= 0, to > from else {
-                    throw ModelError.invalid("arc.required[\(index)] needs 0 ≤ from < to.")
-                }
-                var minActive = 0.6
-                if let raw = entry["minActive"], !Self.isNull(raw) {
-                    minActive = try Self.number(raw, "arc.required[\(index)].minActive")
-                    guard (0...1).contains(minActive) else {
-                        throw ModelError.invalid("arc.required[\(index)].minActive must be 0…1.")
-                    }
-                }
-                required.append(
-                    Required(role: role, from: from, to: to, minActive: minActive))
-            }
+            let span = try Self.window(entry)
+            return Foreground(id: id, from: span.lowerBound, to: span.upperBound)
         }
-        var turns: [Turn] = []
-        if let value = object["turns"], !Self.isNull(value) {
-            guard let list = value.array, list.count <= 24 else {
-                throw ModelError.invalid("arc.turns needs an array of up to 24 turns.")
-            }
-            for (index, item) in list.enumerated() {
-                guard let entry = item.object else {
-                    throw ModelError.invalid("arc.turns[\(index)] needs an object.")
-                }
-                let from = try Self.number(entry["from"], "arc.turns[\(index)].from")
-                let to = try Self.number(entry["to"], "arc.turns[\(index)].to")
-                guard from >= 0, to > from else {
-                    throw ModelError.invalid("arc.turns[\(index)] needs 0 ≤ from < to.")
-                }
-                var quiet = Quiet.all
-                if let raw = entry["quiet"], !Self.isNull(raw) {
-                    guard case .string(let s) = raw, let q = Quiet(rawValue: s) else {
-                        throw ModelError.invalid(
-                            "arc.turns[\(index)].quiet must be \"all\" or \"music\"."
-                        )
-                    }
-                    quiet = q
-                }
-                var depthDB = 24.0
-                if let raw = entry["depthDB"], !Self.isNull(raw) {
-                    depthDB = try Self.number(raw, "arc.turns[\(index)].depthDB")
-                    guard (0...80).contains(depthDB) else {
-                        throw ModelError.invalid("arc.turns[\(index)].depthDB must be 0…80 dB.")
-                    }
-                }
-                var marker: String?
-                if let raw = entry["marker"], !Self.isNull(raw) {
-                    guard case .string(let s) = raw, !s.isEmpty else {
-                        throw ModelError.invalid("arc.turns[\(index)].marker needs a marker name.")
-                    }
-                    marker = s
-                }
-                turns.append(Turn(marker: marker, from: from, to: to, quiet: quiet, depthDB: depthDB))
-            }
+        // Motif annotations are optional and historically skip malformed entries.
+        motifs = (fields["motifs"]?.array ?? []).compactMap { item in
+            guard case .string(let id)? = item["id"], !id.isEmpty, let parts = item["parts"]?.array else { return nil }
+            return Motif(id: id, parts: parts.compactMap(\.string))
         }
-        var foreground: [Foreground] = []
-        if let value = object["foreground"], !Self.isNull(value) {
-            guard let list = value.array, list.count <= 24 else {
-                throw ModelError.invalid("arc.foreground needs an array of up to 24 windows.")
-            }
-            for (index, item) in list.enumerated() {
-                guard let entry = item.object else {
-                    throw ModelError.invalid("arc.foreground[\(index)] needs an object.")
-                }
-                guard case .string(let id)? = entry["id"], !id.isEmpty else {
-                    throw ModelError.invalid("arc.foreground[\(index)].id needs a clip id.")
-                }
-                let from = try Self.number(entry["from"], "arc.foreground[\(index)].from")
-                let to = try Self.number(entry["to"], "arc.foreground[\(index)].to")
-                guard from >= 0, to > from else {
-                    throw ModelError.invalid("arc.foreground[\(index)] needs 0 ≤ from < to.")
-                }
-                foreground.append(Foreground(id: id, from: from, to: to))
-            }
-        }
-        var motifs: [Motif] = []
-        if let value = object["motifs"], !Self.isNull(value) {
-            if let list = value.array {
-                for item in list {
-                    guard let entry = item.object, case .string(let id)? = entry["id"],
-                        let partsValue = entry["parts"]?.array
-                    else { continue }
-                    let parts = partsValue.compactMap(\.string)
-                    if !id.isEmpty { motifs.append(Motif(id: id, parts: parts)) }
-                }
-            }
-        }
-        self.init(music: music, required: required, turns: turns, foreground: foreground, motifs: motifs)
     }
 
     public static func parse(_ value: JSONValue) throws -> SoundArc {
         try SoundArc(json: value)
     }
 
-    private static func isNull(_ value: JSONValue?) -> Bool {
-        guard let value else { return true }
-        if case .null = value { return true }
-        return false
+    private static func entries<T>(
+        _ fields: SoundFields, _ key: String, label: String = "windows", parse: (SoundFields) throws -> T
+    ) throws -> [T] {
+        guard let value = fields[key] else { return [] }
+        guard let list = value.array, list.count <= 24 else {
+            throw ModelError.invalid("arc.\(key) needs an array of up to 24 \(label).")
+        }
+        return try list.enumerated().map { index, item in
+            let path = "arc.\(key)[\(index)]"
+            guard let object = item.object else { throw ModelError.invalid("\(path) needs an object.") }
+            return try parse(SoundFields(object, path: path))
+        }
     }
 
-    private static func number(_ value: JSONValue?, _ name: String) throws -> Double {
-        guard let value, case .number(let n) = value, n.isFinite else {
-            throw ModelError.invalid("\(name) needs a finite number.")
+    private static func window(_ entry: SoundFields) throws -> Range<Double> {
+        let from = try entry.number("from"), to = try entry.number("to")
+        guard from >= 0, to > from else { throw ModelError.invalid("\(entry.path) needs 0 ≤ from < to.") }
+        return from..<to
+    }
+
+    private static func requirement(_ entry: SoundFields) throws -> Required {
+        var role = "music"
+        if let raw = entry["role"] {
+            guard case .string(let name) = raw, !name.isEmpty else {
+                throw ModelError.invalid("\(entry.path).role needs a role name.")
+            }
+            role = name
         }
-        return n
+        let span = try window(entry)
+        let minActive = try entry.optionalNumber("minActive") ?? 0.6
+        guard (0...1).contains(minActive) else { throw ModelError.invalid("\(entry.path).minActive must be 0…1.") }
+        return Required(role: role, from: span.lowerBound, to: span.upperBound, minActive: minActive)
+    }
+
+    private static func turn(_ entry: SoundFields) throws -> Turn {
+        let span = try window(entry)
+        var quiet = Quiet.all
+        if let raw = entry["quiet"] {
+            guard case .string(let name) = raw, let value = Quiet(rawValue: name) else {
+                throw ModelError.invalid("\(entry.path).quiet must be \"all\" or \"music\".")
+            }
+            quiet = value
+        }
+        let depth = try entry.optionalNumber("depthDB") ?? 24
+        guard (0...80).contains(depth) else { throw ModelError.invalid("\(entry.path).depthDB must be 0…80 dB.") }
+        var marker: String?
+        if let raw = entry["marker"] {
+            guard case .string(let name) = raw, !name.isEmpty else {
+                throw ModelError.invalid("\(entry.path).marker needs a marker name.")
+            }
+            marker = name
+        }
+        return Turn(marker: marker, from: span.lowerBound, to: span.upperBound, quiet: quiet, depthDB: depth)
     }
 
     /// The requirements the critic checks, including an implicit music span for `music: "score"`.

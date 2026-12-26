@@ -65,6 +65,31 @@ struct ScorePlanTests {
         }
     }
 
+    @Test func unrepresentableRollPitchesAndTimesAreRejected() throws {
+        let clock: JSONValue = ["shape": "roll", "to": 1, "count": 2, "spacing": 1]
+        let extreme: JSONValue = ["shape": "roll", "to": 1e20, "count": 2, "spacing": 1e20]
+        for (timing, pitch) in [(clock, 1e20), (clock, 1e17), (extreme, 0.0)] {
+            let part: JSONValue = ["id": "hit", "voice": "kick", "pitch": .number(pitch)]
+            let plan = try ScorePlan(json: ["clock": timing, "parts": [part]])
+            #expect(throws: ModelError.self) { try plan.compile() }
+        }
+    }
+
+    @Test func windowsUseTheSameBoundsWithFieldSpecificErrors() throws {
+        for name in ["required", "turns", "foreground"] {
+            let entries: JSONValue = [["from": 0, "to": 1, "id": "first"], ["from": 2, "to": 2, "id": "second"]]
+            let error = #expect(throws: ModelError.self) { try SoundArc(json: .object([name: entries])) }
+            #expect(error?.description == "arc.\(name)[1] needs 0 ≤ from < to.")
+        }
+        let arc = try SoundArc(json: [
+            "music": "score", "turns": [["from": 0, "to": 1, "quiet": .null, "marker": .null]],
+            "motifs": [.null, ["id": "", "parts": []], ["id": "ok", "parts": ["first", "second"]]],
+        ])
+        #expect(arc.turns == [SoundArc.Turn(from: 0, to: 1)])
+        #expect(arc.motifs == [SoundArc.Motif(id: "ok", parts: ["first", "second"])])
+        #expect(arc.effectiveRequirements(sceneDuration: 2) == [SoundArc.Required(from: 0, to: 2)])
+    }
+
     @Test func chordModifiersAndInversionsKeepTheirDistinctMeanings() throws {
         let key = try VoiceLeading.parseKey("C major")
         let borrowed = try VoiceLeading.parseChord("Cmaj7(no5, add9)/D", in: key)

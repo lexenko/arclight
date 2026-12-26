@@ -367,17 +367,12 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
     }
 
     private static func eventHash(voice: String, beat: Int, pitch: Double, gate: Int) -> UInt64 {
-        var h: UInt64 = 0xCBF2_9CE4_8422_2325
-        func mix(_ value: UInt64) {
-            h ^= value
-            h = h &* 0x0000_0100_0000_01B3
-            h ^= h >> 29
-        }
-        for byte in voice.utf8 { mix(UInt64(byte)) }
-        mix(UInt64(bitPattern: Int64(beat)))
-        mix(UInt64(bitPattern: Int64((pitch * 1000).rounded())))
-        mix(UInt64(bitPattern: Int64(gate)))
-        return h
+        var hash = PerformanceHash()
+        hash.mixBytes(voice)
+        hash.mix(beat)
+        hash.mix(Int((pitch * 1000).rounded()))
+        hash.mix(gate)
+        return hash.value
     }
 
     private static func eventSeed(

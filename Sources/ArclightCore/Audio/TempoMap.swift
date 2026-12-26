@@ -159,6 +159,11 @@ public struct TempoMap: Equatable, Sendable {
             guard firstSpacing.isFinite, lastSpacing.isFinite, firstSpacing > 0, lastSpacing > 0 else {
                 throw ModelError.invalid("Roll spacing endpoints must be positive seconds.")
             }
+            self.start = start
+            self.end = end
+            self.count = count
+            self.firstSpacing = firstSpacing
+            self.lastSpacing = lastSpacing
             let total = end - start
             let n = count - 1
             let tolerance = max(0.0005, total * 0.005)
@@ -167,11 +172,6 @@ public struct TempoMap: Equatable, Sendable {
                     throw ModelError.invalid(
                         "Two roll events span \(Format.number(total))s; first/last spacing must equal that.")
                 }
-                self.start = start
-                self.end = end
-                self.count = count
-                self.firstSpacing = firstSpacing
-                self.lastSpacing = lastSpacing
                 self.gamma = 0
                 self.floor = 0
                 self.intervals = [total]
@@ -185,46 +185,20 @@ public struct TempoMap: Equatable, Sendable {
                         "Equal roll endpoints imply uniform \(Format.number(each.rounded(places: 4)))s spacing across \(n) intervals, not \(Format.number(firstSpacing))s."
                     )
                 }
-                self.start = start
-                self.end = end
-                self.count = count
-                self.firstSpacing = firstSpacing
-                self.lastSpacing = lastSpacing
                 self.gamma = 0
                 self.floor = 0
                 self.intervals = [Double](repeating: each, count: n)
                 self.times = (0...n).map { start + each * Double($0) }
                 return
             }
-            if firstSpacing > lastSpacing {
-                let fit = try Self.fitAccelerating(
-                    total: total, intervals: n, first: firstSpacing, last: lastSpacing, tolerance: tolerance)
-                let times = Self.cumulative(start: start, intervals: fit.intervals, end: end)
-                self.start = start
-                self.end = end
-                self.count = count
-                self.firstSpacing = firstSpacing
-                self.lastSpacing = lastSpacing
-                self.gamma = fit.gamma
-                self.floor = fit.floor
-                self.intervals = fit.intervals
-                self.times = times
-            } else {
-                // A ritardando roll is the reverse of an accelerating one whose endpoints swap.
-                let fit = try Self.fitAccelerating(
-                    total: total, intervals: n, first: lastSpacing, last: firstSpacing, tolerance: tolerance)
-                let intervals = Array(fit.intervals.reversed())
-                let times = Self.cumulative(start: start, intervals: intervals, end: end)
-                self.start = start
-                self.end = end
-                self.count = count
-                self.firstSpacing = firstSpacing
-                self.lastSpacing = lastSpacing
-                self.gamma = fit.gamma
-                self.floor = fit.floor
-                self.intervals = intervals
-                self.times = times
-            }
+            // A ritardando is the reverse of an accelerating roll with swapped endpoints.
+            let fit = try Self.fitAccelerating(
+                total: total, intervals: n, first: max(firstSpacing, lastSpacing),
+                last: min(firstSpacing, lastSpacing), tolerance: tolerance)
+            gamma = fit.gamma
+            floor = fit.floor
+            intervals = firstSpacing > lastSpacing ? fit.intervals : Array(fit.intervals.reversed())
+            times = Self.cumulative(start: start, intervals: intervals, end: end)
         }
 
         private struct Fit {
