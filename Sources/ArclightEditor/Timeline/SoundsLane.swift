@@ -368,6 +368,16 @@ struct SoundStemHeaderRow: View {
     @State private var showOverflow = false
     @State private var draftDB: Double?
 
+    private var overviewDescription: String {
+        var text = "\(row.placements.count) clips · normalized layer peaks"
+        if let p = row.selection(doc.soundClipKey(forSelection: doc.selectedSound)) {
+            text +=
+                " · \(p.displayName), \(TransportBar.timecode(p.clip.audibleStart))–\(TransportBar.timecode(p.clip.audibleEnd))"
+            if let status = p.statusText { text += " · " + status }
+        }
+        return text
+    }
+
     var body: some View {
         let role = row.role
         let mix = doc.stemMix(role)
@@ -392,11 +402,13 @@ struct SoundStemHeaderRow: View {
                         .font(UI.small.weight(.semibold))
                         .foregroundStyle(mix.isMuted || dimmed ? UI.dim : UI.text)
                         .lineLimit(1)
-                    if row.slotCount > 1 {
+                    if row.hasOverlap || row.expanded {
                         Button {
                             if doc.soundStudio.expandedStems.contains(role) {
                                 doc.soundStudio.expandedStems.remove(role)
                             } else {
+                                doc.soundStudio.slotPageByRole[role] = row.expandedPage(
+                                    for: doc.soundClipKey(forSelection: doc.selectedSound))
                                 doc.soundStudio.expandedStems.insert(role)
                             }
                         } label: {
@@ -406,30 +418,37 @@ struct SoundStemHeaderRow: View {
                                 .frame(width: 14, height: 14)
                         }
                         .buttonStyle(.plain).cursor(.pointingHand)
-                        .help(row.expanded ? "Collapse to 1 visible slot" : "Expand to 2 visible slots")
+                        .accessibilityLabel(row.expanded ? "Collapse \(role.title)" : "Expand \(role.title) layers")
+                        .accessibilityValue(overviewDescription)
+                        .help(row.expanded ? "Collapse layers" : "Open individual clips · " + overviewDescription)
                     }
                 }
                 HStack(spacing: 4) {
                     Text(
                         row.placements.isEmpty
                             ? "Empty"
-                            : "\(row.placements.count) clip\(row.placements.count == 1 ? "" : "s")"
+                            : row.showsOverview
+                                ? "\(row.placements.count) layers"
+                                : row.expanded && row.pageCount > 1
+                                    ? "Page \(row.page + 1)/\(row.pageCount)"
+                                    : "\(row.placements.count) clip\(row.placements.count == 1 ? "" : "s")"
                     )
                     .font(.system(size: 9.5, design: .monospaced))
-                    .foregroundStyle(UI.faint)
+                    .foregroundStyle(row.showsOverview ? UI.dim : UI.faint)
                     .lineLimit(1)
-                    if row.overflowCount > 0 || row.placements.count > 1 {
+                    if row.placements.count > 1 {
                         Button {
                             showOverflow.toggle()
                         } label: {
-                            Text(row.overflowCount > 0 ? "+\(row.overflowCount)" : "List")
+                            Image(systemName: "list.bullet")
                                 .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(row.overflowCount > 0 ? tint : UI.dim)
+                                .foregroundStyle(tint)
                                 .padding(.horizontal, 4).frame(height: 14)
                                 .background(RoundedRectangle(cornerRadius: 3).fill(UI.field))
                                 .overlay(RoundedRectangle(cornerRadius: 3).stroke(UI.border, lineWidth: 0.75))
                         }
                         .buttonStyle(.plain).cursor(.pointingHand)
+                        .accessibilityLabel("Browse all clips in \(role.title)")
                         .help("Browse all clips in \(role.title)")
                         .fastPopover(isPresented: $showOverflow, edge: .trailing, align: .leading) {
                             TimelinePanel {
@@ -573,7 +592,7 @@ struct SoundStemTracksView: View {
     @State private var rangeDraft: ClosedRange<Double>?
     @State private var hoverKey: SoundClipKey?
     @State private var hoverHit: SoundClipHit = .none
-    @State private var loads = 0
+    @State private var overviewCache = SoundStemOverview.Cache()
 
     private var selectedKey: SoundClipKey? {
         doc.soundClipKey(forSelection: doc.selectedSound)
@@ -583,9 +602,16 @@ struct SoundStemTracksView: View {
         let map = TimeMap(doc: doc, width: width)
         let totalH = max(layout.totalHeight, TL.stemRowH * 4)
         let showAutomation = doc.soundStudio.showsAutomation
+        let selectedKey = self.selectedKey
+        let solo = doc.soundStudio.soloStem
+        let summaries = layout.rows.filter(\.showsOverview).map { row in
+            let input = SoundStemOverview(
+                placements: row.placements, gain: doc.stemMix(row.role).effectiveGain,
+                offset: map.t(0), pixelsPerSecond: map.pps, width: Int(ceil(width)))
+            return (row, overviewCache.columns(for: row.role, input: input))
+        }
 
         Canvas { ctx, size in
-            _ = loads
             ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(UI.raised.opacity(0.28)))
 
             // Row bands & dividers.
@@ -624,6 +650,12 @@ struct SoundStemTracksView: View {
                 }
             }
 
+            for (row, columns) in summaries {
+                SoundStemOverview.draw(
+                    ctx, row: row, columns: columns, map: map,
+                    selected: selectedKey, dimmed: solo != nil && solo != row.role)
+            }
+
             // Draw clips per role; draw selected clip last so it always sits foremost.
             for row in layout.rows {
                 let visible = row.visiblePlacements.sorted { a, b in
@@ -644,17 +676,6 @@ struct SoundStemTracksView: View {
                         selected: isSelected, hovered: isHovered, activeHit: activeHit,
                         showAutomation: showAutomation, liveReadout: readout)
                 }
-
-                // Compact stack badge when collapsed slot hides additional overlapping clips.
-                if row.overflowCount > 0 {
-                    let badge = CGRect(x: max(8, width - 86), y: row.yOffset + 6, width: 78, height: 16)
-                    ctx.fill(Path(roundedRect: badge, cornerRadius: 4), with: .color(UI.panel.opacity(0.9)))
-                    ctx.stroke(Path(roundedRect: badge, cornerRadius: 4), with: .color(UI.border), lineWidth: 1)
-                    ctx.draw(
-                        Text("+\(row.overflowCount) stacked").font(.system(size: 9, design: .monospaced))
-                            .foregroundColor(SoundStemStyle.tint(for: row.role)),
-                        at: CGPoint(x: badge.midX, y: badge.midY))
-                }
             }
 
             let ex = map.x(doc.scene.duration)
@@ -667,7 +688,11 @@ struct SoundStemTracksView: View {
             }
         }
         .frame(width: width, height: totalH)
-        .onReceive(NotificationCenter.default.publisher(for: AudioFileCache.loaded)) { _ in loads += 1 }
+        .onChange(of: selectedKey) { _, key in
+            for row in layout.rows where row.expanded && row.selection(key) != nil {
+                doc.soundStudio.slotPageByRole[row.role] = row.expandedPage(for: key)
+            }
+        }
         .overlay(TimelineInk.Playhead(clock: doc.clock, map: map))
         .clipped()
         .contentShape(Rectangle())

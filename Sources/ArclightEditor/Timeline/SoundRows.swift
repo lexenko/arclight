@@ -49,7 +49,7 @@ enum SoundStemStyle {
     }
 }
 
-struct SoundClipPlacement: Identifiable {
+struct SoundClipPlacement: Identifiable, Equatable {
     let key: SoundClipKey
     let ref: AudioRef
     let clip: AudioClip
@@ -61,7 +61,7 @@ struct SoundClipPlacement: Identifiable {
     let isMutedByClip: Bool
     let isMutedByStem: Bool
     let isIntensityExcluded: Bool
-    let slot: Int
+    var slot: Int
 
     var id: SoundClipKey { key }
     var displayName: String {
@@ -90,12 +90,28 @@ struct SoundStemRow: Identifiable {
 
     var id: SoundStemRole { role }
 
-    var visiblePlacements: [SoundClipPlacement] {
-        placements.filter { visibleSlotRange.contains($0.slot) }
+    let hasOverlap: Bool
+    var showsOverview: Bool { hasOverlap && !expanded }
+
+    func selection(_ key: SoundClipKey?) -> SoundClipPlacement? {
+        guard let key else { return nil }
+        return placements.first { $0.key == key }
     }
 
-    var overflowCount: Int {
-        placements.count - visiblePlacements.count
+    func expandedPage(for key: SoundClipKey?) -> Int {
+        (selection(key)?.slot ?? placements.map(\.slot).min() ?? 0) / 2
+    }
+
+    var visiblePlacements: [SoundClipPlacement] {
+        if expanded { return placements.filter { visibleSlotRange.contains($0.slot) } }
+        if showsOverview { return [] }
+        // Stable slots can remain sparse after moving or deleting clips.
+        // Flatten only the drawing copies so isolated clips stay editable.
+        return placements.map { placement in
+            var copy = placement
+            copy.slot = 0
+            return copy
+        }
     }
 
     var pageCount: Int {
@@ -178,6 +194,7 @@ extension EditorDocument {
             let resolved: [ResolvedItem] = roleItems.map { item in
                 let url = SceneAudio.url(item.ref, assets: assets)
                 if let entry = AudioFileCache.shared.entry(url, onLoad: onLoad) {
+                    if entry.peaks == nil { _ = StemPeakUpdates.shared.generation }
                     let clip = AudioClip(
                         item.ref, fileDuration: entry.info.duration, sceneDuration: scene.duration,
                         speech: item.isRef ? [] : speech)
@@ -197,10 +214,15 @@ extension EditorDocument {
             // Collect intervals already locked into cached slots.
             var occupiedIntervals: [Int: [ClosedRange<Double>]] = [:]
             var assignedSlots: [SoundClipKey: Int] = [:]
-            for item in resolved {
+            let ordered = resolved.sorted { $0.clip.start < $1.clip.start }
+            for item in ordered {
                 if let existing = soundStudio.slotCache.slot(for: item.key, in: role) {
-                    assignedSlots[item.key] = existing
                     let hi = max(item.clip.start + 1e-4, item.clip.end)
+                    // An edit can introduce an overlap between previously disjoint clips.
+                    if let last = occupiedIntervals[existing]?.last, item.clip.start < last.upperBound - 1e-6 {
+                        continue
+                    }
+                    assignedSlots[item.key] = existing
                     occupiedIntervals[existing, default: []].append(item.clip.start...hi)
                 }
             }
@@ -247,10 +269,15 @@ extension EditorDocument {
 
             let maxSlot = placements.map(\.slot).max() ?? 0
             let slotCount = max(1, maxSlot + 1)
+            let hasOverlap =
+                slotCount > 1
+                && zip(ordered, ordered.dropFirst()).contains {
+                    $0.clip.end > $1.clip.start + 1e-6
+                }
             let expanded = soundStudio.expandedStems.contains(role) && slotCount > 1
             let slotsPerPage = expanded ? 2 : 1
             let totalPages = max(1, (slotCount + slotsPerPage - 1) / slotsPerPage)
-            let page = min(max(0, soundStudio.slotPageByRole[role] ?? 0), totalPages - 1)
+            let page = expanded ? min(max(0, soundStudio.slotPageByRole[role] ?? 0), totalPages - 1) : 0
             let startSlot = page * slotsPerPage
             let endSlot = startSlot + slotsPerPage
             let rowHeight = TL.stemSlotH(expanded: expanded)
@@ -264,7 +291,7 @@ extension EditorDocument {
                     page: page,
                     visibleSlotRange: startSlot..<endSlot,
                     yOffset: cursorY,
-                    height: rowHeight
+                    height: rowHeight, hasOverlap: hasOverlap
                 ))
             cursorY += rowHeight
         }
@@ -298,7 +325,7 @@ struct SoundStemOverflowPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             PopoverMenuSection("\(row.role.title) · \(row.placements.count) clips")
-            if row.pageCount > 1 {
+            if row.expanded && row.pageCount > 1 {
                 HStack(spacing: 6) {
                     Text("Page \(row.page + 1) of \(row.pageCount)").font(UI.monoSmall).foregroundStyle(UI.dim)
                     Spacer()
@@ -325,8 +352,8 @@ struct SoundStemOverflowPicker: View {
                     checked: p.key.selectionId != nil && p.key.selectionId == doc.selectedSound
                 ) {
                     dismiss()
-                    let perPage = row.expanded ? 2 : 1
-                    doc.soundStudio.slotPageByRole[row.role] = p.slot / perPage
+                    doc.soundStudio.slotPageByRole[row.role] = p.slot / 2
+                    if p.key.selectionId == nil && row.hasOverlap { doc.soundStudio.expandedStems.insert(row.role) }
                     doc.selectSoundClip(p.key)
                     doc.playing = false
                     doc.time = doc.clampedTime(max(0, p.clip.start))
