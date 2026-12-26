@@ -110,7 +110,7 @@ public enum SceneMix {
         }
         guard rendered else { return nil }
         return Stem(
-            id: isRef ? "audio" : (ref.id ?? ref.src), ref: ref, clip: clip, start: range.lowerBound, audio: out,
+            id: ref.mixID(isReference: isRef), ref: ref, clip: clip, start: range.lowerBound, audio: out,
             isReference: isRef, stemGain: stemGain)
     }
 }
