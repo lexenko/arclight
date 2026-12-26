@@ -5,26 +5,6 @@ import simd
 /// Export-grid preflight for short, editable 2D sequences. This is deliberately
 /// separate from the sampled scene critic, which runs during ordinary edits.
 package struct LayoutAudit {
-    package struct Options: Decodable {
-        package var insets: [Double]?
-        package var allLayers: Bool?
-        package var minSize: Double?
-        package var brand: Bool?
-        package var separate: [[String]]?
-        package var continuous: [[String]]?
-        package var typeRules: [TypeRule]?
-        package var bars: BarScale?
-
-        package init() {}
-    }
-
-    package struct TypeRule: Decodable {
-        let ids: [String]
-        let minSize: Double?
-        let maxLines: Int?
-        let sameSize: Bool?
-    }
-
     package struct Finding {
         package let frame: Int
         package let detail: String
@@ -41,12 +21,10 @@ package struct LayoutAudit {
     package private(set) var brand = [String]()
     package private(set) var checkedBarFrames = 0
     private let options: Options
-    private var additional = Set<String>()
+    private let scope: Scope
     private var measured = Set<String>()
     private var covered = Set<String>()
-    private var continuousIDs = Set<String>()
     private var lastVisible = [Int: Int]()
-    private var rules = [String: TypeRule]()
     private var sizes = [String: Double]()
 
     package var passed: Bool {
@@ -74,38 +52,7 @@ package struct LayoutAudit {
                 "Layout scan exceeds 7,200 frames or one million layer frames. Check a shorter scene.")
         }
         frameCount = count
-        let ids = Set(scene.nodes.map(\.id))
-        guard ids.count == scene.nodes.count else { throw ModelError.invalid("Duplicate layer ids") }
-        let separate = options.separate ?? [], continuous = options.continuous ?? []
-        guard separate.count <= 128, continuous.count <= 128 else {
-            throw ModelError.invalid("Limit separate and continuous to 128 groups each")
-        }
-        for pair in separate {
-            guard pair.count == 2, pair[0] != pair[1], pair.allSatisfy(ids.contains) else {
-                throw ModelError.invalid("separate expects pairs of distinct layer ids in this scene")
-            }
-        }
-        let textIDs = Set(scene.nodes.filter { $0.type == "text" }.map(\.id))
-        for group in continuous {
-            guard (2...16).contains(group.count), Set(group).count == group.count,
-                group.allSatisfy(textIDs.contains)
-            else { throw ModelError.invalid("continuous expects groups of 2…16 distinct text ids") }
-        }
-        continuousIDs = Set(continuous.joined())
-        for rule in options.typeRules ?? [] {
-            guard !rule.ids.isEmpty, rule.ids.allSatisfy(textIDs.contains), (rule.minSize ?? 0) >= 0,
-                (rule.maxLines ?? 1) > 0, rule.minSize != nil || rule.maxLines != nil || rule.sameSize == true
-            else { throw ModelError.invalid("typeRules need text ids and minSize, maxLines or sameSize") }
-            for id in rule.ids {
-                guard rules[id] == nil else { throw ModelError.invalid("Repeated type rule for \(id)") }
-                rules[id] = rule
-            }
-        }
-        let required = Set(separate.joined())
-        if !required.isEmpty {
-            let indices = try NodeHierarchy(scene.nodes).subtreeIndices(Array(required))
-            additional = Set(indices.map { scene.nodes[$0].id })
-        }
+        scope = try Scope(scene: scene, options: options)
         try options.bars?.validate(scene: scene, last: Double(count - 1) / fps)
         let evaluator = Evaluator(theme: scene.theme(over: project.theme), expr: expr)
         evaluator.variant = project.activeVariant
@@ -116,17 +63,18 @@ package struct LayoutAudit {
             if Task.isCancelled { throw CancellationError() }
             let time = Double(frame) / fps
             let nodes = evaluator.evaluate(scene, T: time)
-            let boxes = try inspect(nodes, frame: frame, evaluator: evaluator, geometry: &geometry)
+            let masks = Set(nodes.compactMap { $0.props["mask"]?["node"]?.string })
+            let boxes = try inspect(nodes, masks: masks, frame: frame, evaluator: evaluator, geometry: &geometry)
             if let scale = options.bars, time >= (scale.from ?? Double(count - 1) / fps) {
-                checkBars(scale, nodes: nodes, boxes: boxes, frame: frame, evaluator: evaluator)
+                checkBars(scale, nodes: nodes, masks: masks, boxes: boxes, frame: frame, evaluator: evaluator)
                 checkedBarFrames += 1
             }
         }
-        for id in required.subtracting(measured) { limits.insert("\(id) never measured for separation") }
-        for id in continuousIDs.subtracting(covered) {
+        for id in scope.required.subtracting(measured) { limits.insert("\(id) never measured for separation") }
+        for id in scope.continuousIDs.subtracting(covered) {
             record("\(id) continuity", 0, "never reaches 50% text opacity")
         }
-        for id in rules.keys where bounds[id] == nil { limits.insert("\(id) has no visible type to measure") }
+        for id in scope.rules.keys where bounds[id] == nil { limits.insert("\(id) has no visible type to measure") }
         if bounds.isEmpty { limits.insert("No visible layers in scope") }
     }
 
@@ -135,14 +83,15 @@ package struct LayoutAudit {
         findings[key] = Finding(frame: frame, detail: detail, severity: amount)
     }
 
+    private typealias InkRow = (id: String, rect: CGRect)
+
     private mutating func inspect(
-        _ nodes: [EvalNode], frame: Int, evaluator: Evaluator, geometry: inout LayoutGeometry
+        _ nodes: [EvalNode], masks: Set<String>, frame: Int, evaluator: Evaluator, geometry: inout LayoutGeometry
     ) throws -> [String: CGRect] {
-        let masks = Set(nodes.compactMap { $0.props["mask"]?["node"]?.string })
         let all = options.allLayers == true
         var boxes = [String: CGRect]()
         var readable = Set<String>()
-        var lines: [(id: String, rect: CGRect)] = []
+        var lines = [InkRow]()
         for node in nodes where node.opacity > 0.0001 && !masks.contains(node.node.id) {
             let id = node.node.id
             let text = node.node.type == "text"
@@ -152,7 +101,7 @@ package struct LayoutAudit {
                 }
                 continue
             }
-            guard text || all || additional.contains(id) else { continue }
+            guard text || all || scope.additional.contains(id) else { continue }
             if node.is3D || node.props["baseline"] != nil {
                 limits.insert("\(id) needs a rendered check for projected or curved geometry")
                 continue
@@ -165,7 +114,7 @@ package struct LayoutAudit {
                 let ink = try geometry.ink(node, evaluator: evaluator)
                 if let limit = ink.limit { limits.insert("\(id) \(limit)") }
                 guard !ink.rows.isEmpty else { continue }
-                if continuousIDs.contains(id), ink.rows.contains(where: { !$0.isEmpty }) {
+                if scope.continuousIDs.contains(id), ink.rows.contains(where: { !$0.isEmpty }) {
                     if node.props["runs"] != nil { limits.insert("\(id) continuity needs plain text") }
                     let color = node.color("color") ?? node.color("fill") ?? RGBA.parse(evaluator.resolve("$fg"))
                     if node.opacity * (color?.a ?? 1) >= 0.5 {
@@ -175,29 +124,7 @@ package struct LayoutAudit {
                 lines += ink.rows.map { (id, $0) }
                 box = ink.rows.reduce(.null) { $0.union($1) }
                 guard !box.isEmpty else { continue }
-                smallestType = min(smallestType ?? ink.size, ink.size)
-                let rule = rules[id]
-                let floor = max(options.minSize ?? 0, rule?.minSize ?? 0)
-                if ink.size + 0.001 < floor {
-                    record(
-                        "\(id) type", frame, "\(Self.px(ink.size))px below \(Self.px(floor))px",
-                        amount: floor - ink.size)
-                }
-                if let allowed = rule?.maxLines, ink.lineCount > allowed {
-                    record(
-                        "\(id) wrap", frame, "\(ink.lineCount) lines, maximum \(allowed)", amount: Double(ink.lineCount)
-                    )
-                }
-                if rule?.sameSize == true, let group = rule?.ids.first {
-                    let size = node.num("size", 100)
-                    let first = sizes[group] ?? size
-                    sizes[group] = first
-                    if abs(first - size) > 0.001 {
-                        record(
-                            "\(id) style", frame, "size \(Self.px(size))px differs from shared \(Self.px(first))px",
-                            amount: abs(first - size))
-                    }
-                }
+                checkType(node, ink: ink, frame: frame)
             } else if let rect = geometry.bounds(node, evaluator: evaluator) {
                 box = rect
             } else {
@@ -210,15 +137,52 @@ package struct LayoutAudit {
             }
             boxes[id] = box
             guard all || text else { continue }
-            bounds[id] = (bounds[id] ?? .null).union(box)
-            for (edge, distance) in [
-                ("left", area.minX - box.minX), ("top", area.minY - box.minY),
-                ("right", box.maxX - area.maxX), ("bottom", box.maxY - area.maxY),
-            ] where distance > 0.001 {
-                record("\(id) \(edge)", frame, "\(Self.px(distance))px outside safe area", amount: distance)
+            checkSafeArea(id, box: box, frame: frame)
+        }
+        try checkRows(&lines, frame: frame)
+        checkContinuity(readable, frame: frame)
+        checkSeparation(&boxes, frame: frame)
+        return boxes
+    }
+
+    private mutating func checkType(_ node: EvalNode, ink: LayoutGeometry.Ink, frame: Int) {
+        let id = node.node.id
+        smallestType = min(smallestType ?? ink.size, ink.size)
+        let rule = scope.rules[id]
+        let floor = max(options.minSize ?? 0, rule?.minSize ?? 0)
+        if ink.size + 0.001 < floor {
+            record(
+                "\(id) type", frame, "\(Self.px(ink.size))px below \(Self.px(floor))px",
+                amount: floor - ink.size)
+        }
+        if let allowed = rule?.maxLines, ink.lineCount > allowed {
+            record(
+                "\(id) wrap", frame, "\(ink.lineCount) lines, maximum \(allowed)", amount: Double(ink.lineCount)
+            )
+        }
+        if rule?.sameSize == true, let group = rule?.ids.first {
+            let size = node.num("size", 100)
+            let first = sizes[group] ?? size
+            sizes[group] = first
+            if abs(first - size) > 0.001 {
+                record(
+                    "\(id) style", frame, "size \(Self.px(size))px differs from shared \(Self.px(first))px",
+                    amount: abs(first - size))
             }
         }
+    }
 
+    private mutating func checkSafeArea(_ id: String, box: CGRect, frame: Int) {
+        bounds[id] = (bounds[id] ?? .null).union(box)
+        for (edge, distance) in [
+            ("left", area.minX - box.minX), ("top", area.minY - box.minY),
+            ("right", box.maxX - area.maxX), ("bottom", box.maxY - area.maxY),
+        ] where distance > 0.001 {
+            record("\(id) \(edge)", frame, "\(Self.px(distance))px outside safe area", amount: distance)
+        }
+    }
+
+    private mutating func checkRows(_ lines: inout [InkRow], frame: Int) throws {
         // Compare individual ink rows. Empty corners of multiline blocks are usable space.
         guard lines.count <= 512 else { throw ModelError.invalid("Too many simultaneous lines to check overlaps") }
         lines.sort { $0.rect.minY < $1.rect.minY }
@@ -228,6 +192,9 @@ package struct LayoutAudit {
                 overlap(first.id, first.rect, second.id, second.rect, frame: frame)
             }
         }
+    }
+
+    private mutating func checkContinuity(_ readable: Set<String>, frame: Int) {
         // Ignore lead-in and tail fades. Within the swap at least one state
         // needs half opacity, including any fading ancestor and paint alpha.
         if let groups = options.continuous {
@@ -242,24 +209,17 @@ package struct LayoutAudit {
                 lastVisible[i] = frame
             }
         }
-        if let pairs = options.separate, !pairs.isEmpty {
-            // Children follow parents even when the draw order puts a child first.
-            let parents = Dictionary(uniqueKeysWithValues: nodes.map { ($0.node.id, $0.node.parent) })
-            for (id, rect) in boxes where additional.contains(id) {
-                var parent = parents[id] ?? nil
-                while let p = parent {
-                    boxes[p] = (boxes[p] ?? .null).union(rect)
-                    parent = parents[p] ?? nil
-                }
-            }
-            measured.formUnion(boxes.keys)
-            for pair in pairs {
-                if let a = boxes[pair[0]], let b = boxes[pair[1]] {
-                    overlap(pair[0], a, pair[1], b, frame: frame)
-                }
+    }
+
+    private mutating func checkSeparation(_ boxes: inout [String: CGRect], frame: Int) {
+        guard !scope.pairs.isEmpty else { return }
+        scope.includeParents(in: &boxes)
+        measured.formUnion(boxes.keys)
+        for (first, second) in scope.pairs {
+            if let a = boxes[first], let b = boxes[second] {
+                overlap(first, a, second, b, frame: frame)
             }
         }
-        return boxes
     }
 
     private mutating func overlap(_ a: String, _ r: CGRect, _ b: String, _ s: CGRect, frame: Int) {

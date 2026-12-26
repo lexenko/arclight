@@ -64,10 +64,10 @@ extension LayoutAudit {
     }
 
     mutating func checkBars(
-        _ scale: BarScale, nodes: [EvalNode], boxes: [String: CGRect], frame: Int, evaluator: Evaluator
+        _ scale: BarScale, nodes: [EvalNode], masks: Set<String>, boxes: [String: CGRect], frame: Int,
+        evaluator: Evaluator
     ) {
         let byID = Dictionary(uniqueKeysWithValues: nodes.map { ($0.node.id, $0) })
-        let masks = Set(nodes.compactMap { $0.props["mask"]?["node"]?.string })
         let vertical = scale.vertical == true
         for row in scale.rows {
             let key = "bar \(row.bar)"
