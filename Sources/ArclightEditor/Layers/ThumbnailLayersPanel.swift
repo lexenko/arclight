@@ -5,11 +5,7 @@ struct ThumbnailLayersPanel: View {
     let doc: EditorDocument
 
     var body: some View {
-        let ui = doc.layerUI
-        let rows = LayerTree.rows(
-            doc.scene, selection: doc.selection, collapsed: ui.collapsed(doc.scene.id), filter: ui.filter,
-            pinned: false
-        ).filter { $0.prop == nil }
+        let rows = doc.layerRows(pinned: false).filter { $0.prop == nil }
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 SmallCapsLabel("Layers")

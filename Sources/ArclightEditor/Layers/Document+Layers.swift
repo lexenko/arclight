@@ -66,8 +66,10 @@ extension EditorDocument {
         return s
     }
 
-    func layerRows() -> [TLRow] {
-        LayerTree.rows(scene, selection: selection, collapsed: layerUI.collapsed(scene.id), filter: layerUI.filter)
+    func layerRows(pinned: Bool = true) -> [TLRow] {
+        LayerTree.rows(
+            scene, selection: selection, collapsed: layerUI.collapsed(scene.id), filter: layerUI.filter, pinned: pinned,
+            soloIds: soloIds)
     }
 
     func isLocked(_ id: String) -> Bool {
@@ -75,7 +77,7 @@ extension EditorDocument {
         return ([id] + LayerTree.ancestors(scene, id)).contains { isLockedDirect($0) }
     }
 
-    func isLockedDirect(_ id: String) -> Bool { scene.node(id)?.props["_locked"] == .value(true) }
+    func isLockedDirect(_ id: String) -> Bool { scene.node(id)?.layerLocked == true }
 
     func targets(_ id: String) -> [String] {
         let sel = selectedIds.filter { scene.node($0) != nil }

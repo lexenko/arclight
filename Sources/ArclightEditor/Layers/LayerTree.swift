@@ -1,6 +1,20 @@
 import ArclightCore
 import Foundation
 
+struct TLRow: Identifiable {
+    let node: Node
+    let prop: String?
+    let depth: Int
+    var childCount = 0
+    var lockedByParent = false
+    var soloVisible = true
+    var id: String { prop.map { "\(node.id).\($0)" } ?? node.id }
+}
+
+extension Node {
+    var layerLocked: Bool { props["_locked"] == .value(true) }
+}
+
 enum LayerTree {
     static let cameraId = "@camera"
     static let lookId = "@look"
@@ -74,7 +88,8 @@ enum LayerTree {
     }
 
     static func rows(
-        _ s: Scene, selection: String?, collapsed: Set<String> = [], filter: String = "", pinned: Bool = true
+        _ s: Scene, selection: String?, collapsed: Set<String> = [], filter: String = "", pinned: Bool = true,
+        soloIds: Set<String> = []
     ) -> [TLRow] {
         let kids = children(s)
         let q = filter.trimmingCharacters(in: .whitespaces).lowercased()
@@ -106,14 +121,20 @@ enum LayerTree {
         var visited = Set<String>()
         // Pop in reverse draw order. Explicit work items also cover deeply
         // nested imported layers without consuming the thread stack.
-        var pending = (kids[""] ?? []).map { ($0, 0) }
-        while let (node, depth) = pending.popLast() {
+        var pending = (kids[""] ?? []).map { ($0, 0, false, soloIds.isEmpty) }
+        while let (node, depth, inheritedLock, parentVisible) = pending.popLast() {
             guard visited.insert(node.id).inserted else { continue }
             if let keep, !keep.contains(node.id) { continue }
-            out.append(TLRow(node: node, prop: nil, depth: depth))
+            let children = kids[node.id] ?? []
+            let visible = parentVisible || soloIds.contains(node.id)
+            out.append(
+                TLRow(
+                    node: node, prop: nil, depth: depth, childCount: children.count,
+                    lockedByParent: inheritedLock, soloVisible: visible))
             addProps(node, depth)
             if keep != nil || !collapsed.contains(node.id) {
-                for child in kids[node.id] ?? [] { pending.append((child, depth + 1)) }
+                let locked = inheritedLock || node.layerLocked
+                for child in children { pending.append((child, depth + 1, locked, visible)) }
             }
         }
         return out

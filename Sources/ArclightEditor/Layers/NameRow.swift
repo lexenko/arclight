@@ -7,7 +7,7 @@ struct NameRow: View {
     let doc: EditorDocument
     let ui: LayerUIState
     let row: TLRow
-    let childCount: Int
+    private var childCount: Int { row.childCount }
     let collapsed: Bool
     let order: [String]
     let thumbTime: Double
@@ -23,6 +23,7 @@ struct NameRow: View {
     @FocusState private var nameFocused: Bool
 
     var id: String { row.node.id }
+    private var selected: Bool { doc.selection == id || doc.multiSelection.contains(id) }
     private var pinned: Bool { LayerTree.isPinned(id) }
 
     var body: some View {
@@ -54,13 +55,12 @@ struct NameRow: View {
 
     private var layerRow: some View {
         let n = row.node
-        let selected = doc.selectedIds.contains(id)
         let primary = doc.selection == id
         let hidden = n.props["visible"] == .value(false)
-        let locked = doc.isLockedDirect(id)
-        let lockedByParent = !locked && !pinned && doc.isLocked(id)
+        let locked = n.layerLocked
+        let lockedByParent = !locked && !pinned && row.lockedByParent
         let soloed = doc.soloIds.contains(id)
-        let soloDimmed = !pinned && !doc.isSoloVisible(id)
+        let soloDimmed = !pinned && !row.soloVisible
         let flashing = doc.flashIds.contains(id)
         let isGroup = n.type == "group"
         return HStack(spacing: 0) {
@@ -130,7 +130,7 @@ struct NameRow: View {
                     press.begin()
                     endEditing()
                     let mods = NSEvent.modifierFlags
-                    deferred = mods.isDisjoint(with: [.command, .shift]) && doc.selectedIds.contains(id) && !pinned
+                    deferred = mods.isDisjoint(with: [.command, .shift]) && selected && !pinned
                     if !deferred { doc.clickLayer(id, modifiers: mods, order: order) }
                     return
                 }
@@ -183,7 +183,7 @@ struct NameRow: View {
 
     @ViewBuilder private func leading(_ n: Node) -> some View {
         let icon = Image(systemName: Self.icon(n)).font(.system(size: 10.5)).foregroundStyle(
-            doc.selectedIds.contains(id) ? UI.text : UI.dim)
+            selected ? UI.text : UI.dim)
         if detailed {
             ZStack(alignment: .bottomLeading) {
                 if pinned {

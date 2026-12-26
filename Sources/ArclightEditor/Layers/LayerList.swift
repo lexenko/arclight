@@ -19,7 +19,6 @@ struct NamesColumn: View {
 
     var body: some View {
         let ui = doc.layerUI
-        let kids = LayerTree.children(doc.scene)
         let order = LayerTree.visualOrder(rows)
         let collapsed = ui.collapsed(doc.scene.id)
         if !doc.playing { ui.thumbTime = doc.viewTime }
@@ -30,7 +29,7 @@ struct NamesColumn: View {
         return LazyVStack(spacing: 0) {
             ForEach(rows) { r in
                 NameRow(
-                    doc: doc, ui: ui, row: r, childCount: kids[r.node.id]?.count ?? 0,
+                    doc: doc, ui: ui, row: r,
                     collapsed: collapsed.contains(r.node.id), order: order, thumbTime: ui.thumbTime,
                     detailed: density != LayerDensity.compact.rawValue, renameID: $renameID, dropAt: dropAt
                 ).transition(.opacity)

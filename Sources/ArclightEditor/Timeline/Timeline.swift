@@ -2,13 +2,6 @@ import AppKit
 import ArclightCore
 import SwiftUI
 
-struct TLRow: Identifiable {
-    let node: Node
-    let prop: String?
-    let depth: Int
-    var id: String { prop.map { "\(node.id).\($0)" } ?? node.id }
-}
-
 enum TL {
     static let nameW: CGFloat = 250
     static var rowH: CGFloat {
