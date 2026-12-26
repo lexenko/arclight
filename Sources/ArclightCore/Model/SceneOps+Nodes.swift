@@ -86,36 +86,8 @@ extension SceneOps {
         return ids
     }
 
-    /// Build adjacency once for this edit. Emit siblings in scene order before expanding
-    /// the last sibling first. Both the change summary and the copy's draw order depend on it.
-    private static func subtree(
-        _ roots: [String], in scene: Scene, positions: [String: Int]
-    ) throws -> [Int] {
-        var children: [String: [Int]] = [:]
-        for (i, node) in scene.nodes.enumerated() {
-            if let parent = node.parent { children[parent, default: []].append(i) }
-        }
-        var order: [Int] = []
-        var seen = Set<String>()
-        for id in roots {
-            guard let i = positions[id] else { throw ModelError.notFound("node '\(id)'") }
-            guard seen.insert(id).inserted else { continue }
-            order.append(i)
-            var stack = [id]
-            while let next = stack.popLast() {
-                for child in children[next] ?? [] {
-                    let key = scene.nodes[child].id
-                    guard seen.insert(key).inserted else { continue }
-                    order.append(child)
-                    stack.append(key)
-                }
-            }
-        }
-        return order
-    }
-
     static func remove(_ o: [String: JSONValue], in scene: inout Scene) throws -> [String] {
-        let order = try subtree(ids(o), in: scene, positions: scene.nodes.indicesByID)
+        let order = try NodeHierarchy(scene.nodes).subtreeIndices(ids(o))
         let removed = order.map { scene.nodes[$0].id }
         let gone = Set(removed)
         scene.nodes.removeAll { gone.contains($0.id) }
@@ -126,9 +98,10 @@ extension SceneOps {
         guard let id = o["id"]?.string, let newID = o["as"]?.string else {
             throw ModelError.invalid("needs id and 'as'")
         }
-        let positions = scene.nodes.indicesByID
+        let hierarchy = NodeHierarchy(scene.nodes)
+        let positions = hierarchy.positions
         if positions[newID] != nil { throw ModelError.invalid("id '\(newID)' already exists") }
-        let order = try subtree([id], in: scene, positions: positions)
+        let order = try hierarchy.subtreeIndices([id])
         guard let first = order.first else { throw ModelError.notFound("node '\(id)'") }
         var root = scene.nodes[first]
         root.id = newID

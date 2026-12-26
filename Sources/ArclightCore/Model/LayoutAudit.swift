@@ -103,14 +103,8 @@ package struct LayoutAudit {
         }
         let required = Set(separate.joined())
         if !required.isEmpty {
-            additional = required
-            let children = Dictionary(grouping: scene.nodes, by: \.parent)
-            var pending = Array(required)
-            while let id = pending.popLast() {
-                for child in children[id] ?? [] where additional.insert(child.id).inserted {
-                    pending.append(child.id)
-                }
-            }
+            let indices = try NodeHierarchy(scene.nodes).subtreeIndices(Array(required))
+            additional = Set(indices.map { scene.nodes[$0].id })
         }
         try options.bars?.validate(scene: scene, last: Double(count - 1) / fps)
         let evaluator = Evaluator(theme: scene.theme(over: project.theme), expr: expr)

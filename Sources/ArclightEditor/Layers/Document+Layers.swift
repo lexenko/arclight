@@ -82,28 +82,25 @@ extension EditorDocument {
         return sel.contains(id) ? LayerTree.topLevel(scene, sel) : [id]
     }
 
-    func setLocked(_ ids: [String], _ on: Bool) {
-        edit { s in
-            for i in s.nodes.indices where ids.contains(s.nodes[i].id) {
-                s.nodes[i].props["_locked"] = on ? .value(true) : nil
+    private func setLayerProperty(_ field: String, _ value: Prop?, on ids: [String]) {
+        let selected = Set(ids)
+        edit { scene in
+            for i in scene.nodes.indices where selected.contains(scene.nodes[i].id) {
+                scene.nodes[i].props[field] = value
             }
         }
+    }
+
+    func setLocked(_ ids: [String], _ on: Bool) {
+        setLayerProperty("_locked", on ? .value(true) : nil, on: ids)
     }
 
     func setHidden(_ ids: [String], _ on: Bool) {
-        edit { s in
-            for i in s.nodes.indices where ids.contains(s.nodes[i].id) {
-                s.nodes[i].props["visible"] = on ? .value(false) : nil
-            }
-        }
+        setLayerProperty("visible", on ? .value(false) : nil, on: ids)
     }
 
     func setLabel(_ ids: [String], _ name: String?) {
-        edit { s in
-            for i in s.nodes.indices where ids.contains(s.nodes[i].id) {
-                s.nodes[i].props["_label"] = name.map { .value(.string($0)) }
-            }
-        }
+        setLayerProperty("_label", name.map { .value(.string($0)) }, on: ids)
     }
 
     func toggleSolo(_ ids: [String]) {
@@ -125,8 +122,9 @@ extension EditorDocument {
         guard !ids.isEmpty else { return }
         apply([["op": "remove", "ids": .array(ids.map { .string($0) })]])
         if let s = selection, scene.node(s) == nil { selection = nil }
-        multiSelection = multiSelection.filter { scene.node($0) != nil }
-        soloIds = soloIds.filter { scene.node($0) != nil }
+        let remaining = Set(scene.nodes.map(\.id))
+        multiSelection.formIntersection(remaining)
+        soloIds.formIntersection(remaining)
     }
 
     func clickLayer(_ id: String, modifiers: NSEvent.ModifierFlags, order: [String]) {
@@ -163,7 +161,7 @@ extension EditorDocument {
     }
 
     func groupSelection(_ ids: [String]? = nil) {
-        let set = Set(ids ?? Array(selectedIds)).filter { scene.node($0) != nil }
+        let set = Set(ids ?? Array(selectedIds)).intersection(scene.nodes.lazy.map(\.id))
         guard !set.isEmpty else { flash("Select layers to group"); return }
         let gid = SceneOps.uniqueId("group", in: scene)
         apply(LayerTree.groupOps(scene, ids: set, groupId: gid))
@@ -173,11 +171,11 @@ extension EditorDocument {
     }
 
     func ungroupSelection(_ ids: [String]? = nil) {
-        let groups = LayerTree.topLevel(scene, Set(ids ?? Array(selectedIds))).filter {
-            scene.node($0)?.type == "group"
-        }
+        let groupIDs = Set(scene.nodes.lazy.filter { $0.type == "group" }.map(\.id))
+        let groups = LayerTree.topLevel(scene, Set(ids ?? Array(selectedIds))).filter(groupIDs.contains)
         guard !groups.isEmpty else { flash("Select a group to ungroup"); return }
-        let kids = scene.nodes.filter { $0.parent.map(groups.contains) ?? false }.map(\.id)
+        let removed = Set(groups)
+        let kids = scene.nodes.filter { $0.parent.map(removed.contains) ?? false }.map(\.id)
         apply(LayerTree.ungroupOps(scene, groups: groups))
         soloIds.subtract(groups)
         selection = kids.last

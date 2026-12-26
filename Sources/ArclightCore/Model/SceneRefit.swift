@@ -40,8 +40,9 @@ package enum SceneRefit {
         var plans = [(index: Int, spec: CopyFit, result: CopyFit.Candidate)]()
         var sharedSizes = [String: Int]()
         var slots = [(index: Int, box: CGRect)]()
+        let positions = copy.nodes.indicesByID
         for p in layers {
-            guard ids.insert(p.id).inserted, let i = copy.nodes.firstIndex(where: { $0.id == p.id }) else {
+            guard ids.insert(p.id).inserted, let i = positions[p.id] else {
                 throw ModelError.invalid("Unknown or repeated layer '\(p.id)'")
             }
             var node = copy.nodes[i]
@@ -130,15 +131,13 @@ package enum SceneRefit {
             throw ModelError.invalid(
                 "Cannot measure artwork for contain. " + scan.limits.sorted().prefix(4).joined(separator: "\n"))
         }
-        let children = Dictionary(grouping: scene.nodes, by: \.parent)
+        let hierarchy = NodeHierarchy(scene.nodes)
         var results = [String]()
         for (i, slot) in slots {
             let id = scene.nodes[i].id
             var extent = CGRect.null
-            var pending = [id]
-            while let item = pending.popLast() {
-                if let box = scan.bounds[item] { extent = extent.union(box) }
-                pending += (children[item] ?? []).map(\.id)
+            for index in try hierarchy.subtreeIndices([id]) {
+                if let box = scan.bounds[scene.nodes[index].id] { extent = extent.union(box) }
             }
             guard !extent.isEmpty else { throw ModelError.invalid("No visible artwork in \(id)") }
             let factor = try SafeNumber.positive(
