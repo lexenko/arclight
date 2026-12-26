@@ -1,5 +1,6 @@
 import ArclightPrompts
 import Foundation
+import os
 
 public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
     public var history: [JSONValue] { [] }
@@ -15,13 +16,17 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
     public let audioAuthor = UUID()
     private var sessionTokens: ChatTokens
     private let catalog: CodexModelCatalog.Snapshot
-    private var process: Process?
+    private let process = ChatProcess()
     private let lock = NSLock()
     // The first turn can import several images before we commit a resumable session.
     private var authorSession: String?
     public var runningAuthorSession: String? { lock.withLock { authorSession } }
 
-    nonisolated(unsafe) static var noApprovalModeConfig = false
+    private static let unsupportedApprovalMode = OSAllocatedUnfairLock(initialState: false)
+    static var noApprovalModeConfig: Bool {
+        get { unsupportedApprovalMode.withLock { $0 } }
+        set { unsupportedApprovalMode.withLock { $0 = newValue } }
+    }
 
     public init(
         executable: URL, model: String = "", effort: ChatEffort = .medium, projectPath: String, serverCommand: String,
@@ -37,12 +42,7 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         self.catalog = catalog ?? CodexModelCatalog.load()
     }
 
-    public func close() {
-        lock.lock()
-        let p = process
-        lock.unlock()
-        if let p, p.isRunning { p.terminate() }
-    }
+    public func close() { process.close() }
 
     static func tomlString(_ s: String) -> String {
         var out = "\""
@@ -582,87 +582,39 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         try Task.checkCancellation()
         let reviewing = directory != nil
         let existingSession = cliSession
-        let p = Process()
-        p.executableURL = executable
-        p.arguments =
+        let args =
             reviewing
             ? reviewArguments(images: images) : arguments(resume: cliSession, images: images, approveMCP: approveMCP)
-        p.currentDirectoryURL = directory ?? URL(fileURLWithPath: projectPath)
-        var env = ProcessInfo.processInfo.environment
-        let binDir = executable.deletingLastPathComponent().path
-        env["PATH"] =
-            binDir.isEmpty ? CLILocator.searchPath(env["PATH"]) : "\(binDir):\(CLILocator.searchPath(env["PATH"]))"
+        var env = CLILocator.environment(including: executable)
         env["ARCLIGHT_AUDIO_AUTHOR"] = reviewing ? nil : audioAuthor.uuidString
-        p.environment = env
-        let input = Pipe(), output = Pipe(), errors = Pipe()
-        p.standardInput = input
-        p.standardOutput = output
-        p.standardError = errors
-        let exitWaiter = ProcessExitWaiter(p)
-        lock.withLock { process = p }
-        signal(SIGPIPE, SIG_IGN)
-        defer {
-            lock.withLock {
-                process = nil
-                authorSession = nil
-            }
-        }
-        try p.run()
-        let timeout: Task<Void, Never>? =
-            reviewing
-            ? Task {
-                do { try await Task.sleep(nanoseconds: 90_000_000_000) } catch { return }
-                if p.isRunning { p.terminate() }
-            } : nil
-        defer { timeout?.cancel() }
-        try? input.fileHandleForWriting.write(contentsOf: message)
-        try? input.fileHandleForWriting.close()
-
-        let stderr = LockedText()
-        errors.fileHandleForReading.readabilityHandler = { h in
-            let d = h.availableData
-            if d.isEmpty { h.readabilityHandler = nil } else { stderr.append(d) }
-        }
+        defer { lock.withLock { authorSession = nil } }
         let effectiveModel = model.isEmpty ? catalog.current : model
         let ctx = effectiveModel.flatMap { CodexModelCatalog.contextWindow(for: $0, in: catalog) }
         var parser = CodexStreamParser(
             model: effectiveModel, contextWindow: ctx, priorSessionTokens: reviewing ? ChatTokens() : sessionTokens)
-        try await withTaskCancellationHandler {
-            for try await line in output.fileHandleForReading.bytes.lines {
-                let priorID = parser.sessionId
-                let events = parser.feed(Data(line.utf8))
-                if !reviewing, parser.sessionId != priorID {
-                    lock.withLock { authorSession = parser.sessionId }
-                }
-                for e in events { delivery.receive(e, reviewing: reviewing, emit: onEvent) }
+        let exit = try await process.run(
+            executable: executable, arguments: args, directory: directory ?? URL(fileURLWithPath: projectPath),
+            environment: env, input: message, timeout: reviewing ? .seconds(90) : nil
+        ) { line in
+            let priorID = parser.sessionId
+            let events = parser.feed(line)
+            if !reviewing, parser.sessionId != priorID {
+                lock.withLock { authorSession = parser.sessionId }
             }
-        } onCancel: { [weak p] in
-            p?.terminate()
+            for event in events { delivery.receive(event, reviewing: reviewing, emit: onEvent) }
         }
-        await exitWaiter.wait()
-        errors.fileHandleForReading.readabilityHandler = nil
-        let rest = errors.fileHandleForReading.readDataToEndOfFile()
-        if !rest.isEmpty { stderr.append(rest) }
         if !reviewing {
             if !parser.lastSessionTokens.isEmpty { sessionTokens = parser.lastSessionTokens }
             if let s = parser.sessionId { cliSession = s }
         }
-        if Task.isCancelled {
+        if Task.isCancelled || parser.error != nil || exit.status != 0 {
             if existingSession == nil { cliSession = nil }
-            throw CancellationError()
-        }
-        if let e = parser.error {
-            if existingSession == nil { cliSession = nil }
-            throw ChatAPIError.stream(e)
-        }
-        if p.terminationStatus != 0 {
-            let err = stderr.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if existingSession == nil { cliSession = nil }
-            if approveMCP, !parser.started, err.contains("default_tools_approval_mode") {
+            try Task.checkCancellation()
+            if let error = parser.error { throw ChatAPIError.stream(error) }
+            if approveMCP, !parser.started, exit.error.contains("default_tools_approval_mode") {
                 throw UnsupportedApprovalConfig()
             }
-            throw ChatAPIError.stream(
-                err.isEmpty ? "Codex CLI exited with status \(p.terminationStatus)" : String(err.suffix(500)))
+            throw exit.failure("Codex CLI")
         }
     }
 }

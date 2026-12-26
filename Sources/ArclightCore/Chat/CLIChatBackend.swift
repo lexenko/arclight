@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 public final class CLIChatBackend: ChatBackend, @unchecked Sendable {
     public var history: [JSONValue] { [] }
@@ -9,10 +10,9 @@ public final class CLIChatBackend: ChatBackend, @unchecked Sendable {
     let effort: ChatEffort
     let projectPath: String
     let serverCommand: String
-    private var process: Process?
-    private let lock = NSLock()
+    private let process = ChatProcess()
 
-    nonisolated(unsafe) static var noThinkingDisplay = false
+    private static let noThinkingDisplay = OSAllocatedUnfairLock(initialState: false)
 
     public init(
         executable: URL, model: ChatModel, effort: ChatEffort = .medium, projectPath: String, serverCommand: String,
@@ -26,12 +26,7 @@ public final class CLIChatBackend: ChatBackend, @unchecked Sendable {
         self.cliSession = session
     }
 
-    public func close() {
-        lock.lock()
-        let p = process
-        lock.unlock()
-        if let p, p.isRunning { p.terminate() }
-    }
+    public func close() { process.close() }
 
     func arguments(resume: String?, newSession: String, thinkingDisplay: Bool = true) -> [String] {
         let mcp: JSONValue = [
@@ -69,9 +64,9 @@ public final class CLIChatBackend: ChatBackend, @unchecked Sendable {
     ) async throws {
         let input = Self.inputLine(text, attachments: attachments, context: context)
         do {
-            try await turn(input, thinkingDisplay: !Self.noThinkingDisplay, onEvent: onEvent)
+            try await turn(input, thinkingDisplay: Self.noThinkingDisplay.withLock { !$0 }, onEvent: onEvent)
         } catch is Unsupported {
-            Self.noThinkingDisplay = true
+            Self.noThinkingDisplay.withLock { $0 = true }
             try await turn(input, thinkingDisplay: false, onEvent: onEvent)
         }
     }
@@ -82,97 +77,21 @@ public final class CLIChatBackend: ChatBackend, @unchecked Sendable {
         _ message: Data, thinkingDisplay: Bool, onEvent: @escaping @Sendable (ChatEvent) -> Void
     ) async throws {
         let session = cliSession ?? UUID().uuidString.lowercased()
-        let p = Process()
-        p.executableURL = executable
-        p.arguments = arguments(resume: cliSession, newSession: session, thinkingDisplay: thinkingDisplay)
-        p.currentDirectoryURL = URL(fileURLWithPath: projectPath)
-        var env = ProcessInfo.processInfo.environment
-        env["PATH"] = CLILocator.searchPath(env["PATH"])
-        p.environment = env
-        let input = Pipe(), output = Pipe(), errors = Pipe()
-        p.standardInput = input
-        p.standardOutput = output
-        p.standardError = errors
-        let exitWaiter = ProcessExitWaiter(p)
-        lock.withLock { process = p }
-        signal(SIGPIPE, SIG_IGN)
-        try p.run()
-        try? input.fileHandleForWriting.write(contentsOf: message)
-        try? input.fileHandleForWriting.close()
-
-        let stderr = LockedText()
-        errors.fileHandleForReading.readabilityHandler = { h in
-            let d = h.availableData
-            if d.isEmpty { h.readabilityHandler = nil } else { stderr.append(d) }
-        }
+        let args = arguments(resume: cliSession, newSession: session, thinkingDisplay: thinkingDisplay)
         var parser = CLIStreamParser()
-        try await withTaskCancellationHandler {
-            for try await line in output.fileHandleForReading.bytes.lines {
-                for e in parser.feed(Data(line.utf8)) { onEvent(e) }
-            }
-        } onCancel: { [weak p] in
-            p?.terminate()
+        let exit = try await process.run(
+            executable: executable, arguments: args, directory: URL(fileURLWithPath: projectPath),
+            environment: CLILocator.environment(), input: message
+        ) { line in
+            for event in parser.feed(line) { onEvent(event) }
         }
-        await exitWaiter.wait()
-        lock.withLock { process = nil }
-        errors.fileHandleForReading.readabilityHandler = nil
-        let rest = errors.fileHandleForReading.readDataToEndOfFile()
-        if !rest.isEmpty { stderr.append(rest) }
         if let s = parser.sessionId { cliSession = s }
-        if Task.isCancelled { throw CancellationError() }
+        try Task.checkCancellation()
         if let e = parser.error { throw ChatAPIError.stream(e) }
-        if p.terminationStatus != 0 {
-            let err = stderr.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if thinkingDisplay, !parser.started, err.contains("thinking-display") { throw Unsupported() }
-            throw ChatAPIError.stream(
-                err.isEmpty
-                    ? "the command-line agent exited with status \(p.terminationStatus)" : String(err.suffix(500)))
+        if exit.status != 0 {
+            if thinkingDisplay, !parser.started, exit.error.contains("thinking-display") { throw Unsupported() }
+            throw exit.failure("the command-line agent")
         }
         if cliSession == nil { cliSession = session }
-    }
-}
-
-final class LockedText: @unchecked Sendable {
-    private var data = Data()
-    private let lock = NSLock()
-    func append(_ d: Data) { lock.lock(); data.append(d); lock.unlock() }
-    var text: String { lock.lock(); defer { lock.unlock() }; return String(decoding: data, as: UTF8.self) }
-}
-
-final class ProcessExitWaiter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var exited = false
-    private var continuation: CheckedContinuation<Void, Never>?
-
-    init(_ process: Process) {
-        process.terminationHandler = { [weak self] _ in
-            self?.signal()
-        }
-    }
-
-    private func signal() {
-        lock.lock()
-        guard !exited else {
-            lock.unlock()
-            return
-        }
-        exited = true
-        let cont = continuation
-        continuation = nil
-        lock.unlock()
-        cont?.resume()
-    }
-
-    func wait() async {
-        await withCheckedContinuation { cont in
-            lock.lock()
-            if exited {
-                lock.unlock()
-                cont.resume()
-            } else {
-                continuation = cont
-                lock.unlock()
-            }
-        }
     }
 }

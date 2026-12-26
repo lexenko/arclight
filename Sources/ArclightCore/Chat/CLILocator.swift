@@ -41,14 +41,19 @@ public enum CLILocator {
 
     public static func codexVersion(_ exe: URL) -> String? { run(exe, ["--version"], firstLine: true) }
 
+    static func environment(including executable: URL? = nil) -> [String: String] {
+        var env = ProcessInfo.processInfo.environment
+        let bin = executable?.deletingLastPathComponent().path ?? ""
+        let path = searchPath(env["PATH"])
+        env["PATH"] = bin.isEmpty ? path : "\(bin):\(path)"
+        return env
+    }
+
     private static func run(_ exe: URL, _ args: [String], firstLine: Bool = false) -> String? {
         let p = Process()
         p.executableURL = exe
         p.arguments = args
-        var env = ProcessInfo.processInfo.environment
-        let dir = exe.deletingLastPathComponent().path
-        env["PATH"] = dir.isEmpty ? searchPath(env["PATH"]) : "\(dir):\(searchPath(env["PATH"]))"
-        p.environment = env
+        p.environment = environment(including: exe)
         let out = Pipe()
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
