@@ -9,7 +9,7 @@ struct SoundsLaneHeader: View {
         let sounds = doc.scene.sounds ?? []
         let items = doc.soundRows()
         let missing = sounds.count - items.count
-        let layered = sounds.contains { $0.minimumIntensity == .balanced || $0.minimumIntensity == .full }
+        let layered = sounds.contains(where: \.needsHigherIntensity)
         let allMuted = !sounds.isEmpty && sounds.allSatisfy { $0.mute == true }
         let rows = items.laneCount
         let summary: String = {

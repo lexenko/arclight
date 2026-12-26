@@ -137,10 +137,8 @@ extension EditorDocument {
         let speech = AudioFileCache.shared.speech(in: scene, assets: assets, onLoad: onLoad)
         var rows: [SoundStemRow] = []
         var cursorY: CGFloat = 0
-        let hideEmpty = soundStudio.active && !soundStudio.showEmptyStems
-        for role in SoundStemRole.ordered {
+        for role in soundStudio.trackRoles(occupied: groups.keys) {
             let roleItems = groups[role] ?? []
-            if hideEmpty && roleItems.isEmpty { continue }
             let stemMuted = scene.stemMix(for: role)?.isMuted == true
             let placements = roleItems.enumerated().map { slot, item -> SoundClipPlacement in
                 let url = SceneAudio.url(item.ref, assets: assets)

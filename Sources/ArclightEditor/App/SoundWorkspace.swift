@@ -98,7 +98,6 @@ private struct StudioTrackOptions: View {
 
     var body: some View {
         let studio = doc.soundStudio
-        let groups = doc.soundGroups
         if importing {
             PopoverMenuRow(title: "Tracks", symbol: "chevron.left") { importing = false }
             PopoverMenuSection("Import audio into")
@@ -114,17 +113,19 @@ private struct StudioTrackOptions: View {
                 doc.importAudio()
             }
         } else {
+            let summary = StudioStemSummary(doc.scene)
+            let groups = summary.occupied
             if !groups.isEmpty || studio.showEmptyStems {
                 PopoverMenuSection("Go to track group")
-                ForEach(doc.soundStemLayout().rows) { row in
+                ForEach(studio.trackRoles(occupied: groups)) { role in
                     PopoverMenuRow(
-                        title: row.role.title, symbol: SoundStemStyle.symbol(for: row.role),
-                        trailing: "\(row.placements.count)"
+                        title: role.title, symbol: SoundStemStyle.symbol(for: role),
+                        trailing: "\(summary[role])"
                     ) {
                         dismiss()
-                        studio.focusedStem = row.role
-                        studio.expandedStems.insert(row.role)
-                        studio.revealRole = row.role
+                        studio.focusedStem = role
+                        studio.expandedStems.insert(role)
+                        studio.revealRole = role
                     }
                 }
                 PopoverMenuDivider()

@@ -135,6 +135,11 @@ enum SoundComparisonSide: String, CaseIterable, Hashable, Identifiable, Sendable
     let meter = SoundStudioMeter()
     @ObservationIgnored var comparisonController: SoundStudioComparison?
 
+    func trackRoles(occupied: some Collection<SoundStemRole>) -> [SoundStemRole] {
+        guard active, !showEmptyStems else { return SoundStemRole.ordered }
+        return SoundStemRole.ordered.filter { occupied.contains($0) }
+    }
+
     /// Open a single group or a handful of tracks. For a larger arrangement,
     /// keep every group in view until the editor picks a track or opens a group.
     /// Never refold tracks in response to an edit, resize or workspace switch.

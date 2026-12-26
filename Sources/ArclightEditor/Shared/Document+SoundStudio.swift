@@ -1,6 +1,28 @@
 import ArclightCore
 import Foundation
 
+extension AudioRef {
+    var needsHigherIntensity: Bool { (minimumIntensity ?? .sparse) != .sparse }
+}
+
+/// The mixer and Tracks menu need counts, including missing and muted sources.
+/// Resolving media, scheduling speech analysis and laying out waveforms belongs to the timeline.
+struct StudioStemSummary {
+    private var counts: [SoundStemRole: Int] = [:]
+    private(set) var hasLayeredSounds = false
+
+    init(_ scene: Scene) {
+        if let ref = scene.audio { counts[SoundStemRole.resolve(ref.role, isReference: true)] = 1 }
+        for clip in scene.sounds ?? [] {
+            counts[SoundStemRole.resolve(clip.role, isReference: false), default: 0] += 1
+            if clip.needsHigherIntensity { hasLayeredSounds = true }
+        }
+    }
+
+    var occupied: Set<SoundStemRole> { Set(counts.keys) }
+    subscript(role: SoundStemRole) -> Int { counts[role] ?? 0 }
+}
+
 extension EditorDocument {
     var canOpenSoundStudio: Bool {
         !isThumbnail && !isEmptyWorkspace && !cinema && !viewerOnly && overview == nil
@@ -8,10 +30,15 @@ extension EditorDocument {
 
     var soundTrackCount: Int { (scene.sounds?.count ?? 0) + (scene.audio == nil ? 0 : 1) }
 
-    var soundGroups: Set<SoundStemRole> {
-        var roles = Set((scene.sounds ?? []).map { SoundStemRole.resolve($0.role, isReference: false) })
-        if let ref = scene.audio { roles.insert(SoundStemRole.resolve(ref.role, isReference: true)) }
-        return roles
+    var soundGroups: Set<SoundStemRole> { StudioStemSummary(scene).occupied }
+
+    var mixRoles: [SoundStemRole] { mixRoles(in: StudioStemSummary(scene)) }
+
+    /// A mute, gain adjustment or monitor solo still applies to the next clip added to an empty group.
+    func mixRoles(in summary: StudioStemSummary) -> [SoundStemRole] {
+        SoundStemRole.ordered.filter {
+            soundStudio.showEmptyStems || summary[$0] > 0 || !stemMix($0).isNeutral || soundStudio.soloStem == $0
+        }
     }
 
     private func prepareSoundTracks() {
