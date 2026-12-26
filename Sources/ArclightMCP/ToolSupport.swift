@@ -19,6 +19,13 @@ enum MediaBlock {
     }
 }
 
+func finiteNumber(_ value: JSONValue?, _ name: String) throws -> Double {
+    guard let value, case .number(let d) = value, d.isFinite else {
+        throw ToolError("\(name) must be a finite number.")
+    }
+    return d
+}
+
 func compactJSON<T: Encodable>(_ v: T) -> String {
     JSONFormat.compactString(v) ?? "{}"
 }
