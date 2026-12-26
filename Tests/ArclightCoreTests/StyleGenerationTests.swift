@@ -5,124 +5,6 @@ import Testing
 @testable import ArclightCore
 @testable import ArclightMCP
 
-/// Captures POST bodies so tests can prove what was (or was not) uploaded.
-final class GenMock: URLProtocol, @unchecked Sendable {
-    nonisolated(unsafe) static var posts: [String] = []
-    nonisolated(unsafe) static var bodies: [String: Data] = [:]
-    nonisolated(unsafe) static var reject: Set<String> = []
-    nonisolated(unsafe) static var png = Data()
-
-    static func reset() {
-        posts = []; bodies = [:]; reject = []; png = Data()
-    }
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func stopLoading() {}
-
-    override func startLoading() {
-        let u = request.url!.absoluteString
-        func reply(_ code: Int, _ body: Data, _ type: String = "application/json") {
-            client?.urlProtocol(
-                self,
-                didReceive: HTTPURLResponse(
-                    url: request.url!, statusCode: code, httpVersion: nil, headerFields: ["Content-Type": type])!,
-                cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: body)
-            client?.urlProtocolDidFinishLoading(self)
-        }
-        if request.httpMethod == "POST" {
-            Self.posts.append(u)
-            Self.bodies[u] = requestBody()
-            if u.contains("alibaba.test") {
-                reply(
-                    200,
-                    Data(
-                        #"{"output":{"choices":[{"message":{"content":[{"image":"https://cdn.test/out.png"}]}}]}}"#
-                            .utf8))
-            } else if GenMock.reject.contains(where: { u.hasSuffix("/" + $0) }) {
-                reply(
-                    422,
-                    Data(#"{"detail":[{"loc":["body","image_urls"],"msg":"references not supported"}]}"#.utf8))
-            } else {
-                reply(
-                    200,
-                    Data(
-                        #"{"request_id":"r1","status_url":"https://queue.test/fal-ai/x/requests/r1/status","response_url":"https://queue.test/fal-ai/x/requests/r1"}"#
-                            .utf8))
-            }
-        } else if u.hasSuffix("/status") {
-            reply(200, Data(#"{"status":"COMPLETED"}"#.utf8))
-        } else if u.hasSuffix("/r1") {
-            reply(200, Data(#"{"images":[{"url":"https://cdn.test/out.png"}]}"#.utf8))
-        } else {
-            reply(200, GenMock.png, "image/png")
-        }
-    }
-
-    private func requestBody() -> Data {
-        if let body = request.httpBody { return body }
-        guard let stream = request.httpBodyStream else { return Data() }
-        stream.open()
-        defer { stream.close() }
-        var data = Data()
-        let size = 4096
-        let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: size)
-        defer { buffer.deallocate() }
-        while stream.hasBytesAvailable {
-            let read = stream.read(buffer, maxLength: size)
-            if read <= 0 { break }
-            data.append(buffer, count: read)
-        }
-        return data
-    }
-}
-
-final class StyleFake: ImageProvider, @unchecked Sendable {
-    var name: String { "style-fake" }
-    var lastPrompt = ""
-    var lastOptions = GenerateOptions()
-    var lastRefs: [CGImage] = []
-    var opaqueCutout = false
-
-    func generate(prompt: String, width: Int, height: Int, seed: Int?) async throws -> CGImage {
-        try await generate(prompt: prompt, width: width, height: height, seed: seed, options: GenerateOptions()).image
-    }
-
-    func generate(
-        prompt: String, width: Int, height: Int, seed: Int?, options: GenerateOptions
-    ) async throws -> GeneratedImage {
-        try await generate(
-            prompt: prompt, width: width, height: height, seed: seed, options: options, references: [])
-    }
-
-    func generate(
-        prompt: String, width: Int, height: Int, seed: Int?, options: GenerateOptions, references: [CGImage]
-    ) async throws -> GeneratedImage {
-        lastPrompt = prompt; lastOptions = options; lastRefs = references
-        return GeneratedImage(image: solid(width, height, 0.2, 0.3, 0.8), model: "fake/model")
-    }
-
-    func fill(image: CGImage, mask: CGImage, prompt: String, seed: Int?) async throws -> CGImage {
-        throw ImageAIError.unsupported("style-fake")
-    }
-
-    func removeBackground(image: CGImage) async throws -> CGImage {
-        solid(image.width, image.height, 0.2, 0.3, 0.8, alpha: opaqueCutout ? 1 : 0.5)
-    }
-
-    func upscale(image: CGImage, factor: Int) async throws -> CGImage {
-        throw ImageAIError.unsupported("style-fake")
-    }
-}
-
-private func solid(_ w: Int, _ h: Int, _ r: CGFloat, _ g: CGFloat, _ b: CGFloat, alpha: CGFloat = 1) -> CGImage {
-    let ctx = ImageData.context(w, h)!
-    ctx.setFillColor(CGColor(srgbRed: r, green: g, blue: b, alpha: alpha))
-    ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
-    return ctx.makeImage()!
-}
-
 @Suite(.serialized) struct StyleGenerationTests {
     private func session() -> URLSession {
         let c = URLSessionConfiguration.ephemeral
@@ -168,9 +50,9 @@ private func solid(_ w: Int, _ h: Int, _ r: CGFloat, _ g: CGFloat, _ b: CGFloat,
 
     @Test func falReferenceConditioningNeedsConsentAndSupport() async throws {
         GenMock.reset()
-        GenMock.png = ImageData.png(solid(64, 64, 1, 0, 0))!
+        GenMock.png = ImageData.png(generationImage(64, 64, 1, 0, 0))!
         let fal = FalProvider(key: "k", session: session(), base: URL(string: "https://queue.test")!)
-        let ref = solid(8, 8, 0, 1, 0)
+        let ref = generationImage(8, 8, 0, 1, 0)
 
         await #expect(throws: ImageAIError.self) {
             _ = try await fal.generate(
@@ -189,7 +71,7 @@ private func solid(_ w: Int, _ h: Int, _ r: CGFloat, _ g: CGFloat, _ b: CGFloat,
         #expect(json["image_urls"]?.array?.first?.string?.hasPrefix("data:image/png;base64,") == true)
 
         GenMock.reset()
-        GenMock.png = ImageData.png(solid(64, 64, 1, 0, 0))!
+        GenMock.png = ImageData.png(generationImage(64, 64, 1, 0, 0))!
         let draft = try await fal.generate(
             prompt: "x", width: 64, height: 64, seed: nil,
             options: GenerateOptions(purpose: .draft, uploadReferences: true), references: [ref])
@@ -197,7 +79,7 @@ private func solid(_ w: Int, _ h: Int, _ r: CGFloat, _ g: CGFloat, _ b: CGFloat,
         #expect(draft.warnings.contains { $0.contains("auto picked") })
 
         GenMock.reset()
-        GenMock.png = ImageData.png(solid(64, 64, 1, 0, 0))!
+        GenMock.png = ImageData.png(generationImage(64, 64, 1, 0, 0))!
         let explicit = try await fal.generating(with: "fal-ai/z-image/turbo").generate(
             prompt: "x", width: 64, height: 64, seed: nil,
             options: GenerateOptions(uploadReferences: true), references: [ref])
@@ -208,7 +90,7 @@ private func solid(_ w: Int, _ h: Int, _ r: CGFloat, _ g: CGFloat, _ b: CGFloat,
         #expect(json2["image_urls"] == nil, "unsupported model must not receive reference uploads")
 
         GenMock.reset()
-        GenMock.png = ImageData.png(solid(64, 64, 1, 0, 0))!
+        GenMock.png = ImageData.png(generationImage(64, 64, 1, 0, 0))!
         GenMock.reject = ["bytedance/seedream/v5.5/edit"]
         let fellBack = try await fal.generate(
             prompt: "x", width: 64, height: 64, seed: nil,
@@ -222,7 +104,7 @@ private func solid(_ w: Int, _ h: Int, _ r: CGFloat, _ g: CGFloat, _ b: CGFloat,
 
     @Test func alibabaSurfacesCutoutFailuresAndReferenceLimits() async throws {
         GenMock.reset()
-        GenMock.png = ImageData.png(solid(64, 64, 0, 0, 1))!
+        GenMock.png = ImageData.png(generationImage(64, 64, 0, 0, 1))!
         var provider = AlibabaImageProvider(
             key: "k", model: "alibaba/qwen-image-3.0-pro", baseURL: "https://alibaba.test", session: session())
         provider.cutout = { _ in throw ImageAIError.failed("no subject found in the picture") }
@@ -235,7 +117,7 @@ private func solid(_ w: Int, _ h: Int, _ r: CGFloat, _ g: CGFloat, _ b: CGFloat,
             prompt: "x", width: 512, height: 512, seed: nil, options: GenerateOptions(transparent: true))
         #expect(ok.warnings.isEmpty)
 
-        let ref = solid(8, 8, 0, 1, 0)
+        let ref = generationImage(8, 8, 0, 1, 0)
         let conditioned = try await provider.generate(
             prompt: "x", width: 512, height: 512, seed: nil,
             options: GenerateOptions(uploadReferences: true), references: [ref])
@@ -257,72 +139,71 @@ private func solid(_ w: Int, _ h: Int, _ r: CGFloat, _ g: CGFloat, _ b: CGFloat,
     @Test func mcpImageGenerateAppliesStyleReferencesAndStrategy() throws {
         let tp = try TempProject("style-gen")
         defer { tp.remove() }
-        try ImageData.png(solid(16, 16, 0.9, 0.4, 0.1))!.write(
+        try ImageData.png(generationImage(16, 16, 0.9, 0.4, 0.1))!.write(
             to: tp.store.assetsURL.appendingPathComponent("ref.png"))
         var scene = ArclightCore.Scene(id: "s", duration: 1)
         scene.nodes = [Node(id: "photo", type: "image", props: ["src": .value("ref.png")])]
         try tp.store.save(scene: scene)
 
         let server = MCPServer(projectPath: tp.url.path)
-        func run(_ n: String, _ a: [String: JSONValue]) throws -> String {
-            try server.tools.first { $0.name == n }!.run(a).compactMap { $0.object?["text"]?.string }.joined()
-        }
         let fake = StyleFake()
         server.imageProviderOverride = fake
         server.authorization.approve = { _ in true }
 
-        _ = try run(
+        _ = try server.toolText(
             "style_set",
             [
                 "prompt_prefix": "ink woodcut", "avoid": ["neon"], "asset_strategy": "free-first",
                 "add_reference": "ref.png",
             ])
-        #expect(try run("style_get", [:]).contains("Asset strategy: free-first"))
-        #expect(try run("image_status", [:]).contains("asset strategy: free-first"))
+        #expect(try server.toolText("style_get", [:]).contains("Asset strategy: free-first"))
+        #expect(try server.toolText("image_status", [:]).contains("asset strategy: free-first"))
 
-        let out = try run("image_generate", ["prompt": "a cat"])
+        let out = try server.toolText("image_generate", ["prompt": "a cat"])
         #expect(fake.lastPrompt == "ink woodcut\na cat\nAvoid: neon")
         #expect(out.contains("gen-a-cat.png"), "asset name comes from the user prompt, not the style prefix")
         #expect(out.contains("style: applied project prompt prefix + avoid (1)"))
         #expect(out.contains("asset strategy free-first → style-fake"))
 
-        _ = try run("image_generate", ["prompt": "a dog", "use_style": false])
+        _ = try server.toolText("image_generate", ["prompt": "a dog", "use_style": false])
         #expect(fake.lastPrompt == "a dog")
 
-        _ = try run("image_generate", ["prompt": "a bird", "prompt_prefix": "noir", "avoid": ["color"]])
+        _ = try server.toolText("image_generate", ["prompt": "a bird", "prompt_prefix": "noir", "avoid": ["color"]])
         #expect(fake.lastPrompt == "noir\na bird\nAvoid: color")
 
-        _ = try run("image_generate", ["prompt": "a fish", "references": ["ref.png"], "upload_references": true])
+        _ = try server.toolText(
+            "image_generate", ["prompt": "a fish", "references": ["ref.png"], "upload_references": true])
         #expect(fake.lastRefs.count == 1 && fake.lastOptions.uploadReferences)
 
-        _ = try run("image_generate", ["prompt": "a fox", "upload_references": true])
+        _ = try server.toolText("image_generate", ["prompt": "a fox", "upload_references": true])
         #expect(fake.lastRefs.count == 1, "consented style references condition by default")
 
-        _ = try run("image_generate", ["prompt": "a bear"])
+        _ = try server.toolText("image_generate", ["prompt": "a bear"])
         #expect(fake.lastRefs.isEmpty, "no reference upload without consent")
 
         server.authorization.approve = { _ in false }
         #expect(throws: (any Error).self) {
-            try run("image_generate", ["prompt": "x", "references": ["ref.png"], "upload_references": true])
+            try server.toolText(
+                "image_generate", ["prompt": "x", "references": ["ref.png"], "upload_references": true])
         }
         server.authorization.approve = { _ in true }
 
         #expect(throws: (any Error).self) {
-            try run("image_generate", ["prompt": "x", "references": ["../secret.png"]])
+            try server.toolText("image_generate", ["prompt": "x", "references": ["../secret.png"]])
         }
         #expect(throws: (any Error).self) {
-            try run("image_generate", ["prompt": "x", "references": ["https://evil.test/x.png"]])
+            try server.toolText("image_generate", ["prompt": "x", "references": ["https://evil.test/x.png"]])
         }
         #expect(throws: (any Error).self) {
-            try run("image_generate", ["prompt": "x", "references": ["/etc/passwd"]])
+            try server.toolText("image_generate", ["prompt": "x", "references": ["/etc/passwd"]])
         }
         #expect(throws: (any Error).self) {
-            try run("image_generate", ["prompt": "x", "references": ["missing.png"]])
+            try server.toolText("image_generate", ["prompt": "x", "references": ["missing.png"]])
         }
-        #expect(throws: (any Error).self) { try run("style_set", ["asset_strategy": "yolo"]) }
+        #expect(throws: (any Error).self) { try server.toolText("style_set", ["asset_strategy": "yolo"]) }
 
         fake.opaqueCutout = true
-        let bg = try run("image_remove_bg", ["scene": "s", "layer": "photo", "engine": "fal"])
+        let bg = try server.toolText("image_remove_bg", ["scene": "s", "layer": "photo", "engine": "fal"])
         #expect(bg.contains("Warning: background removal left an opaque image"))
     }
 
@@ -358,21 +239,47 @@ private func solid(_ w: Int, _ h: Int, _ r: CGFloat, _ g: CGFloat, _ b: CGFloat,
         }
 
         GenMock.reset()
-        GenMock.png = ImageData.png(solid(64, 64, 1, 0, 0))!
+        GenMock.png = ImageData.png(generationImage(64, 64, 1, 0, 0))!
         let fal = FalProvider(key: "fk", session: session(), base: URL(string: "https://queue.test")!)
         server.imageProviderOverride = fal
-        func run(_ n: String, _ a: [String: JSONValue]) throws -> String {
-            try server.tools.first { $0.name == n }!.run(a).compactMap { $0.object?["text"]?.string }.joined()
-        }
-        final class Counter: @unchecked Sendable { var n = 0 }
-        let approvals = Counter()
-        server.authorization.approve = { _ in
-            approvals.n += 1; return true
-        }
-        _ = try run("image_generate", ["prompt": "one"])
-        _ = try run("image_generate", ["prompt": "two"])
-        #expect(approvals.n == 2, "paid approval is requested per job, never cached")
+        let approvals = ApprovalRecorder()
+        server.authorization.approve = { approvals.record($0) }
+        _ = try server.toolText("image_generate", ["prompt": "one"])
+        _ = try server.toolText("image_generate", ["prompt": "two"])
+        #expect(approvals.requests.count == 2, "paid approval is requested per job, never cached")
         server.authorization.approve = { _ in false }
-        #expect(throws: (any Error).self) { try run("image_generate", ["prompt": "three"]) }
+        #expect(throws: (any Error).self) { try server.toolText("image_generate", ["prompt": "three"]) }
+    }
+
+    @Test func invalidReferencesAndSeedAreRejectedBeforeApprovalOrSubmission() throws {
+        let temp = try TempProject("images")
+        defer { temp.remove() }
+        let file = temp.store.assetsURL.appendingPathComponent("ref.png")
+        let png = try #require(ImageData.png(generationImage(12, 16, 1, 0, 0)))
+        try png.write(to: file)
+        let server = MCPServer(projectPath: temp.url.path)
+        let provider = StyleFake()
+        server.imageProviderOverride = provider
+        let approvals = ApprovalRecorder()
+        server.authorization.approve = { request in
+            approvals.record(request)
+            return false
+        }
+        let request: [String: JSONValue] = [
+            "prompt": "test", "references": ["ref.png"], "upload_references": true,
+        ]
+        for invalid: [String: JSONValue] in [
+            ["references": ["../other.png"]], ["references": ["missing.png"]], ["seed": 1e30],
+            ["references": ["ref.png", "ref.png", "ref.png", "ref.png", "ref.png"]],
+        ] {
+            let options = request.merging(invalid) { _, new in new }
+            #expect(throws: (any Error).self) { try server.runTool("image_generate", options) }
+        }
+        #expect(approvals.requests.isEmpty)
+        #expect(throws: ToolError.self) { try server.runTool("image_generate", request) }
+        #expect(approvals.requests.count == 1)
+        #expect(approvals.requests.first?.capability == .referenceUpload)
+        #expect(provider.lastPrompt.isEmpty && provider.lastRefs.isEmpty)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: temp.store.assetsURL.path) == ["ref.png"])
     }
 }

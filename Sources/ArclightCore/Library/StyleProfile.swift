@@ -104,6 +104,13 @@ public struct StyleProfile: Codable, Equatable, Identifiable, Sendable {
     /// Compose an image prompt from the persistent style. Explicit overrides replace the stored
     /// values; an empty prefix or an empty avoid list means "none", not "use the stored one".
     public func conditionedPrompt(_ prompt: String, prefix: String? = nil, avoid: [String]? = nil) -> String {
+        promptDetails(prompt, prefix: prefix, avoid: avoid).text
+    }
+
+    /// Report only the conditioning that made it into the outgoing prompt.
+    package func promptDetails(
+        _ prompt: String, prefix: String?, avoid: [String]?
+    ) -> (text: String, hasPrefix: Bool, avoidCount: Int) {
         let p = (prefix ?? promptPrefix).trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanAvoid = (avoid ?? self.avoid)
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -111,7 +118,7 @@ public struct StyleProfile: Codable, Equatable, Identifiable, Sendable {
         var out = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         if !p.isEmpty { out = p + "\n" + out }
         if !cleanAvoid.isEmpty { out += "\nAvoid: " + cleanAvoid.joined(separator: "; ") }
-        return out
+        return (out, !p.isEmpty, cleanAvoid.count)
     }
 
     /// Retain the rendered type choices, even when layers override the project theme.

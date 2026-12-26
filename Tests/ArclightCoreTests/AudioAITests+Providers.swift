@@ -35,25 +35,6 @@ final class FakeAudio: AudioProvider, @unchecked Sendable {
     }
 }
 
-final class ApprovalRecorder: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stored: [AuthorizationPolicy.Request] = []
-
-    @discardableResult
-    func record(_ request: AuthorizationPolicy.Request) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        stored.append(request)
-        return true
-    }
-
-    var requests: [AuthorizationPolicy.Request] {
-        lock.lock()
-        defer { lock.unlock() }
-        return stored
-    }
-}
-
 final class AudioFalMock: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var submissions: [String] = []
     nonisolated(unsafe) static var reject: Set<String> = []
