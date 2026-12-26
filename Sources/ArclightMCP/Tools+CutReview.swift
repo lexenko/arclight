@@ -132,19 +132,7 @@ extension MCPServer {
             let end = Double(stem.range.upperBound) / Stereo.rate
             guard end > boundary else { continue }
             // A phrase printed from scene zero can contain a long silent lead-in.
-            let written: [Double]
-            if let phrase = ref.phrase, ref.loop != true, ref.reverse != true,
-                (ref.rate ?? 1) == 1, (ref.pitch ?? 0) == 0, (ref.trim ?? 0) == 0
-            {
-                let unit = phrase.bpm.map { 60 / $0 } ?? 1
-                written = phrase.notes.compactMap { note in
-                    guard let beat = note.first else { return nil }
-                    let time = stem.clip.offset + beat * unit
-                    return time >= begin && time < end ? time : nil
-                }
-            } else {
-                written = []
-            }
+            let written = (ref.trim ?? 0) == 0 ? stem.writtenStarts ?? [] : []
             let entry = written.min() ?? begin
             if entry < boundary - 0.25 {
                 let from = max(0, Int(boundary * Stereo.rate) - stem.start)

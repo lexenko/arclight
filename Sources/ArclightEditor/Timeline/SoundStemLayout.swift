@@ -25,11 +25,10 @@ struct SoundClipPlacement: Identifiable, Equatable {
         guard !clip.isLooped, ref.reverse != true else { return nil }
         // Cues on older, unavailable instruments are still useful for seeking.
         if let phrase = ref.phrase {
-            let unit = (phrase.bpm.map { 60 / $0 } ?? 1) / (ClipFX(ref)?.rate ?? 1)
-            guard unit.isFinite, unit > 0 else { return nil }
-            let cues = phrase.notes.compactMap(\.first).map { clip.offset + $0 * unit - clip.trim }
-                .filter { $0 >= clip.audibleStart && $0 < clip.audibleEnd }
-            if let fx = ClipFX(ref), !fx.automation.isEmpty,
+            let fx = ClipFX(ref)
+            let cues = phrase.scheduledStarts(
+                in: clip, from: clip.audibleStart, to: clip.audibleEnd, rate: fx?.rate ?? 1)
+            if let fx, !fx.automation.isEmpty,
                 let cue = cues.filter({ fx.automationGain(at: clip.filePosition(at: $0)) > 0.0001 }).min()
             {
                 return cue

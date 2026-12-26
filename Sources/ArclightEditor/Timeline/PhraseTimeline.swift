@@ -27,7 +27,7 @@ struct PhraseTimeline {
         guard let phrase = ref.phrase, phrase.texture == nil,
             (1...SoundPhrase.maximumNotes).contains(phrase.notes.count),
             ref.loop != true, ref.reverse != true,
-            phrase.bpm.map({ (25...320).contains($0) }) ?? true
+            phrase.hasValidTempo
         else { return nil }
         let fx = ClipFX(ref)
         self.fx = fx
@@ -35,7 +35,7 @@ struct PhraseTimeline {
         let rate = fx?.rate ?? 1
         let offset = ref.offset ?? 0
         let origin = offset - max(0, ref.trim ?? 0)
-        let unit = (phrase.bpm.map { 60 / $0 } ?? 1) / rate
+        let unit = phrase.secondsPerUnit / rate
         let lo = max(0, offset)
         let hi = min(duration, origin + 60 / rate, offset + (ref.length ?? .infinity))
         guard lo.isFinite, hi.isFinite, hi > lo, origin.isFinite else { return nil }

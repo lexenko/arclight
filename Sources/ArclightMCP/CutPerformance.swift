@@ -58,9 +58,9 @@ enum CutPerformance {
             let ref = stem.ref
             guard ref.reverse != true, ref.loop != true, let phrase = ref.phrase,
                 (5...SoundPhrase.maximumNotes).contains(phrase.notes.count),
-                phrase.texture == nil, phrase.bpm.map({ (25...320).contains($0) }) ?? true
+                phrase.texture == nil, phrase.hasValidTempo
             else { continue }
-            let unit = (phrase.bpm.map { 60 / $0 } ?? 1) / (ClipFX(ref)?.rate ?? 1)
+            let unit = phrase.secondsPerUnit / (ClipFX(ref)?.rate ?? 1)
             var strikes: [[Double]: Set<Int>] = [:]
             for row in phrase.notes where (3...6).contains(row.count) && row.allSatisfy(\.isFinite) {
                 let time = stem.clip.offset - stem.clip.trim + row[0] * unit

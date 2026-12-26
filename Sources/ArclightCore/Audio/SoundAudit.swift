@@ -172,13 +172,7 @@ public enum SoundAudit {
                 voice == "bounce" || (ref.role == "music" && ["marimba", "bell", "bubble"].contains(voice)),
                 ref.loop != true, ref.reverse != true, (ref.rate ?? 1) == 1
             {
-                let unit = part.bpm.map { 60 / $0 } ?? 1
-                let attacks = Set(
-                    part.notes.prefix(SoundPhrase.maximumNotes).compactMap { note -> Double? in
-                        guard let beat = note.first else { return nil }
-                        let t = clip.offset + beat * unit - clip.trim
-                        return t >= lo && t < hi ? t : nil
-                    })
+                let attacks = Set(part.scheduledStarts(in: clip, from: lo, to: hi, limit: SoundPhrase.maximumNotes))
                 if clustered(attacks.sorted()) {
                     if voice == "bounce" {
                         return

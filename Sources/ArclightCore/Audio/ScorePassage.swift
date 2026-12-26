@@ -45,58 +45,17 @@ public struct ScorePassage: Sendable {
         // A cascade may reach its full size well after the last layer enters.
         let span = min(6, Int(scene.duration))
         let base = min(max(0, peak - 2), scene.duration - Double(span))
-        var notes = Set<Double>()
-        let recipes =
-            !music.isEmpty
-            && music.allSatisfy {
-                $0.ref.phrase?.notes.isEmpty == false && $0.ref.loop != true && $0.ref.reverse != true
-                    && ($0.ref.rate ?? 1) == 1 && ($0.ref.pitch ?? 0) == 0
-            }
-        if recipes {
-            for stem in music {
-                guard let phrase = stem.ref.phrase else { continue }
-                let unit = phrase.bpm.map { 60 / $0 } ?? 1
-                for note in phrase.notes {
-                    guard let beat = note.first else { continue }
-                    let t = stem.clip.offset + beat * unit - stem.clip.trim
-                    if t >= Double(stem.start) / Stereo.rate && t < Double(stem.range.upperBound) / Stereo.rate {
-                        notes.insert((t * fps).rounded() / fps)
-                    }
-                }
-            }
+        let notes = writtenFrames(music, fps: fps)
+        let end = scene.duration - Double(span)
+        let windows = end - base > 0.5 ? [base, end] : [base]
+        let evidence = windows.map {
+            series(
+                start: $0, seconds: span, entrances: starts, notes: notes, music: music, ambience: ambience,
+                effects: effects)
         }
-        // Sample the rendered signals. A region may extend well beyond its last audible gesture.
-        func level(_ stems: [SceneMix.Stem], first: Int) -> Level {
-            var sum = Stereo(count: Int(Stereo.rate))
-            for stem in stems { sum.add(stem.audio, at: stem.start - first) }
-            return Level(sum)
-        }
-        var cue: String?
-        func series(_ start: Double, seconds: Int) -> String {
-            var levels = [Level](), fxLevels = [Level](), airLevels = [Level](), entries = [String](),
-                events = [String]()
-            for step in 0..<seconds {
-                let t = start + Double(step)
-                let window = t..<(t + 1)
-                entries.append(String(starts.filter(window.contains).count))
-                events.append(String(notes.filter(window.contains).count))
-                let first = Int((t * Stereo.rate).rounded())
-                if !music.isEmpty { levels.append(level(music, first: first)) }
-                if !ambience.isEmpty { airLevels.append(level(ambience, first: first)) }
-                if !effects.isEmpty { fxLevels.append(level(effects, first: first)) }
-            }
-            if cue == nil { cue = balanceCue(start: start, score: levels, effects: fxLevels) }
-            return String(format: "%.2f–%.2fs", start, start + Double(seconds)) + " entrances "
-                + entries.joined(separator: "/")
-                + (recipes ? ", written note starts " + events.joined(separator: "/") : "")
-                + (levels.isEmpty ? "" : ", score RMS dBFS " + levels.map(\.label).joined(separator: "/"))
-                + (airLevels.isEmpty ? "" : ", Ambience RMS dBFS " + airLevels.map(\.label).joined(separator: "/"))
-                + (fxLevels.isEmpty ? "" : ", Foley RMS dBFS " + fxLevels.map(\.label).joined(separator: "/"))
-        }
-        let tail = span
-        let end = scene.duration - Double(tail)
-        let rows = series(base, seconds: span) + (end - base > 0.5 ? "\n" + series(end, seconds: tail) : "")
-        let counts = recipes ? "layer and note" : "layer"
+        let rows = evidence.map(\.row).joined(separator: "\n")
+        let cue = evidence.lazy.compactMap(\.cue).first
+        let counts = notes != nil ? "layer and note" : "layer"
         var text =
             "Passages · successive seconds, distinct \(counts) start frames, stem levels before room and master. Verify against picture.\n"
             + rows + motionAdvice(motion, hasMusic: !music.isEmpty)
@@ -113,7 +72,53 @@ public struct ScorePassage: Sendable {
             text +=
                 "\nCheck through the visible peak. More notes or level can hide static harmony or a buried lead. Compare stopping at the first resolution with the full ending. What does any return add?"
         }
-        let last = (ceil(scene.duration * fps) - 1) / fps
+        return ScorePassage(
+            text: text, sampleTimes: sampleTimes(around: peak, duration: scene.duration, fps: fps, motion: motion))
+    }
+
+    /// A partial set would imply that unscored or transformed parts were silent.
+    private static func writtenFrames(_ music: [SceneMix.Stem], fps: Double) -> Set<Double>? {
+        guard !music.isEmpty else { return nil }
+        var frames = Set<Double>()
+        for stem in music {
+            guard let attacks = stem.writtenStarts else { return nil }
+            for t in attacks { frames.insert((t * fps).rounded() / fps) }
+        }
+        return frames
+    }
+
+    private static func series(
+        start: Double, seconds: Int, entrances: [Double], notes: Set<Double>?,
+        music: [SceneMix.Stem], ambience: [SceneMix.Stem], effects: [SceneMix.Stem]
+    ) -> (row: String, cue: String?) {
+        let times = (0..<seconds).map { start + Double($0) }
+        func counts(_ events: [Double]) -> String {
+            times.map { t in
+                let window = t..<(t + 1)
+                return String(events.count(where: window.contains))
+            }.joined(separator: "/")
+        }
+        // A region can extend well beyond its last audible gesture.
+        func levels(_ stems: [SceneMix.Stem]) -> [Level] {
+            guard !stems.isEmpty else { return [] }
+            return times.map { t in
+                let first = Int((t * Stereo.rate).rounded())
+                var sum = Stereo(count: Int(Stereo.rate))
+                for stem in stems { sum.add(stem.audio, at: stem.start - first) }
+                return Level(sum)
+            }
+        }
+        let score = levels(music), air = levels(ambience), foley = levels(effects)
+        var row = String(format: "%.2f–%.2fs", start, start + Double(seconds)) + " entrances " + counts(entrances)
+        if let notes { row += ", written note starts " + counts(Array(notes)) }
+        for (label, signal) in [("score", score), ("Ambience", air), ("Foley", foley)] where !signal.isEmpty {
+            row += ", \(label) RMS dBFS " + signal.map(\.label).joined(separator: "/")
+        }
+        return (row, balanceCue(start: start, score: score, effects: foley))
+    }
+
+    private static func sampleTimes(around peak: Double, duration: Double, fps: Double, motion: [Turns]) -> [Double] {
+        let last = (ceil(duration * fps) - 1) / fps
         let times = [-1.0, -0.25, 0.25, 0.75, 1.25, 2.0, 2.5, 3.0, 3.75].map { delta in
             min(last, max(0, ((peak + delta) * fps).rounded() / fps))
         }
@@ -133,6 +138,18 @@ public struct ScorePassage: Sendable {
                 samples.insert(t)
             }
         }
-        return ScorePassage(text: text, sampleTimes: samples.sorted())
+        return samples.sorted()
+    }
+}
+
+extension SceneMix.Stem {
+    /// Written timing is comparable across stems only for untransformed parts.
+    /// A valid part may have no attacks inside the rendered sample range.
+    package var writtenStarts: [Double]? {
+        guard let phrase = ref.phrase, !phrase.notes.isEmpty,
+            ref.loop != true, ref.reverse != true, (ref.rate ?? 1) == 1, (ref.pitch ?? 0) == 0
+        else { return nil }
+        return phrase.scheduledStarts(
+            in: clip, from: Double(start) / Stereo.rate, to: Double(range.upperBound) / Stereo.rate)
     }
 }

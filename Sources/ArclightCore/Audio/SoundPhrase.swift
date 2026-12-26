@@ -38,6 +38,24 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
         self.seed = seed
     }
 
+    package var hasValidTempo: Bool { bpm.map { (25...320).contains($0) } ?? true }
+    package var secondsPerUnit: Double { bpm.map { 60 / $0 } ?? 1 }
+
+    /// Map stored attacks onto the caller's half-open scene window. Reports use
+    /// sample-aligned boundaries, while seeking uses the actual clip edges.
+    /// Keep source order and simultaneous notes until a caller asks for a set.
+    package func scheduledStarts(
+        in clip: AudioClip, from start: Double, to end: Double, rate: Double = 1, limit: Int = .max
+    ) -> [Double] {
+        let unit = secondsPerUnit / rate
+        guard unit.isFinite, unit > 0, end > start, limit > 0 else { return [] }
+        return notes.prefix(limit).compactMap { note in
+            guard let beat = note.first else { return nil }
+            let time = clip.offset + beat * unit - clip.trim
+            return time >= start && time < end ? time : nil
+        }
+    }
+
     /// Map a note's peak dBFS (−40…−4) onto a continuous effort 0…1.
     public static func effort(forPeakDB db: Double) -> Double {
         min(1, max(0, (db + 40) / 36))
@@ -62,14 +80,14 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
             return audio
         }
         guard available.isFinite, available > 0, (1...Self.maximumNotes).contains(notes.count),
-            bpm.map({ (25...320).contains($0) }) ?? true
+            hasValidTempo
         else {
             throw ModelError.invalid(
                 "A phrase needs 1…\(Self.maximumNotes) notes (received \(notes.count)), room to play and optional bpm 25…320."
             )
         }
         try validatePerformance()
-        let unit = bpm.map { 60 / $0 } ?? 1
+        let unit = secondsPerUnit
         let dynCurve = try parsedDynamics(unit: unit, available: min(available, 60))
         let namedVoice = sample == nil && slice == nil ? voice : nil
         let builtIn = namedVoice.flatMap(BuiltInVoice.init)
