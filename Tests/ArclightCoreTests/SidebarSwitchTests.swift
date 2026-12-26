@@ -48,6 +48,61 @@ import Testing
         }
     }
 
+    @Test(.requiresMetal) func revisitingHistoryShowsSavedFramesBeforeTheRenderQueueRuns() async throws {
+        _ = NSApplication.shared
+        var scene = ArclightCore.Scene(id: "first")
+        scene.background = .value("#FF00FF")
+        let (doc, project) = try makeDoc(scene: scene)
+        defer { project.remove() }
+        try #require(doc.history().count == 1)
+        let window = Offscreen.window(NSSize(width: 260, height: 164))
+        defer { window.close() }
+        func showsPreview(_ host: NSView) throws -> Bool {
+            host.layoutSubtreeIfNeeded()
+            let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            // Sample the solid frame, independent of display scale or the editor theme.
+            for y in stride(from: 0, to: rep.pixelsHigh, by: 10) {
+                if let pixel = rep.colorAt(x: rep.pixelsWide / 6, y: y)?.usingColorSpace(.sRGB),
+                    min(pixel.redComponent, pixel.blueComponent) - pixel.greenComponent > 0.4
+                {
+                    return true
+                }
+            }
+            return false
+        }
+
+        let first = Offscreen.host(HistoryPanel(doc: doc).frame(width: 260, height: 164), in: window)
+        window.orderFrontRegardless()
+        for _ in 0..<100 {
+            try await Task.sleep(for: .milliseconds(20))
+            if try showsPreview(first) { break }
+        }
+        try #require(try showsPreview(first))
+        let second = Offscreen.host(HistoryPanel(doc: doc).frame(width: 260, height: 164), in: window)
+        try await Task.sleep(for: .milliseconds(15))
+        #expect(try showsPreview(second))
+    }
+
+    @Test(.requiresMetal) func historyPreviewsRequireTheSameTargetThemeAndAssets() throws {
+        let (doc, project) = try makeDoc(scene: ArclightCore.Scene(id: "first"))
+        defer { project.remove() }
+        let frames = doc.historyPreviews
+        let image = FakeProvider().solid(32, 16, 1, 0, 0)
+        frames.store(image, for: "frame", in: doc)
+        #expect(frames.cached("frame", in: doc) === image)
+        let original = doc.target
+        doc.target = .scene("second")
+        #expect(frames.cached("frame", in: doc) == nil)
+        doc.target = original
+        let theme = doc.project.theme
+        doc.project.theme["bg"] = "#FF5500"
+        #expect(frames.cached("frame", in: doc) == nil)
+        doc.project.theme = theme
+        doc.libraryVersion += 1
+        #expect(frames.cached("frame", in: doc) == nil)
+    }
+
     @Test(.requiresMetal) func firstAssetPageUsesCachedImagesAndRefreshRecognizesReplacements() async throws {
         var scene = ArclightCore.Scene(id: "first")
         scene.nodes = [Node(id: "art", type: "image", props: ["src": .value("image.png")])]

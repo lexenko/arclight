@@ -119,6 +119,7 @@ import QuartzCore
     var themeHistories: [ThemeScope: ThemeHistory] = [:]
     var libraryVersion = 0
     var browserAssets: BrowserAssets?
+    @ObservationIgnored let historyPreviews = HistoryPreviews()
     var assetImportCount = 0
     @ObservationIgnored var inGesture = false
     var saveFailure: String?

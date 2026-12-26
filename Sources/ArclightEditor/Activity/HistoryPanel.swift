@@ -1,7 +1,48 @@
 import ArclightCore
 import SwiftUI
 
+// Only small row images outlive the panel. The queue, saved scenes and
+// full-size comparisons can be released immediately when switching tabs.
+final class HistoryPreviews {
+    private struct Source: Equatable {
+        let target: EditTarget
+        let size: [Int]
+        let theme: [String: JSONValue]
+        let variant: LanguageVariant?
+        let libraryVersion: Int
+    }
+
+    private var source: Source?
+    private let frames = NSCache<NSString, CGImage>()
+
+    init() {
+        frames.countLimit = 48
+        frames.totalCostLimit = 4 * 1024 * 1024
+    }
+
+    private func inputs(_ doc: EditorDocument) -> Source {
+        Source(
+            target: doc.target, size: doc.project.size, theme: doc.project.theme,
+            variant: doc.project.activeVariant, libraryVersion: doc.libraryVersion)
+    }
+
+    func cached(_ key: String, in doc: EditorDocument) -> CGImage? {
+        guard source == inputs(doc) else { return nil }
+        return frames.object(forKey: key as NSString)
+    }
+
+    func store(_ image: CGImage, for key: String, in doc: EditorDocument) {
+        let current = inputs(doc)
+        if current != source {
+            frames.removeAllObjects()
+            source = current
+        }
+        frames.setObject(image, forKey: key as NSString, cost: image.bytesPerRow * image.height)
+    }
+}
+
 private final class RevisionThumbs: FrameQueue {
+    static let rowWidth: Double = 64
     private var snapshots: [String: Scene] = [:]
     private(set) var lastTime: Double = 0
 
@@ -21,9 +62,15 @@ private final class RevisionThumbs: FrameQueue {
 
     func request(_ doc: EditorDocument, scene sceneId: String, rev: Int, time t: Double, width: Double) {
         lastTime = t
-        enqueue(Self.key(sceneId, rev, t, width)) { [weak self, weak doc] in
-            guard let self, let doc, let s = self.snapshot(doc, sceneId, rev) else { return nil }
-            return doc.preview(s, time: t, width: width * 2)
+        let key = Self.key(sceneId, rev, t, width)
+        enqueue(key) { [weak self, weak doc] in
+            guard let self, let doc, let s = self.snapshot(doc, sceneId, rev),
+                let image = doc.preview(s, time: t, width: width * 2)
+            else { return nil }
+            if width == Self.rowWidth {
+                doc.historyPreviews.store(image, for: key, in: doc)
+            }
+            return image
         }
     }
 }
@@ -90,7 +137,7 @@ private struct HistoryRow: View {
     @State private var hover = false
     @State private var comparing = false
 
-    private let thumbW: Double = 64
+    private let thumbW = RevisionThumbs.rowWidth
 
     var body: some View {
         let h = entry
@@ -101,7 +148,8 @@ private struct HistoryRow: View {
         HStack(alignment: .top, spacing: 8) {
             ZStack {
                 Rectangle().fill(UI.field)
-                if let img = thumbs.images[key] {
+                // Keep the last matching preview visible during the normal refresh.
+                if let img = thumbs.images[key] ?? doc.historyPreviews.cached(key, in: doc) {
                     Image(decorative: img, scale: 2).resizable().interpolation(.medium).aspectRatio(contentMode: .fit)
                 }
             }
