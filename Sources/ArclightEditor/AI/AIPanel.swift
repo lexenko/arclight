@@ -96,8 +96,12 @@ struct AIPanelContent: View {
                     if tab != "chat" {
                         VStack(spacing: 0) {
                             connection
-                            Hairline()
-                            ActivityPanel(doc: doc)
+                            if !doc.activity.isEmpty || !monitor.agents.isEmpty {
+                                Hairline()
+                                ActivityPanel(doc: doc)
+                            } else {
+                                Spacer(minLength: 0)
+                            }
                         }
                         .transition(Motion.tabPage)
                     }
@@ -114,51 +118,46 @@ struct AIPanelContent: View {
 
     private var unifiedBar: some View {
         HStack(spacing: 4) {
-            HStack(spacing: 0) {
-                if Pref.chatEnabled {
-                    Button {
-                        preferredTab = "chat"
-                    } label: {
-                        Text("Chat").font(.system(size: 11.5, weight: .medium))
-                            .tabPill(
-                                selected: tab == "chat", padding: 7, height: 22, gap: 1, hitHeight: 30)
-                    }
-                    .buttonStyle(.plain).cursor(.pointingHand).help("Chat with the AI")
-                    .accessibilityAddTraits(tab == "chat" ? .isSelected : [])
-                }
-                if Pref.agentsEnabled {
-                    Button {
-                        preferredTab = "activity"
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text("Activity").font(.system(size: 11.5, weight: .medium))
-                            if !monitor.agents.isEmpty {
-                                AIStatusDot(doc: doc)
-                            }
-                        }
-                        .tabPill(
-                            selected: tab == "activity", padding: 7, height: 22, gap: 1, hitHeight: 30)
-                    }
-                    .buttonStyle(.plain).cursor(.pointingHand).help("Connected agents and live edits")
-                    .accessibilityAddTraits(tab == "activity" ? .isSelected : [])
-                }
-            }
-            .tabIndicator(for: tab, radius: 5)
-            .fixedSize()
             if tab == "chat", !collapsed {
                 ChatThreadButton(doc: doc, chats: doc.chats)
             } else {
+                if Pref.chatEnabled && !collapsed {
+                    Button {
+                        preferredTab = "chat"
+                    } label: {
+                        Label("Chat", systemImage: "chevron.left").font(UI.small)
+                            .foregroundStyle(UI.label2).frame(height: 30).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).cursor(.pointingHand).help("Back to Chat")
+                }
+                Text(tab == "chat" ? "Chat" : "Activity").font(UI.font.weight(.semibold))
+                    .foregroundStyle(UI.text).padding(.leading, 5)
                 AIStatusText(doc: doc)
             }
             Spacer(minLength: 2)
             HStack(spacing: 2) {
+                if Pref.agentsEnabled && Pref.chatEnabled && (tab == "chat" || collapsed) {
+                    Button {
+                        preferredTab = tab == "chat" ? "activity" : "chat"
+                    } label: {
+                        HStack(spacing: 4) {
+                            if !monitor.agents.isEmpty { AIStatusDot(doc: doc) }
+                            Text(tab == "chat" ? "Activity" : "Chat").font(UI.small)
+                        }
+                        .foregroundStyle(UI.label2).padding(.horizontal, 5).frame(height: 30)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).cursor(.pointingHand)
+                    .help(tab == "chat" ? "Connected agents and live edits" : "Back to Chat")
+                }
                 if tab == "chat", !collapsed {
                     ChatConnectionButton(chat: doc.chat)
                     ChatUsageButton(chat: doc.chat, chats: doc.chats, compact: true)
-                    IconButton(symbol: "square.and.pencil", help: "New chat (⌘N)") {
-                        doc.chats.newChat()
+                    if !doc.chat.transcript.items.isEmpty {
+                        IconButton(symbol: "square.and.pencil", help: "New chat (⌘N)") {
+                            doc.chats.newChat()
+                        }.accessibilityLabel("New chat")
                     }
-                    .disabled(doc.chat.transcript.items.isEmpty)
                 }
                 AIPanelMoreMenu(
                     doc: doc, floating: floating, expanded: expanded, collapsed: collapsed,
@@ -200,8 +199,19 @@ struct AIPanelContent: View {
         let agents = monitor.agents
         VStack(alignment: .leading, spacing: 8) {
             if agents.isEmpty {
-                ConnectGuide(projectPath: doc.url.path)
-                    .transition(.opacity)
+                if doc.activity.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Work with an external agent")
+                            .font(.system(size: 16, weight: .semibold)).foregroundStyle(UI.text)
+                        Text(
+                            "Connect an app like Codex or Claude Code to edit this project. Its actions will appear here."
+                        )
+                        .font(UI.font).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
+                        ConnectAgentButton(projectPath: doc.url.path, primary: true)
+                    }.padding(.horizontal, 8).padding(.vertical, 14)
+                } else {
+                    ConnectAgentButton(projectPath: doc.url.path)
+                }
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     SmallCapsLabel(agents.count == 1 ? "Connected" : "Connected · \(agents.count)")
@@ -218,7 +228,7 @@ struct AIPanelContent: View {
                         CopyButton(
                             title: "Copy project path", value: { doc.url.path }, symbol: "folder",
                             help: "Paste this path to your AI agent so it opens this project")
-                        ConnectMorePopover()
+                        ConnectAgentButton(projectPath: nil)
                     }
                 }
                 .transition(.opacity)

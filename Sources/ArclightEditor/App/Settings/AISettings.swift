@@ -1,29 +1,64 @@
 import ArclightCore
 import SwiftUI
 
+enum AISettingsDetail: Hashable {
+    case direction, reviews, media
+}
+
 struct AISettings: View {
     @Preference(Pref.chatFeature) private var chat = true
+    @Binding var detail: AISettingsDetail?
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingRow(
-                label: "Built-in chat", note: "Turn off to disconnect chat. External MCP clients run independently."
-            ) {
-                ThemedSwitch(isOn: $chat)
+            SettingRow(label: "Built-in chat") {
+                HStack(spacing: 9) {
+                    ThemedSwitch(isOn: $chat)
+                    Text("External agents run separately.").font(UI.small).foregroundStyle(UI.dim)
+                }
             }
             if chat {
-                SettingRow(
-                    label: "Connection",
-                    note:
-                        "Choose how Arclight talks to your AI. Use a signed-in command-line app or enter a provider API key."
-                ) { ChatSettingsView() }
+                Hairline()
+                SettingRow(label: "Connection", note: "Use a signed-in app or a provider key.") {
+                    ChatSettingsView(detail: $detail)
+                }
             }
             Hairline()
-            SettingRow(
-                label: "Image & 3D",
-                note:
-                    "Optional. Supports Alibaba Cloud Token Plan (from ~/.hermes/.env) and fal.ai for images, Fill, Expand, Upscale, Depth & 3D. Background removal always works on-device."
-            ) { ImageGenerationSettings() }
+            SettingRow(label: "Image & 3D", note: "Optional cloud services") {
+                AISettingsDisclosure(title: "Models and API keys", section: .media, detail: $detail) {
+                    Text(
+                        "Background removal works on this Mac. Connect Alibaba Cloud or fal.ai for image generation and other tools."
+                    )
+                    .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
+                    ImageGenerationSettings()
+                }
+            }
         }
+    }
+}
+
+struct AISettingsDisclosure<Content: View>: View {
+    let title: String
+    var summary: String? = nil
+    let section: AISettingsDetail
+    @Binding var detail: AISettingsDetail?
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        let open = detail == section
+        VStack(alignment: .leading, spacing: 8) {
+            DisclosureButton(open: open, toggle: { withMotion(Motion.snappy) { detail = open ? nil : section } }) {
+                HStack {
+                    Text(title).font(UI.font.weight(.medium)).foregroundStyle(UI.text)
+                    Spacer(minLength: 4)
+                    if let summary {
+                        Text(summary).font(UI.small).foregroundStyle(UI.label2).lineLimit(1)
+                    }
+                }.frame(minHeight: 23).contentShape(Rectangle())
+            }
+            .accessibilityValue(open ? "Expanded" : "Collapsed")
+            if open { content() }
+        }.id(section)
     }
 }
 

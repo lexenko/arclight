@@ -1,52 +1,66 @@
 import AppKit
 import SwiftUI
 
-final class ChatScrollController {
+@Observable final class ChatScrollController {
     weak var scrollView: NSScrollView?
-    private(set) var isLiveScrolling = false
     private(set) var isPinned = true
-
-    func updateLiveScrolling(_ live: Bool) {
-        isLiveScrolling = live
-    }
+    var holdingPrompt = false
 
     func setPinned(_ pinned: Bool) {
+        holdingPrompt = false
         isPinned = pinned
     }
 
     func pinAndScroll(animated: Bool) {
-        isPinned = true
+        setPinned(true)
         scrollToBottom(animated: animated)
     }
 
     private var followPending = false
+    private var jumping = false
 
     // AppKit may report several intermediate sizes during one SwiftUI layout.
     // Read the final geometry once, and let a scroll gesture cancel the follow.
     func scheduleFollow() {
-        guard isPinned, !isLiveScrolling, !followPending else { return }
+        guard isPinned, !holdingPrompt, !jumping, !followPending else { return }
         followPending = true
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.followPending = false
-            if self.isPinned { self.scrollToBottom(animated: false) }
+            if self.isPinned, !self.jumping { self.scrollToBottom(animated: false) }
         }
     }
 
-    private func scrollToBottom(animated: Bool) {
-        guard !isLiveScrolling, let sv = scrollView, let doc = sv.documentView else { return }
+    // Use the same constrained coordinate to recognize the bottom and to reach it.
+    static func bottom(in sv: NSScrollView, document doc: NSView) -> CGPoint {
         let clip = sv.contentView
         var proposed = clip.bounds
         proposed.origin.y =
             clip.isFlipped
             ? doc.frame.maxY + sv.contentInsets.bottom - proposed.height
             : doc.frame.minY - sv.contentInsets.bottom
-        let target = clip.constrainBoundsRect(proposed).origin
-        guard abs(clip.bounds.minY - target.y) > 0.5 else { return }
-        if animated {
+        return clip.constrainBoundsRect(proposed).origin
+    }
+
+    static func tolerance(in sv: NSScrollView) -> CGFloat {
+        0.5 / (sv.window?.backingScaleFactor ?? 1)
+    }
+
+    private func scrollToBottom(animated: Bool) {
+        guard !holdingPrompt, let sv = scrollView, let doc = sv.documentView else { return }
+        let clip = sv.contentView
+        let target = Self.bottom(in: sv, document: doc)
+        guard abs(clip.bounds.minY - target.y) > Self.tolerance(in: sv) else { return }
+        if animated && !Motion.reduce {
+            // A jump animates toward a fixed point. Wait for it to finish before
+            // catching up to new rows, otherwise it can scroll back to a stale end.
+            jumping = true
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.18
                 clip.animator().setBoundsOrigin(target)
+            } completionHandler: { [weak self] in
+                self?.jumping = false
+                self?.scheduleFollow()
             }
             sv.reflectScrolledClipView(clip)
         } else {
@@ -58,26 +72,23 @@ final class ChatScrollController {
 
 struct ChatScrollObserver: NSViewRepresentable {
     let controller: ChatScrollController
-    let onAtBottomChanged: (Bool) -> Void
 
     func makeNSView(context: Context) -> ObserverView {
         let v = ObserverView()
         v.controller = controller
-        v.onAtBottomChanged = onAtBottomChanged
         return v
     }
 
     func updateNSView(_ v: ObserverView, context: Context) {
         v.controller = controller
-        v.onAtBottomChanged = onAtBottomChanged
     }
 
     final class ObserverView: NSView {
         weak var controller: ChatScrollController?
-        var onAtBottomChanged: (Bool) -> Void = { _ in }
         private var tokens: [NSObjectProtocol] = []
         private var lastDocHeight: CGFloat = 0
         private var lastClipHeight: CGFloat = 0
+        private var lastOrigin: CGFloat = 0
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -95,20 +106,16 @@ struct ChatScrollObserver: NSViewRepresentable {
             lastDocHeight = doc.frame.height
             let clip = sv.contentView
             lastClipHeight = clip.bounds.height
+            lastOrigin = clip.bounds.minY
             controller?.scheduleFollow()
             clip.postsBoundsChangedNotifications = true
             doc.postsFrameChangedNotifications = true
             let nc = NotificationCenter.default
+            // Wheel and keyboard scrolls need not send a matching start/end pair.
+            // Follow the position they actually reach, even during momentum.
             tokens.append(
-                nc.addObserver(forName: NSScrollView.willStartLiveScrollNotification, object: sv, queue: .main) {
-                    [weak self] _ in
-                    self?.controller?.updateLiveScrolling(true)
-                })
-            tokens.append(
-                nc.addObserver(forName: NSScrollView.didEndLiveScrollNotification, object: sv, queue: .main) {
-                    [weak self] _ in
-                    self?.controller?.updateLiveScrolling(false)
-                    self?.evaluatePosition()
+                nc.addObserver(forName: NSScrollView.didLiveScrollNotification, object: sv, queue: .main) {
+                    [weak self] _ in self?.evaluatePosition(userScrolled: true)
                 })
             tokens.append(
                 nc.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) {
@@ -122,37 +129,37 @@ struct ChatScrollObserver: NSViewRepresentable {
                 })
         }
 
-        private func evaluatePosition() {
+        private func evaluatePosition(userScrolled: Bool = false) {
             guard let sv = enclosingScrollView, let doc = sv.documentView, let controller else { return }
-            let visible = sv.contentView.documentVisibleRect
-            let docH = doc.frame.height
-            let clipH = sv.contentView.bounds.height
-            let resized = abs(docH - lastDocHeight) > 0.5 || abs(clipH - lastClipHeight) > 0.5
-            lastDocHeight = docH
-            lastClipHeight = clipH
-            if resized && controller.isPinned && !controller.isLiveScrolling {
-                controller.scheduleFollow()
-                return
+            let clip = sv.contentView
+            let sign: CGFloat = clip.isFlipped ? 1 : -1
+            let y = clip.bounds.minY
+            let movement = (y - lastOrigin) * sign
+            let resized = abs(doc.frame.height - lastDocHeight) > 0.5 || abs(clip.bounds.height - lastClipHeight) > 0.5
+            lastOrigin = y
+            lastDocHeight = doc.frame.height
+            lastClipHeight = clip.bounds.height
+
+            // Document growth changes the gap, not the reader's intent. Only moving
+            // away pauses follow. Arriving at the edge by hand always resumes it.
+            let remaining = (ChatScrollController.bottom(in: sv, document: doc).y - y) * sign
+            // HostingClipView reports an animated origin and its pixel-aligned
+            // correction separately. A subpixel correction isn't a scroll up.
+            let tolerance = ChatScrollController.tolerance(in: sv)
+            if userScrolled || (!resized && !controller.holdingPrompt && abs(movement) > tolerance) {
+                if remaining <= tolerance {
+                    controller.setPinned(true)
+                } else if movement < -tolerance || (userScrolled && controller.holdingPrompt) {
+                    controller.setPinned(false)
+                }
             }
-            let distFromBottom: CGFloat
-            if docH <= visible.height + 1 {
-                distFromBottom = 0
-            } else if doc.isFlipped {
-                distFromBottom = max(0, docH - visible.maxY)
-            } else {
-                distFromBottom = max(0, visible.minY)
-            }
-            let atBottom = distFromBottom <= 44
-            if atBottom != controller.isPinned {
-                controller.setPinned(atBottom)
-                let cb = onAtBottomChanged
-                DispatchQueue.main.async { cb(atBottom) }
-            }
+            if resized { controller.scheduleFollow() }
         }
 
         private func detach() {
             for t in tokens { NotificationCenter.default.removeObserver(t) }
             tokens.removeAll()
+            controller?.scrollView = nil
         }
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }

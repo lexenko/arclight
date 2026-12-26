@@ -49,8 +49,10 @@ struct ChatWindowView: View {
                         Spacer(minLength: 4)
                         ChatConnectionButton(chat: chats.active)
                         ChatUsageButton(chat: chats.active, chats: chats)
-                        IconButton(symbol: "square.and.pencil", help: "New chat (⌘N)") { chats.newChat() }
-                            .disabled(chats.active.transcript.items.isEmpty)
+                        if !chats.active.transcript.items.isEmpty {
+                            IconButton(symbol: "square.and.pencil", help: "New chat (⌘N)") { chats.newChat() }
+                                .accessibilityLabel("New chat")
+                        }
                         ProjectNotesButton(project: chats.project)
                         IconButton(symbol: "gearshape", help: "AI settings") { ChatSettingsLink.open() }
                     }

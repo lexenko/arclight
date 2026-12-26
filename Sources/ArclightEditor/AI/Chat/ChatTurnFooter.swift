@@ -18,6 +18,7 @@ struct ChatLine: Identifiable {
         var lastDay: DateComponents?
         var start = 0
         var open: ChatTurn?
+        var needsAuthor = true
         func close() {
             if let t = open, !t.running, start < out.count {
                 for index in start..<out.count {
@@ -47,6 +48,7 @@ struct ChatLine: Identifiable {
                 if i.kind == .user || (i.kind == .choice && byItem[i.id] != nil) {
                     close()
                     open = byItem[i.id]
+                    needsAuthor = true
                 }
                 if i.kind == .user, let d = i.created {
                     let c = Calendar.current.dateComponents([.year, .month, .day], from: d)
@@ -57,7 +59,9 @@ struct ChatLine: Identifiable {
                 }
                 if i.kind == .assistant {
                     line.model = open?.model
-                    if case .item(let p)? = out.last?.block, p.kind == .assistant {} else { line.author = true }
+                    // Tool calls and notices can split one reply into several messages.
+                    line.author = needsAuthor
+                    needsAuthor = false
                 }
             }
             out.append(line)

@@ -2,6 +2,7 @@ import ArclightCore
 import SwiftUI
 
 struct ChatSettingsView: View {
+    @Binding var detail: AISettingsDetail?
     @State private var backend = ChatSettings.backend
     @State private var model = ChatSettings.model
     @State private var effort = ChatSettings.effort
@@ -39,9 +40,17 @@ struct ChatSettingsView: View {
             case .codex: codexSection
             case .api, .cli: anthropicSection
             }
-            directionSection
-            if backend == .api {
-                webSearchSection
+            effortRow
+            if backend == .api { webSearchSection }
+            Hairline()
+            AISettingsDisclosure(
+                title: "New chats", summary: stages.isEmpty ? "Make it for me" : "Step by step",
+                section: .direction, detail: $detail
+            ) { directionSection }
+            if backend == .codex {
+                AISettingsDisclosure(
+                    title: "Automatic reviews", summary: reviewSummary, section: .reviews, detail: $detail
+                ) { reviewSection }
             }
         }
         .onAppear {
@@ -65,7 +74,7 @@ struct ChatSettingsView: View {
 
     private var connectionRow: some View {
         HStack(spacing: 8) {
-            Text("Connection").font(UI.small).foregroundStyle(UI.label2).frame(width: 68, alignment: .leading)
+            Text("Provider").font(UI.small).foregroundStyle(UI.label2).frame(width: 68, alignment: .leading)
             FieldButton(spacing: 6, height: 26, action: { connectionPopover.toggle() }) {
                 Text(backend.title).font(UI.font).foregroundStyle(UI.text)
                     .lineLimit(1).truncationMode(.tail)
@@ -128,38 +137,8 @@ struct ChatSettingsView: View {
 
     @ViewBuilder
     private var codexSection: some View {
-        Text(
-            "Runs through your local OpenAI Codex CLI (codex exec) using its ChatGPT or OpenAI login and inline Arclight MCP tools."
-        )
-        .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
-        HStack(spacing: 8) {
-            ThemedSwitch(
-                isOn: Binding(
-                    get: { independentReview },
-                    set: { active in
-                        independentReview = active
-                        ChatSettings.independentReview = active
-                    }))
-            Text("Independent art review").font(UI.small).foregroundStyle(UI.text)
-        }
-        Text(
-            "Codex reads the frames without the brief, then checks them against it. The artist automatically makes up to three corrections. Review pauses if rejected frames repeat. Only passing drafts reach the choice card. Each review uses a separate session with your OpenAI login, without custom CLI configuration. Extra attempts use more time and account quota."
-        )
-        .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
-        HStack(spacing: 8) {
-            ThemedSwitch(
-                isOn: Binding(
-                    get: { directorEye },
-                    set: { active in
-                        directorEye = active
-                        ChatSettings.directorEye = active
-                    }))
-            Text("Director’s Eye").font(UI.small).foregroundStyle(UI.text)
-        }
-        Text(
-            "In Make it for me, Codex checks a new cut against your request using frames and audio measurements. It can revise the cut up to twice. Reviews and revisions use extra time and account quota."
-        )
-        .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
+        Text("Uses your local Codex CLI and its ChatGPT or OpenAI login.")
+            .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
         CLIDetectRow(
             placeholder: "Path (empty: find codex automatically)",
             notFound: "Not found — install @openai/codex or set its path",
@@ -286,8 +265,54 @@ struct ChatSettingsView: View {
         }
     }
 
+    private var reviewSummary: String {
+        switch (directorEye, independentReview) {
+        case (false, false): return "Off"
+        case (true, false): return "Director’s Eye"
+        case (false, true): return "Independent art review"
+        case (true, true): return "Both on"
+        }
+    }
+
     @ViewBuilder
-    private var directionSection: some View {
+    private var reviewSection: some View {
+        Label("Reviews and revisions use additional time and account quota.", systemImage: "clock")
+            .font(UI.small).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
+        reviewOption(
+            "Director’s Eye",
+            isOn: Binding(
+                get: { directorEye },
+                set: {
+                    directorEye = $0; ChatSettings.directorEye = $0
+                }
+            ),
+            note:
+                "In Make it for me, Codex checks frames and audio measurements against your request. It can revise a new cut up to twice."
+        )
+        reviewOption(
+            "Independent art review",
+            isOn: Binding(
+                get: { independentReview },
+                set: {
+                    independentReview = $0; ChatSettings.independentReview = $0
+                }
+            ),
+            note:
+                "A separate Codex session uses your OpenAI login without custom CLI settings. It reads frames before seeing the brief, then checks them against it. Only passing drafts reach the choice card. Corrections stop after three tries or repeated rejections."
+        )
+    }
+
+    private func reviewOption(_ label: String, isOn: Binding<Bool>, note: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            ThemedSwitch(isOn: isOn).accessibilityLabel(label)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(label).font(UI.font.weight(.medium)).foregroundStyle(UI.text)
+                Text(note).font(UI.small).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var effortRow: some View {
         HStack(alignment: .center, spacing: 8) {
             Text("Effort").font(UI.small).foregroundStyle(UI.label2).frame(width: 68, alignment: .leading)
             EffortSlider(selected: effort) { v in
@@ -297,14 +322,17 @@ struct ChatSettingsView: View {
             }
             .frame(width: 240)
         }
-        Text("Higher effort thinks longer: better on big changes, slower and costlier on small ones.")
-            .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
-        Text("Creative approvals in new chats").font(UI.font).foregroundStyle(UI.text).padding(.top, 6)
+        .help("Higher effort can help with large changes. It takes more time and can cost more.")
+    }
+
+    @ViewBuilder private var directionSection: some View {
+        Text("Choose where Arclight pauses for your input.")
+            .font(UI.small).foregroundStyle(UI.label2)
         ForEach(ChatChoice.Stage.direction, id: \.self) { st in
             ThemedCheckbox(question(st), isOn: binding(st))
         }
         Text(
-            "Leave all off for Make it for me. Selecting a stage starts new chats in Step by step. You can switch in any chat."
+            "Leave all off for Make it for me. Selecting any stage starts new chats in Step by step. You can change modes in Chat options."
         )
         .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
     }
@@ -433,11 +461,26 @@ struct ChatSettingsView: View {
     }
 }
 
+enum ChatProviderGroup: String, CaseIterable {
+    case apps = "CLI apps"
+    case cloud = "API keys"
+    case servers = "Servers"
+
+    init(_ kind: ChatBackendKind) {
+        switch kind {
+        case .codex, .cli, .hermes, .antigravity, .opencode, .gemini: self = .apps
+        case .openAI, .openRouter, .api, .gateway: self = .cloud
+        case .compatible, .ollama, .lmStudio, .llamaCpp: self = .servers
+        }
+    }
+}
+
 struct ConnectionPickerContent: View {
     let selected: ChatBackendKind
     let onSelect: (ChatBackendKind) -> Void
 
     @State private var installed = Set<ChatBackendKind>()
+    @State private var browsing: ChatProviderGroup?
     private let options: [(kind: ChatBackendKind, title: String, detail: String)] = [
         (.openAI, "OpenAI API", "Direct OpenAI key"),
         (.openRouter, "OpenRouter", "Hosted models via OpenRouter"),
@@ -456,21 +499,17 @@ struct ConnectionPickerContent: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            SmallCapsLabel("Chat Connection").padding(.horizontal, 6).padding(.bottom, 2)
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(spacing: 2) {
-                        ForEach(options, id: \.kind) { o in
-                            OptionRow(
-                                title: o.title + (installed.contains(o.kind) ? " · Detected" : ""), detail: o.detail,
-                                on: o.kind == selected
-                            ) {
-                                onSelect(o.kind)
-                            }.id(o.kind)
-                        }
-                    }
-                }.frame(height: 320).onAppear { proxy.scrollTo(selected, anchor: .center) }
+        let selection = Binding(get: { browsing ?? ChatProviderGroup(selected) }, set: { browsing = $0 })
+        let group = selection.wrappedValue
+        VStack(alignment: .leading, spacing: 8) {
+            AnimatedTabs(options: ChatProviderGroup.allCases, selection: selection, fill: true) { $0.rawValue }
+            ForEach(options.filter { ChatProviderGroup($0.kind) == group }, id: \.kind) { option in
+                OptionRow(
+                    title: option.title,
+                    detail: installed.contains(option.kind) ? "Detected on this Mac" : option.detail,
+                    on: option.kind == selected
+                ) { onSelect(option.kind) }
+                .help(option.detail)
             }
         }
         .task {

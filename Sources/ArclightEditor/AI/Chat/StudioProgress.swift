@@ -104,11 +104,8 @@ struct ChatStudioUpdate: View {
     var body: some View {
         if plan?.activeIndex != nil || !results.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                if let step = plan?.current {
-                    Text(step.title).font(UI.font.weight(.semibold)).foregroundStyle(UI.text)
-                    if let note = step.note, !note.isEmpty {
-                        Text(note).font(UI.small).foregroundStyle(UI.label2)
-                    }
+                if let note = plan?.current?.note, !note.isEmpty {
+                    Text(note).font(UI.small).foregroundStyle(UI.label2)
                 }
                 ForEach(results.suffix(2), id: \.self) { result in
                     HStack(alignment: .firstTextBaseline, spacing: 6) {

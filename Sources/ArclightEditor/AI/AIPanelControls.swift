@@ -1,12 +1,23 @@
 import ArclightCore
 import SwiftUI
 
-struct ConnectMorePopover: View {
+struct ConnectAgentButton: View {
+    let projectPath: String?
+    var primary = false
     @State private var popover = false
+
     var body: some View {
-        SmallButton(title: "Connect another…", symbol: "plus", help: "Set up another AI agent") { popover.toggle() }
+        Button(projectPath == nil ? "Connect another…" : "Connect an agent…") { popover.toggle() }
+            .buttonStyle(PillButtonStyle(primary: primary, compact: !primary))
+            .help("Set up an external agent with MCP")
             .fastPopover(isPresented: $popover, edge: .bottom, align: .leading) {
-                ConnectGuide(projectPath: nil).padding(14).frame(width: 340)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Connect via MCP").font(UI.font.weight(.semibold)).foregroundStyle(UI.text)
+                    ViewThatFits(in: .vertical) {
+                        ConnectGuide(projectPath: projectPath).fixedSize(horizontal: false, vertical: true)
+                        ScrollView { ConnectGuide(projectPath: projectPath) }.frame(height: 410)
+                    }.frame(maxHeight: 410).fixedSize(horizontal: false, vertical: true)
+                }.popoverChrome(width: 340)
             }
     }
 }

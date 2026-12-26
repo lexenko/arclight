@@ -14,8 +14,10 @@ struct ActivityPanel: View {
             who: ActivityFeed.Who(rawValue: who) ?? .all, scene: thisScene ? doc.scene.id : nil, reads: showReads)
         let days = ActivityFeed.days(ActivityFeed.group(ActivityFeed.filter(doc.activity, filter)))
         VStack(spacing: 0) {
-            filters
-            Hairline()
+            if !doc.activity.isEmpty {
+                filters
+                Hairline()
+            }
             TabPage(selection: "\(who)|\(thisScene)|\(showReads)") {
                 list(days)
                     .animation(doc.playing ? nil : Motion.animation(UI.fade), value: days.isEmpty)
@@ -54,8 +56,6 @@ struct ActivityPanel: View {
 
     private var filters: some View {
         HStack(spacing: 0) {
-            SmallCapsLabel("Activity").padding(.leading, 4).padding(.trailing, 6)
-                .lineLimit(1).fixedSize()
             ForEach(ActivityFeed.Who.allCases, id: \.self) { w in
                 let on = who == w.rawValue
                 Button {

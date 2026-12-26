@@ -5,8 +5,10 @@ import SwiftUI
 struct SettingsView: View {
     let doc: EditorDocument?
     @State private var tab: String
+    @State private var detail: AISettingsDetail?
 
-    init(doc: EditorDocument?, initialTab: String? = nil) {
+    init(doc: EditorDocument?, initialTab: String? = nil, detail: AISettingsDetail? = nil) {
+        _detail = State(initialValue: detail)
         self.doc = doc
         let tabs = Self.tabs(doc)
         _tab = State(
@@ -41,23 +43,29 @@ struct SettingsView: View {
             .background(WindowDragArea())
             Hairline()
             TabPage(selection: tab) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        if tab != "About" {
-                            Text(Self.help(tab)).font(UI.font).foregroundStyle(UI.label2).fixedSize(
-                                horizontal: false, vertical: true)
-                            Hairline()
+                ScrollViewReader { reader in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 10) {
+                            if tab != "About" && tab != "AI" && tab != "MCP" {
+                                Text(Self.help(tab)).font(UI.font).foregroundStyle(UI.label2).fixedSize(
+                                    horizontal: false, vertical: true)
+                                Hairline()
+                            }
+                            switch tab {
+                            case "About": AboutSettings()
+                            case "Project": if let doc { ProjectSettings(doc: doc) }
+                            case "AI": AISettings(detail: $detail)
+                            case "MCP": MCPSettings(doc: doc)
+                            default: EditorSettings(doc: doc)
+                            }
                         }
-                        switch tab {
-                        case "About": AboutSettings()
-                        case "Project": if let doc { ProjectSettings(doc: doc) }
-                        case "AI": AISettings()
-                        case "MCP": MCPSettings(doc: doc)
-                        default: EditorSettings(doc: doc)
-                        }
+                        .padding(20)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(20)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .onChange(of: detail, initial: true) { _, target in
+                        guard tab == "AI", let target else { return }
+                        DispatchQueue.main.async { reader.scrollTo(target, anchor: .top) }
+                    }
                 }
             }
             .clipped()

@@ -105,79 +105,41 @@ struct ImageModelPicker: View {
     }
 }
 
-struct ChatModelMenu: View {
+struct ChatModelPicker: View {
+    let dismiss: () -> Void
     @State private var models = ImageSettings.models
     @State private var hasKey = true
-    @State private var popover = false
     @State private var tab = "Images"
 
-    private var hasCustomSelection: Bool {
-        models.generate != ModelCatalog.auto || models.model3D != ModelCatalog.auto
-    }
-
     var body: some View {
-        HeaderChip(active: popover, action: { popover.toggle() }) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 4) {
-                    Image(systemName: "photo.stack").font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(UI.dim)
-                    Text(ImageModelList.label(models.generate)).font(.system(size: 11.5, weight: .medium)).lineLimit(1)
-                    Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
-                        .foregroundStyle(UI.faint)
-                        .rotationEffect(.degrees(popover ? 180 : 0))
-                }
-                .fixedSize()
-                HStack(spacing: 3) {
-                    ZStack(alignment: .topTrailing) {
-                        Image(systemName: "photo.stack").font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(hasCustomSelection ? UI.accent : UI.dim)
-                        if hasCustomSelection {
-                            Circle().fill(UI.accent).frame(width: 4.5, height: 4.5).offset(x: 3, y: -2)
-                        }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                SegmentedChoice(value: tab, options: ["Images", "3D"]) { tab = $0 }
+                    .frame(width: 140)
+                Spacer()
+                if !hasKey {
+                    Button("Add key…") {
+                        dismiss(); ChatSettingsLink.open(.media)
                     }
-                    Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
-                        .foregroundStyle(UI.faint)
-                        .rotationEffect(.degrees(popover ? 180 : 0))
+                    .buttonStyle(HoverButtonStyle(name: "add image key", height: 22))
                 }
-                .fixedSize()
             }
-        }
-        .help(
-            "Image model: \(ImageModelList.label(models.generate)) · 3D model: \(ImageModelList.label(models.model3D))"
-        )
-        .fastPopover(isPresented: $popover, edge: .top, align: .leading) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    SegmentedChoice(value: tab, options: ["Images", "3D"]) { tab = $0 }
-                        .frame(width: 140)
-                    Spacer()
-                    if !hasKey {
-                        Button("Add key…") {
-                            popover = false; ChatSettingsLink.open()
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    if tab == "Images" {
+                        ImageModelList(selected: models.generate, autoDetail: "Best fal.ai model for each picture") {
+                            id in
+                            models.generate = id; ImageSettings.models = models; dismiss()
                         }
-                        .buttonStyle(HoverButtonStyle(name: "add image key", height: 22))
-                    }
-                }
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 2) {
-                        if tab == "Images" {
-                            ImageModelList(selected: models.generate, autoDetail: "Best fal.ai model for each picture")
-                            {
-                                id in
-                                models.generate = id; ImageSettings.models = models; popover = false
-                            }
-                        } else {
-                            Model3DList(selected: models.model3D) { id in
-                                models.model3D = id; ImageSettings.models = models; popover = false
-                            }
+                    } else {
+                        Model3DList(selected: models.model3D) { id in
+                            models.model3D = id; ImageSettings.models = models; dismiss()
                         }
                     }
                 }
-                .frame(height: 240)
             }
-            .popoverChrome(width: 330)
-            .onAppear { hasKey = KeychainStore.hasAnyImageKey }
+            .frame(height: 240)
         }
-        .onAppear { models = ImageSettings.models }
+        .onAppear { hasKey = KeychainStore.hasAnyImageKey }
     }
 }

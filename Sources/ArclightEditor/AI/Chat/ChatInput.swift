@@ -4,7 +4,12 @@ import SwiftUI
 
 struct ChatInput: View {
     @Bindable var chat: ChatController
+    let canCompose: Bool
+    let sound: Bool
     var focusRequest = 0
+    @State private var attaching = false
+    @State private var options = false
+    @State private var models = false
     @State private var height: CGFloat = ChatTextView.minHeight
     @State private var focused = false
     @Environment(\.chatVisible) private var visible
@@ -22,7 +27,7 @@ struct ChatInput: View {
                 CommentAttachments(chat: chat).transition(Motion.row)
             }
             if !chat.pending.isEmpty { pendingStrip }
-            if !chat.hasCredentials && !chat.running && !chat.transcript.items.isEmpty {
+            if !canCompose && !chat.running && !chat.transcript.items.isEmpty {
                 HStack {
                     HarnessMenu(selected: chat.kind)
                     Spacer(minLength: 4)
@@ -31,7 +36,7 @@ struct ChatInput: View {
                         .help("Open Chat & AI settings")
                 }
             }
-            if chat.hasCredentials || chat.running || !chat.draft.isEmpty { composerBox }
+            if canCompose || chat.running || !chat.draft.isEmpty { composerBox }
         }
         .animation(Motion.animation(UI.snappy), value: chat.annotations.map(\.id))
         .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 12)
@@ -50,7 +55,7 @@ struct ChatInput: View {
     private var composerBox: some View {
         VStack(spacing: 0) {
             ChatTextView(
-                text: $chat.draft, height: $height, focused: $focused, enabled: chat.hasCredentials,
+                text: $chat.draft, height: $height, focused: $focused, enabled: canCompose,
                 visible: visible, replying: chat.replyingToChoice,
                 label: chat.replyingToChoice ? "Reply to choice" : "Chat message", focusRequest: focusRequest,
                 submit: { chat.send() },
@@ -83,31 +88,60 @@ struct ChatInput: View {
     }
 
     private var composerToolbar: some View {
-        HStack(spacing: 2) {
-            ChatBrainMenu().layoutPriority(1)
-            ChatModelMenu().layoutPriority(0.5)
-            Spacer(minLength: 4)
-            Group {
-                IconButton(symbol: "paperclip", help: "Attach images or files (or paste / drop them)") { pickFiles() }
-                    .disabled(!chat.hasCredentials)
-                    .accessibilityLabel("Attach files")
-                IconButton(symbol: "camera.viewfinder", help: "Attach the frame the viewer shows now") {
-                    chat.attachFrame()
-                }
-                .disabled(!chat.hasCredentials)
-                .accessibilityLabel("Attach current frame")
-                actionButton
+        HStack(spacing: 3) {
+            IconButton(symbol: "plus", help: "Attach a file or frame, or choose image and 3D models", active: attaching)
+            {
+                models = false
+                attaching.toggle()
             }
-            .fixedSize()
-            .layoutPriority(3)
+            .accessibilityLabel("Attachments and media models")
+            .fastPopover(isPresented: $attaching, edge: .top, align: .leading) {
+                if models {
+                    VStack(alignment: .leading, spacing: 8) {
+                        PopoverMenuRow(title: "Attachments", symbol: "chevron.left") { models = false }
+                        ChatModelPicker { attaching = false }
+                    }.popoverChrome(width: 330)
+                } else {
+                    VStack(alignment: .leading, spacing: 1) {
+                        PopoverMenuRow(title: "Attach files…", symbol: "paperclip", disabled: !canCompose) {
+                            attaching = false
+                            pickFiles()
+                        }
+                        PopoverMenuRow(
+                            title: "Attach current frame", symbol: "camera.viewfinder", disabled: !canCompose
+                        ) {
+                            attaching = false
+                            chat.attachFrame()
+                        }
+                        PopoverMenuDivider()
+                        PopoverMenuRow(title: "Image and 3D models", symbol: "photo.stack", hasSubmenu: true) {
+                            models = true
+                        }
+                    }.padding(6).frame(width: 232)
+                }
+            }
+            ChatBrainMenu().layoutPriority(1)
+            Spacer(minLength: 2)
+            IconButton(symbol: "slider.horizontal.3", help: optionsHelp, active: options) { options.toggle() }
+                .accessibilityLabel("Chat options")
+                .accessibilityValue(optionsHelp)
+                .fastPopover(isPresented: $options, edge: .top, align: .trailing) {
+                    ChatOptions(chat: chat) { options = false }
+                }
+            actionButton.fixedSize().layoutPriority(3)
         }
         .padding(.horizontal, 7).padding(.bottom, 7)
+    }
+
+    private var optionsHelp: String {
+        let mode = chat.firstCut ? "Make it for me" : "Step by step"
+        return chat.kind == .codex ? "\(mode) · Chat options and review permissions" : "\(mode) · Chat options"
     }
 
     @ViewBuilder
     private var actionButton: some View {
         if chat.running {
-            if chat.canSend {
+            if chat.canSend && canCompose {
                 IconButton(
                     symbol: "text.line.last.and.arrowtriangle.forward",
                     help: "Queue: sent when the AI finishes (Return)", active: true
@@ -137,23 +171,23 @@ struct ChatInput: View {
                 chat.send()
             } label: {
                 Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(chat.canSend ? UI.onAccent : UI.faint)
+                    .foregroundStyle(chat.canSend && canCompose ? UI.onAccent : UI.faint)
                     .frame(width: 28, height: 28)
-                    .background(Circle().fill(chat.canSend ? UI.accent : UI.raised))
+                    .background(Circle().fill(chat.canSend && canCompose ? UI.accent : UI.raised))
                     .contentShape(Circle())
             }
-            .buttonStyle(.plain).cursor(.pointingHand).disabled(!chat.canSend).help("Send (Return)")
+            .buttonStyle(.plain).cursor(.pointingHand).disabled(!chat.canSend || !canCompose).help("Send (Return)")
             .accessibilityLabel("Send message")
         }
     }
 
     private var placeholder: String {
-        guard chat.hasCredentials else { return "Set up your connection in Chat & AI settings" }
+        guard canCompose else { return "Set up your connection in Chat & AI settings" }
         if chat.running && !chat.waitingForChoice { return "Queue a follow-up…" }
         if chat.transcript.pendingChoice != nil {
             return chat.replyingToChoice ? "Answer in your own words…" : "Send a separate message…"
         }
-        return "Describe a scene or an edit…"
+        return sound ? "Describe a sound or an edit…" : "Describe a scene or an edit…"
     }
 
     private func pickFiles() {

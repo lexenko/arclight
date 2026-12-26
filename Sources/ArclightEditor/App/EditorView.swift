@@ -117,6 +117,7 @@ struct EditorView: View {
         .onReceive(NotificationCenter.default.publisher(for: .showSoundStudioChat)) { n in
             if (n.object as? EditorDocument) === doc, Pref.panelEnabled {
                 withMotion(Motion.snappy) {
+                    if Pref.chatEnabled { PrefChanges.shared.write(Pref.aiPanelTab, "chat") }
                     doc.hideMoment(); aiOpen = true
                 }
             }

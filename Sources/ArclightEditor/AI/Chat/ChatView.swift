@@ -10,9 +10,13 @@ struct ChatView: View {
     @State private var dropping = false
     @State private var pendingJump = 0
     @State private var composerFocus = 0
+    @State private var missingCLI: ChatBackendKind?
+    @State private var connectionCheck = 0
+
+    private var canCompose: Bool { chat.hasCredentials && missingCLI != chat.kind }
 
     private var needsComposer: Bool {
-        chat.hasCredentials || chat.running || !chat.transcript.items.isEmpty || !chat.draft.isEmpty
+        canCompose || chat.running || !chat.transcript.items.isEmpty || !chat.draft.isEmpty
             || !chat.pending.isEmpty || !chat.annotations.isEmpty || !chat.queue.isEmpty
     }
 
@@ -39,11 +43,13 @@ struct ChatView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !chat.transcript.items.isEmpty { ChatAudioAccess(chat: chat) }
+            ChatAudioAccess(chat: chat)
             ChatProgress(chat: chat).animation(UI.fade, value: chat.transcript.plan == nil && chat.activity == nil)
             if chat.transcript.items.isEmpty {
-                ScrollView { ChatEmptyState(chat: chat) { composerFocus += 1 } }
-                    .frame(maxHeight: .infinity, alignment: .top)
+                ScrollView {
+                    ChatEmptyState(doc: doc, chat: chat, missingCLI: missingCLI == chat.kind) { composerFocus += 1 }
+                }
+                .frame(maxHeight: .infinity, alignment: .top)
             } else {
                 ChatMessageList(
                     doc: doc, chat: chat, items: chat.transcript.items, running: chat.running,
@@ -89,7 +95,10 @@ struct ChatView: View {
                 }
             }
             waitingBanner
-            if needsComposer { ChatInput(chat: chat, focusRequest: composerFocus) }
+            if needsComposer {
+                ChatInput(
+                    chat: chat, canCompose: canCompose, sound: doc.soundStudio.active, focusRequest: composerFocus)
+            }
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .environment(\.chatProject, chat.project)
@@ -100,7 +109,7 @@ struct ChatView: View {
         }
         .onChange(of: chat.pendingItemID) { _, _ in chat.replyingToChoice = false }
         .onDrop(of: [.fileURL, .image], isTargeted: $dropping) { providers in
-            guard chat.hasCredentials else { return false }
+            guard canCompose else { return false }
             Self.load(providers) { urls, images in
                 chat.attach(files: urls)
                 for d in images { chat.attach(image: d) }
@@ -117,7 +126,24 @@ struct ChatView: View {
                     .padding(4).allowsHitTesting(false)
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .chatSettingsChanged)) { _ in chat.settingsChanged() }
+        .task(id: connectionCheck) { await checkConnection() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if missingCLI != nil { connectionCheck += 1 }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .chatSettingsChanged)) { _ in
+            chat.settingsChanged()
+            connectionCheck += 1
+        }
+    }
+
+    @MainActor private func checkConnection() async {
+        let kind = chat.kind
+        guard let (_, command, path) = ChatSettings.cliChecks.first(where: { $0.0 == kind }) else {
+            missingCLI = nil
+            return
+        }
+        let found = await Task.detached { CLILocator.locate(name: command, custom: path) != nil }.value
+        if !Task.isCancelled && chat.kind == kind { missingCLI = found ? nil : kind }
     }
 
     @ViewBuilder
@@ -260,7 +286,7 @@ private struct ReviewBanner: View {
                     .disabled(!Pref.chatEnabled || !chat.hasCredentials)
                     .help("Send a new request to the agent. Uses your model allowance.")
             } else {
-                Button("Review settings") { ChatSettingsLink.open() }
+                Button("Review settings") { ChatSettingsLink.open(.reviews) }
                     .buttonStyle(PillButtonStyle(compact: true))
                     .help("Enable independent art review with Codex to retry")
             }
@@ -321,7 +347,6 @@ private struct ChatMessageList: View, Equatable {
     let revision: Int
     let turns: [ChatTurn]
     var pendingScrollToken: Int = 0
-    @State private var pinned = true
     @State private var scrollCtrl = ChatScrollController()
     @State private var jumpHover = false
     @State private var editingItemID: String?
@@ -361,15 +386,12 @@ private struct ChatMessageList: View, Equatable {
                     .padding(.horizontal, 16).padding(.vertical, 14)
                     .frame(maxWidth: 760).frame(maxWidth: .infinity)
                     .frame(minHeight: viewport.size.height, alignment: .top)
-                    .background(
-                        ChatScrollObserver(controller: scrollCtrl) { atBottom in
-                            if pinned != atBottom { pinned = atBottom }
-                        })
+                    .background(ChatScrollObserver(controller: scrollCtrl))
                 }
                 .onAppear {
                     DispatchQueue.main.async {
                         if let id = chat.pendingItemID, id == lastId {
-                            scrollCtrl.setPinned(false)
+                            scrollCtrl.holdingPrompt = true
                             proxy.scrollTo(id, anchor: .top)
                         } else {
                             scrollCtrl.pinAndScroll(animated: false)
@@ -378,12 +400,17 @@ private struct ChatMessageList: View, Equatable {
                 }
                 .onChange(of: chat.pendingItemID) { _, id in
                     if let id {
-                        scrollCtrl.setPinned(false)
+                        guard scrollCtrl.isPinned else { return }
+                        scrollCtrl.holdingPrompt = true
                         withMotion(Motion.snappy) { proxy.scrollTo(id, anchor: .top) }
+                    } else {
+                        scrollCtrl.holdingPrompt = false
+                        scrollCtrl.scheduleFollow()
                     }
                 }
                 .onChange(of: pendingScrollToken) { _, _ in
                     if let id = chat.pendingItemID {
+                        scrollCtrl.holdingPrompt = true
                         withMotion(Motion.snappy) { proxy.scrollTo(id, anchor: .top) }
                     }
                 }
@@ -391,8 +418,8 @@ private struct ChatMessageList: View, Equatable {
         }
         .onChange(of: items.last?.id) { _, _ in
             if items.last?.kind == .user {
-                pinned = true
-                DispatchQueue.main.async { scrollCtrl.pinAndScroll(animated: false) }
+                scrollCtrl.holdingPrompt = false
+                scrollCtrl.scheduleFollow()
             }
         }
         .onChange(of: running) { _, now in
@@ -444,9 +471,8 @@ private struct ChatMessageList: View, Equatable {
 
     @ViewBuilder
     private var jumpButton: some View {
-        if !pinned && !chat.waitingForChoice {
+        if !scrollCtrl.isPinned && !chat.waitingForChoice {
             Button {
-                pinned = true
                 scrollCtrl.pinAndScroll(animated: true)
             } label: {
                 HStack(spacing: 5) {
@@ -484,7 +510,9 @@ private struct ChatWorking: View {
 }
 
 enum ChatSettingsLink {
-    static func open() { (NSApp.delegate as? AppDelegate)?.showSettings(tab: "AI") }
+    static func open(_ detail: AISettingsDetail? = nil) {
+        (NSApp.delegate as? AppDelegate)?.showSettings(tab: "AI", detail: detail)
+    }
 }
 
 final class Boxed<T> {

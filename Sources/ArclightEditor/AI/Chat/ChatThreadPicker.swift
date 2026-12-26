@@ -23,7 +23,7 @@ struct ChatThreadButton: View {
     var body: some View {
         HeaderChip(active: popover, action: { popover.toggle() }) {
             HStack(spacing: 4) {
-                Text(title).font(.system(size: 11.5, weight: .medium)).lineLimit(1).truncationMode(.tail)
+                Text(title).font(UI.font.weight(.semibold)).lineLimit(1).truncationMode(.tail)
                 Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)).foregroundStyle(UI.dim)
                 if chats.runningCount > (chats.status(chats.activeID) == .running ? 1 : 0) {
                     Circle().fill(UI.ai).frame(width: 5.5, height: 5.5).help("Another chat is working")
@@ -32,7 +32,7 @@ struct ChatThreadButton: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(minWidth: 48, maxWidth: .infinity, alignment: .leading)
-        .layoutPriority(-1)
+        .accessibilityLabel("Switch chat").accessibilityValue(title)
         .help("Threads (\(chats.list.count)) · ⌘K")
         .onReceive(NotificationCenter.default.publisher(for: .toggleChatSwitcher)) { n in
             if (n.object as? EditorDocument) === doc { popover.toggle() }

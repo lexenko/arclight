@@ -2,80 +2,63 @@ import ArclightCore
 import SwiftUI
 
 struct ChatEmptyState: View {
-    @Bindable var chat: ChatController
-    var focusComposer: () -> Void = {}
+    let doc: EditorDocument
+    let chat: ChatController
+    let missingCLI: Bool
+    let focusComposer: () -> Void
     @Preference(Pref.thumbnails) private var thumbnails = false
-    @State private var missing: ChatBackendKind?
-    static let examples = [
-        "Make a 5-second opener. Time the reveal of “Launch day” to an original sound.",
-        "Make the selected text bigger and slow down its reveal.",
-        "Make a YouTube thumbnail for this episode with two A/B variants.",
-    ]
+
+    private var title: String {
+        if doc.soundStudio.active { return "What should it sound like?" }
+        return doc.isThumbnail ? "What should stand out?" : "What would you like to make?"
+    }
+
+    private var examples: [(String, String)] {
+        if doc.soundStudio.active {
+            return [
+                ("waveform", "Balance the sound in this scene. Keep the picture locked."),
+                ("cursorarrow.click", "Add subtle sound effects to the main actions."),
+            ]
+        }
+        let cover = ("photo.on.rectangle.angled", "Make a YouTube thumbnail for this episode with two A/B variants.")
+        if doc.isThumbnail {
+            return [cover, ("textformat.size", "Make the headline easier to read on a phone.")]
+        }
+        var prompts = [
+            ("play.rectangle", "Make a 5-second opener. Time the reveal of “Launch day” to an original sound."),
+            ("textformat.size", "Make the selected text bigger and slow down its reveal."),
+        ]
+        if thumbnails { prompts.append(cover) }
+        return prompts
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 7) {
-                Label(
-                    chat.hasCredentials ? "New conversation" : "Connect AI Chat",
-                    systemImage: "bubble.left.and.text.bubble.right"
-                )
-                .font(.system(size: 16, weight: .semibold)).foregroundStyle(UI.text)
-                Text(
-                    chat.hasCredentials
-                        ? "Ask for a scene or a change. Find earlier revisions in History."
-                        : "Choose a provider and finish setup in Chat & AI settings to start a conversation."
-                )
-                .font(UI.font).foregroundStyle(UI.label2).lineSpacing(2)
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 16) {
+            if !chat.hasCredentials || missingCLI {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Set up Chat").font(.system(size: 17, weight: .semibold)).foregroundStyle(UI.text)
+                    Text(
+                        missingCLI
+                            ? "Arclight couldn’t find \(chat.kind.title). Check its path in settings or choose another provider."
+                            : "Choose a provider to start editing this project in Chat."
+                    )
+                    .font(UI.font).foregroundStyle(UI.label2)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
                 HStack {
-                    Text("Provider").font(UI.small.weight(.medium)).foregroundStyle(UI.label2)
+                    Text("Provider").font(UI.small).foregroundStyle(UI.label2)
                     Spacer(minLength: 6)
                     HarnessMenu(selected: chat.kind)
                 }
-                if missing == chat.kind {
-                    Label(
-                        "\(chat.kind.title) wasn’t found. Check the path in Settings → Chat & AI.",
-                        systemImage: "exclamationmark.triangle.fill"
-                    )
-                    .font(UI.small).foregroundStyle(UI.warning).fixedSize(horizontal: false, vertical: true)
-                }
-                if !chat.hasCredentials || missing == chat.kind {
-                    Button {
-                        ChatSettingsLink.open()
-                    } label: {
-                        Label("Open Chat & AI settings", systemImage: "gearshape")
-                            .frame(maxWidth: .infinity)
-                    }
+                Button("Open Chat settings…") { ChatSettingsLink.open() }
                     .buttonStyle(PillButtonStyle(primary: true))
-                }
-            }
-            Hairline()
-            VStack(alignment: .leading, spacing: 8) {
-                SmallCapsLabel("New scenes")
-                AnimatedTabs(options: [true, false], selection: $chat.firstCut, fill: true) {
-                    $0 ? "Make it for me" : "Step by step"
-                }
-                Text(
-                    chat.firstCut
-                        ? "Arclight makes creative decisions and builds a playable cut. Some actions still need permission."
-                        : "Review creative choices as you go. Choose when to pause in Chat & AI settings."
-                )
-                .font(UI.small).foregroundStyle(UI.label2).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
-                if chat.firstCut && chat.kind == .codex {
-                    ThemedCheckbox(
-                        "Import images generated in the first reply", isOn: $chat.firstCutPermissions.generatedImages)
-                }
-            }
-            .animation(Motion.tabs, value: chat.firstCut)
-            ChatAudioAccess(chat: chat, introductory: true)
-            if chat.hasCredentials {
-                VStack(alignment: .leading, spacing: 7) {
-                    SmallCapsLabel("Try a request")
-                    ForEach(Array(Self.examples.prefix(thumbnails ? 3 : 2).enumerated()), id: \.offset) { i, s in
-                        EmptyPromptCard(symbol: Self.icons[i], prompt: s) {
-                            chat.insert(s)
+            } else {
+                Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(UI.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                VStack(spacing: 2) {
+                    ForEach(examples, id: \.1) { symbol, prompt in
+                        ChatSuggestion(symbol: symbol, prompt: prompt) {
+                            chat.insert(prompt)
                             focusComposer()
                         }
                     }
@@ -83,28 +66,12 @@ struct ChatEmptyState: View {
             }
         }
         .frame(maxWidth: 380, alignment: .leading)
-        .task(id: chat.kind) { await checkConnection() }
-        .onReceive(NotificationCenter.default.publisher(for: .chatSettingsChanged)) { _ in
-            Task { await checkConnection() }
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, 20).padding(.vertical, 28)
+        .frame(maxWidth: .infinity, alignment: .top)
     }
-
-    @MainActor private func checkConnection() async {
-        let kind = chat.kind
-        guard let (_, command, path) = ChatSettings.cliChecks.first(where: { $0.0 == kind }) else {
-            missing = nil
-            return
-        }
-        let found = await Task.detached { CLILocator.locate(name: command, custom: path) != nil }.value
-        if !Task.isCancelled && chat.kind == kind { missing = found ? nil : kind }
-    }
-
-    static let icons = ["play.rectangle", "slider.horizontal.3", "photo.on.rectangle.angled"]
 }
 
-private struct EmptyPromptCard: View {
+private struct ChatSuggestion: View {
     let symbol: String
     let prompt: String
     let action: () -> Void
@@ -112,21 +79,19 @@ private struct EmptyPromptCard: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(UI.ai).frame(width: 18)
-                Text(prompt).font(UI.small).foregroundStyle(hover ? UI.text : UI.label2).multilineTextAlignment(
-                    .leading)
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: symbol).font(UI.small).foregroundStyle(UI.ai).frame(width: 16)
+                Text(prompt).font(UI.font).foregroundStyle(hover ? UI.text : UI.label2)
+                    .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                Image(systemName: "arrow.up.left").font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(hover ? UI.label2 : UI.faint)
+                Image(systemName: "arrow.up.left").font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(hover ? UI.label2 : UI.dim)
             }
-            .padding(.horizontal, 12).padding(.vertical, 10)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hover ? UI.hover : UI.raised.opacity(0.75))
-            )
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(UI.border, lineWidth: 1))
+            .padding(.horizontal, 7).padding(.vertical, 10)
+            .background(hover ? UI.hover : .clear, in: RoundedRectangle(cornerRadius: 7))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }
+        .help("Insert this request in the message box").accessibilityHint("Inserts a draft for you to review")
     }
 }

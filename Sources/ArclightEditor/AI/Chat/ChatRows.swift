@@ -53,7 +53,7 @@ struct ChatRow: View, Equatable {
         case .user: userColumn.environment(\.quoteChat, nil)
         case .assistant:
             ChatAssistantRow(
-                text: item.text, live: live, author: author ? item.created : nil, showsAuthor: author,
+                text: item.text, live: live, author: item.created, showsAuthor: author,
                 model: model, turn: turn)
         case .thinking: ChatThinkingRow(item: item, live: live && item.duration == nil)
         case .tool: ChatToolRow(item: item)

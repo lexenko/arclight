@@ -220,31 +220,23 @@ struct CopyButton: View {
 struct CodeBox: View {
     let text: String
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            Text(text).font(UI.monoSmall).foregroundStyle(UI.text).textSelection(.enabled)
-                .fixedSize(horizontal: true, vertical: true).padding(10)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 6).fill(UI.field))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(UI.fieldBorder))
+        Text(verbatim: text).font(UI.monoSmall).foregroundStyle(UI.text).textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true).padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 6).fill(UI.field))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(UI.fieldBorder))
     }
 }
 
 struct ConnectGuide: View {
     let projectPath: String?
+    var showPath = false
     @Preference(Pref.mcpHarness) private var rawHarness = ""
 
     private var harness: MCPHarness { MCPHarness.resolve(stored: rawHarness.isEmpty ? nil : rawHarness) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("No AI agent connected").font(UI.font.weight(.semibold)).foregroundStyle(UI.text)
-                Text(
-                    "An AI agent can build and edit this project for you while you watch. Arclight works with any agent that supports MCP — Claude Code, Codex, Hermes, Cursor, VS Code and others."
-                )
-                .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
-            }
             step(1, "Add Arclight to your agent (once)") {
                 MCPHarnessPicker()
                 CodeBox(text: harness.snippet())
@@ -254,7 +246,12 @@ struct ConnectGuide: View {
                     help: harness.hint, primary: true)
             }
             if let projectPath {
-                step(2, "Ask it to open this project") {
+                step(2, "Ask the agent to open this project") {
+                    if showPath {
+                        Text(URL(fileURLWithPath: projectPath).tildePath)
+                            .font(UI.monoSmall).foregroundStyle(UI.label2)
+                            .lineLimit(1).truncationMode(.middle).help(projectPath)
+                    }
                     CopyButton(
                         title: "Copy project path", value: { projectPath }, symbol: "folder",
                         help: "Paste this path to your agent, e.g. “Open <path> in Arclight and make a title card”.")

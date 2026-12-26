@@ -142,7 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func showSettings(_ sender: Any?) { showSettings(tab: nil) }
 
-    func showSettings(tab: String?) {
+    func showSettings(tab: String?, detail: AISettingsDetail? = nil) {
         let doc =
             (NSApp.keyWindow?.windowController as? EditorWindowController)?.doc
             ?? (NSApp.mainWindow?.windowController as? EditorWindowController)?.doc
@@ -150,7 +150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow?.close()
         settingsWindow = AppWindows.open(
             width: 640, height: 560, title: doc.map { "Settings — \($0.project.name)" } ?? "Settings",
-            background: .panel, content: SettingsView(doc: doc, initialTab: tab).themedRoot())
+            background: .panel, content: SettingsView(doc: doc, initialTab: tab, detail: detail).themedRoot())
     }
 
     @objc func showInstallHelp(_ sender: Any?) {
