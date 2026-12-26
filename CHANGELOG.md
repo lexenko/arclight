@@ -8,7 +8,15 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
-## [0.3.0-beta.1] - Unreleased
+## [0.3.0-rc.1] - Unreleased
+
+- **Sound timeline.** Scroll through every track, jump to a group or enlarge the timeline. Empty groups hide automatically.
+- **Notes and hits.** Move, trim, add, duplicate or delete individual events in editable parts. Change the instrument without rewriting the notes. Split recordings at silent gaps.
+- **Direct a Moment.** Choose layers, Foley and music across the scene. Preview them together and undo the revision in one step.
+- **First cuts.** The director tries picture and sound together early. With audio access, it can compare two performances against the same frames before editing.
+- **Chat.** Follow creative decisions above collapsed tool details. Allow Codex to review audio for the chat and revoke access at any time. Drafts stay available for comparison.
+
+## [0.3.0-beta.1] - 2026-12-26
 
 - **Motion and Sound** share the canvas and timeline. Switch tabs without losing your place. Transitions respect Reduce Motion.
 - **Direct a Moment.** Select a passage or layer, compare the proposed change with the original at the same playhead, then apply or discard it. Undo an applied revision in one step.
@@ -593,8 +601,9 @@ Found while preparing the release and fixed before it:
 - Requires macOS 14 or later on a Mac with Metal.
 - The project format may still change before 1.0. Old projects will keep loading.
 
-[Unreleased]: https://github.com/xndrpr/arclight/compare/v0.2.1...HEAD
-[0.3.0-beta.1]: https://github.com/xndrpr/arclight/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/lexenko/arclight/compare/v0.3.0-beta.1...HEAD
+[0.3.0-rc.1]: https://github.com/lexenko/arclight/compare/v0.3.0-beta.1...HEAD
+[0.3.0-beta.1]: https://github.com/lexenko/arclight/compare/v0.2.1...v0.3.0-beta.1
 [0.2.1]: https://github.com/xndrpr/arclight/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/xndrpr/arclight/compare/v0.2.0-rc.1...v0.2.0
 [0.2.0-rc.1]: https://github.com/xndrpr/arclight/compare/v0.2.0-beta.3...v0.2.0-rc.1

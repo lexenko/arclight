@@ -1,33 +1,45 @@
 # Sound design for animation in Arclight
 
-## Edit individual clips
+## Find and edit a sound
 
-Open **Sound**. Click a clip in the browser to reveal its lane without moving the playhead.
-Overlapping clips open in pairs. Click **Lanes** to cycle through them, or click a track name
-to switch between individual clips and the combined waveform. Drag the middle of a clip to move
-it or its edges to trim. For a printed part with leading silence, **Go to first cue** jumps to the
-first scheduled note. The whole file still moves together.
+Open **Sound** (⌘3). **Score** contains music, **Foley** contains effects, **Ambience** is the background
+and **Voice** carries speech. A group waveform summarizes its mix. Scroll down to see the individual
+tracks. Use the **tracks** menu above the names to jump to a group, enlarge the timeline or show empty groups.
+
+- **Hear one part.** Search **Clips** or click a track name. The headphones let you listen to that part alone.
+  **Go to first cue** skips the silence before a scheduled entrance.
+- **Move a whole clip.** Drag its middle to move it or an edge to trim it. Set gain, pan and fades in **Clip**.
+- **Edit a note or hit.** Click the count beside a track name or **Edit** in the inspector. Drag an event
+  to change its time or pitch. Drag an edge to adjust length. For exact changes, type the time, length,
+  pitch or level on the left. Use **Duplicate**, **Delete** or Option-click an empty spot to add an event.
+  The instrument menu in **Clip** changes the sound of the part while keeping its notes. **Tracks** returns
+  to the arrangement. Undo with ⌘Z.
+- **Separate a recording.** On eligible Foley tracks, **Split** separates sounds at silent gaps. Right-click a
+  recording and choose **Split here** to cut at a specific point. Each piece still uses the original recording.
+
+The note editor needs a saved performance. A single imported mix has no separate notes or instruments.
+Looping, reversed and texture clips use the clip controls. Some recorded hits have a natural length
+until you set one. A dimmed event can be silent because the clip is muted or its automation is at zero.
 
 ## Direct a Moment
 
-1. In **Sound**, open **Direct a Moment** (⇧R) and choose **Browse all Foley**. Check the effects
-   you want to change. You can pick clips that occur at different times. To work inside one
-   passage instead, Shift-drag on the ruler. Only whole clips inside the marks can change.
-2. Try **−3 dB** locally, or describe a level, pan or fade change and click **Preview with AI**.
-   The AI receives text and clip properties. Picture, Score, Voice and Ambience stay locked.
-3. Compare **Before** and **Proposed**. Apply or discard the change. **Undo** reverses the applied
-   changes together. For a new sound source or a rewrite of the music, use the main chat.
+1. Open **Direct a Moment** (⇧R) and click **Choose layers & sounds**. Check items in **Picture**,
+   **Foley** and **Score**. Your picks carry across tabs and times. Click a time to find the cue.
+   Click **Use selection**.
+2. Describe the change, for example “Move the title up 20 pixels and lower the paper sound by 3 dB.”
+   Click **Preview with AI**. The model receives text and properties of the selected items.
+   Local presets work without AI.
+3. Play **Before** and **Proposed**. **Apply** commits the changes in one undo step. Discard keeps the original.
 
-In **Motion**, Command-click layer names to select multiple layers before opening **Direct a Moment**.
-Uncheck any you want to leave alone. Locked layers, groups and lights are protected.
+Sound changes here affect whole selected clips. For one note or hit, use the count on its track.
+Shift-dragging the ruler without choosing items targets complete Foley clips in the passage.
+For new sounds, a rewritten score or a review of the actual picture and audio, use the main chat.
 
 ## Compare mixes
 
-Press **⌘3** in a motion project. Play a scene and listen to the four rows. **Score** carries music,
-**Ambience** locates the scene, **Foley** holds physical sounds and effects, and **Voice** carries speech.
-Use **S** to listen to a row alone. **M** mutes that row in playback and export.
+In **Sound**, use **S** to listen to a group alone. **M** mutes that group in playback and export.
 
-1. Click **Save A to compare** before changing the mix. Move a row’s fader or drag a clip’s gain and fade handles.
+1. Click **Save A** before changing the mix. Move a row’s fader or drag a clip’s gain and fade handles.
 2. Choose a **Shared room** to put several sounds in one space. Select a clip and lower its **Send** to bring it closer. For scenes longer than three minutes, streaming playback omits the room return and approximates loop transitions. Check the export.
 3. For a continuous bed, choose **Repeat in scene → To end** or **For time**. Adjust **Loop crossfade** to smooth the seam. Use zero for a precisely cut beat. **Preview loop** only repeats the listening range.
 4. Shift-drag over a moment and choose **Direct with AI**. The action prepares a chat draft with the scene, timing and clip context. Add what the viewer should notice, then send it.
@@ -128,6 +140,12 @@ The built-in Codex connection checks the selected model’s declared input modal
 - `audio_listen {"take":"foley-cream"}` auditions a bundled recording.
 - `audio_listen {"scene":"main","scope":"foley"}` solos tracks matching the bundled originals by content. It reports excluded tracks, including printed phrases. Their ducking is also excluded.
 - `audio_listen {"scene":"main","start":0,"duration":3}` auditions the scene. Sending project recordings requires approval. In the editor, choose **Allow once** or **Allow for this reply**. The latter covers up to ten requests (including this one) for the same scene on this connection, including subsequent edits. It expires when the reply ends or is stopped. Each request remains limited to 15 seconds. In Codex, **Allow audio for this chat** also covers other scenes and drafts across replies on this connection. Revoke it above the chat. Separate provider reviews always require their own approval. This is a scene render, excluding project-level soundtrack and tails. Judge stereo and the full joined mix in playback.
+
+To try another instrument against the same picture before changing the scene, use
+`audio_listen {"scene":"main","start":0,"duration":3,"picture":true,"compare":true,"recast":{"id":"reach","voice":"piano"}}`.
+Use an actual part ID from your scene. You can substitute `"omit":["reach"]` for `"recast"` to hear the mix
+without a part. The comparison plays the original and alternative at matched loudness in one 0.5–7 second
+window. It uses the same listening permission and leaves the project unchanged.
 
 To check several edits together, use `audio_listen {"scene":"main","picture":true,"windows":[[0,2.5],[6,3]]}`. Each pair gives the start and duration in seconds. Two to four excerpts share one scene master and one approval decision when required. The 15-second budget includes 0.15 seconds of silence between excerpts. Frame labels show WAV and scene times. A mix report can identify the last revision returned in this connection. Only the receiving client can confirm that it actually heard the audio.
 

@@ -45,8 +45,8 @@ to hear a short motif with the proposed frames. Pick a direction or describe wha
 Later checkpoints cover **looks**, a **storyboard** and the **motion feel**. Each look shows the same key moment at the level of finish your brief calls for.
 The agent explores decisions that are still open and keeps approved elements consistent. For example, with a
 palette already chosen, you might compare different compositions. Use **View large** to compare the options
-and comment on individual storyboard frames. Drafts stay out of the scene list and exports and are deleted
-after the build. Select checkpoints in **Settings → Chat & AI**, or say “just build it” for one request.
+and comment on individual storyboard frames. Drafts stay out of the scene list and exports and remain available
+for comparison. Select checkpoints in **Settings → Chat & AI**, or say “just build it” for one request.
 Outside agents get the same steps from `guide("direction")`.
 
 ### Let the agent direct a first cut
@@ -54,17 +54,22 @@ Outside agents get the same steps from `guide("direction")`.
 New chats default to **Make it for me** unless you selected creative approvals in **Settings → Chat & AI**.
 **Step by step** uses those approvals, or all four stages when none are selected. Switch modes in the chat’s
 **…** menu. A conversation that already has messages keeps its existing workflow. The agent
-can still ask for essential missing information. In a new Codex chat you can optionally allow imports
-of images generated in that chat and send up to ten audio excerpts from one scene to Codex.
-These two permissions start off, expire after the first reply and are never saved.
+can still ask for essential missing information. In a new Codex chat, you can allow imports of images
+generated in that chat for the first reply. **Audio review** starts off. Select **First reply only**
+to allow up to ten excerpts from one scene during the first reply.
 
-For longer Codex sessions, choose **Allow audio review for this chat** before sending a request, or
-**Allow audio for this chat** on the permission card. This lets Codex receive repeated excerpts of
+For longer Codex sessions, choose **Allow for this chat** under **Audio review**, or
+**Allow audio for this chat** on the permission card. Codex can then receive repeated excerpts of
 up to 15 seconds each from any scene or draft in this project across replies. Audio becomes part
 of the conversation. **Revoke** stops new requests from using this permission. Stopping the run or
-closing the connection also clears it. Drafts stay out of exports and are kept for comparison.
-Deletion, other file access
-and paid generation keep their normal permission checks. Ask explicitly for an export if you want a movie file.
+closing the connection also clears it. Deletion, other file access and paid generation keep their
+normal permission checks.
+
+For a new film with sound, the director is prompted to try a short passage with picture and sound
+together, check that combination and explain the next change. The chat shows progress as tools
+finish. Expand the activity details to inspect calls. A locked picture or a silent brief takes priority.
+
+Ask explicitly for an export if you want a movie file.
 Chat keeps both versions of a revised movie in the default exports folder. The clock on Export warns
 when the latest recognised scene or project movie predates edits. Custom file names are outside this check.
 

@@ -48,6 +48,12 @@ Describe your film in a new chat. **Make it for me** lets Arclight take creative
 Making a series? Pause on a representative frame and choose **Chat → … → Visual style → Save as style…**.
 Select it under **Series style** in the next project's creation window. Each episode gets its own copy of the look.
 
+## Edit the sound
+
+Open **Sound** (⌘3). Scroll through the tracks or use the track count to jump to **Score** or **Foley**.
+Click a note or hit count to edit individual events. To change a title and its sound together, open
+**Direct a Moment → Choose layers & sounds**. [See the editing steps](docs/sound-design.md#find-and-edit-a-sound).
+
 ## Start with your own footage
 
 Choose **File → Score a Video…** and open a local MP4, MOV or M4V. Arclight copies the picture and puts the
