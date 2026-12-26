@@ -432,7 +432,8 @@ public struct MixReport: Sendable {
                 at: 0)
         }
         return MixReport(
-            listeningNote: SoundAudit.quietAccent(scene, rows: rows),
+            listeningNote: SoundAudit.quietAccent(scene, rows: rows)
+                ?? SoundAudit.timbreComparison(r.stems, from: from, to: to),
             duration: scene.duration, lufs: lufs.rounded(places: 1), truePeakDB: tp.db.rounded(places: 1),
             truePeakAt: AudioAnalysis.round2(tp.at), referenceLufs: refLufs.map { $0.rounded(places: 1) }, rows: rows,
             warnings: warnings, masteredLufs: masteredLufs, masteredTruePeakDB: masteredTP.db.rounded(places: 1),

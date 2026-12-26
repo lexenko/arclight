@@ -2,13 +2,15 @@ import Foundation
 
 public enum SoundSynth {
     public enum Preset: String, CaseIterable, Sendable {
-        case whoosh, swipe, riser, reverse, impact, boom, hit, pop, click, tick, blip, beep, ding, chime, success,
-            error, glitch, typing, sparkle, drop, bloop, sub, pad, bell,
-            swell, vacuum, tension, horizon, heartbeat, braam,
-            chalk, slate, breath, bowl, wind, rain, night, clockwork, thunder
+        // The tool enumerates these in declaration order. Lead with continuous materials.
+        case rotor, drag, wind, rain, night, thunder, clockwork, bowl, swell, tension, horizon, heartbeat,
+            reverse, vacuum, sub, impact, boom, hit, bell, pad, braam, breath, chalk, slate, whoosh, swipe, riser,
+            click, tick, blip, beep, ding, chime, success, error, glitch, typing, sparkle, drop, pop, bloop
 
         public var about: String {
             switch self {
+            case .rotor: return "rotating blades and bearing noise, coasting to rest in the last quarter (2–12 s)"
+            case .drag: return "dry surface friction with an uneven pickup and a soft stop (0.2–2 s)"
             case .whoosh: return "airy pass-by for moves and transitions (0.6–1.2 s)"
             case .swipe: return "short fast swish for slides and wipes (0.2–0.4 s)"
             case .riser: return "noise + rising tone that builds tension into a reveal (1–4 s)"
@@ -16,7 +18,7 @@ public enum SoundSynth {
             case .impact: return "deep cinematic hit with a tail, for titles landing (1–2 s)"
             case .boom: return "low sub drop, a big rumble (1.5–3 s)"
             case .hit: return "tight punchy thud for snaps and cuts (0.2–0.4 s)"
-            case .pop: return "bubbly pop for things appearing (0.08–0.15 s)"
+            case .pop: return "short electronic pitch drop for stylized UI (0.08–0.15 s)"
             case .click: return "UI click / button press (0.03–0.06 s)"
             case .tick: return "very short tick, e.g. counters or a clock (0.02 s)"
             case .blip: return "soft digital blip for icons and bullets (0.1 s)"
@@ -29,9 +31,7 @@ public enum SoundSynth {
             case .typing: return "keyboard clatter for typing text on (as long as the text types)"
             case .sparkle: return "high twinkles, magic / shine (0.8–1.5 s)"
             case .drop: return "falling pitch sweep, e.g. something leaving (0.4–0.8 s)"
-            case .bloop:
-                return
-                    "round low water-drop 'bloop', a pure tone falling from ~420 to ~150 Hz, the pleasant bubble of product ads (0.12–0.25 s)"
+            case .bloop: return "cartoon synth bubble falling from 420 to 150 Hz (0.12–0.25 s)"
             case .sub: return "soft sub thump felt more than heard, ~55 Hz, no click (0.5–1 s)"
             case .pad: return "warm dark sustained chord that swells in and out, a bed under a moment (2–8 s)"
             case .bell: return "soft low felt-mallet bell, warm, slow ring (1.5–3 s)"
@@ -56,6 +56,8 @@ public enum SoundSynth {
 
         public var defaultDuration: Double {
             switch self {
+            case .rotor: return 4
+            case .drag: return 0.8
             case .whoosh: return 0.8
             case .swipe: return 0.3
             case .riser: return 2

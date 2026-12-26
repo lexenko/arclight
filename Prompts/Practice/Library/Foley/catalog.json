@@ -209,7 +209,7 @@
     "url": "https://freesound.org/people/RutgerMuller/sounds/104019/",
     "start": 0,
     "license": "CC0-1.0",
-    "events": "Double contact around 0.01 and 0.08s, then a woody ring."
+    "events": "Double contact around 0.01 and 0.08s, then a woody ring. For individual knocks try the knock voice."
   },
   {
     "id": "foley-cover",
@@ -230,7 +230,8 @@
     "creator": "exterminat",
     "url": "https://freesound.org/people/exterminat/sounds/164806/",
     "start": 21.49,
-    "license": "CC0-1.0"
+    "license": "CC0-1.0",
+    "events": "One heavy contact at 0.11s. For successive impacts try the landing voice at pitch 0 and vary peak dBFS."
   },
   {
     "id": "foley-leaf",
@@ -667,6 +668,8 @@
       "pillow",
       "cushion",
       "puff",
+      "bounce",
+      "rebound",
       "padded",
       "thud",
       "thump",
@@ -1091,6 +1094,7 @@
     "url": "https://freesound.org/people/keverlyhills/sounds/585477/",
     "start": 3.79,
     "license": "CC0-1.0",
+    "events": "Clicks around 0.12 and 0.20s with a return at 0.32s. For isolated switch clicks try the latch voice.",
     "processing": "highpass=f=110"
   },
   {
@@ -1102,6 +1106,8 @@
       "movement",
       "friction",
       "drag",
+      "slide",
+      "sliding",
       "brake",
       "inertia",
       "surface",

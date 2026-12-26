@@ -141,8 +141,13 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
         try validatePerformance()
         let unit = bpm.map { 60 / $0 } ?? 1
         let dynCurve = try parsedDynamics(unit: unit, available: min(available, 60))
-        let synthVoice = sample == nil && slice == nil ? voice.flatMap(SynthVoice.init(rawValue:)) : nil
-        let sources: [Take] = synthVoice == nil ? try takes(resolvedSample: resolvedSample) : []
+        let namedVoice = sample == nil && slice == nil ? voice : nil
+        let synthVoice = namedVoice.flatMap(SynthVoice.init(rawValue:))
+        let instrument = namedVoice.flatMap(PlayedInstrument.init(rawValue:))
+        let contactVoice = namedVoice.flatMap(ContactVoice.init(rawValue:))
+        let sources: [Take] =
+            synthVoice == nil && instrument == nil && contactVoice == nil
+            ? try takes(resolvedSample: resolvedSample) : []
         let limit = Int((min(available, 60) * Stereo.rate).rounded())
         var output = Stereo(count: 0)
         var originals: [URL: Stereo] = [:]
@@ -166,7 +171,17 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
                     "Pitch \(row[1]) outside \(sv.rawValue) range \(Int(sv.pitchRange.lowerBound))…\(Int(sv.pitchRange.upperBound)) at note \(index+1)."
                 )
             }
-            if synthVoice == nil {
+            if let instrument, !instrument.pitchRange.contains(row[1]) {
+                throw ModelError.invalid(
+                    "\(instrument.rawValue) needs MIDI \(Int(instrument.pitchRange.lowerBound))…\(Int(instrument.pitchRange.upperBound)) at note \(index+1)."
+                )
+            }
+            if let contactVoice, abs(row[1]) > 1 {
+                throw ModelError.invalid(
+                    "\(contactVoice.rawValue) note \(index+1) uses ±1 semitone of body tuning. Use 0 and vary peak dBFS for the force of the strike."
+                )
+            }
+            if !sources.isEmpty {
                 let nearest = sources.min { abs($0.pitch - row[1]) < abs($1.pitch - row[1]) }!
                 let shift = row[1] - nearest.pitch
                 guard abs(shift) <= 24 else {
@@ -189,10 +204,13 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
                 base: baseSeed, voice: synthVoice?.rawValue ?? voice ?? "sample", beat: beat, pitch: row[1],
                 gate: gateSamples, ordinal: ordinal)
         }
+        let contacts = try contactVoice?.prepare(notes: notes, effort: effort, seeds: seeds)
         // Smooth pitch glides between connected monophonic events of the same part.
         var glideFrom = [Double?](repeating: nil, count: notes.count)
         var glideSeconds = [Double](repeating: 0, count: notes.count)
-        if let sv = synthVoice, glideMs != nil || legato == true {
+        if let defaultDuration = synthVoice?.defaultDuration ?? instrument?.defaultDuration,
+            glideMs != nil || legato == true
+        {
             let order = notes.indices.sorted {
                 let a = notes[$0][0], b = notes[$1][0]
                 return a == b ? $0 < $1 : a < b
@@ -200,7 +218,7 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
             for (position, index) in order.enumerated() {
                 let row = notes[index]
                 let time = row[0] * unit
-                let gateSelf = row.count >= 4 && row[3] > 0 ? row[3] * unit : sv.defaultDuration
+                let gateSelf = row.count >= 4 && row[3] > 0 ? row[3] * unit : defaultDuration
                 guard position > 0 else { continue }
                 var previous: Int?
                 for earlier in stride(from: position - 1, through: 0, by: -1) {
@@ -212,7 +230,7 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
                 }
                 guard let prevIndex = previous else { continue }
                 let prev = notes[prevIndex]
-                let prevGate = prev.count >= 4 && prev[3] > 0 ? prev[3] * unit : sv.defaultDuration
+                let prevGate = prev.count >= 4 && prev[3] > 0 ? prev[3] * unit : defaultDuration
                 let gap = time - prev[0] * unit
                 guard gap > 0, gap <= prevGate + 0.15 else { continue }
                 let ms = glideMs ?? (legato == true ? 55 : 0)
@@ -229,7 +247,23 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
             let start: Int
             let count: Int
             let audio: Stereo
-            if let sv = synthVoice {
+            if let contacts {
+                audio = contacts.render(
+                    index: index, effort: effort ?? Self.effort(forPeakDB: row[2]), pitch: row[1], seed: seeds[index])
+                pre = contacts.contact
+                start = beat - pre
+                let gate = row.count >= 4 && row[3] > 0 ? Int((row[3] * unit * Stereo.rate).rounded()) : limit
+                count = min(pre + gate, limit - start, audio.count)
+            } else if let instrument {
+                pre = 0
+                start = beat
+                let gate = row.count >= 4 && row[3] > 0 ? row[3] * unit : instrument.defaultDuration
+                audio = try instrument.render(
+                    midi: row[1], gate: gate, effort: effort ?? Self.effort(forPeakDB: row[2]), seed: seeds[index],
+                    glideFrom: glideFrom[index], glideSeconds: glideSeconds[index], limit: limit - beat,
+                    cache: &originals)
+                count = audio.count
+            } else if let sv = synthVoice {
                 let gateSec = row.count >= 4 && row[3] > 0 ? row[3] * unit : sv.defaultDuration
                 let maxSec = Double(limit - beat) / Stereo.rate
                 guard maxSec > 0.01 else { throw ModelError.invalid("Note \(index+1) misses the clip.") }

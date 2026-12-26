@@ -1,0 +1,189 @@
+// Run with swift test -Xswiftc -DARCLIGHT_AUDIO_TESTS --filter AudioPaletteTests.
+// The shipped engine has no dependency on the Testing framework.
+#if ARCLIGHT_AUDIO_TESTS
+    import AVFoundation
+    import Foundation
+    import Testing
+
+    @Suite(.serialized) struct AudioPaletteTests {
+        @Test func eachRecordedZoneRespondsToTouch() throws {
+            let roots: [PlayedInstrument: [Int]] = [
+                .upright: Array(stride(from: 37, through: 85, by: 4)),
+                .arco: [36, 40, 43, 47, 50, 53],
+            ]
+            for voice in PlayedInstrument.allCases {
+                let keys = try #require(roots[voice])
+                for key in keys {
+                    let notes = [[0.0, Double(key), -16.0, 0.41]]
+                    func render(_ touch: Double) throws -> Stereo {
+                        let phrase = SoundPhrase(voice: voice.rawValue, notes: notes, effort: touch, seed: 321)
+                        return try phrase.render(available: 1)
+                    }
+                    let gentle = try render(0.15), firm = try render(0.92)
+                    for note in [gentle, firm] {
+                        #expect(note.peak > 0.012 && note.peak <= 0.159)
+                        #expect(note.l.allSatisfy(\.isFinite) && note.r.allSatisfy(\.isFinite))
+                        #expect(!note.l.elementsEqual(note.r))
+                        #expect(note.l.last == 0 && note.r.last == 0)
+                    }
+                    #expect(!gentle.l.elementsEqual(firm.l))
+                }
+                for key in [voice.pitchRange.lowerBound - 0.01, voice.pitchRange.upperBound + 0.01] {
+                    #expect(throws: ModelError.self) {
+                        try SoundPhrase(voice: voice.rawValue, notes: [[0, key, -16]]).render(available: 2)
+                    }
+                }
+            }
+        }
+
+        @Test func finitePerformancesAndLegatoAreRepeatable() throws {
+            for (voice, pitch) in [("arco", 45.5), ("upright", 48.5)] {
+                let q = SoundPhrase(
+                    voice: voice, notes: [[0, pitch, -18, 0.65], [0.65, pitch + 2, -20, 24]],
+                    legato: true, seed: -12)
+                let x = try q.render(available: 25)
+                let recipe = try JSONDecoder().decode(SoundPhrase.self, from: JSONEncoder().encode(q))
+                let y = try recipe.render(available: 25)
+                #expect(x.l.elementsEqual(y.l) && x.r.elementsEqual(y.r))
+                #expect(x.duration < 16 && x.duration > 2)
+                let clipped = try recipe.render(available: 0.82)
+                #expect(clipped.count == 39360)
+                #expect(clipped.l.last == 0)
+            }
+        }
+
+        @Test func contactSelectionKeepsTimingAndMaterial() throws {
+            let notes = (0..<8).map { [0.45 * Double($0 + 1), 0.0, -14.0] }
+            for voice in ContactVoice.allCases {
+                let take = try voice.prepare(notes: notes, effort: nil, seeds: Array(repeating: 8, count: notes.count))
+                #expect(zip(take.starts, take.starts.dropFirst()).allSatisfy { $0 != $1 })
+                func play(_ events: [[Double]], seed: Int) throws -> Stereo {
+                    try SoundPhrase(voice: voice.rawValue, notes: events, seed: seed).render(available: 4)
+                }
+                let a = try play(notes, seed: 17)
+                let b = try play([[0, 0, -18]] + notes, seed: 17)
+                #expect(a.l.dropFirst(18000).elementsEqual(b.l.dropFirst(18000)))
+                #expect(a.l.prefix(21600 - take.contact).allSatisfy { $0 == 0 })
+                #expect(a.l[21600..<23040].contains { abs($0) > 0.05 })
+                let varied = try play(notes, seed: 79)
+                #expect(!a.l.elementsEqual(varied.l))
+                #expect(throws: ModelError.self) { try play([[0, -7, -14]], seed: 17) }
+            }
+            // Retain the legacy relative pitch contract on the original named recording.
+            #expect(try SoundPhrase(voice: "foley-cover", notes: [[0, -7, -14]]).render(available: 2).peak > 0.1)
+        }
+
+        @Test func scoreUsesRecordedRangesAndRelativeContactTuning() throws {
+            let roll: JSONValue = [
+                "clock": ["from": 4, "to": 6, "shape": "roll", "count": 34, "spacing": [0.12, 0.03]],
+                "parts": [["id": "first", "voice": "landing", "play": "roll", "role": "sfx"]],
+            ]
+            let plan = try ScorePlan(json: roll).compile()
+            let part = try #require(plan.parts.first)
+            #expect(part.phrase.notes.count == 34)
+            #expect(part.phrase.notes.allSatisfy { $0[1] == 0 })
+            let chord: JSONValue = [
+                "clock": ["from": 0, "to": 8, "beats": 12, "shape": "linearBPM", "bpm": [60, 120]],
+                "harmony": ["key": "D minor", "chords": ["i", "iv", "i"], "beats": [4, 4, 4]],
+                "parts": [["id": "bow", "voice": "arco", "voices": 2]],
+            ]
+            let compiled = try ScorePlan(json: chord).compile()
+            let bow = try #require(compiled.parts.first)
+            #expect(!bow.phrase.notes.isEmpty)
+            #expect(bow.phrase.notes.allSatisfy { PlayedInstrument.arco.pitchRange.contains($0[1]) })
+        }
+
+        @Test func frictionAndRotatingMotorAreSeededAndBounded() throws {
+            #expect(try #require(ContactBank.rotor).count > 48000)
+            for preset in [SoundSynth.Preset.drag, .rotor] {
+                for pitch in [-24.0, 0.0, 24.0] {
+                    let a = SoundSynth.render(preset, duration: 0.45, pitch: pitch, seed: 41)
+                    let b = SoundSynth.render(preset, duration: 0.45, pitch: pitch, seed: 42)
+                    #expect(a.count == 21600 && a.first == 0 && a.last == 0)
+                    #expect(a.allSatisfy { $0.isFinite && abs($0) <= 0.891 })
+                    #expect(!a.elementsEqual(b))
+                    #expect(a.elementsEqual(SoundSynth.render(preset, duration: 0.45, pitch: pitch, seed: 41)))
+                }
+            }
+        }
+
+        @Test func distanceLeavesDirectArrivalInPlaceAndDampsHighFrequencies() throws {
+            var ref = AudioRef(src: "impulse.wav")
+            ref.space = "distance"
+            #expect(ClipFX(ref) == nil)
+            ref.reverb = 0.85
+            let effect = try #require(ClipFX(ref))
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: root) }
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            for hz in [44100.0, 48000.0] {
+                let source = root.appendingPathComponent(ref.src)
+                let out = root.appendingPathComponent("\(Int(hz)).caf")
+                var samples = [Float](repeating: 0, count: 4101)
+                samples[4095] = 0.9
+                try AudioFiles.writeWAV(samples, sampleRate: hz, to: source)
+                try effect.render(source, to: out)
+                let result = try AVAudioFile(forReading: out)
+                #expect(result.length == Int64(samples.count + Int(hz * effect.tail)))
+                let buffer = try #require(try AudioFiles.readAll(result))
+                let data = try #require(buffer.floatChannelData)
+                let l = Array(UnsafeBufferPointer(start: data[0], count: Int(buffer.frameLength)))
+                #expect(l.prefix(4095).allSatisfy { $0 == 0 })
+                #expect(l[4095] > 0 && l[4095] < 0.2)
+                #expect(l.dropFirst(4200).contains { abs($0) > 0.0001 })
+                #expect(l.suffix(400).allSatisfy { abs($0) < 0.000001 })
+                func gain(_ frequency: Double) -> Float {
+                    var space = SourceDistance(rate: hz, amount: 0.85)
+                    var power: Float = 0
+                    for i in 0..<10000 {
+                        let x = Float(sin(2 * .pi * frequency * Double(i) / hz))
+                        let y = space.process(x, x).0
+                        power += y * y
+                    }
+                    return power
+                }
+                #expect(gain(11000) < 0.45 * gain(240))
+            }
+        }
+
+        @Test func searchDistinguishesInstrumentsFromOneShotRecordings() async throws {
+            let library = SoundLibrary()
+            #expect(try await library.search("rubber squeak", source: .local).isEmpty)
+            #expect(SoundLibrary.proxies(for: "rubber squeak").first?.id == "foley-strain")
+            #expect(SoundLibrary.proxyGroups(for: "rubber squeak").count == 1)
+            #expect(SoundLibrary.proxyGroups(for: "bounce").first?.offlineHint?.contains("bounce") == true)
+            #expect(SoundLibrary.proxyGroups(for: "fan").first?.offlineHint?.contains("rotor") == true)
+            let slide = try await library.search("slide", source: .local)
+            #expect(slide.contains { $0.id == "foley-glide" })
+            #expect(SoundLibrary.gestureHint(for: "thud", items: [])?.contains("landing") == true)
+            #expect(SoundLibrary.gestureHint(for: "score", items: [])?.contains("upright") == true)
+        }
+
+        @Test func listeningChecksRespectTheSelectedWindowAndSimultaneousNotes() throws {
+            var ref = AudioRef(src: "bars.wav")
+            ref.role = "music"
+            ref.offset = 1
+            let audio = Stereo(count: 3 * 48000)
+            func note(_ ref: AudioRef, from: Double? = nil, to: Double? = nil) throws -> String? {
+                let stem = try #require(SceneMix.stem(ref, file: audio, duration: 6))
+                return SoundAudit.timbreComparison([stem], from: from, to: to)
+            }
+            let notes = (0..<8).map { [Double($0) * 0.2, Double(60 + $0), -12.0] }
+            ref.phrase = SoundPhrase(voice: "marimba", notes: notes)
+            #expect(try note(ref)?.contains("upright") == true)
+            #expect(try note(ref, from: 2, to: 3) == nil)
+            ref.phrase = SoundPhrase(voice: "marimba", notes: notes.map { [0, $0[1], $0[2]] })
+            #expect(try note(ref) == nil)
+            ref.role = "sfx"
+            ref.phrase = SoundPhrase(voice: "bounce", notes: notes.map { [$0[0], 0, -18] })
+            #expect(try note(ref)?.contains("bounce") == true)
+            #expect(try note(ref, from: 2, to: 3) == nil)
+            ref.phrase = nil
+            ref.length = 0.32
+            ref.pitch = -7
+            #expect(try note(ref)?.contains("pitch 0") == true)
+            ref.gain = 0
+            #expect(try note(ref) == nil)
+        }
+    }
+#endif

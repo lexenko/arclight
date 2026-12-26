@@ -40,6 +40,8 @@ extension SoundSynth {
 
     static func renderPreset(_ p: Preset, into c: inout RenderContext) {
         switch p {
+        case .rotor: renderRotor(into: &c)
+        case .drag: renderDrag(into: &c)
         case .whoosh, .swipe: renderSweep(swipe: p == .swipe, into: &c)
         case .riser: renderRiser(into: &c)
         case .reverse: renderReverse(into: &c)

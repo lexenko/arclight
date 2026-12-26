@@ -1,0 +1,142 @@
+[
+  {
+    "id": "landing",
+    "frames": 13440,
+    "contact": 576,
+    "softCount": 6,
+    "processing": "Mono 48 kHz. Bandpass 38 to 15800 Hz. Two millisecond fade in and 66 ms fade out per stroke, peak matched. Native speed.",
+    "sources": [
+      {
+        "title": "carpet hit thud impact.wav",
+        "creator": "rsellick",
+        "license": "CC0-1.0",
+        "url": "https://freesound.org/people/rsellick/sounds/545525/",
+        "start": [
+          2.166,
+          2.932,
+          5.771,
+          6.581,
+          7.374,
+          10.003,
+          10.928,
+          12.321,
+          15.628,
+          17.513,
+          22.861,
+          26.281
+        ]
+      }
+    ]
+  },
+  {
+    "id": "bounce",
+    "frames": 7920,
+    "contact": 576,
+    "softCount": 3,
+    "processing": "Mono 48 kHz. Bandpass 120 to 12500 Hz. Two millisecond fade in and 59 ms fade out per stroke, peak matched. Native speed.",
+    "sources": [
+      {
+        "title": "Bouncy Ball Bouncing on Concrete - 4",
+        "creator": "NathanaelBray",
+        "license": "CC0-1.0",
+        "url": "https://freesound.org/people/NathanaelBray/sounds/650977/",
+        "start": [
+          2.088,
+          2.484,
+          2.858,
+          0.766,
+          1.231,
+          1.669
+        ]
+      }
+    ]
+  },
+  {
+    "id": "knock",
+    "frames": 7872,
+    "contact": 432,
+    "softCount": 4,
+    "processing": "Mono 48 kHz. Bandpass 63 to 15400 Hz. Two millisecond fade in and 45 ms fade out per stroke, peak matched. Native speed.",
+    "sources": [
+      {
+        "title": "3 soft door knocks, modern apartment, wooden #16",
+        "creator": "JapanYoshiTheGamer",
+        "license": "CC0-1.0",
+        "url": "https://freesound.org/people/JapanYoshiTheGamer/sounds/697789/",
+        "start": [
+          0.247,
+          0.515
+        ]
+      },
+      {
+        "title": "Varied door knock, modern apartment, wooden #05",
+        "creator": "JapanYoshiTheGamer",
+        "license": "CC0-1.0",
+        "url": "https://freesound.org/people/JapanYoshiTheGamer/sounds/697778/",
+        "start": [
+          0.354,
+          0.596
+        ]
+      },
+      {
+        "title": "4 firm door knocks, modern apartment, wooden #13",
+        "creator": "JapanYoshiTheGamer",
+        "license": "CC0-1.0",
+        "url": "https://freesound.org/people/JapanYoshiTheGamer/sounds/697786/",
+        "start": [
+          0.198,
+          0.401,
+          0.609
+        ]
+      },
+      {
+        "title": "7 door knocks, modern apartment, wooden #14",
+        "creator": "JapanYoshiTheGamer",
+        "license": "CC0-1.0",
+        "url": "https://freesound.org/people/JapanYoshiTheGamer/sounds/697787/",
+        "start": [
+          0.843
+        ]
+      }
+    ]
+  },
+  {
+    "id": "latch",
+    "frames": 12960,
+    "contact": 864,
+    "softCount": 0,
+    "processing": "Mono 48 kHz. Bandpass 78 to 16400 Hz. Two millisecond fade in and 62 ms fade out per stroke, peak matched. Native speed.",
+    "sources": [
+      {
+        "title": "Fan setting 123off.wav",
+        "creator": "greatsoundstube",
+        "license": "CC0-1.0",
+        "url": "https://freesound.org/people/greatsoundstube/sounds/631536/",
+        "start": [
+          0.76,
+          2.291,
+          3.88,
+          5.384
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rotor",
+    "frames": 153371,
+    "contact": null,
+    "softCount": 0,
+    "processing": "Mono 48 kHz, bandpass 49 to 9500 Hz with low shelf. Excerpt ends at 5.215229s. Matched 390 ms crossfade to its head for continuous rotation.",
+    "sources": [
+      {
+        "title": "Fan off.wav",
+        "creator": "deleted_user_2104797",
+        "license": "CC0-1.0",
+        "url": "https://freesound.org/people/deleted_user_2104797/sounds/330264/",
+        "start": [
+          1.63
+        ]
+      }
+    ]
+  }
+]

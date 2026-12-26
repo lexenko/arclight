@@ -21,7 +21,7 @@ public struct ClipFX: Equatable, Sendable {
             && lhs.automation.elementsEqual(rhs.automation, by: ==)
     }
 
-    public static let spaces = ["room", "hall", "plate", "cathedral"]
+    public static let spaces = ["room", "hall", "plate", "cathedral", "distance"]
 
     public init?(_ a: AudioRef) {
         if let p = a.pitch, p.isFinite, abs(p) >= 0.01 { pitch = min(24, max(-24, p)) }
@@ -29,7 +29,7 @@ public struct ClipFX: Equatable, Sendable {
         if let f = a.lowpass, f.isFinite, f < 19000 { lowpass = max(40, f) }
         if let f = a.highpass, f.isFinite, f > 20 { highpass = min(12000, f) }
         if let r = a.reverb, r.isFinite, r > 0.005 { reverb = min(1, r) }
-        if let s = a.space, Self.spaces.contains(s) { space = s }
+        if let s = a.space, Self.spaces.contains(s), s != "distance" || reverb > 0 { space = s }
         reverse = a.reverse == true
         if let g = a.eq, g.count == 3, g.allSatisfy({ $0.isFinite }) {
             let bands = g.map { min(24, max(-24, $0)) }
@@ -52,6 +52,7 @@ public struct ClipFX: Equatable, Sendable {
     public var tail: Double {
         guard reverb > 0 else { return 0 }
         switch space {
+        case "distance": return SourceDistance.tail
         case "room": return 1.0
         case "plate": return 2.0
         case "cathedral": return 6.0
@@ -62,7 +63,7 @@ public struct ClipFX: Equatable, Sendable {
     var key: String {
         let base = String(
             format: "p%.3f r%.3f lp%.0f hp%.0f rv%.3f %@ %@", pitch, rate, lowpass ?? 0, highpass ?? 0, reverb,
-            reverb > 0 ? space : "-", reverse ? "rev" : "fwd")
+            reverb > 0 ? (space == "distance" ? "distance1" : space) : "-", reverse ? "rev" : "fwd")
         let eqKey = eq.map { $0.map { String(format: "%.2f", $0) }.joined(separator: ",") } ?? "-"
         let autoKey = automation.map { String(format: "%.3f:%.3f", $0.0, $0.1) }.joined(separator: ",")
         return base + " eq\(eqKey) w\(width.map { String(format: "%.2f", $0) } ?? "-") a\(autoKey)"
@@ -167,7 +168,8 @@ public struct ClipFX: Equatable, Sendable {
             }
             chain.append(unit)
         }
-        if reverb > 0 {
+        var distance = space == "distance" ? SourceDistance(rate: fmt.sampleRate, amount: reverb) : nil
+        if reverb > 0 && distance == nil {
             let u = AVAudioUnitReverb()
             u.loadFactoryPreset(
                 space == "room"
@@ -197,7 +199,7 @@ public struct ClipFX: Equatable, Sendable {
             guard let buf = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: block) else {
                 throw RenderError.setup("fx buffer")
             }
-            let post = width != nil || !automation.isEmpty
+            let post = width != nil || !automation.isEmpty || distance != nil
             var written = 0, idle = 0
             while written < wanted {
                 let status = try engine.renderOffline(block, to: buf)
@@ -214,6 +216,7 @@ public struct ClipFX: Equatable, Sendable {
                     for i in 0..<n {
                         let idx = from + i
                         var l = d[0][idx], r = d[1][idx]
+                        if let pair = distance?.process(l, r) { (l, r) = pair }
                         if let w = width {
                             let m = (l + r) * 0.5, s = (l - r) * 0.5
                             l = m + Float(w) * s; r = m - Float(w) * s

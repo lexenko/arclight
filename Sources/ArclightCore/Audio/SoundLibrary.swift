@@ -59,8 +59,8 @@ public struct SoundLibrary: Sendable {
         public var count: Int
     }
 
-    /// The complete local palette: five motion-* gesture recordings + 54 Foley recordings.
-    public static let localItems: [Item] = MotionRecording.allCases.map(motionItem) + Foley.recordings.map(localItem)
+    /// Keep recorded actions ahead of stylized UI gestures when both match the same words.
+    public static let localItems: [Item] = Foley.recordings.map(localItem) + MotionRecording.allCases.map(motionItem)
 
     static let localFamilies: [(name: String, ids: Set<String>)] = [
         ("motion gestures", Set(MotionRecording.allCases.map(\.id))),
@@ -137,8 +137,13 @@ public struct SoundLibrary: Sendable {
             aliases: ["trace", "tracing"]),
     ]
 
-    public static let gestureHintText =
-        "Gesture banks (bundled, not in this list; use sound_fit or audio_listen take): keys — typed key down/up edits via sound_fit {gesture:\"keys\"}; trace — continuous fine friction via sound_fit {gesture:\"trace\"}. motion-* recordings are available via sound_import and sound_phrase."
+    static let contactHint =
+        "For repeated contact try sound_phrase voices landing (padded), knock (wood) or latch (switch). Use [time, 0, peak dBFS] and vary force while the recordings stay at native pitch."
+    static let instrumentHint =
+        "For sound_phrase try upright (piano, MIDI 35–87) or arco (bowed cellos, 34–55). Favor lower notes for an exposed bow and use the upper range in a soft blend. Peak dBFS sets touch unless you specify effort 0–1."
+    private static let bankHint =
+        "Gesture banks use sound_fit or audio_listen take. Try keys for typed key down/up edits or trace for fine friction. Import motion-* for stylized UI gestures."
+    public static let gestureHintText = [contactHint, instrumentHint, bankHint].joined(separator: "\n")
 
     public static func gestureBankMatches(for query: String) -> [GestureBank] {
         let terms = words(query)
@@ -152,9 +157,32 @@ public struct SoundLibrary: Sendable {
             "motion", "gesture", "ui", "typing", "type", "keys", "key", "trace", "tracing", "signal", "digital",
             "interface", "friction",
         ]
-        let asks = !terms.isDisjoint(with: gestureTerms)
-        let listsMotion = items.contains { $0.id.hasPrefix("motion-") }
-        return asks || listsMotion ? gestureHintText : nil
+        var hints: [String] = []
+        if !terms.isDisjoint(with: [
+            "thud", "hit", "impact", "tap", "knock", "landing", "switch", "latch", "contact",
+        ]) {
+            hints.append(contactHint)
+        }
+        if !terms.isDisjoint(with: [
+            "instrument", "music", "score", "piano", "upright", "cello", "arco", "marimba",
+            "string",
+        ]) {
+            hints.append(instrumentHint)
+        }
+        if !terms.isDisjoint(with: ["drag", "slide", "sliding", "friction", "scrape"]) {
+            hints.append(
+                "For continuous dry friction of a specific length, compare the synthesized sound_synth preset drag with foley-glide."
+            )
+        }
+        if !terms.isDisjoint(with: ["distance", "distant", "far", "near"]) {
+            hints.append(
+                "For perspective use space \"distance\" with reverb from 0 (close) to 1 (far). The direct sound stays on its frame."
+            )
+        }
+        if !terms.isDisjoint(with: gestureTerms) || items.contains(where: { $0.id.hasPrefix("motion-") }) {
+            hints.append(bankHint)
+        }
+        return hints.isEmpty ? nil : hints.joined(separator: "\n")
     }
 
     let session: URLSession

@@ -33,6 +33,72 @@ extension SoundSynth {
         }
     }
 
+    /// The motor cuts before the air stops. Pressure fluctuations follow the blades,
+    /// while the grille and the bearing keep their own resonances through the coast.
+    static func renderRotor(into c: inout RenderContext) {
+        var load = Drift(0.43, &c.rng), eddy = Drift(0.066, &c.rng)
+        var intake = SVF(), grille = SVF(), shell = SVF(), floor = SVF()
+        let speedRatio = min(4, max(0.25, c.k))
+        let size = sqrt(speedRatio)
+        floor.cutoff(50, sr: c.sr, q: 0.72)
+        shell.cutoff(196 * size, sr: c.sr, q: 2.4)
+        grille.cutoff(1190 * size, sr: c.sr, q: 1.05)
+        let motor = ContactBank.rotor ?? []
+        var position = Double(motor.count) * c.rng.unit()
+        var phase = c.rng.unit() * 2 * .pi
+        let shaft = 20.35 * speedRatio
+        for i in 0..<c.n {
+            let t = c.t(i), coast = max(0, (c.u(i) - 0.75) * 4)
+            let drive = load.value(t, &c.rng)
+            let speed = (0.996 + 0.008 * drive) / (1 + 1.85 * coast)
+            let energy = (1 - ease(coast)) * speed
+            phase += 2 * .pi * shaft * speed / c.sr
+            let buffeting = 0.83 + 0.13 * sin(phase) + 0.08 * cos(3 * phase) + 0.16 * eddy.value(t, &c.rng)
+            intake.cutoff((108 + 240 * speed) * size, sr: c.sr, q: 0.78)
+            let air = floor.high(intake.low(c.rng.noise())) + 0.066 * speed * grille.band(c.rng.noise())
+            let power = 1 - ease(coast * 8)
+            let bearing = shell.band(c.rng.noise()) * 0.14 * power
+            var blades = 0.055 * sin(3 * phase)
+            if !motor.isEmpty {
+                let j = Int(position), x = position - Double(j)
+                let next = j + 1 == motor.count ? 0 : j + 1
+                blades = 0.52 * (Double(motor[j]) * (1 - x) + Double(motor[next]) * x)
+                position += speed * speedRatio
+                if position >= Double(motor.count) { position.formTruncatingRemainder(dividingBy: Double(motor.count)) }
+            }
+            c.out[i] = Float((air * buffeting * 0.55 + bearing + blades) * energy)
+        }
+    }
+
+    /// A moving contact slips over grains of different sizes. Travel controls the rate
+    /// of collisions while the two surfaces retain a fixed pitch.
+    static func renderDrag(into c: inout RenderContext) {
+        var load = Drift(0.049, &c.rng), grain = Drift(0.011, &c.rng)
+        var body = SVF(), shell = SVF(), grit = SVF(), edge = SVF()
+        let size = sqrt(c.k)
+        body.cutoff(142 * size, sr: c.sr, q: 1.7)
+        shell.cutoff(388 * size, sr: c.sr, q: 1.1)
+        grit.cutoff(1360 * size, sr: c.sr, q: 1.2)
+        edge.cutoff(3420 * size, sr: c.sr, q: 0.82)
+        var slip = 0.0, distance = 0.0
+        let decay = exp(-1 / (0.00057 * c.sr))
+        for i in 0..<c.n {
+            let t = c.t(i), x = c.u(i)
+            let speed = ease(x / 0.26) * (1 - ease((x - 0.48) / 0.52))
+            let pressure = ease(x / 0.085) * (1 - ease((x - 0.72) / 0.28)) * (0.58 + 0.42 * load.value(t, &c.rng))
+            distance += (47 + 850 * speed) / c.sr
+            if distance > 0 {
+                distance -= 0.16 + c.rng.unit() * 1.9
+                slip += c.rng.noise() * (0.52 + 0.48 * grain.value(t, &c.rng))
+            }
+            slip *= decay
+            let contact = slip + 0.12 * c.rng.noise() * speed
+            let rub = 0.57 * body.band(contact) + 0.38 * shell.band(contact)
+            let detail = grit.band(contact) + 0.45 * edge.high(contact)
+            c.out[i] = Float(pressure * (rub + 0.23 * detail * speed))
+        }
+    }
+
     static func renderStroke(chalk: Bool, into c: inout RenderContext) {
         var pressure = Drift(chalk ? 0.075 : 0.24, &c.rng)
         var board = SVF(), grain = SVF(), squeak = SVF(), dust = SVF(), surface = SVF()

@@ -116,6 +116,34 @@ extension SoundLibrary {
 
     public static let soundProxyGroups: [SoundProxyGroup] = [
         SoundProxyGroup(
+            terms: ["elastic", "rubber", "boing", "rebound", "bounce", "bouncing"],
+            summary:
+                "no exact rubber squeak or cartoon spring recording in the local library",
+            proxies: [
+                SoundProxy(id: "foley-strain", note: "leather tension and small crackles during compression"),
+                SoundProxy(id: "foley-puff", note: "a cushioned impact with a second pat"),
+                SoundProxy(id: "foley-brush", note: "a brief scuff during release"),
+            ],
+            offlineHint: "Try sound_phrase bounce for a single small ball impact. Fast runs can sound mechanical."),
+        SoundProxyGroup(
+            terms: ["rotor", "fan", "propeller", "blower", "turbine"],
+            summary: "the fan recording supplies the rotor preset and has no separate import ID",
+            proxies: [
+                SoundProxy(id: "foley-room", note: "interior hum with traffic behind it"),
+                SoundProxy(id: "foley-idle", note: "a running diesel engine with a rough pulse"),
+            ],
+            offlineHint: "sound_synth preset rotor uses a desk fan recording and coasts to rest in the final quarter"),
+        SoundProxyGroup(
+            terms: ["hinge", "pivot", "joint"],
+            summary: "no isolated hinge recording in the local library",
+            proxies: [
+                SoundProxy(id: "foley-wind", note: "fine ratchet teeth and a final catch"),
+                SoundProxy(id: "foley-detent", note: "two mechanical clicks"),
+                SoundProxy(id: "foley-strain", note: "leather creaking under load"),
+            ],
+            offlineHint: "place a single sound_phrase latch at the stop, with sound_synth drag for the travel if needed"
+        ),
+        SoundProxyGroup(
             terms: ["chalk", "chalkboard", "blackboard", "slate", "squeak", "squeal"],
             summary: "no chalk, chalkboard or slate recording in the bundled local library",
             proxies: [
@@ -247,7 +275,7 @@ extension SoundLibrary {
                     note: "small bright glass tick with a short ring — tiny, NOT a singing bowl"),
             ],
             offlineHint:
-                "sound_phrase sustained voices (strings, felt, drone, organ, choir, brass) or sound_synth tension/horizon/braam; a real bowl/gong needs sound_generate or a new recording"
+                "try sound_synth bowl for beating overtones or sound_phrase arco for sustained bowed cellos"
         ),
         SoundProxyGroup(
             terms: ["drum", "drumhead", "skin", "rim", "rimshot", "tom", "kit"],
@@ -268,7 +296,7 @@ extension SoundLibrary {
                     note: "soft cushioned landing — soft low thud, NOT a drum"),
             ],
             offlineHint:
-                "rhythmic hits are available offline through sound_phrase (kick, snare, wood, log, shaker, thud, snap, marimba; 1–2 round-robins); real drumhead/skin needs sound_generate or a new recording"
+                "sound_phrase kick plays a recorded orchestral bass drum. Vary the level and leave space for its decay. For repeated wood contacts, try knock at pitch 0."
         ),
         SoundProxyGroup(
             terms: ["viscous", "gooey", "slimy", "thick"],
@@ -361,7 +389,11 @@ extension SoundLibrary {
 
     /// Gap-query helper: returns the curated proxy groups whose terms appear in the query.
     public static func proxyGroups(for query: String) -> [SoundProxyGroup] {
-        let terms = words(query)
+        var terms = words(query)
+        // A named material gives the squeak its meaning. Keep the generic chalk fallback for bare searches.
+        if !terms.isDisjoint(with: ["rubber", "elastic", "boing", "rebound", "hinge", "pivot", "joint"]) {
+            terms.subtract(["squeak", "squeal"])
+        }
         guard !terms.isEmpty else { return [] }
         return soundProxyGroups.enumerated().compactMap { index, group -> (Int, Int, SoundProxyGroup)? in
             let groupTerms = Set(group.terms.flatMap { words($0) })

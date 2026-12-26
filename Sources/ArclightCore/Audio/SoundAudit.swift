@@ -155,6 +155,56 @@ public enum SoundAudit {
             "'\(row.id)' near \(Format.number(row.peakAt))s sits \(Format.number(gap.rounded(places: 1))) dB below the voice. If it carries the action, check that it survives speech. Compare timing or timbre before raising gain."
     }
 
+    /// Offer one audible comparison for the selected passage. A written onset, clip count
+    /// or pitch setting is evidence for where to listen, never a verdict on the recording.
+    static func timbreComparison(_ stems: [SceneMix.Stem], from: Double?, to: Double?) -> String? {
+        let start = from ?? 0, end = to ?? .infinity
+        var accents: [Double] = []
+        for stem in stems where !stem.isReference && stem.stemGain > 0 && stem.clip.gain > 0 {
+            let clip = stem.clip, ref = stem.ref
+            let lo = max(start, clip.audibleStart), hi = min(end, clip.audibleEnd)
+            guard lo < hi else { continue }
+            if let part = ref.phrase, let voice = part.voice,
+                voice == "bounce" || (ref.role == "music" && ["marimba", "bell", "bubble"].contains(voice)),
+                ref.loop != true, ref.reverse != true, (ref.rate ?? 1) == 1
+            {
+                let unit = part.bpm.map { 60 / $0 } ?? 1
+                let attacks = Set(
+                    part.notes.prefix(SoundPhrase.maximumNotes).compactMap { note -> Double? in
+                        guard let beat = note.first else { return nil }
+                        let t = clip.offset + beat * unit - clip.trim
+                        return t >= lo && t < hi ? t : nil
+                    })
+                if clustered(attacks.sorted()) {
+                    if voice == "bounce" {
+                        return
+                            "'\(stem.id)' repeats a small ball impact in quick succession. Listen for a mechanical rattle. Try keeping only the first bounce and the last settle."
+                    }
+                    return
+                        "'\(stem.id)' has a run of \(voice) attacks. Compare a sparser line on upright or a held arco response. Keep the mallets if their pulse carries the scene."
+                }
+            }
+            guard ref.role == nil || ref.role == "sfx" else { continue }
+            if let pitch = ref.pitch, abs(pitch) >= 4, clip.audibleEnd - clip.audibleStart < 2 {
+                return
+                    "'\(stem.id)' shifts \(Format.number(pitch)) semitones. If the object should keep its identity, compare at pitch 0. "
+                    + SoundLibrary.contactHint
+            }
+            if ref.phrase == nil, clip.audibleStart >= start, clip.audibleEnd - clip.audibleStart < 0.5 {
+                accents.append(clip.audibleStart)
+            }
+        }
+        if clustered(accents.sorted()) {
+            return "Several short effects land close together. Listen once with only the decisive contacts. "
+                + SoundLibrary.contactHint
+        }
+        return nil
+    }
+
+    private static func clustered(_ times: [Double]) -> Bool {
+        times.indices.dropFirst(5).contains { times[$0] - times[$0 - 5] <= 3 }
+    }
+
     public static func cueNotes(_ scene: Scene, report: MixReport) -> [String] {
         let listening = [report.listeningNote].compactMap { $0 }
         guard !(scene.markers ?? []).isEmpty else { return listening }

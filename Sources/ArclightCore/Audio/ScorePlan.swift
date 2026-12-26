@@ -392,6 +392,9 @@ public struct ScorePlan: Sendable {
             guard play != .roll else {
                 throw ModelError.invalid("play: roll needs clock.shape \"roll\" (part '\(id)').")
             }
+            if ContactVoice(rawValue: voice) != nil {
+                throw ModelError.invalid("Use \(voice) for contacts with a roll clock and a pitch of zero.")
+            }
             guard play == .harmony || play == .answer else {
                 throw ModelError.invalid("Part '\(id)' has an unsupported play mode.")
             }
@@ -490,7 +493,7 @@ public struct ScorePlan: Sendable {
         if let pattern, !(1...64).contains(pattern.count) {
             throw ModelError.invalid("Part '\(id)' pattern needs 1…64 semitone offsets.")
         }
-        guard pitch != nil || pitches != nil || pattern != nil else {
+        guard pitch != nil || pitches != nil || pattern != nil || ContactVoice(rawValue: voice) != nil else {
             throw ModelError.invalid("Roll part '\(id)' needs pitch, pitches or pattern.")
         }
         let gate = try optionalNumber(object["gate"], "part.\(id).gate")
@@ -546,7 +549,7 @@ public struct ScorePlan: Sendable {
             let chords = try harmony.chords.map { try VoiceLeading.parseChord($0, in: key) }
             // Harmony parts first so answer parts can reference any of them.
             for part in parts where part.play == .harmony {
-                let range = try resolvedRange(part, fallback: SoundPhrase.SynthVoice(rawValue: part.voice)?.pitchRange)
+                let range = try resolvedRange(part, fallback: pitchRange(for: part.voice))
                 let voicings = try VoiceLeading.voiceLead(
                     key: key, chords: harmony.chords, beats: harmony.beats, voices: part.voices, range: range,
                     voicing: VoiceLeading.Voicing(rawValue: harmony.voicing) ?? .open,
@@ -641,7 +644,7 @@ public struct ScorePlan: Sendable {
                 guard !sourceLane.isEmpty else {
                     throw ModelError.invalid("Answer source '\(source)' has no notes.")
                 }
-                let fallbackRange = SoundPhrase.SynthVoice(rawValue: part.voice)?.pitchRange ?? 48.0...84.0
+                let fallbackRange = pitchRange(for: part.voice) ?? 48.0...84.0
                 let range = try resolvedRange(part, fallback: fallbackRange)
                 let low = Int(ceil(range.lowerBound)), high = Int(floor(range.upperBound))
                 let totalBeats = map.beats
@@ -742,6 +745,8 @@ public struct ScorePlan: Sendable {
         } else if let roll = clock.roll {
             for part in parts where part.play == .roll {
                 let times = roll.times.map { $0 - clock.from }
+                let basePitch = part.pitch ?? (ContactVoice(rawValue: part.voice) == nil ? 60 : 0)
+                let playable = pitchRange(for: part.voice)
                 var rows: [[Double]] = []
                 var lane: [VoiceLeading.LaneNote] = []
                 var partWarnings: [String] = []
@@ -750,13 +755,13 @@ public struct ScorePlan: Sendable {
                     if let pitches = part.pitches {
                         pitch = pitches[index % pitches.count]
                     } else if let pattern = part.pattern {
-                        pitch = (part.pitch ?? 60) + pattern[index % pattern.count]
+                        pitch = basePitch + pattern[index % pattern.count]
                     } else {
-                        pitch = part.pitch ?? 60
+                        pitch = basePitch
                     }
-                    if let sv = SoundPhrase.SynthVoice(rawValue: part.voice), !sv.pitchRange.contains(pitch) {
+                    if let playable, !playable.contains(pitch) {
                         throw ModelError.invalid(
-                            "Roll part '\(part.id)' event \(index + 1) pitch \(Format.number(pitch)) is outside \(part.voice) range \(Int(sv.pitchRange.lowerBound))…\(Int(sv.pitchRange.upperBound))."
+                            "Roll part '\(part.id)' event \(index + 1) pitch \(Format.number(pitch)) is outside \(part.voice) range \(Int(playable.lowerBound))…\(Int(playable.upperBound))."
                         )
                     }
                     let gate: Double
@@ -785,7 +790,7 @@ public struct ScorePlan: Sendable {
                         "Roll part '\(part.id)' expands to \(rows.count) notes, over the \(SoundPhrase.maximumNotes)-note part limit."
                     )
                 }
-                let range = part.range ?? (SoundPhrase.SynthVoice(rawValue: part.voice)?.pitchRange ?? 0.0...127.0)
+                let range = part.range ?? playable ?? 0.0...127.0
                 let phrase = SoundPhrase(
                     voice: part.voice, notes: rows, translate: part.translate,
                     seed: seed + 31 * (compiled.count + 1))
@@ -811,8 +816,18 @@ public struct ScorePlan: Sendable {
             id: id, seed: seed, hash: hash, clock: clock, harmony: harmony, parts: compiled, warnings: warnings)
     }
 
+    private static func pitchRange(for voice: String) -> ClosedRange<Double>? {
+        if ContactVoice(rawValue: voice) != nil { return -1...1 }
+        return SoundPhrase.SynthVoice(rawValue: voice)?.pitchRange ?? PlayedInstrument(rawValue: voice)?.pitchRange
+    }
+
     private static func resolvedRange(_ part: Part, fallback: ClosedRange<Double>?) throws -> ClosedRange<Double> {
         if let range = part.range {
+            if let instrument = PlayedInstrument(rawValue: part.voice),
+                !instrument.pitchRange.contains(range.lowerBound) || !instrument.pitchRange.contains(range.upperBound)
+            {
+                throw ModelError.invalid("Part '\(part.id)' exceeds the playable range of \(part.voice).")
+            }
             guard range.upperBound - range.lowerBound >= 1 else {
                 throw ModelError.invalid("Part '\(part.id)' range must span at least one semitone.")
             }

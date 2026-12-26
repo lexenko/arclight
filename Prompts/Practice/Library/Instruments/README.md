@@ -7,3 +7,16 @@ These are isolated performances. No themes, grooves, arrangements or audio from 
 The catalog uses sounding MIDI pitches with middle C at 60. File name octaves vary by session. Zero denotes a percussion source with relative semitone control. Contact is the onset in seconds inside the edited recording. Multiple performances at a shared rounded pitch alternate on repetition.
 
 The designed voices list their source take IDs under `derived`. Keys layers slightly detuned, delayed piano takes with soft saturation. Bloom crosses filtered forward and reversed piano tails. Pulse softens and saturates the lows of the plucked bass. Bubble bends a marimba attack down into its note. Thud shortens the orchestral drum with a falling attack and fast decay. Snap combines a sped-up snare and a delayed wood hit.
+
+## Stereo performances
+
+The [performance catalog](Performances/catalog.json) adds two `sound_phrase` voices from the same pinned [VSCO 2 CE collection](https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e). Existing voices retain their recordings. Each new take plays once. Give the next bow its own onset when you need a longer line.
+
+| Voice | Sounding MIDI | What to listen for |
+| --- | --- | --- |
+| `upright` | 35–87 | A single hammer attack, then a natural stereo decay. Leave space for the strings to ring. |
+| `arco` | 34–55 | A cello section. Try 36–45 for an exposed line. Higher notes work best as a quiet inner part. Shape the entrance with an attack or dynamics curve. |
+
+Use `[time, MIDI, peak dBFS, gate, pan, attack]` with the last three fields optional. A shorter gate brings the release forward. Peak level also controls touch. Set `effort` from 0 to 1 to choose pressure independently of level. `legato` or `glideMs` can connect nearby bowed notes. Keep overlaps short enough to hear the change of note.
+
+The 36 lossless stereo FLACs are 48 kHz, 16 bit. The catalog records the original relative path, trim offset in seconds, sounding root, tuning adjustment in semitones and layer. Preparation removes handling rumble below 0.47 times the root frequency, capped at 130 Hz, rolls off above 16 kHz, narrows excessive side energy, matches peaks and fades the edges. The cello takes also have gentle level smoothing and less high-frequency energy in the firm layer. The 17 paired roots provide two recorded dynamics. The two `softOnly` roots use the gentler take throughout their range and open its tone with pressure.
