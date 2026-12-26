@@ -97,4 +97,34 @@ import Testing
             #expect(browser.displayName == "on device")
         }
     }
+
+    @Test func acpRanksTheActiveProviderAndRetainsUnlabelledOptions() {
+        let rows: [HermesModelOption] = [
+            .init(id: "vendor:first", name: "First", provider: "Alpha"),
+            .init(id: "fallback", name: "Manual"),
+            .init(id: "second", name: "Beta · Model Lite", provider: "Beta"),
+            .init(id: "third", name: "Beta · Model Pro", provider: "Beta"),
+        ]
+        let search = ChatCatalogSearch(rows, text: "  MoDeL  ", provider: "Beta", acpSelection: "second")
+        #expect(search.providers == ["Beta", "Alpha", "Other"])
+        #expect(search.matches.map(\.id) == ["second", "third"])
+        let other = ChatCatalogSearch(rows, text: "", provider: "Other", acpSelection: "fallback")
+        #expect(other.providers == ["Alpha", "Other", "Beta"])
+        #expect(other.matches.map(\.id) == ["fallback"])
+    }
+
+    @Test func gatewayKeepsProviderOrderAndTheCaseOfCustomIDs() {
+        let rows: [GatewayModelOption] = [
+            .init(id: "a", name: "First", provider: "Alpha"),
+            .init(id: "fallback", name: "Manual"),
+            .init(id: "org/Mini", name: "Second", provider: "Beta"),
+            .init(id: "third", name: "Third", provider: "Alpha"),
+        ]
+        let search = ChatCatalogSearch(rows, text: "  Org/Mini\n", provider: nil)
+        #expect(search.query == "Org/Mini")
+        #expect(search.providers == ["Alpha", "Beta"])
+        #expect(search.matches.map(\.id) == ["org/Mini"])
+        #expect(ChatCatalogSearch(rows, text: "alpha", provider: nil).matches.map(\.id) == ["a", "third"])
+        #expect(ChatCatalogSearch(rows, text: "manual", provider: nil).matches.map(\.id) == ["fallback"])
+    }
 }
