@@ -43,15 +43,16 @@ to make the edit. You can change every keyframe and sound cue afterwards.
 
 ## Make your first video
 
-Describe your film in a new chat. **Make it for me** lets Arclight take creative decisions through the first playable edit. Choose **Step by step** to review choices along the way. Ask for an export if you want a movie file. The agent can plan, animate, check the result and revise it while you keep the individual layers and sound cues. [See permissions and model requirements](docs/agents.md#let-the-agent-direct-a-first-cut).
+Open **Chat** (⌥⌘A) and describe your film. **Make it for me** lets Arclight make creative decisions through the first playable edit. To review choices along the way, open the sliders beside Send and choose **Step by step**. Ask for an export if you want a movie file. The agent can plan, animate, check the result and revise it while you keep the individual layers and sound cues. [See permissions and model requirements](docs/agents.md#let-the-agent-direct-a-first-cut).
 
 Making a series? Pause on a representative frame and choose **Chat → … → Visual style → Save as style…**.
 Select it under **Series style** in the next project's creation window. Each episode gets its own copy of the look.
 
 ## Edit the sound
 
-Open **Sound** (⌘3). Scroll through the tracks or use the track count to jump to **Score** or **Foley**.
-Click a note or hit count to edit individual events. To change a title and its sound together, open
+Open **Sound** (⌘3). Click a note or hit count in **Clips** to edit individual events. If the scene is silent, choose an effect from **Library** or import a recording.
+Use **Show tracks** to see the whole arrangement or the track count to jump to **Score** or **Foley**.
+To change a title and its sound together, open
 **Direct a Moment → Choose layers & sounds**. [See the editing steps](docs/sound-design.md#find-and-edit-a-sound).
 
 ## Start with your own footage

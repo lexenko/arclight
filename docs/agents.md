@@ -1,6 +1,12 @@
 # Chat in the editor
 
-Enable chat in **Settings → Appearance** and open **AI Chat** at the bottom of the left sidebar with **⌥⌘A**.
+Open **Chat** in the top bar or press **⌥⌘A**. Enable built-in chat under **Settings → Chat & AI** if needed.
+Click a suggestion to start a draft. Use **+** to attach files or the current frame and to choose image or 3D models.
+The sliders beside Send open **Chat options**.
+
+Chat follows new replies while you’re at the bottom. Scroll up to read earlier messages without losing your place.
+Scroll back to the bottom or click the down arrow (**⌘↓**) to follow replies again.
+
 Select a passage in a reply, type a comment and click **Add**. Select more passages or use the speech
 bubble on a selected layer. Click an attachment to edit it or use × to remove it. Send once to share all
 the remaining excerpts and comments as text with the selected model.
@@ -9,7 +15,7 @@ Ask the assistant to remember a project preference or enter it in **Project note
 the project and are shared with each chat provider. Keep secrets out of them. The
 [beta review plan](beta-review.md) covers provider switches, continuity and feedback.
 
-Click **MCP** in the chat header to check the local project tools and see the last reply status.
+Click the project tools icon in the Chat header to check the local project tools and see the last reply status.
 A local check does not contact the model. The neighboring usage control separates context occupancy
 from cumulative processing, including repeated cached input. For Codex, Arclight reads usage and tool
 counts from the matching local session when available. It does not send that log to the provider.
@@ -46,16 +52,15 @@ Later checkpoints cover **looks**, a **storyboard** and the **motion feel**. Eac
 The agent explores decisions that are still open and keeps approved elements consistent. For example, with a
 palette already chosen, you might compare different compositions. Use **View large** to compare the options
 and comment on individual storyboard frames. Drafts stay out of the scene list and exports and remain available
-for comparison. Select checkpoints in **Settings → Chat & AI**, or say “just build it” for one request.
+for comparison. Select checkpoints in **Settings → Chat & AI → New chats**, or say “just build it” for one request.
 Outside agents get the same steps from `guide("direction")`.
 
 ### Let the agent direct a first cut
 
-New chats default to **Make it for me** unless you selected creative approvals in **Settings → Chat & AI**.
-**Step by step** uses those approvals, or all four stages when none are selected. Switch modes in the chat’s
-**…** menu. A conversation that already has messages keeps its existing workflow. The agent
+New chats default to **Make it for me** unless you selected creative approvals in **Settings → Chat & AI → New chats**.
+**Step by step** uses those approvals, or all four stages when none are selected. Switch modes with the sliders beside Send. A conversation that already has messages keeps its existing workflow. The agent
 can still ask for essential missing information. In a new Codex chat, you can allow imports of images
-generated in that chat for the first reply. **Audio review** starts off. Select **First reply only**
+generated in that chat for the first reply. **Audio review** starts off. In **Chat options**, select **First reply only**
 to allow up to ten excerpts from one scene during the first reply.
 
 For longer Codex sessions, choose **Allow for this chat** under **Audio review**, or
@@ -73,7 +78,7 @@ Ask explicitly for an export if you want a movie file.
 Chat keeps both versions of a revised movie in the default exports folder. The clock on Export warns
 when the latest recognised scene or project movie predates edits. Custom file names are outside this check.
 
-For an optional second opinion, enable **Director’s Eye** in the Codex section of **Settings → Chat & AI**.
+For an optional second opinion, choose **Codex CLI** and enable **Director’s Eye** under **Settings → Chat & AI → Automatic reviews**.
 In **Make it for me**, it reviews the last changed playable scene using frames, the brief and audio measurements.
 It can start up to two repairs in the first four minutes of review. A repair already underway can run longer.
 The next inspection includes a timestamped sequence around the highest-priority finding.
@@ -106,10 +111,13 @@ Arclight saves the style locally. It copies the theme and selected references in
 
 This option is off by default. To use your own Claude Code installation, turn
 the option on with `defaults write com.xndrpr.arclight experimental.cliChat -bool true` (or
-`ARCLIGHT_EXPERIMENTAL_CLI_CHAT=1`), then choose it in **Settings ▸ Chat & AI ▸ Experimental**. It uses that install's
+`ARCLIGHT_EXPERIMENTAL_CLI_CHAT=1`), then choose **Claude CLI** under **Settings → Chat & AI → Provider → CLI apps**. It uses that install's
 login, is unsupported, and is meant for your own use only.
 
 ## Connect an AI agent
+
+In **Chat → Activity**, choose **Connect an agent**. You can also open **Settings → External agents**.
+Choose your app, copy its command or configuration, then copy the project path to give to your agent.
 
 The app bundle contains the `arclight` command line, which also runs the MCP server over stdio. Register
 `/Applications/Arclight.app/Contents/MacOS/arclight mcp` under the name `arclight`.

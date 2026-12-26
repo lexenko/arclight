@@ -3,13 +3,17 @@
 ## Find and edit a sound
 
 Open **Sound** (⌘3). **Score** contains music, **Foley** contains effects, **Ambience** is the background
-and **Voice** carries speech. A group waveform summarizes its mix. Scroll down to see the individual
-tracks. Use the **tracks** menu above the names to jump to a group, enlarge the timeline or show empty groups.
+and **Voice** carries speech. If the scene is silent, **Library** opens first. Click **+** beside a sound
+to add it at the playhead or choose **Import** for a recording.
 
-- **Hear one part.** Search **Clips** or click a track name. The headphones let you listen to that part alone.
+In a large arrangement, each group starts as a waveform. Click a group to open it or **Show tracks**
+to expand the whole arrangement. Use the track count above the names to jump to a group, enlarge the
+timeline, show automation or show empty groups. The **Clips** list works even with the groups folded.
+
+- **Hear one part.** Select a name in **Clips** without moving the playhead. Click its icon to solo it, then click again to hear the mix.
   **Go to first cue** skips the silence before a scheduled entrance.
 - **Move a whole clip.** Drag its middle to move it or an edge to trim it. Set gain, pan and fades in **Clip**.
-- **Edit a note or hit.** Click the count beside a track name or **Edit** in the inspector. Drag an event
+- **Edit a note or hit.** Click the count in **Clips** or on a track, or choose **Edit** in the inspector. Drag an event
   to change its time or pitch. Drag an edge to adjust length. For exact changes, type the time, length,
   pitch or level on the left. Use **Duplicate**, **Delete** or Option-click an empty spot to add an event.
   The instrument menu in **Clip** changes the sound of the part while keeping its notes. **Tracks** returns
@@ -39,15 +43,15 @@ For new sounds, a rewritten score or a review of the actual picture and audio, u
 
 In **Sound**, use **S** to listen to a group alone. **M** mutes that group in playback and export.
 
-1. Click **Save A** before changing the mix. Move a row’s fader or drag a clip’s gain and fade handles.
-2. Choose a **Shared room** to put several sounds in one space. Select a clip and lower its **Send** to bring it closer. For scenes longer than three minutes, streaming playback omits the room return and approximates loop transitions. Check the export.
-3. For a continuous bed, choose **Repeat in scene → To end** or **For time**. Adjust **Loop crossfade** to smooth the seam. Use zero for a precisely cut beat. **Preview loop** only repeats the listening range.
-4. Shift-drag over a moment and choose **Direct with AI**. The action prepares a chat draft with the scene, timing and clip context. Add what the viewer should notice, then send it.
-5. Switch between A and the current edit with **⇧⌘B**. Check the loudness matching status before deciding which version works. **Exit** ends the comparison and keeps the current edit. A/B follows your selection, then the enabled playback loop if you clear the selection. Above three minutes it previews up to 30 seconds with room decay. The export applies the full scene’s loudness target. This short preview skips that normalization.
+1. Open **Mix → … → Save mix for A/B** before changing the mix. Move a row’s fader or drag a clip’s gain and fade handles.
+2. Choose a **Shared room** to put several sounds in one space. Select a clip, open **Tone & space** and lower its **Send** to bring it closer. For scenes longer than three minutes, streaming playback omits the room return and approximates loop transitions. Check the export.
+3. For a continuous bed, open **Timing & repeat** and choose **Repeat in scene → To end** or **For time**. Adjust **Loop crossfade** to smooth the seam. Use zero for a precisely cut beat. **Preview loop** only repeats the listening range.
+4. Shift-drag over a moment. From **…** at the right end of the playback controls, open **Sound requests** and pick an action. Click the draft in Chat to edit it or inspect **Timeline details**. Add what the viewer should notice, then send it.
+5. Switch between A and the current edit with **⇧⌘B**. Check the loudness matching status before deciding which version works. Open the comparison options and choose **End comparison** to keep the current edit. A/B follows your selection, then the enabled playback loop if you clear the selection. Above three minutes it previews up to 30 seconds with room decay. The export applies the full scene’s loudness target. This short preview skips that normalization.
 
-If a cue feels wrong for a shot, choose **Direct with AI → Match sound to picture**. It prepares a chat draft and saves the current mix as A when Sound Studio is open and A is empty. Existing snapshots stay intact. Choosing Whole scene for Match or Re-balance overrides a selection. With no selection, the request covers up to six seconds around the playhead unless you choose the whole scene. Listen to A and B after the edit. Keep Voice is on by default.
+If a cue feels wrong for a shot, choose **Sound requests → Match sound to picture**. It prepares a chat draft and saves the current mix as A when Sound Studio is open and A is empty. Existing snapshots stay intact. Choosing Whole scene for Match or Re-balance overrides a selection. With no selection, the request covers up to six seconds around the playhead unless you choose the whole scene. Listen to A and B after the edit. **Ask to preserve voice** is on by default.
 
-If you like the music and want to change how movement feels, shift-drag a range and choose **Direct with AI → Shape movement sound**. The draft asks for Foley edits only and saves A if empty. With no range selected, Sound Studio selects up to six seconds around the chosen moment. You can also type a request in chat. It includes the selected range and which comparison side you selected. The saved A audio stays in the editor.
+If you like the music and want to change how movement feels, shift-drag a range and choose **Sound requests → Shape movement sound**. The draft asks for Foley edits only and saves A if empty. With no range selected, Sound Studio selects up to six seconds around the chosen moment. You can also type a request in chat. It includes the selected range and which comparison side you selected. The saved A audio stays in the editor.
 
 Try a note like “Let the footsteps stop before the door opens. Keep hearing the space beyond it.
 Bring the same rhythm back in the score when we see who’s there.”
@@ -70,9 +74,9 @@ For different surfaces, search for `soft`, `creamy`, `wet`, `squeeze`, `cap` or 
 
 ## Direct the sound from the timeline
 
-Right-click the waveform at the problem and choose **Add note…**. For a selected clip use the speech bubble in its inspector or **Add note** above the composer. Each note captures a scene, clip, file and time range. A point inside the clip identifies the exact moment. Add several notes to one message. The comment attaches text only.
+Right-click the waveform at the problem and choose **Add note…**. For a selected clip, choose **… → Add note to Chat** in its inspector or **Add note** above the composer. Each note captures a scene, clip, file and time range. A point inside the clip identifies the exact moment. Add several notes to one message. The comment attaches text only.
 
-For a lighter arrangement, set **Play from** on individual supporting sounds. **Sparse** keeps the essential sounds. **Balanced** adds supporting lines. **Full** includes optional flourishes. Use the sliders menu beside **Sounds** to switch the whole scene. Changes are local and undoable. Untagged sounds, the reference track and voice clips remain in every arrangement. Manual mute still applies. The switch appears once there are optional parts. Older builds ignore the arrangement and can drop these settings when saving.
+For a lighter arrangement, open **Source & advanced** and set **Play from intensity** on individual supporting sounds. **Sparse** keeps the essential sounds. **Balanced** adds supporting lines. **Full** includes optional flourishes. Use the sliders menu beside **Sounds** to switch the whole scene. Changes are local and undoable. Untagged sounds, the reference track and voice clips remain in every arrangement. Manual mute still applies. The switch appears once there are optional parts. Older builds ignore the arrangement and can drop these settings when saving.
 
 ## Play a gesture
 

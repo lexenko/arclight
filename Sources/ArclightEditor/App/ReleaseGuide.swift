@@ -17,19 +17,19 @@ struct ReleaseGuide: View {
         ),
         (
             "bubble.left.and.bubble.right", "Chat", "Working with AI is optional",
-            "Open AI Chat with ⌥⌘A. Select words in a reply, type a comment and click Add. Collect several before sending. For other apps, connect MCP under External agents."
+            "Open Chat with ⌥⌘A. Click a suggestion to start a draft. The sliders beside Send open Chat options. To connect another app, choose Activity → Connect an agent."
         ),
         (
             "paintpalette", "Style", "Give your project a look",
-            "Open Set style in the toolbar. Describe the mood in a sentence or attach a reference. With chat enabled, Ask AI can propose a style for all scenes."
+            "In Motion, click the empty canvas to deselect layers. In the inspector, choose Direction → Visual style. Describe the mood or attach a reference."
         ),
         (
             "doc.text", "Script", "Bring in a script",
-            "If you use narration, enable Script under Settings → Appearance and choose Script in the toolbar. Paste your narration or import a text or subtitle file. Saving it once makes it available to every chat in the project."
+            "Enable Script in Settings → Appearance. Open the … menu in the top bar and choose Project script. Paste narration or import subtitles. Saved scripts are available to every chat in the project."
         ),
         (
             "play.rectangle", "Edit", "Make your first cut",
-            "Select a layer to change its properties in the inspector. Press Space to play and use the arrow keys to step through frames."
+            "Select a layer to edit it. Press Space to play or use the arrow keys to step through frames. In Sound, click a note or hit count to edit individual events."
         ),
     ]
 

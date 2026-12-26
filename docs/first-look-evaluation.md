@@ -69,7 +69,7 @@ A strong look can still turn into interchangeable illustrations. Keep the select
 
 ## Independent art review in Codex
 
-Enable **Settings → Chat & AI → Codex CLI → Independent art review** to try the extra pass. It is off by default because it uses additional account quota. The reviewer runs a fresh, ephemeral Codex CLI session with the default OpenAI login and without custom CLI configuration. It has no editor connection. Use this only when that destination is appropriate for the images and brief.
+Enable **Settings → Chat & AI → Automatic reviews → Independent art review** with Codex CLI selected to try the extra pass. It is off by default because it uses additional account quota. The reviewer runs a fresh, ephemeral Codex CLI session with the default OpenAI login and without custom CLI configuration. It has no editor connection. Use this only when that destination is appropriate for the images and brief.
 
 - The first reader sees the ordered frames grouped by option, without the brief, titles or rationale. It returns a short description of what it understood for each option. Missing or blank readings invalidate this step. There is no mandatory artist turn between reading and inspection.
 - A second, independent session receives the same rendered images, the brief and those readings. It checks every frame for anatomy, drawing and colour, plus palette for Looks. It reconciles the readings with the brief and reports concrete blockers together. Incomplete inspections withhold the card. A clean inspection delivers the original card immediately.
