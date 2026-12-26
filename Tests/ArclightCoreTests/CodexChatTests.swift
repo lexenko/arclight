@@ -8,13 +8,6 @@ import os
 @testable import ArclightMCP
 
 @Suite(.serialized) struct CodexChatTests {
-    private final class Collector: @unchecked Sendable {
-        private let lock = NSLock()
-        private var list: [ChatEvent] = []
-        func add(_ e: ChatEvent) { lock.withLock { list.append(e) } }
-        var events: [ChatEvent] { lock.withLock { list } }
-    }
-
     @Test func modelCatalogReadsConfigAndCacheAndFallsBackCleanly() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("codex-home-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -263,7 +256,7 @@ import os
             serverCommand: "/Applications/Arclight.app/Contents/MacOS/arclight", session: nil,
             catalog: .init())
 
-        let c1 = Collector()
+        let c1 = ChatEventRecorder()
         try await backend.send("First prompt", attachments: [], context: "<editor>s1</editor>") { event in
             if case .text = event { #expect(backend.runningAuthorSession == "th-mock-1") }
             c1.add(event)
@@ -280,7 +273,7 @@ import os
                         tokens: ChatTokens(input: 40, output: 12, cacheRead: 10),
                         contextWindow: 1_050_000))))
 
-        let c2 = Collector()
+        let c2 = ChatEventRecorder()
         try await backend.send("Second prompt", attachments: [], context: nil) { c2.add($0) }
         #expect(c2.events.contains(.text("Mock reply")))
 
@@ -384,9 +377,9 @@ import os
             executable: mock, model: "gpt-5.4", effort: .medium, projectPath: dir.path,
             serverCommand: "/Applications/Arclight.app/Contents/MacOS/arclight", session: nil)
 
-        let c1 = Collector()
+        let c1 = ChatEventRecorder()
         try await backend.send("Turn 1", attachments: [], context: nil) { c1.add($0) }
-        let c2 = Collector()
+        let c2 = ChatEventRecorder()
         try await backend.send("Turn 2", attachments: [], context: nil) { c2.add($0) }
 
         func extract(_ events: [ChatEvent]) -> (startID: String?, endID: String?, choiceID: String?) {
@@ -682,7 +675,7 @@ import os
             executable: mock, model: "gpt-6.3-astra", effort: .medium, projectPath: dir.path,
             serverCommand: "/Applications/Arclight.app/Contents/MacOS/arclight", session: nil, catalog: catalog)
 
-        let c1 = Collector()
+        let c1 = ChatEventRecorder()
         try await backend.send("One", attachments: [], context: nil) { c1.add($0) }
         #expect(
             c1.events.contains(
@@ -692,7 +685,7 @@ import os
                         tokens: ChatTokens(input: 800, output: 50, cacheRead: 200),
                         contextWindow: 272_000))))
 
-        let c2 = Collector()
+        let c2 = ChatEventRecorder()
         try await backend.send("Two", attachments: [], context: nil) { c2.add($0) }
         #expect(
             c2.events.contains(

@@ -64,19 +64,6 @@ private final class OpenAIStreamMock: URLProtocol, @unchecked Sendable {
     }
 }
 
-private final class OpenAIEventSink: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stored: [ChatEvent] = []
-
-    func add(_ event: ChatEvent) {
-        lock.withLock { stored.append(event) }
-    }
-
-    var events: [ChatEvent] {
-        lock.withLock { stored }
-    }
-}
-
 private func sse(_ chunks: [String]) -> Data {
     Data(chunks.map { "data: \($0)\n\n" }.joined().utf8)
 }
@@ -223,7 +210,7 @@ private func streamSession() -> URLSession {
         ])
         let stream = OpenAIChatStream(
             endpoint: URL(string: "http://localhost:11434/v1/chat/completions")!, key: "", session: streamSession())
-        let sink = OpenAIEventSink()
+        let sink = ChatEventRecorder()
         let message = try await stream.stream(
             ["model": "local-model", "messages": [["role": "user", "content": "hi"]]], beta: []
         ) { sink.add($0) }
@@ -476,7 +463,7 @@ extension OpenAIChatStreamTests {
         let b = APIChatBackend(
             client: client, runner: SceneRunner(), gatewayModel: e.model, effort: .medium, projectPath: "/test",
             history: [])
-        let sink = OpenAIEventSink()
+        let sink = ChatEventRecorder()
         try await b.send("Read scene a", context: nil) { sink.add($0) }
         #expect(sink.events.contains(.text("Revision seven.")))
         #expect(OpenAIStreamMock.requests.count == 2)

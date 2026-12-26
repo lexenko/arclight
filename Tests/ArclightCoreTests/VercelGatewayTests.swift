@@ -32,12 +32,6 @@ private final class GatewayMockTools: ChatToolRunner, @unchecked Sendable {
     }
 }
 
-private final class GatewayEvents: @unchecked Sendable {
-    var all: [ChatEvent] = []
-    let lock = NSLock()
-    func add(_ e: ChatEvent) { lock.withLock { all.append(e) } }
-}
-
 @Suite(.serialized) struct VercelGatewayTests {
     @Test func keychainAndEnvResolution() throws {
         let saved = KeychainStore.backend
@@ -236,7 +230,7 @@ private final class GatewayEvents: @unchecked Sendable {
             projectPath: "/p.arclight", history: [], option: opt)
         backend.retryDelays = [0, 0]
 
-        let ev = GatewayEvents()
+        let ev = ChatEventRecorder()
         try await backend.send("hello", context: nil, onEvent: { ev.add($0) })
 
         #expect(stream.bodies.count == 2)
@@ -246,7 +240,7 @@ private final class GatewayEvents: @unchecked Sendable {
         #expect(stream.bodies[1]["output_config"] == nil)
 
         let usage = try #require(
-            ev.all.compactMap { e -> ChatUsage? in
+            ev.events.compactMap { e -> ChatUsage? in
                 if case .usage(let u) = e { return u }
                 return nil
             }.first)

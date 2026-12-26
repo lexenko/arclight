@@ -4,13 +4,6 @@ import Testing
 @testable import ArclightCore
 
 extension DirectorReviewTests {
-    private final class Events: @unchecked Sendable {
-        private let lock = NSLock()
-        private var list: [ChatEvent] = []
-        func add(_ e: ChatEvent) { lock.withLock { list.append(e) } }
-        var events: [ChatEvent] { lock.withLock { list } }
-    }
-
     @Test func invalidEvidenceIsRetriedAndStaleRevisionIsRejected() async throws {
         let retryProject = try TempProject("director-retry")
         defer { retryProject.remove() }
@@ -65,7 +58,7 @@ extension DirectorReviewTests {
 
         let backend = CodexChatBackend(
             executable: mock, projectPath: retryProject.url.path, serverCommand: "/unused", session: nil)
-        let sink = Events()
+        let sink = ChatEventRecorder()
         let req = DirectorRequest(brief: "Clean quarterly revenue bar chart Q1–Q4.")
         try await backend.send("Make a chart", attachments: [], context: nil, reviewBrief: nil, directorReview: req) {
             sink.add($0)
@@ -107,7 +100,7 @@ extension DirectorReviewTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: staleMock.path)
         let staleBackend = CodexChatBackend(
             executable: staleMock, projectPath: retryProject.url.path, serverCommand: "/unused", session: nil)
-        let staleSink = Events()
+        let staleSink = ChatEventRecorder()
         try await staleBackend.send(
             "Make a chart", attachments: [], context: nil, reviewBrief: nil, directorReview: req
         ) { staleSink.add($0) }
@@ -177,7 +170,7 @@ extension DirectorReviewTests {
 
         let backend = CodexChatBackend(
             executable: mock, projectPath: temp.url.path, serverCommand: "/unused", session: nil)
-        let sink = Events()
+        let sink = ChatEventRecorder()
         let req = DirectorRequest(brief: "Create an atmospheric philosophical essay opening with music.")
         try await backend.send("Make it for me", attachments: [], context: nil, reviewBrief: nil, directorReview: req) {
             sink.add($0)

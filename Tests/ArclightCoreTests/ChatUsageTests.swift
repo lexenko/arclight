@@ -19,13 +19,6 @@ private final class NoTools: ChatToolRunner, @unchecked Sendable {
     }
 }
 
-private final class Collected: @unchecked Sendable {
-    var all: [ChatEvent] = []
-    let lock = NSLock()
-    func add(_ e: ChatEvent) { lock.withLock { all.append(e) } }
-    var usage: [ChatUsage] { all.compactMap { if case .usage(let u) = $0 { return u } else { return nil } } }
-}
-
 private func feed(_ p: inout CLIStreamParser, _ lines: [String], now: Date = Date()) -> [ChatEvent] {
     lines.flatMap { p.feed(Data($0.utf8), now: now) }
 }
@@ -211,7 +204,7 @@ private func feed(_ p: inout CLIStreamParser, _ lines: [String], now: Date = Dat
         let b = APIChatBackend(
             client: UsageStream([first, second]), runner: NoTools(), model: .opus, effort: .medium,
             projectPath: "/p.arclight", history: [])
-        let ev = Collected()
+        let ev = ChatEventRecorder()
         try await b.send("go", context: nil, onEvent: { ev.add($0) })
         let u = ev.usage
         #expect(u.count == 2)
@@ -223,7 +216,7 @@ private func feed(_ p: inout CLIStreamParser, _ lines: [String], now: Date = Dat
         #expect(u[1].model == "claude-opus-4-8")
         #expect(abs((u[1].cost ?? 0) - secondCost) < 1e-12)
         #expect(u.allSatisfy { ($0.modelTime ?? -1) >= 0 })
-        let order = ev.all.map { e -> String in
+        let order = ev.events.map { e -> String in
             switch e {
             case .usage: return "usage"
             case .toolStart: return "start"

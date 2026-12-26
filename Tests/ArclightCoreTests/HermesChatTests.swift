@@ -182,7 +182,7 @@ import Testing
         let backend = HermesChatBackend(
             transport: transport, effort: .high, projectPath: "/tmp/Demo.arclight",
             serverCommand: "/Apps/arclight", session: nil)
-        let collector = EventCollector()
+        let collector = ChatEventRecorder()
         try await backend.send("Hello", attachments: [], context: "<editor>s1</editor>") { collector.add($0) }
 
         #expect(backend.cliSession == "hermes-sess-1")
@@ -321,7 +321,7 @@ import Testing
         }
         let backend = HermesChatBackend(
             transport: transport, projectPath: "/tmp/Demo.arclight", serverCommand: "/Apps/arclight", session: nil)
-        let collector = EventCollector()
+        let collector = ChatEventRecorder()
         let sendTask = Task {
             try await backend.send("Write notes", attachments: [], context: nil) { collector.add($0) }
         }
@@ -418,7 +418,7 @@ import Testing
         }
         let backend = HermesChatBackend(
             transport: transport, projectPath: "/tmp/Demo.arclight", serverCommand: "/Apps/arclight", session: nil)
-        let collector = EventCollector()
+        let collector = ChatEventRecorder()
         try await backend.send("one", attachments: [], context: nil) { collector.add($0) }
         let denied = transport.sentMessages.first { $0["id"]?.double == 101 }
         #expect(denied?["result"]?["outcome"]?["optionId"]?.string == "deny")
@@ -653,14 +653,6 @@ private final class CountingKeychain: KeychainStore.Backend {
     func write(_ account: String, _ value: String?) throws {
         if let value { store[account] = value } else { store.removeValue(forKey: account) }
     }
-}
-
-private final class EventCollector: @unchecked Sendable {
-    private let lock = NSLock()
-    private var items: [ChatEvent] = []
-    func add(_ e: ChatEvent) { lock.withLock { items.append(e) } }
-    func clear() { lock.withLock { items.removeAll() } }
-    var events: [ChatEvent] { lock.withLock { items } }
 }
 
 extension HermesChatTests {

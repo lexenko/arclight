@@ -5,13 +5,6 @@ import Testing
 @testable import ArclightMCP
 
 @Suite struct VisualReviewTests {
-    private final class Events: @unchecked Sendable {
-        private let lock = NSLock()
-        private var list: [ChatEvent] = []
-        func add(_ e: ChatEvent) { lock.withLock { list.append(e) } }
-        var events: [ChatEvent] { lock.withLock { list } }
-    }
-
     @Test func reviewKeepsFrameFeedbackInOrderAndDistinguishesOptions() {
         var transcript = ChatTranscript()
         let board = ChatChoice(
@@ -262,7 +255,7 @@ import Testing
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: mock.path)
         let backend = CodexChatBackend(
             executable: mock, projectPath: temp.url.path, serverCommand: "/unused", session: "author")
-        let sink = Events()
+        let sink = ChatEventRecorder()
         try await backend.send(
             hold.retryRequest, attachments: [], context: nil, reviewBrief: chat.visualBrief,
             priorReview: hold, heldRevisions: chat.heldReviewRevisions
@@ -409,7 +402,7 @@ import Testing
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: mock.path)
         let backend = CodexChatBackend(
             executable: mock, projectPath: temp.url.path, serverCommand: "/unused", session: nil)
-        let sink = Events()
+        let sink = ChatEventRecorder()
         do {
             let hold = ReviewHold(stage: .storyboard, reason: .rejected, draft: nil, feedback: "Prior failure")
             try await backend.send(
@@ -456,7 +449,7 @@ import Testing
             #expect(transcript.pendingReview?.context.contains(reason) == true)
         }
         if mode == "palette" {
-            let followup = Events()
+            let followup = ChatEventRecorder()
             try await backend.send(
                 "Why are you stuck?", attachments: [], context: transcript.pendingReview?.context,
                 reviewBrief: transcript.visualBrief

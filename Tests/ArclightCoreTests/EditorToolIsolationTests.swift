@@ -40,13 +40,6 @@ import Testing
         }
     }
 
-    final class Collector: @unchecked Sendable {
-        private let lock = NSLock()
-        private var list: [ChatEvent] = []
-        func add(_ e: ChatEvent) { lock.withLock { list.append(e) } }
-        var events: [ChatEvent] { lock.withLock { list } }
-    }
-
     static func hasPair(_ args: [String], _ first: String, _ second: String) -> Bool {
         args.indices.dropLast().contains { args[$0] == first && args[$0 + 1] == second }
     }
@@ -119,14 +112,14 @@ import Testing
             executable: mock, model: "gpt-5.4", effort: .medium, projectPath: dir.path,
             serverCommand: "/Applications/Arclight.app/Contents/MacOS/arclight", session: nil)
 
-        let c1 = Collector()
+        let c1 = ChatEventRecorder()
         do {
             try await backend.send("first", attachments: [], context: "<editor>first</editor>") { c1.add($0) }
             Issue.record("expected first fresh session to fail")
         } catch {}
         #expect(backend.cliSession == nil)
 
-        let c2 = Collector()
+        let c2 = ChatEventRecorder()
         try await backend.send("second", attachments: [], context: "<editor>retry</editor>") { c2.add($0) }
         #expect(backend.cliSession == "th-recovered")
         #expect(c2.events.contains(.text("Recovered")))
@@ -252,7 +245,7 @@ import Testing
         } catch {}
         #expect(backend.cliSession == nil)
 
-        let collector = Collector()
+        let collector = ChatEventRecorder()
         try await backend.send("second", attachments: [], context: "<editor>retry</editor>") { collector.add($0) }
         #expect(backend.cliSession == "s-retry")
         #expect(collector.events.contains(.text("Recovered")))
@@ -313,7 +306,7 @@ import Testing
         } catch {}
         #expect(backend.cliSession == "s-prompt")
 
-        let collector = Collector()
+        let collector = ChatEventRecorder()
         try await backend.send("second", attachments: [], context: "<editor>retry</editor>") { collector.add($0) }
         #expect(collector.events.contains(.text("Second reply")))
         let prompts = transport.sentMessages.filter { $0["method"]?.string == "session/prompt" }

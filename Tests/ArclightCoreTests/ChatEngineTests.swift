@@ -62,12 +62,6 @@ private func toolUse(_ id: String, _ name: String, _ input: JSONValue = [:]) -> 
     ["type": "tool_use", "id": .string(id), "name": .string(name), "input": input]
 }
 
-private final class Events: @unchecked Sendable {
-    var all: [ChatEvent] = []
-    let lock = NSLock()
-    func add(_ e: ChatEvent) { lock.withLock { all.append(e) } }
-}
-
 @Suite struct ChatEngineTests {
     private func backend(_ stream: FakeStream, _ tools: FakeTools, model: ChatModel = .opus) -> APIChatBackend {
         let b = APIChatBackend(
@@ -88,7 +82,7 @@ private final class Events: @unchecked Sendable {
         ])
         let tools = FakeTools()
         let b = backend(s, tools)
-        let ev = Events()
+        let ev = ChatEventRecorder()
         try await b.send("make it red", context: "<editor>x</editor>", onEvent: { ev.add($0) })
 
         #expect(tools.calls.map(\.0) == ["scene_get", "render_frames"])
@@ -102,8 +96,8 @@ private final class Events: @unchecked Sendable {
         #expect(b.history[1]["content"]?.array?.first?["signature"]?.string == "sig")
         #expect(
             b.history[0]["content"]?.array?.map { $0["text"]?.string ?? "" } == ["<editor>x</editor>", "make it red"])
-        #expect(ev.all.contains(.toolEnd(id: "t2", ok: true, summary: "rendered", image: Data([0, 1, 2]))))
-        #expect(ev.all.last == .text("Done."))
+        #expect(ev.events.contains(.toolEnd(id: "t2", ok: true, summary: "rendered", image: Data([0, 1, 2]))))
+        #expect(ev.events.last == .text("Done."))
     }
 
     @Test func historyIsAppendOnlyAcrossTurns() async throws {
@@ -180,10 +174,10 @@ private final class Events: @unchecked Sendable {
         let s = FakeStream([
             .failure(.http(529, "overloaded")), .success(message([["type": "text", "text": "hi"]], stop: "end_turn")),
         ])
-        let ev = Events()
+        let ev = ChatEventRecorder()
         try await backend(s, FakeTools()).send("x", context: nil, onEvent: { ev.add($0) })
         #expect(s.bodies.count == 2)
-        #expect(ev.all.contains(.notice("The AI service is busy — trying again…")))
+        #expect(ev.events.contains(.notice("The AI service is busy — trying again…")))
 
         let bad = FakeStream([.failure(.badKey("invalid x-api-key"))])
         let b = backend(bad, FakeTools())
@@ -206,11 +200,11 @@ private final class Events: @unchecked Sendable {
         var m = message([toolUse("t1", "scene_get")], stop: "refusal")
         m.stopDetails = ["type": "refusal", "category": "cyber"]
         let tools = FakeTools()
-        let ev = Events()
+        let ev = ChatEventRecorder()
         let b = backend(FakeStream([.success(m)]), tools)
         try await b.send("x", context: nil, onEvent: { ev.add($0) })
         #expect(tools.calls.isEmpty)
-        #expect(ev.all.contains(.notice("The model declined this request (cyber).")))
+        #expect(ev.events.contains(.notice("The model declined this request (cyber).")))
         #expect(b.history.last?["content"]?.array?.first?["is_error"]?.bool == true)
     }
 
@@ -260,16 +254,17 @@ private final class Events: @unchecked Sendable {
         ])
         let tools = FakeTools()
         let b = backend(s, tools)
-        let events = Events()
-        try await b.send("make an intro", context: nil) { events.add($0) }
+        let recorder = ChatEventRecorder()
+        try await b.send("make an intro", context: nil) { recorder.add($0) }
         #expect(tools.calls.map(\.0) == ["scene_get"])
         #expect(s.bodies.count == 2)
-        let shown = events.all.compactMap { e -> ChatPlan? in if case .plan(let p) = e { return p } else { return nil }
+        let shown = recorder.events.compactMap { e -> ChatPlan? in
+            if case .plan(let p) = e { return p } else { return nil }
         }
         #expect(shown.first?.steps.map(\.status) == [.done, .active, .pending])
         #expect(shown.first?.current?.title == "Build" && shown.first?.fraction == 0.5)
         var t = ChatTranscript()
-        for e in events.all { t.apply(e) }
+        for e in recorder.events { t.apply(e) }
         #expect(t.plan?.goal == "Intro scene" && !t.items.contains { $0.tool == "update_plan" })
         let results = s.bodies[1]["messages"]?.array?.last?["content"]?.array ?? []
         #expect(results.first?["content"]?.string == ChatPlan.ack)
@@ -318,14 +313,14 @@ private final class Events: @unchecked Sendable {
         tools.tools.append(MCPToolInfo(name: ChatChoice.toolName, description: "check", inputSchema: [:]))
         tools.rejectNextPreview = true
         let b = backend(stream, tools)
-        let events = Events()
-        try await b.send("show looks", context: nil) { events.add($0) }
+        let recorder = ChatEventRecorder()
+        try await b.send("show looks", context: nil) { recorder.add($0) }
         #expect(tools.calls.map(\.0) == ["ask_choice", "ask_choice"])
         let result = try #require(stream.bodies.last?["messages"]?.array?.last?["content"]?.array?.first)
         #expect(result["is_error"]?.bool == true)
         #expect(result["content"]?.string?.contains("Missing artwork") == true)
         #expect(APIChatBackend.unanswered(b.history) == ["fixed"])
-        guard case .choice(let c)? = events.all.last else { Issue.record("no choice"); return }
+        guard case .choice(let c)? = recorder.events.last else { Issue.record("no choice"); return }
         #expect(c.id == "fixed")
     }
 
@@ -339,8 +334,8 @@ private final class Events: @unchecked Sendable {
         ])
         let tools = FakeTools()
         let b = backend(stream, tools)
-        let events = Events()
-        try await b.send("show looks", context: nil) { events.add($0) }
+        let recorder = ChatEventRecorder()
+        try await b.send("show looks", context: nil) { recorder.add($0) }
         #expect(tools.calls.map(\.0) == ["render_frames"])
         #expect(APIChatBackend.unanswered(b.history) == ["reviewed"])
         #expect(stream.bodies.count == 2)
@@ -348,7 +343,7 @@ private final class Events: @unchecked Sendable {
         #expect(results.first { $0["tool_use_id"]?.string == "early" }?["is_error"]?.bool == true)
         let blocks = try #require(results.first { $0["tool_use_id"]?.string == "r" }?["content"]?.array)
         #expect(blocks.contains { $0["type"]?.string == "image" })
-        guard case .choice(let c)? = events.all.last else { Issue.record("no choice"); return }
+        guard case .choice(let c)? = recorder.events.last else { Issue.record("no choice"); return }
         #expect(c.id == "reviewed")
     }
 
@@ -359,17 +354,17 @@ private final class Events: @unchecked Sendable {
         ])
         let tools = FakeTools()
         let b = backend(s, tools)
-        let events = Events()
-        try await b.send("make an intro", context: "<editor>x</editor>") { events.add($0) }
+        let recorder = ChatEventRecorder()
+        try await b.send("make an intro", context: "<editor>x</editor>") { recorder.add($0) }
         #expect(tools.calls.map(\.0) == ["scene_get"])
         #expect(s.bodies.count == 1)
-        guard case .choice(let c)? = events.all.last else { Issue.record("no choice event"); return }
+        guard case .choice(let c)? = recorder.events.last else { Issue.record("no choice event"); return }
         #expect(c.id == "c1" && c.stage == .look && c.options.map(\.id) == ["look-a", "look-b"])
         #expect(c.options[0].visual == ChatChoice.Visual(scene: "look-a", times: [0.5]))
         #expect(c.options[1].visual?.times == [0])
         #expect(APIChatBackend.unanswered(b.history) == ["c1"])
         let answer = c.resultText(.init(picked: ["look-b"], comment: "warmer"))
-        try await b.send(answer, context: "<editor>y</editor>") { events.add($0) }
+        try await b.send(answer, context: "<editor>y</editor>") { recorder.add($0) }
         let msgs = s.bodies[1]["messages"]?.array ?? []
         #expect(msgs.map { $0["role"]?.string ?? "" } == ["user", "assistant", "user"])
         let last = msgs[2]["content"]?.array ?? []
@@ -407,11 +402,11 @@ private final class Events: @unchecked Sendable {
             .success(message([toolUse("c1", "ask_choice", ["stage": "colour", "question": "?"])], stop: "tool_use")),
             .success(message([["type": "text", "text": "sorry"]], stop: "end_turn")),
         ])
-        let events = Events()
+        let recorder = ChatEventRecorder()
         let b = backend(s, FakeTools())
-        try await b.send("go", context: nil) { events.add($0) }
+        try await b.send("go", context: nil) { recorder.add($0) }
         #expect(s.bodies.count == 2)
-        #expect(!events.all.contains { if case .choice = $0 { return true } else { return false } })
+        #expect(!recorder.events.contains { if case .choice = $0 { return true } else { return false } })
         let r = s.bodies[1]["messages"]?.array?.last?["content"]?.array?.first
         #expect(r?["is_error"]?.bool == true)
         #expect(r?["content"]?.string?.contains("stage must be") == true)
@@ -428,10 +423,10 @@ private final class Events: @unchecked Sendable {
                     stop: "tool_use")),
             .success(message([["type": "text", "text": "ok"]], stop: "end_turn")),
         ])
-        let events = Events()
+        let recorder = ChatEventRecorder()
         let b = backend(s, FakeTools())
-        try await b.send("go", context: nil) { events.add($0) }
-        guard case .choice(let c)? = events.all.last else { Issue.record("no choice"); return }
+        try await b.send("go", context: nil) { recorder.add($0) }
+        guard case .choice(let c)? = recorder.events.last else { Issue.record("no choice"); return }
         #expect(c.id == "c1")
         #expect(APIChatBackend.unanswered(b.history) == ["c1"])
         try await b.send("Look: the user picked look-a (“Neon grid”).", context: nil) { _ in }
@@ -535,12 +530,12 @@ private final class Events: @unchecked Sendable {
             client: s, runner: FakeTools(), model: .opus, effort: .medium, projectPath: "/p.arclight", history: [],
             web: true)
         b.retryDelays = [0, 0]
-        let events = Events()
-        try await b.send("find a free pot model", context: nil) { events.add($0) }
+        let recorder = ChatEventRecorder()
+        try await b.send("find a free pot model", context: nil) { recorder.add($0) }
         let names = { (i: Int) in (s.bodies[i]["tools"]?.array ?? []).compactMap { $0["name"]?.string } }
         #expect(names(0).contains("web_search") && !names(1).contains("web_search"))
         #expect(
-            events.all.contains {
+            recorder.events.contains {
                 if case .notice(let n) = $0 { return n.contains("Web search is turned off") }; return false
             })
         #expect(s.bodies.count == 3)
