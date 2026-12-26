@@ -10,6 +10,7 @@ enum StudioInspectorTab: String {
 struct SoundMixConsole: View {
     let doc: EditorDocument
     @Preference(Pref.leftVisible) private var browserVisible = true
+    @Preference(Pref.timelineVisible) private var timelineVisible = true
 
     var body: some View {
         @Bindable var studio = doc.soundStudio
@@ -56,14 +57,18 @@ struct SoundMixConsole: View {
             }
             .padding(.horizontal, 8).frame(height: 44)
             Hairline()
-            if studio.comparison.active {
+            // The transport already shows A/B. Keep a reminder when editing a
+            // different mix from the one selected, or when the transport is hidden.
+            if studio.comparison.active,
+                studio.comparison.side == .a || studio.comparison.candidateScene != nil || !timelineVisible
+            {
                 let saved = studio.comparison.side == .a
                 let preview = studio.comparison.candidateScene != nil
                 HStack(spacing: 6) {
                     Label(
                         preview
-                            ? "Hearing \(doc.studioComparisonTitle) · editing live mix"
-                            : (saved ? "Hearing A · editing B" : "Hearing B · current mix"),
+                            ? "\(doc.studioComparisonTitle) selected · editing live mix"
+                            : (saved ? "A selected · editing B" : "B selected · current mix"),
                         systemImage: "headphones"
                     )
                     .font(UI.small).foregroundStyle(UI.label2).lineLimit(1)
@@ -113,11 +118,15 @@ struct SoundMixConsole: View {
                             NotificationCenter.default.post(name: .showSoundStudioChat, object: doc)
                         } label: {
                             Label("Describe a soundtrack in Chat", systemImage: "bubble.left")
+                                .frame(minHeight: 26).contentShape(Rectangle())
                         }.buttonStyle(.plain).cursor(.pointingHand).font(UI.small).foregroundStyle(UI.focus)
                     }
                 }.padding(UI.inset)
             } else {
                 VStack(spacing: 6) {
+                    ForEach(roles) { role in
+                        SoundStemFader(doc: doc, role: role, count: doc.soundCount(for: role))
+                    }
                     if doc.soloSound != nil || doc.soundStudio.soloStem != nil {
                         HStack {
                             Text("Listening in solo").font(UI.small).foregroundStyle(UI.label2)
@@ -125,9 +134,6 @@ struct SoundMixConsole: View {
                             Button("Clear solo") { doc.clearAnySolo() }
                                 .buttonStyle(.plain).font(UI.small).foregroundStyle(UI.focus).cursor(.pointingHand)
                         }.padding(.horizontal, 4)
-                    }
-                    ForEach(roles) { role in
-                        SoundStemFader(doc: doc, role: role, count: doc.soundCount(for: role))
                     }
                 }.padding(10)
                 Hairline()

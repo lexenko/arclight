@@ -154,28 +154,47 @@ struct CommentEditor: View {
     @Bindable var request: NotePresenter.Request
     let finish: (Bool) -> Void
     @FocusState private var focused: Bool
+    @State private var showContext = false
 
     var body: some View {
+        let sound = request.entries[0].soundRequest
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
-                Image(systemName: "quote.opening").foregroundStyle(UI.ai)
-                Text(request.entries[0].reference).lineLimit(1).truncationMode(.middle)
+                Image(systemName: sound?.action.symbol ?? "quote.opening").foregroundStyle(UI.ai)
+                Text(sound?.action.title ?? request.entries[0].reference).lineLimit(1).truncationMode(.middle)
                     .help(request.entries[0].reference)
                 Spacer(minLength: 0)
                 IconButton(symbol: "xmark", help: "Cancel (Esc)") { finish(false) }
             }.font(UI.small).foregroundStyle(UI.label2)
-            HStack(spacing: 8) {
-                TextField("Add a comment…", text: $request.entries[0].note)
-                    .font(UI.font).textFieldStyle(.plain).foregroundStyle(UI.text)
-                    .focused($focused).onSubmit { finish(true) }.onExitCommand { finish(false) }
-                    .onKeyPress(keys: ["c"]) { key in
-                        guard key.modifiers == .command, request.entries[0].note.isEmpty,
-                            request.entries[0].isExcerpt
-                        else { return .ignored }
-                        ChatRow.copy(String(request.entries[0].reference.dropFirst().dropLast()))
-                        finish(false)
-                        return .handled
-                    }
+            if let sound {
+                DisclosureButton(open: showContext, toggle: { showContext.toggle() }) {
+                    Text("Timeline details").font(UI.small)
+                    Spacer()
+                    Text(sound.interval).font(UI.monoSmall)
+                }.foregroundStyle(UI.label2)
+                if showContext {
+                    ScrollView {
+                        Text(request.entries[0].reference).textSelection(.enabled)
+                            .font(UI.monoSmall).foregroundStyle(UI.label2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }.frame(height: 130)
+                }
+            }
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField(
+                    "Add a comment…", text: $request.entries[0].note, axis: sound == nil ? .horizontal : .vertical
+                )
+                .lineLimit(sound == nil ? 1 : 10)
+                .font(UI.font).textFieldStyle(.plain).foregroundStyle(UI.text)
+                .focused($focused).onSubmit { finish(true) }.onExitCommand { finish(false) }
+                .onKeyPress(keys: ["c"]) { key in
+                    guard key.modifiers == .command, request.entries[0].note.isEmpty,
+                        request.entries[0].isExcerpt
+                    else { return .ignored }
+                    ChatRow.copy(String(request.entries[0].reference.dropFirst().dropLast()))
+                    finish(false)
+                    return .handled
+                }
                 Button(request.editing ? "Save" : "Add") { finish(true) }
                     .buttonStyle(PillButtonStyle(primary: true, compact: true))
             }.padding(6).padding(.leading, 3)
@@ -183,7 +202,7 @@ struct CommentEditor: View {
                 .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(focused ? UI.ai.opacity(0.65) : UI.fieldBorder))
                 .animation(Motion.animation(UI.fade), value: focused)
         }
-        .padding(10).frame(width: 310)
+        .padding(10).frame(width: sound == nil ? 310 : 378)
         .background(
             WindowObserver { window in
                 guard let window, !focused else { return }

@@ -71,6 +71,13 @@ import Testing
         #expect(target.momentSeconds == 8)
         #expect(target.range == selection)
         doc.draftSoundTimelineAction(.matchPicture, target: target)
+        let entry = try #require(doc.chat.annotations.first)
+        #expect(entry.soundRequest == SoundRequestSummary(action: .matchPicture, range: selection))
+        doc.chat.draft = "Keep the last pause."
+        let request = try #require(SoundTimelinePrompt.messageWithoutContext(doc.chat.composedText))
+        #expect(request == entry.note + "\n\nKeep the last pause.")
+        #expect(SoundTimelinePrompt.messageWithoutContext("My edit — keep the pause.") == nil)
+        #expect(SoundTimelinePrompt.messageWithoutContext(entry.reference) == nil)
         #expect(doc.chat.composedText.contains("range startFrame=30"))
         #expect(doc.chat.composedText.contains("endFrameExclusive=60"))
         #expect(doc.soundStudio.range == selection)

@@ -17,6 +17,7 @@ struct ChatRow: View, Equatable {
     var revert: () -> Void = {}
     @State private var hover = false
     @State private var reviewExpanded = false
+    @State private var showSoundContext = false
     @State private var editHeight: CGFloat = ChatTextView.minHeight
     @State private var editFocused = false
     @State private var revertPopover = false
@@ -168,18 +169,31 @@ struct ChatRow: View, Equatable {
     }
 
     private var userBubble: some View {
-        CommentText(value: CommentText.plain(item.text))
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 13).padding(.vertical, 9)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(UI.raised))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(UI.border, lineWidth: 1))
-            .contextMenu {
-                Button("Copy Message") { Self.copy(item.text) }
-                if canGoBack {
-                    Button("Edit Message", action: editFrom)
-                    Button("Restore Earlier Scenes…") { revertPopover.toggle() }
+        let request = SoundTimelinePrompt.messageWithoutContext(item.text)
+        return VStack(alignment: .leading, spacing: 6) {
+            CommentText(value: CommentText.plain(showSoundContext ? item.text : (request ?? item.text)))
+                .fixedSize(horizontal: false, vertical: true)
+            if request != nil {
+                Button {
+                    showSoundContext.toggle()
+                } label: {
+                    Label("Timeline details", systemImage: showSoundContext ? "chevron.down" : "chevron.right")
+                        .font(UI.small).foregroundStyle(UI.label2).frame(minHeight: 22).contentShape(Rectangle())
                 }
+                .buttonStyle(.plain).cursor(.pointingHand)
+                .accessibilityValue(showSoundContext ? "Expanded" : "Collapsed")
             }
+        }
+        .padding(.horizontal, 13).padding(.vertical, 9)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(UI.raised))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(UI.border, lineWidth: 1))
+        .contextMenu {
+            Button("Copy Message") { Self.copy(item.text) }
+            if canGoBack {
+                Button("Edit Message", action: editFrom)
+                Button("Restore Earlier Scenes…") { revertPopover.toggle() }
+            }
+        }
     }
 
     private var userActions: some View {

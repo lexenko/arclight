@@ -321,13 +321,21 @@ private struct CommentAttachments: View {
                                 notes?.edit(chat, entry)
                             } label: {
                                 HStack(spacing: 7) {
-                                    Image(systemName: entry.isExcerpt ? "quote.opening" : "text.bubble.fill")
-                                        .foregroundStyle(UI.ai)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(entry.reference).foregroundStyle(UI.label2)
-                                        Text(entry.note.isEmpty ? "Add a comment…" : entry.note)
-                                            .foregroundStyle(entry.note.isEmpty ? UI.dim : UI.text)
-                                    }.lineLimit(1).frame(maxWidth: 146, alignment: .leading)
+                                    if let sound = entry.soundRequest {
+                                        Image(systemName: sound.action.symbol).foregroundStyle(UI.ai)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(sound.action.title).foregroundStyle(UI.text)
+                                            Text(sound.interval).monospacedDigit().foregroundStyle(UI.label2)
+                                        }.lineLimit(1)
+                                    } else {
+                                        Image(systemName: entry.isExcerpt ? "quote.opening" : "text.bubble.fill")
+                                            .foregroundStyle(UI.ai)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(entry.reference).foregroundStyle(UI.label2)
+                                            Text(entry.note.isEmpty ? "Add a comment…" : entry.note)
+                                                .foregroundStyle(entry.note.isEmpty ? UI.dim : UI.text)
+                                        }.lineLimit(1).frame(maxWidth: 146, alignment: .leading)
+                                    }
                                 }.contentShape(Rectangle())
                             }.buttonStyle(.plain).cursor(.pointingHand)
                                 .help(entry.reference + "\n" + entry.note + "\nClick to edit")

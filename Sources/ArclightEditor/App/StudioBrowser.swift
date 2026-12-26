@@ -44,11 +44,16 @@ extension SoundClipPlacement {
         }
     }
 
+    func soloIssue(in doc: EditorDocument) -> String? {
+        if let solo = doc.soloSound, solo != key.selectionId { return "Other clip soloed" }
+        if let stem = doc.soundStudio.soloStem, stem != role { return "\(stem.title) soloed" }
+        return nil
+    }
+
     /// Clip solo bypasses mute and intensity, but keeps the clip and stem gains.
     func monitorIssue(in doc: EditorDocument) -> String? {
         if isMissingMedia { return "Missing media" }
-        if let solo = doc.soloSound, solo != key.selectionId { return "Other clip soloed" }
-        if let stem = doc.soundStudio.soloStem, stem != role { return "\(stem.title) soloed" }
+        if let solo = soloIssue(in: doc) { return solo }
         if doc.soloSound == nil, let statusText { return statusText }
         if clip.gain == 0 { return "Zero clip level" }
         if doc.stemMix(role).effectiveGain == 0 { return "Zero stem level" }
@@ -148,7 +153,6 @@ private struct StudioClips: View {
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
             Hairline()
-            monitorStatus.transition(.opacity)
             TabPage(selection: here) {
                 if visible.isEmpty {
                     VStack(spacing: 8) {
@@ -174,11 +178,7 @@ private struct StudioClips: View {
                                 }
                             }.padding(5)
                         }
-                        .onChange(
-                            of: [
-                                doc.moment.auditionClip ?? doc.selectedSound, monitorTitle == nil ? nil : "visible",
-                            ], initial: true
-                        ) {
+                        .onChange(of: doc.moment.auditionClip ?? doc.selectedSound, initial: true) {
                             if let key = doc.soundClipKey(
                                 forSelection: doc.moment.auditionClip ?? doc.selectedSound)
                             {
@@ -188,15 +188,36 @@ private struct StudioClips: View {
                     }
                 }
             }
+            if let title = monitorTitle {
+                Label(title, systemImage: doc.monitorVolume == 0 ? "speaker.slash" : "headphones")
+                    .lineLimit(1).truncationMode(.middle).help(title)
+                    .font(UI.small.weight(.medium)).foregroundStyle(UI.focus)
+                    .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+                    .background(UI.focus.opacity(0.07)).transition(.opacity)
+            }
             Hairline()
             HStack(spacing: 4) {
-                Button {
-                    doc.importSound()
-                } label: {
-                    Label("Import…", systemImage: "plus")
+                // Solo must not move any clip, even the last visible row.
+                if let solo {
+                    Button {
+                        doc.importSound()
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .buttonStyle(PillButtonStyle(compact: true))
+                    .help("Import audio…").accessibilityLabel("Import audio")
+                    Button("Clear solo") { doc.clearAnySolo() }
+                        .buttonStyle(PillButtonStyle(compact: true)).fixedSize()
+                        .help("Return from \(solo) to the full mix").accessibilityValue(solo)
+                } else {
+                    Button {
+                        doc.importSound()
+                    } label: {
+                        Label("Import…", systemImage: "plus")
+                    }
+                    .buttonStyle(PillButtonStyle(compact: true))
                 }
-                .buttonStyle(PillButtonStyle(compact: true))
-                Spacer()
+                Spacer(minLength: 0)
                 if here || !query.isEmpty {
                     Text("\(visible.count)/\(all.count)").font(UI.monoSmall).foregroundStyle(UI.dim)
                         .accessibilityLabel("\(visible.count) of \(all.count) clips")
@@ -210,35 +231,19 @@ private struct StudioClips: View {
         .background { StudioClipCursor(clock: doc.clock, clips: all, active: $underPlayhead) }
     }
 
-    private var monitorTitle: String? {
-        let solo =
-            doc.soloSound.map { $0 == EditorDocument.sceneAudioId ? "Scene audio" : $0 }
+    private var solo: String? {
+        doc.soloSound.map { $0 == EditorDocument.sceneAudioId ? "Scene audio" : $0 }
             ?? doc.soundStudio.soloStem?.title
-        if let solo { return "Solo · \(solo)" }
+    }
+
+    private var monitorTitle: String? {
         if doc.monitorVolume == 0 { return "Monitor muted" }
         let compare = doc.soundStudio.comparison
         guard compare.active else { return nil }
         if compare.preparing { return "Preparing comparison…" }
         if compare.error != nil { return "Preview unavailable" }
+        guard compare.side == .a || compare.candidateScene != nil else { return nil }
         return "Monitor · \(doc.studioComparisonTitle)"
-    }
-
-    @ViewBuilder private var monitorStatus: some View {
-        if let title = monitorTitle {
-            let solo = doc.soloSound != nil || doc.soundStudio.soloStem != nil
-            HStack(spacing: 6) {
-                Label(title, systemImage: doc.monitorVolume == 0 && !solo ? "speaker.slash" : "headphones")
-                    .lineLimit(1).truncationMode(.middle).help(title)
-                if solo {
-                    Spacer(minLength: 2)
-                    IconButton(symbol: "xmark", help: "Clear solo") { doc.clearAnySolo() }.accessibilityLabel(
-                        "Clear solo")
-                }
-            }
-            .font(UI.small.weight(.medium)).foregroundStyle(UI.focus)
-            .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
-            .background(UI.focus.opacity(0.07))
-        }
     }
 
     private func neighbor(_ step: Int, in visible: [SoundClipPlacement]) -> SoundClipPlacement? {
@@ -328,7 +333,7 @@ private struct StudioClipRow: View {
                     Text(p.displayName).font(UI.font.weight(selected ? .semibold : .medium))
                         .foregroundStyle(issue == nil || selected ? UI.text : UI.label2).truncationMode(.middle)
                     Group {
-                        if let issue {
+                        if let issue, p.isMissingMedia || p.soloIssue(in: doc) == nil {
                             Text(issue)
                         } else if quiet {
                             Text("Quiet here")
@@ -342,8 +347,7 @@ private struct StudioClipRow: View {
                     }
                     .font(.system(size: 11)).monospacedDigit()
                     .foregroundStyle(p.isMissingMedia && UI.isDark ? UI.warning : UI.dim)
-                }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                    .frame(maxWidth: .infinity, alignment: .leading).frame(height: 40)
+                }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).frame(height: 40)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain).cursor(.pointingHand)

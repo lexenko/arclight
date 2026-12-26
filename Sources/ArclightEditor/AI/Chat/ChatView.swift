@@ -491,6 +491,7 @@ private struct ChatMessageList: View, Equatable {
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain).cursor(.pointingHand).onHover { jumpHover = $0 }
+            .accessibilityLabel("Jump to the latest message")
             .help("Jump to the latest (⌘↓)")
             .keyboardShortcut(.downArrow, modifiers: .command)
             .padding(.bottom, 10)

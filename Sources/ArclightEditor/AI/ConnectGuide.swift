@@ -167,10 +167,15 @@ struct MCPHarnessPicker: View {
         }
         .fastPopover(isPresented: $open, edge: .bottom, align: .leading) {
             VStack(alignment: .leading, spacing: 2) {
-                ForEach(MCPHarness.allCases) { h in
-                    OptionRow(title: h.title, detail: h.detail, on: h == current) {
-                        raw = h.rawValue
-                        open = false
+                ForEach([true, false], id: \.self) { command in
+                    PopoverMenuSection(command ? "Terminal command" : "Configuration file")
+                    ForEach(MCPHarness.allCases.filter { $0.isCommand == command }) { harness in
+                        PopoverMenuRow(title: harness.title, checked: harness == current) {
+                            raw = harness.rawValue
+                            open = false
+                        }
+                        .help(harness.detail)
+                        .accessibilityHint(harness.detail)
                     }
                 }
             }

@@ -50,6 +50,16 @@ enum SoundTimelineAction: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// Only for displaying a draft. The full, precise reference travels with the note.
+struct SoundRequestSummary: Equatable {
+    let action: SoundTimelineAction
+    let range: SoundTimelineRange
+
+    var interval: String {
+        TransportBar.timecode(range.startSeconds) + " – " + TransportBar.timecode(range.endSeconds)
+    }
+}
+
 /// Captured snapshot of timeline context at the exact instant an AI action is invoked.
 struct SoundTimelineTarget: Equatable, Sendable {
     var sceneId: String
@@ -91,6 +101,18 @@ enum SoundTimelinePrompt {
     static func formatHeader(_ target: SoundTimelineTarget) -> String {
         let fpsText = Format.number(target.fps)
         return "[Sound Studio · scene \(target.sceneId) · rev \(target.sceneRev) · fps \(fpsText)]"
+    }
+
+    /// User messages keep their original text for copying, editing and replay.
+    /// Only fold the structured reference at the start of a Sound draft.
+    static func messageWithoutContext(_ text: String) -> String? {
+        guard text.hasPrefix("[Sound Studio · scene "),
+            let range = text.range(of: "]\nrange startFrame="),
+            let intensity = text.range(of: "\nscene intensity=", range: range.upperBound..<text.endIndex),
+            let divider = text.range(of: " — ", range: intensity.upperBound..<text.endIndex),
+            !text[..<divider.lowerBound].contains("\n\n"), divider.upperBound < text.endIndex
+        else { return nil }
+        return String(text[divider.upperBound...])
     }
 
     /// Resolve effective half-open range `[startFrame, endFrameExclusive)` for an action when no explicit range is set.
@@ -355,8 +377,11 @@ extension EditorDocument {
             {
                 captureSoundBaseline(label: "Before sound direction")
             }
+            let summary = SoundRequestSummary(
+                action: action, range: SoundTimelinePrompt.resolvedRange(for: action, target: resolvedTarget))
             chat.annotations.append(
-                ChatController.Annotation(reference: composed.reference, note: composed.instruction))
+                ChatController.Annotation(
+                    reference: composed.reference, note: composed.instruction, soundRequest: summary))
             NotificationCenter.default.post(name: .showSoundStudioChat, object: self)
             flash("Added “\(action.title)” to AI Chat draft")
         } else {
@@ -378,36 +403,26 @@ struct SoundAIActionMenu: View {
     var body: some View {
         let range = target.range
         VStack(alignment: .leading, spacing: 2) {
-            PopoverMenuSection(
+            let scope =
                 range.map {
-                    "Chat actions · \(TransportBar.timecode($0.startSeconds))–\(TransportBar.timecode($0.endSeconds))"
-                } ?? "Chat actions · \(TransportBar.timecode(target.momentSeconds)) (f\(target.momentFrame))"
-            )
-            Text("Adds a draft to Chat. Use Direct a Moment for locked edits.")
-                .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 8).padding(.bottom, 5)
+                    TransportBar.timecode($0.startSeconds) + " – " + TransportBar.timecode($0.endSeconds)
+                } ?? TransportBar.timecode(target.momentSeconds)
+            PopoverMenuSection((Pref.chatEnabled ? "Draft in Chat" : "Copy request") + " · " + scope)
             ForEach(SoundTimelineAction.allCases) { action in
-                PopoverMenuRow(title: action.title, detail: action.detail, symbol: action.symbol) {
+                PopoverMenuRow(title: action.title, symbol: action.symbol) {
                     var adjusted = target
                     adjusted.keepVoice = keepVoice
                     adjusted.wholeScene = wholeScene
                     dismiss()
                     doc.draftSoundTimelineAction(action, target: adjusted)
                 }
+                .help(action.detail).accessibilityHint(action.detail)
             }
             PopoverMenuDivider()
-            PopoverMenuRow(
-                title: "Ask to preserve voice",
-                symbol: keepVoice ? "checkmark.circle.fill" : "circle",
-                checked: keepVoice
-            ) {
+            PopoverMenuRow(title: "Ask to preserve voice", checked: keepVoice) {
                 keepVoice.toggle()
             }
-            PopoverMenuRow(
-                title: "Whole scene (Match / Re-balance)",
-                symbol: wholeScene ? "checkmark.circle.fill" : "circle",
-                checked: wholeScene
-            ) {
+            PopoverMenuRow(title: "Whole scene", detail: "For Match and Re-balance", checked: wholeScene) {
                 wholeScene.toggle()
             }
         }

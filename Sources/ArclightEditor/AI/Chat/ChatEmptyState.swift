@@ -52,7 +52,7 @@ struct ChatEmptyState: View {
                 }
                 Button("Open Chat settings…") { ChatSettingsLink.open() }
                     .buttonStyle(PillButtonStyle(primary: true))
-            } else {
+            } else if chat.annotations.isEmpty && chat.pending.isEmpty {
                 Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(UI.text)
                     .fixedSize(horizontal: false, vertical: true)
                 VStack(spacing: 2) {

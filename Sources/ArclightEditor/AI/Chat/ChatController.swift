@@ -10,6 +10,7 @@ import Foundation
         let reference: String
         var note = ""
         var isExcerpt = false
+        var soundRequest: SoundRequestSummary?
     }
     var annotations: [Annotation] = []
     func annotate(_ reference: String) {
