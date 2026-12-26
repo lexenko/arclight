@@ -41,7 +41,7 @@ extension ShaderSource {
         }
 
         static float3 litSurface(float4 base, float3 wpos, float3 N, float3 V, float3 key, float shade,
-                                 float roughness, constant LightsU& u) {
+                                 float roughness, constant LightsU& u, thread const float* visibility = nullptr) {
             float3 hemisphere = mix(u.ground.rgb, u.sky.rgb, saturate(0.5 - 0.5 * N.y)); // negative Y is up
             float wrap = saturate((dot(N, key) + 0.35) / 1.35);
             float3 diffuse = (1.0 - shade) * hemisphere + shade * wrap;
@@ -65,6 +65,7 @@ extension ShaderSource {
                     if (attenuation <= 0.0) continue;
                 }
                 float3 energy = light.colorInner.rgb * (attenuation * lambert);
+                if (visibility) energy *= visibility[i];
                 diffuse += energy;
                 spec += energy * lightSpecular(N, L, V, roughness);
             }

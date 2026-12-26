@@ -33,6 +33,7 @@ struct TextLayout {
     var unitCenter: [String: [Int: CGPoint]] = [:]
     var width: CGFloat = 0
     var height: CGFloat = 0
+    let capHeight: CGFloat
     var minInkGap: CGFloat = .infinity
 
     private static let runAttribute = NSAttributedString.Key("arclightRun")
@@ -109,6 +110,7 @@ struct TextLayout {
     ) {
         let base = Self.makeFont(name: fontName, size: size, tabular: tabular)
         let cap = CTFontGetCapHeight(base), asc = CTFontGetAscent(base), desc = CTFontGetDescent(base)
+        capHeight = cap
         let runs = runs.flatMap { $0.isEmpty ? nil : $0 }
         self.runs = runs ?? []
 
@@ -271,15 +273,22 @@ final class GlyphCache {
 
     let device: MTLDevice
     private var cache: [String: Entry?] = [:]
+    private var cachedBytes = 0
 
     init(device: MTLDevice) { self.device = device }
 
-    func get(font: CTFont, glyph: CGGlyph, pixelScale: CGFloat) -> Entry? {
+    func get(font: CTFont, glyph: CGGlyph, pixelScale: CGFloat, rasterLimit: CGFloat = .infinity) -> Entry? {
         let q = pow(1.05, (log(max(pixelScale, 0.05)) / log(1.05)).rounded())
         let size = CTFontGetSize(font)
-        let raster = max(1, (size * q).rounded())
+        let raster = min(rasterLimit, max(1, (size * q).rounded()))
         let key = "\(CTFontCopyPostScriptName(font))|\(size)|\(raster)|\(glyph)"
         if let e = cache[key] { return e }
+        // A moving camera and projector can each request many raster sizes of the same glyph.
+        // Encoded draws retain their textures when the cache turns over.
+        if cachedBytes >= 128 * 1024 * 1024 || cache.count >= 4096 {
+            cache.removeAll(keepingCapacity: true)
+            cachedBytes = 0
+        }
         let f = CTFontCreateCopyWithAttributes(font, raster, nil, nil)
         var g = glyph
         let r = CTFontGetBoundingRectsForGlyphs(f, .default, &g, nil, 1)
@@ -294,6 +303,7 @@ final class GlyphCache {
 
         guard let tex = CoverageMask.texture(ctx, device: device) else { return nil }
         let e = Entry(texture: tex, ox: ox, oy: oy, w: w, h: h, scale: raster / size)
+        cachedBytes += tex.allocatedSize
         cache[key] = e
         return e
     }

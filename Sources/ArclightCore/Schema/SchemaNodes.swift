@@ -8,7 +8,8 @@ extension Schema {
     public static let nodes: [NodeSchema] = [
         NodeSchema(
             type: "text", label: "Text", icon: "textformat",
-            doc: "Type with kinetic reveals and count-ups. x is the align point; y is the top of the capitals.",
+            doc:
+                "Type with kinetic reveals, count-ups and an optional curved baseline. For straight text, x sets alignment and y marks the top of the capitals.",
             fields: [
                 Field(
                     "text", .string(multiline: true),
@@ -36,6 +37,10 @@ extension Schema {
                 Field("thousands", .string(), "Thousands separator for {v}, e.g. \" \" or \",\".", advanced: true),
                 Field("tabular", .bool, "Fixed-width digits so counters don't jitter.", default: false),
                 Field("reveal", .object(reveal), "Kinetic entrance (per char/word/line)."),
+                Field(
+                    "baseline", .object(textBaseline),
+                    "Live text on a cubic Bézier in local pixels. Animate offset for travel, or keyframe the whole object to reshape the curve.",
+                    canDisable: true),
             ], is3D: false),
         NodeSchema(
             type: "shape", label: "Shape", icon: "square.on.circle",
@@ -153,7 +158,7 @@ extension Schema {
         NodeSchema(
             type: "light", label: "Light", icon: "lightbulb",
             doc:
-                "Set kind, range, or target to emit 3D light from x,y,z onto boxes and models. A target implies a spot unless kind is point. Without these properties the light draws a floor pool with an optional vertical beam. Put the pool at the floor or table surface and use pool blend \"light\" over a texture. Number settings inside pool, beam and cone can be keyframed individually.",
+                "Set kind, range, target or projector to light boxes and models from x,y,z. A target implies a spot unless kind is point. Add projector for shadows, scattered light and dust. Without these properties the light draws a floor pool with an optional vertical beam. Put the pool at the floor or table surface and use pool blend \"light\" over a texture. Numeric settings inside projector, pool, beam and cone can be keyframed individually.",
             fields: [
                 Field("kind", .choice(["point", "spot"]), "Point shines in every direction. Spot follows the aim."),
                 Field("color", .color, "Colour of the 3D light and default colour of its shafts.", default: "#FFFFFF"),
@@ -170,6 +175,10 @@ extension Schema {
                     "outerAngle", .number(min: 0.5, max: 89, unit: "°"),
                     "Spot half angle where the light fades to zero.",
                     default: 35, advanced: true),
+                Field(
+                    "projector", .object(projector),
+                    "Cast shadows and optional volumetric light. Use spot or omit kind.",
+                    canDisable: true),
                 Field("pool", .object(pool), "Floor decal. 3D emitters only draw it when explicitly set."),
                 Field(
                     "beam", .object(lightBeam), "Optional soft shaft along the aim of a 3D emitter.", canDisable: true),
@@ -193,6 +202,7 @@ extension Schema {
                     "shade", zeroToOne, "How much faces darken away from the light (0 = flat colour).", default: 0.3),
                 Field(
                     "roughness", zeroToOne, "Softness of reflections under 3D lighting.", default: 0.7, advanced: true),
+                surfaceFinish,
                 Field(
                     "light", .vector(labels: ["x", "y", "z"]),
                     "Direction towards the light, in the scene (y up is negative).", default: [-0.4, -1, -0.6],
@@ -226,6 +236,7 @@ extension Schema {
                     "roughness", zeroToOne, "Softness of reflections under 3D lighting (defaults to material).",
                     advanced: true),
                 Field("rim", .number(min: 0, step: 0.05), "Extra edge light, for a silhouette glow.", default: 0),
+                surfaceFinish,
                 Field(
                     "light", .vector(labels: ["x", "y", "z"]),
                     "Direction towards the light, in the scene (y up is negative).", default: [-0.4, -1, -0.6]),

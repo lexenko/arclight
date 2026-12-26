@@ -27,9 +27,11 @@ struct LightsU {
 struct WorldLight {
     let node: EvalNode
 
+    var projected: Bool { node.props["projector"]?.object != nil && node.props["kind"]?.string != "point" }
+
     var emits: Bool {
         let kind = node.props["kind"]?.string
-        return kind == "point" || kind == "spot" || node.props["range"]?.double != nil || target != nil
+        return kind == "point" || kind == "spot" || node.props["range"]?.double != nil || target != nil || projected
     }
 
     var position: SIMD3<Float> {
@@ -66,7 +68,7 @@ struct WorldLight {
             max(radiance.x, radiance.y, radiance.z) > 0,
             position.x.isFinite, position.y.isFinite, position.z.isFinite
         else { return nil }
-        let kind = node.str("kind", target == nil ? "point" : "spot")
+        let kind = node.str("kind", target == nil && !projected ? "point" : "spot")
         let spot = kind == "spot"
         let outer = outerAngle
         let inner = min(max(Float(node.num("innerAngle", 20)) * .pi / 180, 0), outer - 0.25 * .pi / 180)
@@ -79,7 +81,8 @@ struct WorldLight {
 
 extension Renderer {
     static func worldLights(
-        _ nodes: [EvalNode], ambientSky: RGBA?, ambientGround: RGBA?, eye: SIMD3<Float>
+        _ nodes: [EvalNode], ambientSky: RGBA?, ambientGround: RGBA?, eye: SIMD3<Float>,
+        onProjector: (Int, WorldLight) -> Void = { _, _ in }
     ) -> LightsU {
         var u = LightsU(
             sky: (ambientSky ?? RGBA(0.89, 0.94, 1)).linearPremultiplied(),
@@ -89,7 +92,9 @@ extension Renderer {
             let lights = storage.bindMemory(to: WorldLightU.self)
             var count = 0
             for n in nodes where n.node.type == "light" {
-                guard let light = WorldLight(node: n).uniform else { continue }
+                let source = WorldLight(node: n)
+                guard let light = source.uniform else { continue }
+                if source.projected { onProjector(count, source) }
                 lights[count] = light
                 count += 1
                 if count == LightsU.limit { break }

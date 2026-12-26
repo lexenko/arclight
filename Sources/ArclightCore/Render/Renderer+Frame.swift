@@ -185,15 +185,17 @@ extension Renderer {
             cam.far / span, cam.near * cam.far / span, Renderer.coplanarPush,
             Float(max(0, fog?["heightFalloff"]?.double ?? 0)))
 
-        if let enc = pass(cb, color: t.hdrA, clear: bg, coc: t.coc, clearCoc: true, depth: t.depth) {
+        let rig = prepareLighting(
+            world: world, sky: RGBA.parse(evaluator.sceneValue(scene.ambientSky, scene, T: T)),
+            ground: RGBA.parse(evaluator.sceneValue(scene.ambientGround, scene, T: T)),
+            eye: cam.position, assets: assets, cb: cb)
+        if let enc = pass(
+            cb, color: t.hdrA, clear: bg, coc: t.coc, clearCoc: true, depth: t.depth,
+            storeDepth: rig.contact || rig.scattering || rig.dust)
+        {
             enc.setFragmentSamplerState(sampler, index: 0)
             enc.setFragmentBytes(&fu, length: MemoryLayout<FrameU>.stride, index: 1)
-            var lights = Renderer.worldLights(
-                world,
-                ambientSky: RGBA.parse(evaluator.sceneValue(scene.ambientSky, scene, T: T)),
-                ambientGround: RGBA.parse(evaluator.sceneValue(scene.ambientGround, scene, T: T)),
-                eye: cam.position)
-            enc.setFragmentBytes(&lights, length: MemoryLayout<LightsU>.stride, index: 2)
+            rig.bind(enc)
             enc.setDepthStencilState(depthTest)
             frameInstances.removeAll(keepingCapacity: true)
             let instancers = world.filter { $0.node.type == "repeater" || $0.node.type == "light" }
@@ -205,12 +207,12 @@ extension Renderer {
             }
             for phase in WorldPhase.allCases {
                 if phase == .pools {
-                    for n in models { drawModel(n, cam: cam, lit: lights.enabled, assets: assets, enc: enc) }
+                    for n in models { drawModel(n, cam: cam, pass: rig.pass(for: n), assets: assets, enc: enc) }
                     for n in cards where n.cardBlend == nil {
-                        drawCard(n, cam: cam, lit: lights.enabled, scale: scale, assets: assets, enc: enc)
+                        drawCard(n, cam: cam, pass: rig.pass(for: n), scale: scale, assets: assets, enc: enc)
                     }
                     for n in blended {
-                        drawCard(n, cam: cam, lit: lights.enabled, scale: scale, assets: assets, enc: enc)
+                        drawCard(n, cam: cam, pass: rig.pass(for: n), scale: scale, assets: assets, enc: enc)
                     }
                 }
                 for n in instancers {
@@ -220,24 +222,32 @@ extension Renderer {
             enc.endEncoding()
         }
 
+        var result = t.hdrA, scratch = t.hdrB
+        if rig.contact {
+            var p = SIMD4(fu.misc.x, fu.misc.y, cam.focalPx * Float(scale), draft ? 16 : 40)
+            fullscreen(cb, target: scratch, pso: studio.contact, textures: [result, t.depth, t.coc], params: &p)
+            swap(&result, &scratch)
+        }
+        if rig.scattering { scatterLight(rig, cam: cam, height: H, cb: cb, t: t, into: result) }
         if dofOn {
             var p = SIMD4<Float>(Float(scale), cam.blur * Float(scale), 1 / Float(t.width), 1 / Float(t.height))
-            fullscreen(cb, target: t.hdrB, pso: dofPSO, textures: [t.hdrA, t.coc], params: &p)
-            return t.hdrB
+            fullscreen(cb, target: scratch, pso: dofPSO, textures: [result, t.coc], params: &p)
+            result = scratch
         }
-        return t.hdrA
+        if rig.dust { drawMotes(rig, cam: cam, scale: Float(scale), cb: cb, depth: t.depth, into: result) }
+        return result
     }
 
     func pass(
         _ cb: MTLCommandBuffer, color: MTLTexture, clear: SIMD4<Float>?, coc: MTLTexture, clearCoc: Bool,
-        depth: MTLTexture? = nil
+        depth: MTLTexture? = nil, storeDepth: Bool = false
     ) -> MTLRenderCommandEncoder? {
         let rp = MTLRenderPassDescriptor()
         if let depth {
             rp.depthAttachment.texture = depth
             rp.depthAttachment.loadAction = .clear
             rp.depthAttachment.clearDepth = 1
-            rp.depthAttachment.storeAction = .dontCare
+            rp.depthAttachment.storeAction = storeDepth ? .store : .dontCare
         }
         rp.colorAttachments[0].texture = color
         if let c = clear {
@@ -276,21 +286,24 @@ extension Renderer {
 
     static let coplanarPush: Float = 0.0005
 
-    func drawCard(_ n: EvalNode, cam: CameraState, lit: Bool, scale: Double, assets: URL?, enc: MTLRenderCommandEncoder)
-    {
+    func drawCard(
+        _ n: EvalNode, cam: CameraState, pass: SurfacePass, scale: Double, assets: URL?, enc: MTLRenderCommandEncoder
+    ) {
         let mvp = cam.viewProj * n.world
-        let px = pxScale(n, cam: cam, scale: scale)
+        var px = pxScale(n, cam: cam, scale: scale)
+        // Off-camera casters can be very close to the emitter. Bound mask rasterization.
+        if pass == .shadow { px = min(px, 2048 / max(1, Float(n.num("size", 100)))) }
         defer { worldStage = .off }
-        let stages: [WorldStage] = n.cardBlend.map { [.blended($0)] } ?? [.color, .depth]
+        let stages: [WorldStage] = pass == .shadow ? [.shadow] : n.cardBlend.map { [.blended($0)] } ?? [.color, .depth]
         for stage in stages {
             worldStage = stage
-            enc.setDepthStencilState(stage == .depth ? depthWrite : depthTest)
+            enc.setDepthStencilState(stage == .depth || stage == .shadow ? depthWrite : depthTest)
             switch n.node.type {
             case "shape": drawShape(n, mvp: mvp, pxScale: px, enc: enc)
             case "text": drawText(n, mvp: mvp, pxScale: px, enc: enc)
             case "image": drawImage(n, mvp: mvp, assets: assets, enc: enc)
             case "symbol": drawSymbol(n, mvp: mvp, pxScale: px, assets: assets, enc: enc)
-            case "box": drawBox(n, cam: cam, lit: lit, assets: assets, enc: enc)
+            case "box": drawBox(n, cam: cam, pass: pass, assets: assets, enc: enc)
             default: break
             }
         }

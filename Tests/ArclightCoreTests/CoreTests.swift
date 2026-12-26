@@ -328,7 +328,10 @@ import simd
 
 @Suite struct RenderTests {
     @Test func shaderSourceIsUnchanged() {
-        let suffix = "\n\n" + ShaderSource.effects + "\n\n" + ShaderSource.space
+        let suffix = [
+            ShaderSource.effects, ShaderSource.space, ShaderSource.text, ShaderSource.projection,
+            ShaderSource.atmosphere, ShaderSource.surfaceFinish,
+        ].map { "\n\n" + $0 }.joined()
         #expect(ShaderSource.main.hasSuffix(suffix))
         let recorded = String(ShaderSource.main.dropLast(suffix.count))
         let hex = SHA256.hash(data: Array(recorded.utf8)).map { String(format: "%02x", $0) }.joined()

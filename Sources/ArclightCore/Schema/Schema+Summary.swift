@@ -59,7 +59,7 @@ extension Schema {
                 ((c("src")?.string).map { URL(fileURLWithPath: $0).lastPathComponent } ?? "no file") + " · "
                 + (num("size") ?? "400") + " px"
         case "light":
-            let aim = c("target")?.doubles?.count == 3
+            let aim = c("target")?.doubles?.count == 3 || c("projector")?.object != nil
             let kind = c("kind")?.string
             if kind == "point" || kind == "spot" || c("range")?.double != nil || aim {
                 s = "\(kind ?? (aim ? "spot" : "point")) r=\(num("range") ?? "600")"

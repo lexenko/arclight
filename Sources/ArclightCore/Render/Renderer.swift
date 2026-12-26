@@ -11,13 +11,14 @@ public final class Renderer {
     public let queue: MTLCommandQueue
     public let evaluator: Evaluator
 
-    enum Blend { case premul, additive, premulNoCoc, none, additiveAll, depthOnly, modulate, card(CardBlend) }
+    enum Blend { case premul, additive, premulNoCoc, none, additiveAll, depthOnly, modulate, scatter, card(CardBlend) }
 
     let shapePSO, texPSO, spritePSO, shadowPSO, beamPSO, poolPSO, contactPSO, conePSO: MTLRenderPipelineState
     let lightConePSO: MTLRenderPipelineState
     let poolLightPSO: MTLRenderPipelineState
     let dofPSO, brightPSO, downPSO, upPSO, finalPSO, gradedPSO, scalePSO, copyPSO: MTLRenderPipelineState
     let coverPSO, unionPSO: MTLRenderPipelineState
+    let curvePSO, curveWorldPSO, curveDepthPSO, curveShadowPSO, curveCoverPSO: MTLRenderPipelineState
     let shapeWorldPSO, texWorldPSO, shapeDepthPSO, texDepthPSO: MTLRenderPipelineState
     let boxPSO: MTLRenderPipelineState
     let legacyBoxPSO: MTLRenderPipelineState
@@ -34,7 +35,7 @@ public final class Renderer {
         let shape, texture, relief: MTLRenderPipelineState
     }
     let blendedCards: [CardBlend: CardPipelines]
-    enum WorldStage: Equatable { case off, color, depth, blended(CardBlend) }
+    enum WorldStage: Equatable { case off, color, depth, shadow, blended(CardBlend) }
     var worldStage = WorldStage.off
     var shapePipeline: MTLRenderPipelineState {
         switch worldStage {
@@ -42,6 +43,7 @@ public final class Renderer {
         case .color: return shapeWorldPSO
         case .blended(let mode): return blendedCards[mode]!.shape
         case .depth: return shapeDepthPSO
+        case .shadow: return studio.shapeShadow
         }
     }
     var texPipeline: MTLRenderPipelineState {
@@ -50,15 +52,18 @@ public final class Renderer {
         case .color: return texWorldPSO
         case .blended(let mode): return blendedCards[mode]!.texture
         case .depth: return texDepthPSO
+        case .shadow: return studio.texShadow
         }
     }
     var reliefPipeline: MTLRenderPipelineState {
         switch worldStage {
         case .blended(let mode): return blendedCards[mode]!.relief
         case .depth: return reliefDepthPSO
+        case .shadow: return studio.reliefShadow
         default: return reliefPSO
         }
     }
+    let studio: StudioKit
     let fx: FxKit
     let sampler: MTLSamplerState
     let glyphs: GlyphCache
@@ -177,6 +182,9 @@ public final class Renderer {
                     case .screen: a.destinationRGBBlendFactor = .oneMinusSourceColor
                     case .multiply: a.sourceRGBBlendFactor = .destinationColor
                     }
+                case .scatter:
+                    blendOne(over: .oneMinusSourceAlpha)
+                    a.destinationRGBBlendFactor = .one
                 case .modulate:
                     a.isBlendingEnabled = true
                     a.sourceRGBBlendFactor = .destinationColor; a.destinationRGBBlendFactor = .one
@@ -246,7 +254,19 @@ public final class Renderer {
         finalPSO = try pipeline("post_vs", "final_fs", [Renderer.outFormat], .none, filmGrade: false)
         gradedPSO = try pipeline("post_vs", "final_fs", [Renderer.outFormat], .none, filmGrade: true)
         coverPSO = try pipeline("tex_vs", "cover_fs", [Renderer.coverFormat], .additiveAll)
+        curvePSO = try pipeline("curve_vs", "tex_fs", two, .premul)
+        curveWorldPSO = try pipeline("curve_vs", "tex_fs", two, .premul, depth: true)
+        curveDepthPSO = try pipeline("curve_vs", "tex_depth_fs", two, .depthOnly, depth: true)
+        curveShadowPSO = try pipeline("curve_vs", "tex_depth_fs", [], .depthOnly, depth: true)
+        curveCoverPSO = try pipeline("curve_vs", "cover_fs", [Renderer.coverFormat], .additiveAll)
         unionPSO = try pipeline("post_vs", "union_fs", one, .premul)
+        studio = try StudioKit(
+            depth: { try pipeline($0, $1, [], .depthOnly, depth: true) },
+            surface: { try pipeline($0, $1, two, .premul, depth: true) },
+            contact: pipeline("post_vs", "finish_contact_fs", one, .none),
+            scatter: pipeline("post_vs", "scatter_fs", one, .none),
+            resolve: pipeline("post_vs", "scatter_resolve_fs", one, .scatter),
+            motes: pipeline("mote_vs", "mote_fs", one, .scatter, depth: true))
         fx = try FxKit(
             plain: { try pipeline("post_vs", $0, one, .none) },
             over: { try pipeline("post_vs", $0, one, .premul) },
@@ -350,7 +370,7 @@ public final class Renderer {
         }
         let dd = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: Renderer.depthFormat, width: max(w, 1), height: max(h, 1), mipmapped: false)
-        dd.usage = [.renderTarget]; dd.storageMode = .private
+        dd.usage = [.renderTarget, .shaderRead]; dd.storageMode = .private
         guard let depth = device.makeTexture(descriptor: dd) else { throw RenderError.setup("depth texture") }
         var bloom: [MTLTexture] = []
         for i in 1...6 { bloom.append(try tex(Renderer.hdrFormat, w >> i, h >> i)) }

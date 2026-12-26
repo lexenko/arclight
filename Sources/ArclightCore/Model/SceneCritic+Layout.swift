@@ -68,6 +68,10 @@ extension SceneCritic {
         case "text":
             let l = TextLayoutInput(n, evaluator: ev).layout()
             guard !l.glyphs.isEmpty else { return nil }
+            if let path = TextBaseline(n, layout: l) {
+                local = path.inkBounds(l, n)
+                break
+            }
             var inkBox = CGRect.null
             for g in l.glyphs {
                 var glyph = g.glyph

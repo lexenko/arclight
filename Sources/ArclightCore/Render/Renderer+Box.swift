@@ -43,7 +43,7 @@ extension Renderer {
         }
     }
 
-    func drawBox(_ n: EvalNode, cam: CameraState, lit: Bool, assets: URL?, enc: MTLRenderCommandEncoder) {
+    func drawBox(_ n: EvalNode, cam: CameraState, pass: SurfacePass, assets: URL?, enc: MTLRenderCommandEncoder) {
         let sz = n.props["size"]?.doubles ?? [400, 400, 400]
         guard sz.count >= 3 else { return }
         let size = SIMD3(Float(sz[0]), Float(sz[1]), Float(sz[2]))
@@ -57,7 +57,18 @@ extension Renderer {
         toLight = simd_length(toLight) > 1e-6 ? simd_normalize(toLight) : SIMD3(0, -1, 0)
 
         let depth = worldStage == .depth
-        enc.setRenderPipelineState(lit ? (depth ? boxDepthPSO : boxPSO) : (depth ? texDepthPSO : legacyBoxPSO))
+        let lit = pass != .unlit
+        switch pass {
+        case .unlit: enc.setRenderPipelineState(depth ? texDepthPSO : legacyBoxPSO)
+        case .lit: enc.setRenderPipelineState(depth ? boxDepthPSO : boxPSO)
+        case .shadow: enc.setRenderPipelineState(studio.boxShadow)
+        case .studio:
+            enc.setRenderPipelineState(depth ? boxDepthPSO : studio.box)
+            if !depth {
+                var finish = FinishU(n)
+                enc.setFragmentBytes(&finish, length: MemoryLayout<FinishU>.stride, index: 4)
+            }
+        }
         for f in Renderer.boxFaces(size, inside: inside) {
             let spec = n.props[f.name]
             if spec?.bool == false { continue }

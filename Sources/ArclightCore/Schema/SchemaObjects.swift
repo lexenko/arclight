@@ -27,6 +27,27 @@ public enum Schema {
             default: false, animatable: false, advanced: true),
     ]
 
+    static let textBaseline = ObjectSchema(
+        "baseline",
+        "Align left, center or right at the start, halfway point or end by distance. The first baseline follows the curve by default. Use valign middle or bottom to place that part of the block on the curve. Allow wide turns for tall letters.",
+        [
+            Field("from", .vector(labels: ["x", "y"], unit: "px"), "Start relative to the layer.", default: [0, 0]),
+            Field(
+                "c1", .vector(labels: ["x", "y"], unit: "px"),
+                "First control in layer pixels. Defaults to one third along the straight line."),
+            Field(
+                "c2", .vector(labels: ["x", "y"], unit: "px"),
+                "Second control in layer pixels. Defaults to two thirds along the straight line."),
+            Field("to", .vector(labels: ["x", "y"], unit: "px"), "End relative to the layer.", default: [600, 0]),
+            Field(
+                "offset", .number(unit: "px"),
+                "Signed distance along the curve. Text continues straight past either end.", default: 0),
+            Field(
+                "bend", .bool,
+                "Bend the strokes with the curve. Set false to rotate each rigid glyph along its tangent.",
+                default: true),
+        ])
+
     static let revealFrom = ObjectSchema(
         "from", "Where each unit starts before animating to its rest state.",
         [

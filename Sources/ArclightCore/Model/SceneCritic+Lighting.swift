@@ -38,8 +38,7 @@ extension SceneCritic {
                 }
                 let single = n.node.type == "light"
                 guard single || n.node.type == "repeater" else { continue }
-                let is3DEmitter =
-                    single && (n.props["kind"] != nil || n.props["range"] != nil || n.props["target"] != nil)
+                let is3DEmitter = single && WorldLight(node: n).emits
                 let pool = n.props["pool"]?.object
                 let drawsPool = pool != nil || (single && !is3DEmitter)
                 let power = drawsPool ? (pool?["intensity"]?.double ?? 1.2) : 0

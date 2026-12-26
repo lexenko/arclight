@@ -1,5 +1,6 @@
 enum ShaderSource {
-    static let main = [base, world, post, effects, space].joined(separator: "\n\n")
+    static let main = [base, world, post, effects, space, text, projection, atmosphere, surfaceFinish].joined(
+        separator: "\n\n")
 
     private static let base = """
         #include <metal_stdlib>

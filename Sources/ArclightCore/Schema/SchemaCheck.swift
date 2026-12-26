@@ -13,6 +13,11 @@ extension Schema {
             }
             out += checkProp(prop, f, path: name, layer: true)
         }
+        if n.type == "light", case .value(.string("point"))? = n.props["kind"],
+            case .value(.object)? = n.props["projector"]
+        {
+            out.append("projector needs a spotlight. Set kind to spot or omit kind.")
+        }
         return out
     }
 

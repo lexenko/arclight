@@ -17,6 +17,7 @@ extension Renderer {
         case "text":
             let l = layout(n)
             guard !l.glyphs.isEmpty else { return nil }
+            if let path = TextBaseline(n, layout: l) { return path.inkBounds(l, n) }
             let align = n.str("align", "left")
             let x = align == "center" ? -l.width / 2 : align == "right" ? -l.width : 0
             let top = l.lines.first?.top ?? 0, bottom = l.lines.last?.bottom ?? 0

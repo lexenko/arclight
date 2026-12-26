@@ -130,7 +130,7 @@ extension Renderer {
         return M.scale(s, s, s) * M.translate(-c.x, -c.y, -c.z)
     }
 
-    func drawModel(_ n: EvalNode, cam: CameraState, lit: Bool, assets: URL?, enc: MTLRenderCommandEncoder) {
+    func drawModel(_ n: EvalNode, cam: CameraState, pass: SurfacePass, assets: URL?, enc: MTLRenderCommandEncoder) {
         guard let m = gpuMesh(src: n.str("src", ""), assets: assets) else { return }
         let fit = Renderer.modelFit(m, size: Float(max(n.num("size", 400), 0.001)), pivot: n.str("pivot", "center"))
         let world = n.world * fit
@@ -140,11 +140,17 @@ extension Renderer {
         let material: Float = ["matte": 0, "glossy": 1, "clay": 2][n.str("material", "matte")] ?? 0
         let roughness = Float(min(max(n.num("roughness", material == 1 ? 0.28 : 0.7), 0), 1))
         let tint = n.color("color")
+        let lit = pass != .unlit
+        if pass == .studio {
+            var finish = FinishU(n)
+            enc.setFragmentBytes(&finish, length: MemoryLayout<FinishU>.stride, index: 4)
+        }
         enc.setDepthStencilState(depthWrite)
         if let skin = m.skin, let rig = m.rig, let ct = Renderer.clipTime(n, rig: rig) {
             let palette = rig.palette(clip: ct.clip, time: ct.time)
             let bytes = palette.count * MemoryLayout<simd_float4x4>.stride
-            enc.setRenderPipelineState(meshSkinPSO)
+            enc.setRenderPipelineState(
+                pass == .shadow ? studio.skinShadow : pass == .studio ? studio.skin : meshSkinPSO)
             enc.setVertexBuffer(skin, offset: 0, index: 1)
             if bytes <= 4096 {
                 palette.withUnsafeBytes { enc.setVertexBytes($0.baseAddress!, length: bytes, index: 2) }
@@ -152,7 +158,7 @@ extension Renderer {
                 enc.setVertexBuffer(b, offset: 0, index: 2)
             }
         } else {
-            enc.setRenderPipelineState(meshPSO)
+            enc.setRenderPipelineState(pass == .shadow ? studio.meshShadow : pass == .studio ? studio.mesh : meshPSO)
             enc.setVertexBuffer(posedVertices(m, n), offset: 0, index: 1)
         }
         for p in m.parts {
