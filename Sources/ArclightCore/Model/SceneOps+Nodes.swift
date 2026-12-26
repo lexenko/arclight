@@ -54,6 +54,35 @@ extension SceneOps {
         return [id]
     }
 
+    /// A drag emits "move B after A, C after B, …". Once A is placed,
+    /// the distinct followers can be removed and spliced back as one block.
+    /// Leave ambiguous or invalid moves to the single-operation path so the
+    /// caller reports the same failing command and observes the same order.
+    static func moveFollowers(
+        _ ops: ArraySlice<JSONValue>, after anchor: String, in scene: inout Scene
+    ) -> [String] {
+        guard ops.count >= 2 else { return [] }
+        var ids: [String] = []
+        var moving = Set<String>()
+        for op in ops {
+            guard let fields = op.object, fields["op"]?.string == "move",
+                fields["before"]?.string == nil, fields["after"]?.string == (ids.last ?? anchor),
+                let id = fields["id"]?.string, id != anchor, moving.insert(id).inserted
+            else { break }
+            ids.append(id)
+        }
+        guard ids.count >= 2 else { return [] }
+        let positions = scene.nodes.indicesByID
+        guard positions.count == scene.nodes.count else { return [] }
+        let block = ids.compactMap { id in positions[id].map { scene.nodes[$0] } }
+        guard block.count == ids.count else { return [] }
+        var remaining = scene.nodes.filter { !moving.contains($0.id) }
+        guard let index = remaining.firstIndex(where: { $0.id == anchor }) else { return [] }
+        remaining.insert(contentsOf: block, at: index + 1)
+        scene.nodes = remaining
+        return ids
+    }
+
     static func set(_ o: [String: JSONValue], in scene: inout Scene) throws -> [String] {
         try edit(ids(o), in: &scene) { try merge(o, into: &$0) }
     }

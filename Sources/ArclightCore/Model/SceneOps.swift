@@ -11,14 +11,22 @@ public enum SceneOps {
         var s = scene
         var changed: [String] = []
         var summary: [String] = []
-        for (i, op) in ops.enumerated() {
-            guard let o = op.object, let kind = o["op"]?.string else {
+        var i = 0
+        while i < ops.count {
+            guard let o = ops[i].object, let kind = o["op"]?.string else {
                 throw ModelError.invalid("op \(i): missing 'op'")
             }
             do {
                 let ids = try apply(kind, o, &s)
                 changed += ids
                 summary.append("\(kind) \(ids.prefix(3).joined(separator: ","))\(ids.count > 3 ? "…" : "")")
+                i += 1
+                if kind == "move", let anchor = ids.first {
+                    let block = moveFollowers(ops[i...], after: anchor, in: &s)
+                    changed += block
+                    summary += block.map { "move \($0)" }
+                    i += block.count
+                }
             } catch {
                 throw ModelError.invalid("op \(i) (\(kind)): \(error)")
             }
