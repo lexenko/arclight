@@ -118,6 +118,39 @@ import simd
         #expect(px(inv, 150, 50).g < 10 && px(inv, 50, 50).g > 200)
     }
 
+    @Test func isolatedGroupCanSupplyOrConsumeAClippingBase() throws {
+        let base = rect("base", x: 50, y: 50, w: 40, h: 40, fill: "#0000FF")
+        let over = rect("over", x: 100, y: 50, w: 160, h: 20, fill: "#FF0000", ["clip": true])
+        for groupedBase in [true, false] {
+            var child = groupedBase ? base : over
+            child.parent = "group"
+            child.props["clip"] = nil
+            let group = Node(
+                id: "group", type: "group",
+                props: [
+                    "adjust": .value(["contrast": 1]), "clip": .value(.bool(!groupedBase)),
+                ])
+            let img = try render(scene(groupedBase ? [group, child, over] : [base, group, child]))
+            #expect(px(img, 50, 50).r > 200)
+            #expect(px(img, 150, 50).r < 10)
+            #expect(px(img, 50, 35).b > 200)
+        }
+    }
+
+    @Test func aClipInsideAGroupDoesNotReplaceTheOuterBase() throws {
+        let base = rect("base", x: 50, y: 50, w: 40, h: 40, fill: "#0000FF")
+        let group = Node(id: "group", type: "group", props: ["clip": .value(true)])
+        var inner = rect("inner", x: 150, y: 50, w: 40, h: 40, fill: "#FFFFFF")
+        inner.parent = group.id
+        var clipped = rect("child", x: 150, y: 50, w: 60, h: 60, fill: "#FFFF00", ["clip": true])
+        clipped.parent = group.id
+        let over = rect("over", x: 100, y: 50, w: 160, h: 20, fill: "#FF0000", ["clip": true])
+        let img = try render(scene([base, group, inner, clipped, over]))
+        #expect(px(img, 50, 50).r > 200)
+        #expect(px(img, 150, 50).r < 10)
+        #expect(px(img, 50, 35).b > 200)
+    }
+
     @Test func blendModesMixWithTheBackground() throws {
         let mult = try render(
             scene([rect("r", x: 100, y: 50, w: 200, h: 100, fill: "#808080", ["blend": "multiply"])], bg: "#FF8000"))

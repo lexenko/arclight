@@ -153,18 +153,8 @@ extension Renderer {
         SIMD4(Float(RGBA.toLinear(c.r)), Float(RGBA.toLinear(c.g)), Float(RGBA.toLinear(c.b)), Float(c.a))
     }
 
-    static func maskAndClipBases(_ overlay: [EvalNode]) -> (masks: Set<String>, bases: Set<String>) {
-        var masks = Set<String>(), bases = Set<String>()
-        for n in overlay { if let m = n.props["mask"]?["node"]?.string { masks.insert(m) } }
-        var lastBase: String?
-        for n in overlay where !masks.contains(n.node.id) {
-            if n.props["clip"]?.bool == true {
-                if let b = lastBase { bases.insert(b) }
-            } else {
-                lastBase = n.node.id
-            }
-        }
-        return (masks, bases)
+    static func maskIDs(_ overlay: [EvalNode]) -> Set<String> {
+        Set(overlay.compactMap { $0.props["mask"]?["node"]?.string })
     }
 
     func drawIsolated(
@@ -182,21 +172,15 @@ extension Renderer {
             drawTextUnion(n, mvp: mvp, pxScale: px, cb: cb, t: t, target: target)
             return
         }
-        switch n.node.type {
-        case "shape": drawShape(n, mvp: mvp, pxScale: px, enc: e)
-        case "text": drawText(n, mvp: mvp, pxScale: px, enc: e)
-        case "image": drawImage(n, mvp: mvp, assets: assets, enc: e)
-        case "symbol": drawSymbol(n, mvp: mvp, pxScale: px, assets: assets, enc: e)
-        default: break
-        }
+        drawFlatLayer(n, mvp: mvp, px: px, assets: assets, enc: e)
         e.endEncoding()
     }
 
     func drawWithEffects(
-        _ n: EvalNode, proj: simd_float4x4, scale: Double, assets: URL?, cb: MTLCommandBuffer, t: RenderTargets,
+        _ n: EvalNode, x: FxKit.Targets, proj: simd_float4x4, scale: Double, assets: URL?, cb: MTLCommandBuffer,
+        t: RenderTargets,
         target: MTLTexture, world: MTLTexture, clipBase: MTLTexture?, maskNode: EvalNode?
     ) {
-        guard let x = try? fx.targets(device: device, width: t.width, height: t.height) else { return }
         drawIsolated(n, proj: proj, scale: scale, assets: assets, cb: cb, t: t, target: x.layer)
         let region = effectRegion(n, scale: scale, width: t.width, height: t.height)
         compositeLayer(
@@ -401,7 +385,7 @@ extension Renderer {
     ) {
         renderOverlay(
             descendants, into: x.layer, world: zeroTexture, proj: proj, scale: scale, assets: assets, cb: cb, t: t,
-            divisor: g.opacity, parentOf: parentOf, depth: depth + 1)
+            divisor: g.opacity, parentOf: parentOf, depth: depth + 1, container: x)
         let region = MTLScissorRect(x: 0, y: 0, width: t.width, height: t.height)
         compositeLayer(
             g, layer: x.layer, region: region, x: x, target: target, world: world, clipBase: clipBase,

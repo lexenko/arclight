@@ -31,7 +31,7 @@ public enum ContactSheet {
         ev.variant = project.activeVariant
         ev.fps = scene.fps ?? project.fps
         let overlay = ev.evaluate(scene, T: time).filter { !$0.is3D && $0.opacity > 0.0001 }
-        let masks = Renderer.maskAndClipBases(overlay).masks
+        let masks = Renderer.maskIDs(overlay)
         let byId = Dictionary(overlay.map { ($0.node.id, $0) }, uniquingKeysWith: { first, _ in first })
         guard let target = byId[id], !masks.contains(id) else { return nil }
         let parents = scene.nodes.parentsByID
@@ -90,7 +90,7 @@ public enum ContactSheet {
         ev.variant = project.activeVariant
         ev.fps = scene.fps ?? project.fps
         let overlay = ev.evaluate(scene, T: time).filter { !$0.is3D && $0.opacity > 0.0001 }
-        let masks = Renderer.maskAndClipBases(overlay).masks
+        let masks = Renderer.maskIDs(overlay)
         let (w, h) = project.size(for: scene)
         let canvas = CGRect(x: 0, y: 0, width: w, height: h)
         return overlay.compactMap { n in
