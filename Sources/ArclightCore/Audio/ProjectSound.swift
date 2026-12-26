@@ -139,13 +139,7 @@ public enum ProjectSound {
         }
 
         let seconds = Double(total) / rate
-        let speech: [ClosedRange<Double>] =
-            p.soundtrack.contains { ($0.duck ?? 0) > 0 }
-            ? p.soundtrack.filter { $0.role == "voice" }.flatMap { voice -> [ClosedRange<Double>] in
-                var track = Scene(id: "narration", duration: seconds)
-                track.audio = voice
-                return SoundAudit.speechPhrases(track, assets: assets)
-            } : []
+        let speech = duckingPhrases(for: p.soundtrack, duration: seconds, assets: assets)
         for ref in p.soundtrack {
             let url = SceneAudio.url(ref, assets: assets)
             guard let file = try? Stereo.read(url), file.count > 0 else {
@@ -168,6 +162,16 @@ public enum ProjectSound {
         var out = SceneMix.master(mix, loudness: nil)
         fadeOutTail(&out, from: max(0, out.count - fadeSamples))
         return out
+    }
+
+    /// Project voice clips drive ducking on the joined clock for both export and independent review.
+    static func duckingPhrases(for tracks: [AudioRef], duration: Double, assets: URL?) -> [ClosedRange<Double>] {
+        guard tracks.contains(where: { ($0.duck ?? 0) > 0 }) else { return [] }
+        return tracks.filter { $0.role == "voice" }.flatMap { voice -> [ClosedRange<Double>] in
+            var narration = Scene(id: "narration", duration: duration)
+            narration.audio = voice
+            return SoundAudit.speechPhrases(narration, assets: assets)
+        }
     }
 
     static func fadeIn(_ s: inout Stereo, length: Int) {
