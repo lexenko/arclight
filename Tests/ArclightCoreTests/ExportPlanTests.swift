@@ -48,6 +48,22 @@ struct ExportPlanTests {
         }
     }
 
+    @Test func previewKeepsInvalidShotsAddressableWithoutTrapping() throws {
+        let scenes = [Double.infinity, -.infinity, .nan, -1e300, 1e300, -1, 0, 1].enumerated().map {
+            Scene(id: String($0.offset), duration: $0.element)
+        }
+        for fps in [0.0, -1, .nan, .infinity, 30] {
+            let timeline = ProjectTimeline(scenes: scenes, fps: fps)
+            #expect(timeline.fps == 30)
+            #expect(timeline.counts == [1, 1, 1, 1, 1, 1, 1, 30])
+            #expect(timeline.locate(seconds: 1e300)?.index == 7)
+            #expect(timeline.locate(seconds: -.infinity) == nil)
+        }
+        let negative = Scene(id: "still", duration: -1e300)
+        let preview = try ExportPlan(scenes: [negative], project: project, options: ExportOptions()) { _ in }
+        #expect(preview.timeline.frames == 1)
+    }
+
     @Test func videoSettingsRespectCodecAndAlpha() throws {
         var options = ExportOptions()
         options.bitrateMbps = 3.25

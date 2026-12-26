@@ -9,8 +9,17 @@ public struct ProjectTimeline: Sendable {
     public var duration: Double { Double(frames) / fps }
 
     public init(scenes: [Scene], fps: Double) {
-        self.fps = fps
-        counts = scenes.map { max(1, Int(($0.duration * fps).rounded(.up))) }
+        // Preview and review can receive an unvalidated project. Keep one
+        // addressable frame for a malformed shot. Export validates the source
+        // separately and reports the invalid value before it builds a timeline.
+        let rate = fps.isFinite && fps > 0 ? fps : 30
+        self.fps = rate
+        counts = scenes.map { scene in
+            guard let count = Int(exactly: (scene.duration * rate).rounded(.up)),
+                (1...SafeNumber.maxCount).contains(count)
+            else { return 1 }
+            return count
+        }
         var sum = 0
         starts = counts.map { n in
             defer { sum += n }; return sum
@@ -31,6 +40,7 @@ public struct ProjectTimeline: Sendable {
 
     public func locate(seconds: Double) -> (index: Int, local: Int)? {
         guard seconds.isFinite else { return nil }
-        return locate(frame: Int(min(duration, max(0, seconds)) * fps + 1e-8))
+        let position = min(duration, max(0, seconds)) * fps + 1e-8
+        return locate(frame: Int(exactly: position.rounded(.down)) ?? frames)
     }
 }
