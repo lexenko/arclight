@@ -1,4 +1,3 @@
-import Darwin
 import Foundation
 
 extension ProjectStore {
@@ -54,23 +53,9 @@ extension ProjectStore {
 
         func discard() { try? FileManager.default.removeItem(at: stage) }
 
-        /// Requires the project lock. Never allow a non-replacing rename to
-        /// clobber a file installed by an uncoordinated external writer.
+        /// Requires the project lock. The rename also guards against outside writers.
         func install(replace: Bool) throws -> URL {
-            let dest = destination
-            let assetsURL = dest.deletingLastPathComponent()
-            var target = dest
-            var suffix = 2
-            while !replace && FileManager.default.fileExists(atPath: target.path) {
-                let ext = dest.pathExtension
-                let base = dest.deletingPathExtension().lastPathComponent
-                target = assetsURL.appendingPathComponent("\(base)-\(suffix)" + (ext.isEmpty ? "" : ".\(ext)"))
-                suffix += 1
-            }
-            let result =
-                replace ? rename(stage.path, target.path) : renamex_np(stage.path, target.path, UInt32(RENAME_EXCL))
-            guard result == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-            return target
+            try FileInstall.publish(stage, to: destination, collision: replace ? .replace : .number)
         }
     }
 

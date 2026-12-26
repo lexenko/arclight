@@ -169,9 +169,7 @@ public struct CleanProject: Equatable, Sendable {
                     throw ModelError.invalid("Unreadable audio in the project copy: \(name)")
                 }
             }
-            guard renamex_np(stage.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
-                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-            }
+            try FileInstall.publish(stage, to: destination, collision: .fail, directory: true)
         }
     }
 }

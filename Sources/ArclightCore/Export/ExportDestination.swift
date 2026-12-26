@@ -1,5 +1,4 @@
 import CoreGraphics
-import Darwin
 import Foundation
 
 public enum ExportCollisionPolicy: Sendable {
@@ -32,20 +31,12 @@ struct ExportDestination {
     func cleanup() { try? FileManager.default.removeItem(at: scratch) }
 
     func publish() throws -> URL {
-        let ext = directory ? "" : target.pathExtension
-        let stem = ext.isEmpty ? target.lastPathComponent : target.deletingPathExtension().lastPathComponent
-        var candidate = target
-        var index = 1
-        // An existence check alone cannot protect against another writer finishing first.
-        while renamex_np(staged.path, candidate.path, UInt32(RENAME_EXCL)) != 0 {
-            let code = errno
-            guard code == EEXIST else { throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO) }
-            guard policy == .keepBoth else { throw Self.collision(candidate) }
-            index += 1
-            let name = "\(stem)-\(index)" + (ext.isEmpty ? "" : "." + ext)
-            candidate = target.deletingLastPathComponent().appendingPathComponent(name, isDirectory: directory)
+        do {
+            return try FileInstall.publish(
+                staged, to: target, collision: policy == .keepBoth ? .number : .fail, directory: directory)
+        } catch let error as POSIXError where error.code == .EEXIST {
+            throw Self.collision(target)
         }
-        return candidate
     }
 
     private static func collision(_ url: URL) -> RenderError {
