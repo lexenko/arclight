@@ -45,6 +45,10 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     func windowShouldClose(_ sender: NSWindow) -> Bool { canLeaveProject() }
 
     func canLeaveProject() -> Bool {
+        if doc.soundStudio.printing != nil {
+            doc.flash("Finishing the sound edit. Use Undo to cancel it.")
+            return false
+        }
         guard doc.saveNow().succeeded else { return false }
         guard doc.existingChats?.persistence.retryAndFlush() == false else { return true }
         let alert = NSAlert()

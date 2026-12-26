@@ -33,6 +33,7 @@ struct TimelineMomentAction: View {
                 // An in-flight revision retains its original selection, even
                 // if a context menu was opened on a different layer or clip.
                 guard !doc.moment.needsAttention else { doc.openMoment(); return }
+                doc.moment.followTimeline()
                 switch target {
                 case .layer(let id):
                     guard doc.scene.node(id) != nil, !doc.isLocked(id) else { return }

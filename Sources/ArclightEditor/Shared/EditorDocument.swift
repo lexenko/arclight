@@ -65,6 +65,7 @@ import QuartzCore
     var soloSound: String?
     var selectedSound: String? {
         didSet {
+            if let focus = soundStudio.performance, focus.key.selectionId != selectedSound { closePerformance() }
             if selectedSound != soloSound { soloSound = nil }
             if soundStudio.active {
                 if selectedSound != nil {
@@ -210,6 +211,7 @@ import QuartzCore
     func endGesture() { inGesture = false; gestureRecorded = false; saveNow() }
 
     func undo() {
+        if cancelPerformancePrint() { return }
         guard let prev = undoStack.popLast() else { return }
         if moment.receipt?.sequence == prev.sequence { moment.receipt = nil }
         redoStack.append(HistoryEntry(value: scene, sequence: prev.sequence))
@@ -217,12 +219,13 @@ import QuartzCore
     }
 
     func redo() {
+        if cancelPerformancePrint() { return }
         guard let next = redoStack.popLast() else { return }
         undoStack.append(HistoryEntry(value: scene, sequence: next.sequence))
         scene = next.value; scene.rev = baseRev; reconcileSceneState(); scheduleSave()
     }
 
-    var canUndo: Bool { !undoStack.isEmpty }
+    var canUndo: Bool { soundStudio.printing != nil || !undoStack.isEmpty }
     var canRedo: Bool { !redoStack.isEmpty }
 
     func set(_ id: String, _ prop: String, _ value: JSONValue) {

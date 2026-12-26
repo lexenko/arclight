@@ -42,8 +42,16 @@ extension MCPServer {
                 "omit": Self.omitSounds,
                 "compare": prop(
                     "boolean",
-                    "With scene and omit, hear the full mix then the muted version loudness matched. Omit frames with picture=false. One 0.5–7s window. Requires approval."
+                    "With scene and either omit or recast, hear A original mix then B alternative at matched loudness against the same frames. One 0.5–7s window. Requires permission. No edits."
                 ),
+                "recast": schema(
+                    [
+                        "id": prop("string", "One playing sound_phrase part. Requires compare:true instead of omit."),
+                        "voice": prop(
+                            "string",
+                            "Different bundled instrument or Foley voice for the same notes, timing and mix. Check pitch ranges."
+                        ),
+                    ], required: ["id", "voice"]),
                 "picture": prop(
                     "boolean",
                     "Include frames labelled with WAV and scene times. Defaults on for visual draft mixes in chat. Set false for audio alone. Scene only."
@@ -52,7 +60,7 @@ extension MCPServer {
                 "take": prop("string", "Local sound_search id, without scene"),
                 "takes": prop(
                     "array",
-                    "2–6 distinct bundled Foley or motion- ids for one compact audition reel. Short representative excerpts separated by 0.15s gaps, each labelled with WAV and source times, 15s total. Alone only; no scene, project audio, music or edits.",
+                    "2–6 distinct bundled Foley or motion IDs from local sound_search results. Copy exact IDs for one compact audition reel. Short representative excerpts separated by 0.15s gaps, each labelled with WAV and source times, 15s total. Alone only; no scene, project audio, music or edits.",
                     extra: [
                         "items": ["type": "string"], "minItems": 2, "maxItems": 6, "uniqueItems": true,
                     ]),
@@ -104,16 +112,19 @@ extension MCPServer {
             let clip: AudioReviewClip
             let scope = args["scope"]?.string ?? "mix"
             guard scope == "mix" || scope == "foley" else { throw ToolError("Use mix or foley.") }
+            if args["recast"] != nil, args["compare"] != .bool(true) {
+                throw ToolError("Recast requires compare:true and a scene.")
+            }
             if let compare = args["compare"] {
                 guard case .bool(let enabled) = compare else { throw ToolError("compare must be a boolean.") }
                 if enabled {
-                    guard let id = args["scene"]?.string, let omit = args["omit"], args["take"] == nil,
-                        args["phrase"] == nil, args["windows"] == nil, scope == "mix"
-                    else { throw ToolError("Compare requires scene, omit and a single mix window.") }
+                    guard let id = args["scene"]?.string, (args["omit"] == nil) != (args["recast"] == nil),
+                        args["take"] == nil, args["phrase"] == nil, args["windows"] == nil, scope == "mix"
+                    else { throw ToolError("Compare requires scene, either omit or recast, and a single mix window.") }
                     let store = try requireStore()
                     return try compareMix(
-                        store.scene(id), store: store, start: start, duration: duration, omitting: omit,
-                        picture: args["picture"]?.bool ?? true)
+                        store.scene(id), store: store, start: start, duration: duration,
+                        omitting: args["omit"], recast: args["recast"], picture: args["picture"]?.bool ?? true)
                 }
             }
             var label = "Included recording"
@@ -359,7 +370,12 @@ private struct FoleyTakesAudition {
             guard
                 let recording = Foley.recordings.first(where: { $0.id == id })?.asset ?? MotionRecording.find(id)?.asset
             else {
-                throw ToolError("Use 2–6 distinct bundled Foley ids from sound_search; '\(id)' is not one.")
+                let alternatives = SoundLibrary.suggestedTakes(for: id).filter { !seen.contains($0) }
+                let suggestion =
+                    alternatives.isEmpty ? "" : " Related local IDs: " + alternatives.joined(separator: ", ") + "."
+                throw ToolError(
+                    "Unknown take '\(id.prefix(96))'. Copy exact Foley or motion IDs from sound_search with source:local."
+                        + suggestion)
             }
             takes.append((id, recording))
         }

@@ -63,16 +63,14 @@ extension EditorDocument {
         guard target == .scene(original.id), project == proposal.request.project else { return nil }
         var result = scene
         for item in proposal.scope.editable {
-            switch proposal.scope.kind {
-            case .unmarked: return nil
-            case .layer:
+            if item.role == nil {
                 guard let prior = original.node(item.id), let applied = receipt.saved.node(item.id) else { return nil }
                 if prior == applied { continue }
                 guard !isLocked(item.id), result.nodes.filter({ $0.id == item.id }).count == 1,
                     let i = result.nodes.firstIndex(where: { $0.id == item.id }), result.nodes[i] == applied
                 else { return nil }
                 result.nodes[i] = prior
-            case .foley:
+            } else {
                 guard let prior = original.sound(item.id), let applied = receipt.saved.sound(item.id) else {
                     return nil
                 }

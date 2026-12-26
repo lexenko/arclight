@@ -82,6 +82,18 @@ extension MCPServer {
                         "scale": .number(min(1, 320 / Double(max(w, h)))),
                     ])
                 }
+                if let contact = CutPerformance.contact(scene, stems: render.stems, fps: fps) {
+                    notes.append(contact.note)
+                    blocks += try renderFramesTool().run([
+                        "scene": .string(scene.id), "times": .array(contact.frames.map(JSONValue.number)),
+                        "scale": .number(min(1, 320 / Double(max(w, h)))),
+                    ])
+                }
+                if let repeated = CutPerformance.repeatedPart(
+                    render.stems, canListen: tools.contains { $0.name == "audio_listen" })
+                {
+                    notes.append(repeated)
+                }
                 notes += Self.accentNotes(scene, stems: render.stems)
                 notes += Self.gestureNotes(scene, stems: render.stems)
                 if let ending = Self.endingComparison(

@@ -10,7 +10,6 @@ struct ChatView: View {
     @State private var dropping = false
     @State private var pendingJump = 0
     @State private var composerFocus = 0
-    @State private var audioConsent = false
 
     private var needsComposer: Bool {
         chat.hasCredentials || chat.running || !chat.transcript.items.isEmpty || !chat.draft.isEmpty
@@ -40,40 +39,7 @@ struct ChatView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if chat.audioChatGrant != nil || chat.preparedAudio != nil {
-                HStack {
-                    Label("Codex can review project audio", systemImage: "waveform")
-                    Spacer()
-                    Button("Revoke") { chat.revokeChatAudio() }
-                        .buttonStyle(PillButtonStyle(compact: true))
-                }.font(UI.small).foregroundStyle(UI.label2).padding(.horizontal, 12).padding(.vertical, 4)
-            } else if chat.kind == .codex && !chat.running {
-                Button {
-                    audioConsent.toggle()
-                } label: {
-                    Label("Allow audio review for this chat…", systemImage: "waveform")
-                        .font(UI.small).foregroundStyle(UI.label2)
-                }
-                .buttonStyle(.plain).cursor(.pointingHand).padding(.vertical, 6)
-                .fastPopover(isPresented: $audioConsent, edge: .bottom, align: .center) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Audio review in Codex").font(UI.font.weight(.semibold))
-                        Text(
-                            "Send excerpts of up to 15 seconds each from any project scene or draft to Codex across replies. Audio becomes part of this chat. Revoke at any time. Stops when you cancel or the connection closes."
-                        )
-                        .font(UI.small).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
-                        HStack {
-                            Button("Cancel") { audioConsent = false }
-                            Spacer()
-                            Button("Allow for this chat") {
-                                chat.firstCutPermissions.audioReview = false
-                                chat.preparedAudio = .current(.codex)
-                                audioConsent = false
-                            }.buttonStyle(PillButtonStyle(primary: true))
-                        }
-                    }.padding(12).frame(width: 265)
-                }
-            }
+            if !chat.transcript.items.isEmpty { ChatAudioAccess(chat: chat) }
             ChatProgress(chat: chat).animation(UI.fade, value: chat.transcript.plan == nil && chat.activity == nil)
             if chat.transcript.items.isEmpty {
                 ScrollView { ChatEmptyState(chat: chat) { composerFocus += 1 } }
@@ -377,10 +343,18 @@ private struct ChatMessageList: View, Equatable {
                     // move the bottom even when the last preview hasn't changed.
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(lines) { line in row(for: line, lastId: lastId).id(line.id) }
-                        if running, let activity, case .item(let last)? = lines.last?.block, last.kind != .assistant,
-                            last.kind != .approval
-                        {
-                            ChatWorking(label: activity)
+                        if running, let activity, case .item(let last)? = lines.last?.block, last.kind != .approval {
+                            if last.kind == .assistant, let plan = chat.transcript.plan, plan.activeIndex != nil,
+                                let date = last.created
+                            {
+                                SwiftUI.TimelineView(.periodic(from: date, by: 5)) { tick in
+                                    if tick.date.timeIntervalSince(date) >= 10 {
+                                        ChatStudioUpdate(plan: plan, results: [])
+                                    }
+                                }
+                            } else if last.kind != .assistant {
+                                ChatWorking(label: activity)
+                            }
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)

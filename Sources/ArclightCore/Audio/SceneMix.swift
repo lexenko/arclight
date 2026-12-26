@@ -30,7 +30,8 @@ public enum SceneMix {
     }
 
     public static func render(
-        _ scene: Scene, assets: URL?, retainStems: Bool = true, soloRole: SoundStemRole? = nil
+        _ scene: Scene, assets: URL?, retainStems: Bool = true, soloRole: SoundStemRole? = nil,
+        audition: (id: String, processed: Stereo)? = nil
     ) -> Rendered {
         var files: [URL: Stereo] = [:]
         var stems: [Stem] = []
@@ -44,9 +45,17 @@ public enum SceneMix {
         let clips = scene.resolvedAudibleClips(soloRole: soloRole)
         for entry in clips {
             let ref = entry.ref
-            let url = SceneAudio.url(ref, assets: assets)
-            if files[url] == nil { files[url] = try? Stereo.read(url) }
-            guard let file = files[url], file.count > 0 else { missing.append(ref.src); continue }
+            let source: Stereo?
+            // Substitute just the selected performance before placement and the room bus.
+            // Other clips may share its file. Never substitute the reference track.
+            if let audition, !entry.isReference, ref.id == audition.id {
+                source = audition.processed
+            } else {
+                let url = SceneAudio.url(ref, assets: assets)
+                if files[url] == nil { files[url] = try? Stereo.read(url) }
+                source = files[url]
+            }
+            guard let file = source, file.count > 0 else { missing.append(ref.src); continue }
             guard
                 let stem = stem(
                     ref, file: file, duration: scene.duration, isRef: entry.isReference, speech: speech,

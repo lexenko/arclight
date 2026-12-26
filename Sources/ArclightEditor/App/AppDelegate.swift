@@ -4,6 +4,7 @@ import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var initialPath: String?
+    var initialSound = false
     private var windows: [EditorWindowController] = [] { didSet { publishPresence() } }
     private var welcome: NSWindow?
     private var newProjectWindow: NSWindow?
@@ -39,7 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         monitor.install()
         keyMonitor = monitor
-        if let p = initialPath { open(URL(fileURLWithPath: (p as NSString).expandingTildeInPath)) }
+        if let p = initialPath { open(URL(fileURLWithPath: (p as NSString).expandingTildeInPath), sound: initialSound) }
         if windows.isEmpty { showWelcome() }
         if !UserDefaults.standard.bool(forKey: "didChooseEditorFeaturesV2") {
             UserDefaults.standard.set(true, forKey: "didChooseEditorFeaturesV2")
@@ -78,12 +79,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private static let presenceQueue = DispatchQueue(label: "arclight.presence", qos: .utility)
 
-    func open(_ url: URL) {
+    func open(_ url: URL, sound: Bool = false) {
         if let existing = windows.first(where: { $0.doc.url.standardizedFileURL == url.standardizedFileURL }) {
             existing.window?.makeKeyAndOrderFront(nil); return
         }
         do {
             let doc = try EditorDocument(url: url)
+            if sound { doc.setSoundStudioActive(true) }
             let wc = EditorWindowController(doc: doc) { [weak self] wc in self?.windows.removeAll { $0 === wc } }
             windows.append(wc)
             wc.showWindow(nil)

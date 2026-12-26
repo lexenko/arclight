@@ -113,10 +113,7 @@ extension MCPServer {
                     else {
                         throw ToolError("To change instrumentation give voice only, otherwise supply the full notes.")
                     }
-                    phrase = SoundPhrase(
-                        voice: voice, bpm: saved.bpm, notes: saved.notes, texture: saved.texture,
-                        dynamics: saved.dynamics, effort: saved.effort, glideMs: saved.glideMs,
-                        legato: saved.legato, translate: saved.translate, seed: saved.seed)
+                    phrase = saved.revoiced(voice)
                 } else {
                     phrase = try Self.performance(part)
                 }

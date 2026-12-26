@@ -13,13 +13,9 @@ enum SoundClipHit: Equatable {
 }
 
 enum SoundClipGeometry {
-    static let verticalPad: CGFloat = 4
-
     static func box(for placement: SoundClipPlacement, in row: SoundStemRow, map: TimeMap) -> CGRect {
-        let localSlot = max(0, placement.slot - row.visibleSlotRange.lowerBound)
-        let perPage = max(1, row.visibleSlotRange.count)
-        let slotH = (row.height - verticalPad * 2) / CGFloat(perPage)
-        let y = row.yOffset + verticalPad + CGFloat(localSlot) * slotH
+        let slotH = TL.stemLaneH
+        let y = row.headerEnd + CGFloat(placement.slot) * slotH
         let a = map.x(placement.clip.start)
         let b = map.x(placement.clip.end)
         return CGRect(x: a, y: y + 1, width: max(b - a, 4), height: max(18, slotH - 2))
@@ -98,7 +94,8 @@ struct SoundEnvelopeDrawing {
         hovered: Bool,
         activeHit: SoundClipHit?,
         showAutomation: Bool,
-        liveReadout: String?
+        liveReadout: String?,
+        preview: PhraseTimeline.Event? = nil
     ) {
         let c = placement.clip
         let tint = SoundStemStyle.tint(for: placement.role)
@@ -114,18 +111,30 @@ struct SoundEnvelopeDrawing {
                 : suppressed
                     ? UI.field.opacity(0.8)
                     : tint.opacity(hovered ? 0.17 : 0.11)
-        ctx.fill(shape, with: .color(fill))
-
+        let grid = placement.grid(in: box, map: map)
+        let detailed = selected || hovered || activeHit != nil || placement.isMissingMedia
+        if detailed || grid == nil { ctx.fill(shape, with: .color(fill)) }
+        if grid == nil && !placement.isMissingMedia {
+            for range in placement.soundRegions {
+                let start = map.x(range.lowerBound)
+                let end = map.x(range.upperBound)
+                let highlight = CGRect(x: start, y: box.minY + 2, width: max(2, end - start), height: box.height - 4)
+                ctx.fill(Path(roundedRect: highlight, cornerRadius: 2), with: .color(tint.opacity(0.14)))
+            }
+        }
         // Leading role bar inside clip.
         let barRect = CGRect(x: box.minX, y: box.minY, width: min(3, box.width), height: box.height)
-        ctx.fill(
-            Path(barRect), with: .color(placement.isMissingMedia ? UI.warning : tint.opacity(suppressed ? 0.35 : 0.9)))
+        if detailed || grid == nil {
+            ctx.fill(
+                Path(barRect),
+                with: .color(placement.isMissingMedia ? UI.warning : tint.opacity(suppressed ? 0.35 : 0.9)))
+        }
 
         // Waveform drawing.
         if !placement.isMissingMedia, let peaks = placement.peaks, !peaks.isEmpty, c.fileDuration > 0, box.width > 4 {
             var wave = Path()
-            let mid = box.midY
-            let half = max(2, box.height / 2 - 4)
+            let mid = grid == nil ? box.midY : box.minY + 5
+            let half = grid == nil ? max(2, box.height / 2 - 4) : 4
             let x0 = max(0, box.minX)
             let x1 = min(viewWidth, box.maxX)
             var x = floor(x0)
@@ -146,6 +155,7 @@ struct SoundEnvelopeDrawing {
             ctx.fill(wave, with: .color(suppressed ? UI.faint.opacity(0.45) : tint.opacity(0.55)))
         }
 
+        grid?.draw(ctx, tint: tint, preview: preview, dim: suppressed)
         // Fade-in & fade-out visual ramps.
         let a = c.audibleStart
         let e = c.audibleEnd
@@ -175,7 +185,7 @@ struct SoundEnvelopeDrawing {
             }
 
             // Solid gain envelope line (clip gain + fade ramps).
-            if showInteractive || abs(c.gain - 1) > 0.01 || c.fadeIn > 0 || c.fadeOut > 0 {
+            if showInteractive || (grid == nil && (abs(c.gain - 1) > 0.01 || c.fadeIn > 0 || c.fadeOut > 0)) {
                 var envLine = Path()
                 envLine.move(to: CGPoint(x: xStart, y: c.fadeIn > 1e-4 ? box.maxY - 3 : gy))
                 if c.fadeIn > 1e-4 { envLine.addLine(to: CGPoint(x: xFi, y: gy)) }
@@ -256,7 +266,9 @@ struct SoundEnvelopeDrawing {
             : selected
                 ? UI.focus
                 : hovered ? tint.opacity(0.85) : UI.fieldBorder
-        ctx.stroke(shape, with: .color(borderColor), lineWidth: selected ? 1.5 : 1)
+        if detailed || grid == nil {
+            ctx.stroke(shape, with: .color(borderColor), lineWidth: selected ? 1.5 : 1)
+        }
 
         // During an edit replace the title with a readout sized to the actual text.
         if let readout = liveReadout, selected {
@@ -267,10 +279,9 @@ struct SoundEnvelopeDrawing {
             ctx.fill(Path(roundedRect: pillRect, cornerRadius: 4), with: .color(UI.panel.opacity(0.95)))
             ctx.stroke(Path(roundedRect: pillRect, cornerRadius: 4), with: .color(UI.focus), lineWidth: 1)
             ctx.draw(text, at: CGPoint(x: pillRect.midX, y: pillRect.midY))
-        } else {
-            let title = placement.isMissingMedia ? "Missing: \(placement.displayName)" : placement.displayName
+        } else if placement.isMissingMedia {
             drawTitle(
-                title, color: placement.isMissingMedia ? UI.warning : (suppressed ? UI.label2 : UI.text),
+                "Missing: \(placement.displayName)", color: UI.warning,
                 in: box, viewWidth: viewWidth, context: ctx)
         }
     }

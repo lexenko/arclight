@@ -58,7 +58,7 @@ struct StudioPassageControls: View {
                         IconButton(symbol: "repeat", help: "Loop passage and cue its start") { doc.loopSoundRange() }
                             .accessibilityLabel("Loop passage")
                     } else {
-                        SmallCapsLabel("Stems")
+                        StudioTrackMenu(doc: doc)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -71,6 +71,49 @@ struct StudioPassageControls: View {
         .buttonStyle(PillButtonStyle(compact: true))
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(Motion.tabs, value: doc.soundStudio.range != nil)
+    }
+}
+
+private struct StudioTrackMenu: View {
+    let doc: EditorDocument
+
+    var body: some View {
+        let studio = doc.soundStudio
+        let total = (doc.scene.sounds?.count ?? 0) + (doc.scene.audio == nil ? 0 : 1)
+        TimelineMenu(title: "\(total) tracks") { dismiss in
+            PopoverMenuSection("Go to track group")
+            ForEach(doc.soundStemLayout().rows) { row in
+                PopoverMenuRow(
+                    title: row.role.title, symbol: SoundStemStyle.symbol(for: row.role),
+                    trailing: "\(row.placements.count)"
+                ) {
+                    dismiss()
+                    studio.focusedStem = row.role
+                    studio.expandedStems.insert(row.role)
+                    studio.revealRole = row.role
+                }
+            }
+            PopoverMenuDivider()
+            PopoverMenuRow(
+                title: studio.tallTimeline ? "Restore timeline" : "Enlarge timeline",
+                symbol: studio.tallTimeline ? "arrow.down.to.line" : "arrow.up.to.line"
+            ) {
+                dismiss()
+                studio.tallTimeline.toggle()
+            }
+            PopoverMenuRow(title: "Expand all groups", symbol: "chevron.down") {
+                dismiss()
+                studio.expandedStems = Set(SoundStemRole.ordered)
+            }
+            PopoverMenuRow(title: "Collapse all groups", symbol: "chevron.right") {
+                dismiss()
+                studio.expandedStems.removeAll()
+            }
+            PopoverMenuRow(title: "Show empty groups", checked: studio.showEmptyStems) {
+                dismiss()
+                studio.showEmptyStems.toggle()
+            }
+        }.help("Jump to a group, expand tracks or resize the timeline")
     }
 }
 

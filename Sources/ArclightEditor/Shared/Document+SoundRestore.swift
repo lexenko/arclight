@@ -75,7 +75,6 @@ extension EditorDocument {
                 id == Self.sceneAudioId ? a.audio != nil : !id.isEmpty && a.sounds?.filter { $0.id == id }.count == 1
             if !valid { selectedSound = nil }
         }
-        soundStudio.slotCache.clear()
         comparison.candidateScene = nil
         comparison.candidateLabel = nil
         comparison.side = .b

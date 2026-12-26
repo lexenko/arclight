@@ -27,6 +27,7 @@ extension EditorDocument {
             if framing == .fitScene { zoomToFit(animated: false) }
         } else {
             guard soundStudio.active else { return }
+            closePerformance()
             endSoundComparison()
             clearAnySolo()
             soundStudio.active = false
@@ -49,6 +50,7 @@ extension EditorDocument {
     }
 
     func reconcileSoundStudio() {
+        reconcilePerformance()
         soundStudio.rangeFPS = fps
         let maxFrame = max(1, Int((scene.duration * fps).rounded()))
         if let lo = soundStudio.rangeStartFrame, let hi = soundStudio.rangeEndFrameExclusive {
@@ -109,7 +111,7 @@ extension EditorDocument {
     }
 
     /// Safe ID-based clip edit helper. Promotes legacy nil/duplicate IDs to a unique `SceneOps` ID
-    /// within the same undoable transaction and transfers its cached timeline slot.
+    /// within the same undoable transaction.
     @discardableResult
     func editSoundClip(
         _ key: SoundClipKey,
@@ -146,7 +148,6 @@ extension EditorDocument {
                 s.sounds = list
             }
             let newKey = SoundClipKey.sound(id: assignedId)
-            soundStudio.slotCache.transfer(from: key, to: newKey)
             selectedSound = assignedId
             resultingKey = newKey
         }
@@ -158,7 +159,8 @@ extension EditorDocument {
             ref.role = role.rawValue
         }
         if let updated {
-            soundStudio.slotCache.remove(updated, except: role)
+            soundStudio.expandedStems.insert(role)
+            soundStudio.revealClip = updated
             soundStudio.focusedStem = role
         }
     }

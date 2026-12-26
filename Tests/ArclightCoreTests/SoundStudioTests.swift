@@ -350,7 +350,7 @@ import Testing
 
         var sfxC = AudioRef(src: "tap.wav")
         sfxC.id = "tap-c"
-        sfxC.offset = 1.0  // Abuts sfxA at 1.0 -> shares slot 0!
+        sfxC.offset = 1.0  // Even abutting clips keep separate named lanes.
         sfxC.length = 1.0
 
         scene.sounds = [sfxA, sfxB, sfxC]
@@ -380,9 +380,9 @@ import Testing
         let slotC1 = foley1.placements.first { $0.ref.id == "tap-c" }?.slot
         #expect(slotA1 == 0)
         #expect(slotB1 == 1)
-        #expect(slotC1 == 0)
+        #expect(slotC1 == 2)
 
-        // Move tap-b past tap-c so it no longer overlaps tap-a; cached slot MUST remain 1 (no row jumping!).
+        // Move tap-b past tap-c so it no longer overlaps tap-a; its named lane remains at 1 (no row jumping!).
         doc.editSoundClip(.sound(id: "tap-b"), grow: false) { $0.offset = 4.0 }
         let layout2 = doc.soundStemLayout(includeReference: true)
         let foley2 = try #require(layout2.row(for: .sfx))

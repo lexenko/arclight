@@ -63,6 +63,35 @@ enum KeyCommands {
             }
             return nil
         }
+        if doc.soundStudio.active, let focus = doc.soundStudio.performance {
+            guard let part = doc.focusedPerformance else { doc.closePerformance(); return nil }
+            if doc.soundStudio.printing != nil && [51, 117, 123, 124, 125, 126].contains(e.keyCode) { return nil }
+            if e.keyCode == 53 { doc.closePerformance(); return nil }
+            if mods == .command && chars == "d" {
+                if !e.isARepeat { doc.editFocusedEvent(.duplicate(focus.index)) }
+                return nil
+            }
+            if (chars == "x" || chars == "v") && mods == .command { return nil }
+            if mods.subtracting([.option, .shift]).isEmpty {
+                if e.keyCode == 51 || e.keyCode == 117 {
+                    if !e.isARepeat { doc.editFocusedEvent(.delete(focus.index)) }
+                    return nil
+                }
+                if (123...126).contains(e.keyCode) {
+                    guard part.events.indices.contains(focus.index) else { return nil }
+                    var event = part.events[focus.index]
+                    if e.keyCode == 123 || e.keyCode == 124 {
+                        let direction = e.keyCode == 123 ? -1 : 1
+                        if !mods.contains(.option) { doc.stepEvent(direction); return nil }
+                        event.time += Double(direction * (mods.contains(.shift) ? 6 : 1)) / doc.fps
+                    } else {
+                        event.pitch += (e.keyCode == 125 ? -1 : 1) * (mods.contains(.option) ? 0.1 : 1)
+                    }
+                    doc.editFocusedEvent(.update(event))
+                    return nil
+                }
+            }
+        }
         if mods.subtracting(.shift) == .command, (123...126).contains(e.keyCode) {
             let k: Double = mods.contains(.shift) ? 10 : 1
             let d: (Double, Double) =
@@ -196,6 +225,7 @@ enum KeyCommands {
         case 119: doc.playing = false; doc.time = doc.scene.duration; return nil
         case 51, 117: if !doc.deleteSelectedKeys() { doc.deleteSelection() }; return nil
         case 53:
+            if doc.moment.choosing != nil { doc.moment.choosing = nil; return nil }
             if doc.moment.isPresented { doc.hideMoment(); return nil }
             if AIPanelState.handleEscape(in: NSApp.keyWindow) { return nil }
             if doc.soundStudio.active && doc.soundStudio.comparison.active {

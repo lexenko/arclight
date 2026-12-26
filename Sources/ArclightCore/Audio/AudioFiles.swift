@@ -182,3 +182,35 @@ public enum AudioFiles {
         try? s.write(to: u, atomically: true, encoding: .utf8)
     }
 }
+
+extension ProjectStore {
+    /// Resolve audio inputs for the editor and MCP through the same project boundary.
+    public func audioAssetURL(_ src: String) throws -> URL {
+        guard !src.isEmpty, !src.contains("://"), !src.hasPrefix("/"), !src.hasPrefix("~"),
+            !src.contains("\0")
+        else {
+            throw ModelError.invalid("src must be an audio file inside assets/, not a path or URL")
+        }
+        let parts = src.split(separator: "/", omittingEmptySubsequences: false)
+        guard !parts.isEmpty, !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) else {
+            throw ModelError.invalid("src must stay inside assets/")
+        }
+        let assets = assetsURL
+        let candidate = assets.appendingPathComponent(src)
+        let resolved = URL(fileURLWithPath: PathGuard.resolvedPath(candidate))
+        guard PathGuard.isInside(assets, root: url), PathGuard.isInside(candidate, root: assets),
+            PathGuard.isInside(resolved, root: assets)
+        else {
+            throw ModelError.invalid("src '\(src)' must stay inside assets/")
+        }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: resolved.path, isDirectory: &isDirectory), !isDirectory.boolValue
+        else {
+            throw ModelError.invalid("'\(src)' not found in assets/")
+        }
+        guard AudioFiles.readable.contains(resolved.pathExtension.lowercased()) else {
+            throw ModelError.invalid("'\(src)' isn't a supported audio file (wav, mp3, m4a, aac, aif, aiff, caf, flac)")
+        }
+        return resolved
+    }
+}

@@ -73,11 +73,11 @@ extension EditorDocument {
 
     /// Clicking a row should never move the listening position. Legacy clips require
     /// an explicit edit to acquire an unambiguous ID.
-    func inspectStudioClip(_ placement: SoundClipPlacement) {
+    func inspectStudioClip(_ placement: SoundClipPlacement, reveal: Bool = true) {
         guard soundRef(placement.key) != nil else { return }
         if moment.reviewing { hideMoment() }
         soundStudio.focusedStem = placement.role
-        soundStudio.slotPageByRole[placement.role] = placement.slot / 2
+        if reveal { soundStudio.revealClip = placement.key }
         soundStudio.expandedStems.insert(placement.role)
         if placement.key.selectionId == nil {
             selectSoundClip(nil)
@@ -106,9 +106,10 @@ private struct StudioClips: View {
     @State private var underPlayhead: Set<SoundClipKey> = []
 
     private var clips: [SoundClipPlacement] {
-        doc.soundStemLayout().rows.flatMap(\.placements).sorted {
-            ($0.clip.start, $0.key.stableSortKey) < ($1.clip.start, $1.key.stableSortKey)
-        }
+        doc.soundStemLayout().rows.flatMap(\.placements)
+            .map { (time: $0.firstScheduledCue ?? $0.clip.start, clip: $0) }
+            .sorted { ($0.time, $0.clip.key.stableSortKey) < ($1.time, $1.clip.key.stableSortKey) }
+            .map(\.clip)
     }
 
     private func filtered(_ clips: [SoundClipPlacement]) -> [SoundClipPlacement] {

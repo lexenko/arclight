@@ -168,57 +168,6 @@ enum SoundComparisonSide: String, CaseIterable, Hashable, Identifiable, Sendable
     }
 }
 
-/// Retains stable slot assignments per stem role so clips never jump rows during moves,
-/// trims, gain edits, intensity changes, or asynchronous peak arrivals.
-final class SoundStemSlotCache {
-    private var sceneId: String = ""
-    private var slotsByRole: [SoundStemRole: [SoundClipKey: Int]] = [:]
-
-    func clear() {
-        sceneId = ""
-        slotsByRole.removeAll()
-    }
-
-    func ensureScene(_ id: String) {
-        if sceneId != id {
-            sceneId = id
-            slotsByRole.removeAll()
-        }
-    }
-
-    func slot(for key: SoundClipKey, in role: SoundStemRole) -> Int? {
-        slotsByRole[role]?[key]
-    }
-
-    func setSlot(_ slot: Int, for key: SoundClipKey, in role: SoundStemRole) {
-        slotsByRole[role, default: [:]][key] = slot
-    }
-
-    func transfer(from oldKey: SoundClipKey, to newKey: SoundClipKey) {
-        for role in SoundStemRole.ordered {
-            if let existing = slotsByRole[role]?.removeValue(forKey: oldKey) {
-                slotsByRole[role, default: [:]][newKey] = existing
-            }
-        }
-    }
-
-    func remove(_ key: SoundClipKey, except role: SoundStemRole? = nil) {
-        for r in SoundStemRole.ordered where r != role {
-            slotsByRole[r]?.removeValue(forKey: key)
-        }
-    }
-
-    func prune(validKeysByRole: [SoundStemRole: Set<SoundClipKey>]) {
-        for role in SoundStemRole.ordered {
-            let valid = validKeysByRole[role] ?? []
-            if var map = slotsByRole[role] {
-                map = map.filter { valid.contains($0.key) }
-                slotsByRole[role] = map
-            }
-        }
-    }
-}
-
 @Observable final class SoundStudioState {
     var browserTab: StudioBrowserTab = .clips
     var active = false
@@ -226,7 +175,12 @@ final class SoundStemSlotCache {
     var focusedStem: SoundStemRole?
     var expandedStems: Set<SoundStemRole> = []
     var openedClipLanes = false
-    var slotPageByRole: [SoundStemRole: Int] = [:]
+    var showEmptyStems = false
+    var revealRole: SoundStemRole?
+    var revealClip: SoundClipKey?
+    var tallTimeline = false
+    var performance: PhraseFocus?
+    var printing: UUID?
     var rangeStartFrame: Int?
     var rangeEndFrameExclusive: Int?
     var rangeFPS: Double = 30
@@ -236,7 +190,6 @@ final class SoundStemSlotCache {
     var showAIActionsPopover = false
     var comparison = SoundComparisonState()
     let meter = SoundStudioMeter()
-    @ObservationIgnored let slotCache = SoundStemSlotCache()
     @ObservationIgnored var comparisonController: SoundStudioComparison?
 
     var range: SoundTimelineRange? {
@@ -247,7 +200,10 @@ final class SoundStemSlotCache {
     func resetTransient() {
         soloStem = nil
         focusedStem = nil
-        slotPageByRole.removeAll()
+        performance = nil
+        printing = nil
+        revealRole = nil
+        revealClip = nil
         rangeStartFrame = nil
         rangeEndFrameExclusive = nil
         showAIActionsPopover = false
@@ -256,6 +212,5 @@ final class SoundStemSlotCache {
         comparisonController?.stop()
         comparison.reset()
         meter.reset()
-        slotCache.clear()
     }
 }

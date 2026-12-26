@@ -1,0 +1,1 @@
+If the maker has gone about a minute without a chat update, send one short sentence now. Share a concrete choice or what this test revealed and what you will change next. Skip if you just spoke. Continue working.

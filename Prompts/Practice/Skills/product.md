@@ -29,3 +29,5 @@ Keep a real product's proportions, marks and materials consistent. Check reflect
 Read essential copy at viewing size while the product is in use. Check once at peak light or motion and once during the reading hold. If a word disappears under a reflection or glow, adjust the local light, layer order or type and check the same frames again. Preserve the reveal.
 
 Watch the opening, the change and the aftermath in order with the sales copy covered. If the viewer would see only a logo animation, a list of features or a sequence of unrelated beautiful pictures, repair the weakest connection before delivery. Preserve the moments that already work.
+
+Try the defining interaction with sound while the blocking is still flexible. Check the approach, contact, visible response and recovery in order. Follow the active object through the busiest change at playback speed. Does the sound point to the right cause? Does the new state have time to register? Revisit a quiet interaction as well as the hero shot. Listen from before the last action through the final hold. A single well-placed release or an intentional gap can carry several movements.

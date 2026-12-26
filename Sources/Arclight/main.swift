@@ -7,8 +7,8 @@ let usage = """
     arclight — motion graphics renderer
 
     USAGE
-      arclight [open <project.arclight>]
-          Open the editor (no arguments: welcome window).
+      arclight [open <project.arclight> [--sound]]
+          Open the editor. Use --sound to start on the audio timeline. No arguments opens the welcome window.
       arclight render <project.arclight> [--scene ID | --thumbnail ID [--artboard ID]] [--time S]... [--scale F] [--transparent] [--out FILE.png]
           Render frames to PNG. Several --time values write FILE_0.png, FILE_1.png, ...
       arclight export <project.arclight> [--scene ID]... [--format mp4|hevc|prores|png] [--scale F] [--fps N] [--out DIR] [--join]
@@ -90,7 +90,11 @@ func openStore(_ path: String?) -> ProjectStore {
 
 let argv = Array(CommandLine.arguments.dropFirst()).filter { !$0.hasPrefix("-psn_") && !$0.hasPrefix("-NS") }
 guard let command = argv.first else { EditorApp.run(open: nil); exit(0) }
-if command == "open" { EditorApp.run(open: argv.count > 1 ? argv[1] : nil); exit(0) }
+if command == "open" {
+    let paths = argv.dropFirst().filter { $0 != "--sound" }
+    EditorApp.run(open: paths.first, sound: argv.contains("--sound"))
+    exit(0)
+}
 if command.hasSuffix(".arclight") { EditorApp.run(open: command); exit(0) }
 let args = Args(Array(argv.dropFirst()))
 

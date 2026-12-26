@@ -6,12 +6,12 @@ struct MomentReview: View {
     let proposal: MomentProposal
 
     var body: some View {
-        let audio = proposal.scope.kind.isSound
+        let audio = proposal.changesAudio
         let monitor = doc.soundStudio.comparison
         VStack(alignment: .leading, spacing: 14) {
             Hairline()
             HStack {
-                SmallCapsLabel(audio ? "Audition" : "Preview")
+                SmallCapsLabel(proposal.scope.mixed ? "Compare" : audio ? "Audition" : "Preview")
                 Spacer()
                 Text("⇧⌘B").font(UI.monoSmall).foregroundStyle(UI.dim)
                     .help("Switch between Before and Proposed")
@@ -31,7 +31,7 @@ struct MomentReview: View {
                 }
                 .buttonStyle(PillButtonStyle())
                 .help("Play or pause the selected interval (Space)")
-                IconButton(symbol: "arrow.counterclockwise", help: "Play from the start of the selection") {
+                IconButton(symbol: "arrow.counterclockwise", help: "Replay from the first change") {
                     doc.playMoment(restart: true)
                 }
                 IconButton(symbol: "repeat", help: "Loop preview (⌘L)", active: doc.loopEnabled) { doc.toggleLoop() }

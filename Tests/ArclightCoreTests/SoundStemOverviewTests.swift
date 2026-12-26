@@ -75,7 +75,7 @@ struct SoundStemOverviewTests {
         #expect(cache.columns(for: .music, input: scrolled).map(\.occupied) == [true, false, false])
     }
 
-    @MainActor @Test func selectionOpensCorrectPageAndDisjointClipsStayEditable() throws {
+    @MainActor @Test func allLanesStayVisibleWhileMovingAndFolding() throws {
         var scene = Scene(id: "layers", duration: 8)
         scene.sounds = (0..<5).map { i in
             var ref = AudioRef(src: "tap.wav")
@@ -89,20 +89,26 @@ struct SoundStemOverviewTests {
         try SceneMix.write(Stereo(l: silence, r: silence), to: box.store.assetsURL.appendingPathComponent("tap.wav"))
         let doc = try EditorDocument(url: box.url)
         func row() throws -> SoundStemRow { try #require(doc.soundStemLayout().row(for: .sfx)) }
+        doc.setSoundStudioActive(true)
         #expect(try row().visiblePlacements.count == 5)
         for i in 1..<5 { doc.editSoundClip(.sound(id: "tap-\(i)"), grow: false) { $0.offset = 0 } }
         let stack = try row()
-        #expect(stack.showsOverview && stack.visiblePlacements.isEmpty)
+        #expect(stack.expanded && stack.visiblePlacements.count == 5)
+        #expect(stack.height == TL.stemRowH + 5 * TL.stemLaneH)
+        for p in stack.visiblePlacements {
+            let rect = SoundClipGeometry.box(for: p, in: stack, map: TimeMap(doc: doc, width: 420))
+            #expect(stack.lane(atY: rect.midY)?.key == p.key)
+        }
         let key = SoundClipKey.sound(id: "tap-4")
         #expect(stack.selection(key)?.displayName == "tap-4")
-        #expect(stack.expandedPage(for: key) == 2)
-        doc.soundStudio.expandedStems.insert(.sfx)
-        doc.soundStudio.slotPageByRole[.sfx] = stack.expandedPage(for: key)
-        #expect(try row().visiblePlacements.map(\.key) == [key])
         doc.soundStudio.expandedStems.remove(.sfx)
+        #expect(try row().visiblePlacements.isEmpty)
+        #expect(try row().height == TL.stemRowH)
+        doc.inspectStudioClip(try #require(stack.selection(key)))
+        #expect(doc.soundStudio.revealClip == key)
         for i in 1..<5 { doc.editSoundClip(.sound(id: "tap-\(i)"), grow: false) { $0.offset = Double(i) } }
         let flat = try row()
         #expect(!flat.showsOverview && flat.visiblePlacements.count == 5)
-        #expect(flat.visiblePlacements.allSatisfy { $0.slot == 0 })
+        #expect(flat.visiblePlacements.map(\.slot) == Array(0..<5))
     }
 }

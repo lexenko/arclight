@@ -7,7 +7,7 @@ struct ChatEmptyState: View {
     @Preference(Pref.thumbnails) private var thumbnails = false
     @State private var missing: ChatBackendKind?
     static let examples = [
-        "Make a 5-second title card that says “Launch day”.",
+        "Make a 5-second opener. Time the reveal of “Launch day” to an original sound.",
         "Make the selected text bigger and slow down its reveal.",
         "Make a YouTube thumbnail for this episode with two A/B variants.",
     ]
@@ -59,24 +59,17 @@ struct ChatEmptyState: View {
                 }
                 Text(
                     chat.firstCut
-                        ? "Describe the result. Arclight builds a first cut you can play and edit."
+                        ? "Arclight makes creative decisions and builds a playable cut. Some actions still need permission."
                         : "Review creative choices as you go. Choose when to pause in Chat & AI settings."
                 )
                 .font(UI.small).foregroundStyle(UI.label2).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                 if chat.firstCut && chat.kind == .codex {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Optional permissions for the first reply").font(UI.small).foregroundStyle(UI.dim)
-                        ThemedCheckbox(
-                            "Import images generated in this chat", isOn: $chat.firstCutPermissions.generatedImages)
-                        if chat.preparedAudio == nil {
-                            ThemedCheckbox(
-                                "Send up to \(ChatController.listeningLimit) audio clips from one scene to Codex",
-                                isOn: $chat.firstCutPermissions.audioReview)
-                        }
-                    }
+                    ThemedCheckbox(
+                        "Import images generated in the first reply", isOn: $chat.firstCutPermissions.generatedImages)
                 }
             }
             .animation(Motion.tabs, value: chat.firstCut)
+            ChatAudioAccess(chat: chat, introductory: true)
             if chat.hasCredentials {
                 VStack(alignment: .leading, spacing: 7) {
                     SmallCapsLabel("Try a request")
@@ -108,7 +101,7 @@ struct ChatEmptyState: View {
         if !Task.isCancelled && chat.kind == kind { missing = found ? nil : kind }
     }
 
-    static let icons = ["textformat.size", "slider.horizontal.3", "photo.on.rectangle.angled"]
+    static let icons = ["play.rectangle", "slider.horizontal.3", "photo.on.rectangle.angled"]
 }
 
 private struct EmptyPromptCard: View {

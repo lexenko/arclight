@@ -367,6 +367,20 @@ extension AudioListenTests {
         }
     }
 
+    @Test func invalidTakesSuggestLocalRecordingsWithoutChangingTheRequest() throws {
+        let server = MCPServer(projectPath: nil, chat: true, audioInput: true)
+        let tool = try #require(server.tools.first { $0.name == "audio_listen" })
+        let suggested = SoundLibrary.suggestedTakes(for: "foley-paper-sound")
+        #expect(suggested.contains("foley-paper"))
+        #expect(SoundLibrary.suggestedTakes(for: "foley-").isEmpty)
+        do {
+            _ = try tool.run(["takes": ["foley-catch", "foley-paper-sound"]])
+            Issue.record("An unknown take must not silently play a different recording")
+        } catch {
+            #expect(String(describing: error).contains("Related local IDs:"))
+        }
+    }
+
     @Test func bundledFoleyTakesBoundSixLongTakesAndRejectInvalidInputs() throws {
         let server = MCPServer(projectPath: nil, chat: true, audioInput: true)
         let tool = try #require(server.tools.first { $0.name == "audio_listen" })

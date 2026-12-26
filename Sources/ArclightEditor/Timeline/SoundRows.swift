@@ -70,11 +70,22 @@ struct SoundClipPlacement: Identifiable, Equatable {
     }
     // A printed part can have a long silent lead-in. Keep its actual edit boundaries intact.
     var firstScheduledCue: Double? {
-        guard let phrase = ref.phrase, !clip.isLooped else { return nil }
-        let unit = phrase.bpm.map { 60 / $0 } ?? 1
-        guard unit.isFinite, unit > 0 else { return nil }
-        return phrase.notes.compactMap(\.first).map { clip.offset + $0 * unit - clip.trim }
-            .filter { $0 >= clip.audibleStart && $0 < clip.audibleEnd }.min()
+        guard !clip.isLooped, ref.reverse != true else { return nil }
+        // Cues on older, unavailable instruments are still useful for seeking.
+        if let phrase = ref.phrase {
+            let unit = (phrase.bpm.map { 60 / $0 } ?? 1) / (ClipFX(ref)?.rate ?? 1)
+            guard unit.isFinite, unit > 0 else { return nil }
+            let cues = phrase.notes.compactMap(\.first).map { clip.offset + $0 * unit - clip.trim }
+                .filter { $0 >= clip.audibleStart && $0 < clip.audibleEnd }
+            if let fx = ClipFX(ref), !fx.automation.isEmpty,
+                let cue = cues.filter({ fx.automationGain(at: clip.filePosition(at: $0)) > 0.0001 }).min()
+            {
+                return cue
+            }
+            return cues.min()
+        }
+        return soundRegions.first(where: { $0.lowerBound >= clip.audibleStart && $0.lowerBound < clip.audibleEnd })?
+            .lowerBound
     }
 
     var isAudiblySuppressed: Bool { isMutedByClip || isMutedByStem || isIntensityExcluded }
@@ -90,43 +101,27 @@ struct SoundClipPlacement: Identifiable, Equatable {
 struct SoundStemRow: Identifiable {
     let role: SoundStemRole
     let placements: [SoundClipPlacement]
-    let slotCount: Int
     let expanded: Bool
-    let page: Int
-    let visibleSlotRange: Range<Int>
     let yOffset: CGFloat
     let height: CGFloat
 
     var id: SoundStemRole { role }
 
-    let hasOverlap: Bool
-    var showsOverview: Bool { hasOverlap && !expanded }
+    var showsOverview: Bool { !placements.isEmpty && !expanded }
+    var visiblePlacements: [SoundClipPlacement] { expanded ? placements : [] }
+    var headerEnd: CGFloat { yOffset + TL.stemRowH }
+
+    func lane(atY y: CGFloat) -> SoundClipPlacement? {
+        guard expanded, y >= headerEnd, y < yOffset + height else { return nil }
+        let i = Int((y - headerEnd) / TL.stemLaneH)
+        return placements.indices.contains(i) ? placements[i] : nil
+    }
 
     func selection(_ key: SoundClipKey?) -> SoundClipPlacement? {
         guard let key else { return nil }
         return placements.first { $0.key == key }
     }
 
-    func expandedPage(for key: SoundClipKey?) -> Int {
-        (selection(key)?.slot ?? placements.map(\.slot).min() ?? 0) / 2
-    }
-
-    var visiblePlacements: [SoundClipPlacement] {
-        if expanded { return placements.filter { visibleSlotRange.contains($0.slot) } }
-        if showsOverview { return [] }
-        // Stable slots can remain sparse after moving or deleting clips.
-        // Flatten only the drawing copies so isolated clips stay editable.
-        return placements.map { placement in
-            var copy = placement
-            copy.slot = 0
-            return copy
-        }
-    }
-
-    var pageCount: Int {
-        let perPage = max(1, visibleSlotRange.count)
-        return max(1, (slotCount + perPage - 1) / perPage)
-    }
 }
 
 struct SoundStemLayout {
@@ -152,10 +147,9 @@ struct SoundStemLayout {
 
 extension EditorDocument {
     /// Keep occupied tracks together in Sound, preserving role order within each section.
-    /// Retains cached slot indices across moves, trims, gain edits, intensity changes, and async peak loads.
+    /// One named lane per source, in scene order. A move, trim or late-arriving waveform
+    /// must never change the track under the pointer.
     func soundStemLayout(includeReference: Bool = true, onLoad: @escaping () -> Void = {}) -> SoundStemLayout {
-        soundStudio.slotCache.ensureScene(scene.id)
-
         // Build raw clip list with stable session keys.
         var rawItems: [(key: SoundClipKey, ref: AudioRef, isRef: Bool, role: SoundStemRole)] = []
         if includeReference, let refAudio = scene.audio {
@@ -178,135 +172,46 @@ extension EditorDocument {
             rawItems.append((key, r, false, role))
         }
 
-        // Prune removed clips from slot cache without compacting remaining occupied slots.
-        var validByRole: [SoundStemRole: Set<SoundClipKey>] = [:]
-        for item in rawItems { validByRole[item.role, default: []].insert(item.key) }
-        soundStudio.slotCache.prune(validKeysByRole: validByRole)
-
         let speech = cachedSpeechWindows()
-
-        // Resolve AudioClips and assign stable slots per role.
         var rows: [SoundStemRow] = []
         var cursorY: CGFloat = 0
-
         let roles = SoundStemRole.ordered
-        let visibleOrder =
-            soundStudio.active
-            ? roles.filter { validByRole[$0] != nil } + roles.filter { validByRole[$0] == nil }
-            : roles
+        let occupied = Set(rawItems.map(\.role))
+        // Keep the import targets in a completely empty scene.
+        let hideEmpty = soundStudio.active && !soundStudio.showEmptyStems && !occupied.isEmpty
+        let visibleOrder = roles.filter { !hideEmpty || occupied.contains($0) }
         for role in visibleOrder {
             let roleItems = rawItems.filter { $0.role == role }
-            struct ResolvedItem {
-                let key: SoundClipKey
-                let ref: AudioRef
-                let isRef: Bool
-                let clip: AudioClip
-                let peaks: [Float]?
-                let isMissing: Bool
-            }
-
-            let resolved: [ResolvedItem] = roleItems.map { item in
-                let url = SceneAudio.url(item.ref, assets: assets)
-                if let entry = AudioFileCache.shared.entry(url, onLoad: onLoad) {
-                    if entry.peaks == nil { _ = StemPeakUpdates.shared.generation }
-                    let clip = AudioClip(
-                        item.ref, fileDuration: entry.info.duration, sceneDuration: scene.duration,
-                        speech: item.isRef ? [] : speech)
-                    return ResolvedItem(
-                        key: item.key, ref: item.ref, isRef: item.isRef, clip: clip, peaks: entry.peaks,
-                        isMissing: false)
-                } else {
-                    let fallbackDuration = max(0.25, item.ref.length ?? 1.0)
-                    let clip = AudioClip(
-                        item.ref, fileDuration: fallbackDuration + (item.ref.trim ?? 0), sceneDuration: scene.duration,
-                        speech: [])
-                    return ResolvedItem(
-                        key: item.key, ref: item.ref, isRef: item.isRef, clip: clip, peaks: nil, isMissing: true)
-                }
-            }
-
-            // Collect intervals already locked into cached slots.
-            var occupiedIntervals: [Int: [ClosedRange<Double>]] = [:]
-            var assignedSlots: [SoundClipKey: Int] = [:]
-            let ordered = resolved.sorted { $0.clip.start < $1.clip.start }
-            for item in ordered {
-                if let existing = soundStudio.slotCache.slot(for: item.key, in: role) {
-                    let hi = max(item.clip.start + 1e-4, item.clip.end)
-                    // An edit can introduce an overlap between previously disjoint clips.
-                    if let last = occupiedIntervals[existing]?.last, item.clip.start < last.upperBound - 1e-6 {
-                        continue
-                    }
-                    assignedSlots[item.key] = existing
-                    occupiedIntervals[existing, default: []].append(item.clip.start...hi)
-                }
-            }
-
-            // Assign lowest non-overlapping slot for newly arrived clips ordered by (start, stableSortKey).
-            let unassigned = resolved.filter { assignedSlots[$0.key] == nil }.sorted {
-                if abs($0.clip.start - $1.clip.start) > 1e-9 { return $0.clip.start < $1.clip.start }
-                return $0.key.stableSortKey < $1.key.stableSortKey
-            }
-            for item in unassigned {
-                let lo = item.clip.start
-                let hi = max(lo + 1e-4, item.clip.end)
-                var chosen = 0
-                while true {
-                    let intervals = occupiedIntervals[chosen] ?? []
-                    let collides = intervals.contains { interval in
-                        lo < interval.upperBound - 1e-6 && hi > interval.lowerBound + 1e-6
-                    }
-                    if !collides { break }
-                    chosen += 1
-                }
-                assignedSlots[item.key] = chosen
-                soundStudio.slotCache.setSlot(chosen, for: item.key, in: role)
-                occupiedIntervals[chosen, default: []].append(lo...hi)
-            }
-
             let stemMuted = scene.stemMix(for: role)?.isMuted == true
-            let placements: [SoundClipPlacement] = resolved.map { item in
-                SoundClipPlacement(
+            let placements = roleItems.enumerated().map { slot, item -> SoundClipPlacement in
+                let url = SceneAudio.url(item.ref, assets: assets)
+                let entry = AudioFileCache.shared.entry(url, onLoad: onLoad)
+                if entry?.peaks == nil { _ = StemPeakUpdates.shared.generation }
+                let duration = entry?.info.duration ?? (max(0.25, item.ref.length ?? 1) + (item.ref.trim ?? 0))
+                let clip = AudioClip(
+                    item.ref, fileDuration: duration, sceneDuration: scene.duration,
+                    speech: item.isRef || entry == nil ? [] : speech)
+                return SoundClipPlacement(
                     key: item.key,
                     ref: item.ref,
-                    clip: item.clip,
-                    peaks: item.peaks,
+                    clip: clip,
+                    peaks: entry?.peaks,
                     role: role,
                     isReference: item.isRef,
                     isRoleInferred: !SoundStemRole.isKnown(item.ref.role),
-                    isMissingMedia: item.isMissing,
+                    isMissingMedia: entry == nil,
                     isMutedByClip: item.ref.mute == true,
                     isMutedByStem: stemMuted,
                     isIntensityExcluded: !item.isRef && !scene.includesSound(item.ref),
-                    slot: assignedSlots[item.key] ?? 0
+                    slot: slot
                 )
             }
 
-            let maxSlot = placements.map(\.slot).max() ?? 0
-            let slotCount = max(1, maxSlot + 1)
-            let hasOverlap =
-                slotCount > 1
-                && zip(ordered, ordered.dropFirst()).contains {
-                    $0.clip.end > $1.clip.start + 1e-6
-                }
-            let expanded = soundStudio.expandedStems.contains(role) && slotCount > 1
-            let slotsPerPage = expanded ? 2 : 1
-            let totalPages = max(1, (slotCount + slotsPerPage - 1) / slotsPerPage)
-            let page = expanded ? min(max(0, soundStudio.slotPageByRole[role] ?? 0), totalPages - 1) : 0
-            let startSlot = page * slotsPerPage
-            let endSlot = startSlot + slotsPerPage
-            let rowHeight = TL.stemSlotH(expanded: expanded)
-
+            let expanded = soundStudio.expandedStems.contains(role) && !placements.isEmpty
+            let rowHeight = TL.stemRowH + (expanded ? TL.stemLaneH * CGFloat(placements.count) : 0)
             rows.append(
                 SoundStemRow(
-                    role: role,
-                    placements: placements,
-                    slotCount: slotCount,
-                    expanded: expanded,
-                    page: page,
-                    visibleSlotRange: startSlot..<endSlot,
-                    yOffset: cursorY,
-                    height: rowHeight, hasOverlap: hasOverlap
-                ))
+                    role: role, placements: placements, expanded: expanded, yOffset: cursorY, height: rowHeight))
             cursorY += rowHeight
         }
 
@@ -339,7 +244,7 @@ struct SoundStemOverflowPicker: View {
 
     var body: some View {
         let clips = row.placements.filter { p in at.map(p.containsPlayhead) ?? true }.sorted {
-            ($0.clip.start, $0.slot) < ($1.clip.start, $1.slot)
+            ($0.firstScheduledCue ?? $0.clip.start, $0.slot) < ($1.firstScheduledCue ?? $1.clip.start, $1.slot)
         }
         VStack(alignment: .leading, spacing: 0) {
             HStack {
@@ -354,20 +259,6 @@ struct SoundStemOverflowPicker: View {
                 .font(UI.monoSmall).foregroundStyle(UI.dim)
             }
             .foregroundStyle(UI.text).padding(.horizontal, 12).frame(height: 36)
-            if row.expanded && row.pageCount > 1 {
-                HStack(spacing: 6) {
-                    Text("Page \(row.page + 1) of \(row.pageCount)").font(UI.monoSmall).foregroundStyle(UI.dim)
-                    Spacer()
-                    Button("Prev") {
-                        doc.soundStudio.slotPageByRole[row.role] = max(0, row.page - 1)
-                    }.disabled(row.page <= 0)
-                    Button("Next") {
-                        doc.soundStudio.slotPageByRole[row.role] = min(row.pageCount - 1, row.page + 1)
-                    }.disabled(row.page >= row.pageCount - 1)
-                }
-                .buttonStyle(PillButtonStyle(compact: true))
-                .padding(.horizontal, 12).padding(.bottom, 8)
-            }
             Hairline()
             ScrollViewReader { proxy in
                 ScrollView {

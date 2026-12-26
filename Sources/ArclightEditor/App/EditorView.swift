@@ -44,7 +44,8 @@ struct EditorView: View {
                         let docked = doc.moment.isPresented || (Pref.panelEnabled && aiOpen && !aiFloating)
                         let layout = SoundWorkspaceLayout(
                             size: g.size, browser: leftVisible ? leftW : 0, inspector: rightVisible ? rightW : 0,
-                            timeline: timelineH, dock: docked ? liveChatWidth ?? aiW : 0)
+                            timeline: doc.soundStudio.active && doc.soundStudio.tallTimeline
+                                ? g.size.height : timelineH, dock: docked ? liveChatWidth ?? aiW : 0)
                         panels(layout)
                     }
                 }
@@ -167,7 +168,12 @@ struct EditorView: View {
                 .frame(maxHeight: .infinity)
                 .clipped()
                 if showTimeline {
-                    ResizeHandle(height: Binding(get: { w.timeline }, set: { timelineH = $0 }))
+                    ResizeHandle(
+                        height: Binding(
+                            get: { w.timeline },
+                            set: {
+                                doc.soundStudio.tallTimeline = false; timelineH = $0
+                            }))
                 }
                 if !doc.isEmptyWorkspace {
                     Parked(parked: !showTimeline) {

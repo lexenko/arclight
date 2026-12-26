@@ -46,32 +46,7 @@ enum AudioReviewPreparer {
     }
 
     static func assetURL(_ src: String, store: ProjectStore) throws -> URL {
-        guard !src.isEmpty, !src.contains("://"), !src.hasPrefix("/"), !src.hasPrefix("~"),
-            !src.contains("\0")
-        else {
-            throw ToolError("src must be an audio file inside assets/, not a path or URL")
-        }
-        let parts = src.split(separator: "/", omittingEmptySubsequences: false)
-        guard !parts.isEmpty, !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) else {
-            throw ToolError("src must stay inside assets/")
-        }
-        let assets = store.assetsURL
-        let candidate = assets.appendingPathComponent(src)
-        let resolved = URL(fileURLWithPath: PathGuard.resolvedPath(candidate))
-        guard PathGuard.isInside(assets, root: store.url), PathGuard.isInside(candidate, root: assets),
-            PathGuard.isInside(resolved, root: assets)
-        else {
-            throw ToolError("src '\(src)' must stay inside assets/")
-        }
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: resolved.path, isDirectory: &isDirectory), !isDirectory.boolValue
-        else {
-            throw ToolError("'\(src)' not found in assets/")
-        }
-        guard AudioFiles.readable.contains(resolved.pathExtension.lowercased()) else {
-            throw ToolError("'\(src)' isn't a supported audio file (wav, mp3, m4a, aac, aif, aiff, caf, flac)")
-        }
-        return resolved
+        do { return try store.audioAssetURL(src) } catch { throw ToolError("\(error)") }
     }
 
     static func validateWindow(
@@ -177,8 +152,10 @@ enum AudioReviewPreparer {
         return try excerpt(mix, label: "scene \"\(scene.id)\" mix", start: start, duration: duration)
     }
 
-    static func sceneMaster(_ scene: Scene, assets: URL) throws -> Stereo {
-        let rendered = SceneMix.render(scene, assets: assets)
+    static func sceneMaster(
+        _ scene: Scene, assets: URL, audition: (id: String, processed: Stereo)? = nil
+    ) throws -> Stereo {
+        let rendered = SceneMix.render(scene, assets: assets, audition: audition)
         guard rendered.missing.isEmpty else {
             throw ToolError(
                 "scene '\(scene.id)' audio is incomplete — files not found: \(rendered.missing.joined(separator: ", "))"

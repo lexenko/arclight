@@ -60,6 +60,8 @@ import Foundation
     var preparedAudio: BackendConnection?
 
     func revokeChatAudio() {
+        firstCutPermissions.audioReview = false
+        allowedListening = nil
         audioChatGrant = nil
         preparedAudio = nil
     }
@@ -72,7 +74,7 @@ import Foundation
         firstCutPermissions.audioReview = false
         audioChatGrant = codex.audioAuthor
     }
-    @ObservationIgnored var allowedListening: (scope: ChatApproval.ListeningScope, remaining: Int)?
+    var allowedListening: (scope: ChatApproval.ListeningScope, remaining: Int)?
     @ObservationIgnored var approvalReply:
         (id: String, reply: EditorApproval.Reply, images: ImageScope?, listening: ChatApproval.ListeningScope?)?
     @ObservationIgnored var sentContext: TurnContext?

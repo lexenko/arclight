@@ -27,7 +27,7 @@ struct MomentButton: View {
         .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }
         .animation(UI.fade, value: hover)
         .accessibilityAddTraits(session.isPresented ? .isSelected : [])
-        .help("Preview changes to selected layers or Foley clips (⇧R)")
+        .help("Choose layers, effects and music to preview together (⇧R)")
     }
 }
 
@@ -56,32 +56,36 @@ struct MomentPanel: View {
             }
             .padding(.horizontal, 15).frame(height: 44)
             Hairline()
-            TabPage(selection: receipt != nil ? 2 : review != nil ? 1 : 0) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        selection(scope, editable: selecting)
-                        if let receipt {
-                            applied(receipt)
-                        } else if let review {
-                            MomentReview(doc: doc, proposal: review)
-                        } else if session.pending != nil {
-                            HStack(spacing: 10) {
-                                ProgressView().controlSize(.small)
-                                Text("Preparing a preview…").font(UI.font).foregroundStyle(UI.text)
+            if session.choosing != nil {
+                MomentPicker(doc: doc, session: session)
+            } else {
+                TabPage(selection: receipt != nil ? 2 : review != nil ? 1 : 0) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
+                            selection(scope, editable: selecting)
+                            if let receipt {
+                                applied(receipt)
+                            } else if let review {
+                                MomentReview(doc: doc, proposal: review)
+                            } else if session.pending != nil {
+                                HStack(spacing: 10) {
+                                    ProgressView().controlSize(.small)
+                                    Text("Preparing a preview…").font(UI.font).foregroundStyle(UI.text)
+                                }
+                            } else if !scope.editable.isEmpty {
+                                composer(scope)
                             }
-                        } else if !scope.editable.isEmpty {
-                            composer(scope)
                         }
+                        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(18).frame(maxWidth: .infinity, alignment: .leading)
                 }
+                if let error = session.error {
+                    Text(error).font(UI.small).foregroundStyle(UI.warning).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(16)
+                }
+                Hairline()
+                footer(scope).padding(16)
             }
-            if let error = session.error {
-                Text(error).font(UI.small).foregroundStyle(UI.warning).fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(16)
-            }
-            Hairline()
-            footer(scope).padding(16)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(UI.panel)
@@ -103,9 +107,19 @@ struct MomentPanel: View {
     private func selection(_ scope: MomentScope, editable: Bool) -> some View {
         let audio = scope.kind.isSound
         return VStack(alignment: .leading, spacing: 12) {
-            SmallCapsLabel(audio ? "Foley passage" : "Picture layers")
+            SmallCapsLabel(scope.mixed ? "Picture and sound" : audio ? "Sound" : "Picture")
+            if editable {
+                HStack {
+                    Button {
+                        editing = false; doc.beginMomentSelection()
+                    } label: {
+                        Label("Choose layers & sounds", systemImage: "checklist")
+                    }.buttonStyle(PillButtonStyle(primary: scope.editable.isEmpty, compact: true))
+                    Spacer(minLength: 0)
+                }
+            }
             HStack(spacing: 10) {
-                Image(systemName: audio ? "waveform" : "square.on.square")
+                Image(systemName: scope.mixed ? "play.rectangle" : audio ? "waveform" : "square.on.square")
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(audio ? UI.stemTint(.sfx) : UI.focus)
                     .frame(width: 36, height: 36)
@@ -122,26 +136,26 @@ struct MomentPanel: View {
                 Text(hint).font(UI.font).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
             }
             if editable {
-                if audio && doc.soundStudio.active {
-                    HStack {
-                        Button("Browse all Foley") { doc.chooseMomentClips() }
-                        if doc.soundStudio.range != nil {
-                            Button("Clear range") {
-                                doc.clearSoundRange()
-                                session.excluded.removeAll()
-                            }
-                        }
+                if session.picked != nil {
+                    Button("Follow timeline selection") { session.followTimeline() }
+                        .buttonStyle(PillButtonStyle(compact: true))
+                } else if audio && doc.soundStudio.active && doc.soundStudio.range != nil {
+                    Button("Clear passage") {
+                        doc.clearSoundRange()
+                        session.excluded.removeAll()
                     }.buttonStyle(PillButtonStyle(compact: true))
                 }
-                Text(
-                    audio
-                        ? "Browse effects or Shift-drag a passage. Times show first cues or clip starts. Changes affect whole clips."
-                        : "Select layers, preview a change, then compare both versions before applying."
-                )
-                .font(UI.small).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
+                if scope.hint == nil || scope.kind == .unmarked {
+                    Text(
+                        scope.editable.isEmpty
+                            ? "Pick items across the scene, or Shift-drag the ruler for complete Foley clips."
+                            : "Describe a change or try a local edit. Compare Before and Proposed, then apply or discard."
+                    )
+                    .font(UI.small).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
+                }
             }
             if scope.editable.count > 1 || scope.editable.contains(where: { session.excluded.contains($0.id) }) {
-                if editable {
+                if editable && session.picked == nil {
                     let count = scope.excluding(session.excluded).editable.count
                     HStack {
                         Text("\(count) selected").foregroundStyle(UI.label2)
@@ -154,8 +168,8 @@ struct MomentPanel: View {
                 }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 6) {
-                        ForEach(scope.editable) { item in
-                            if editable {
+                        ForEach(scope.editable, id: \.key) { item in
+                            if editable && session.picked == nil {
                                 Toggle(
                                     audio
                                         ? TransportBar.timecode(item.firstCue ?? item.span.lowerBound) + "  "
@@ -173,9 +187,14 @@ struct MomentPanel: View {
                                 .toggleStyle(.checkbox).font(UI.font).foregroundStyle(UI.text)
                                 .lineLimit(1).help(item.name)
                             } else {
-                                Label(item.name, systemImage: audio ? "waveform" : "square.on.square").font(UI.small)
-                                    .foregroundStyle(UI.text)
-                                    .lineLimit(1).help(item.name)
+                                HStack(spacing: 6) {
+                                    Label(item.name, systemImage: item.symbol).font(UI.small)
+                                        .foregroundStyle(UI.text).lineLimit(1).help(item.name)
+                                    Spacer(minLength: 0)
+                                    Button(TransportBar.timecode(item.cue)) { doc.locateMomentTarget(item) }
+                                        .buttonStyle(.plain).font(UI.monoSmall).foregroundStyle(UI.focus)
+                                        .help("Go just before this cue")
+                                }
                             }
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
@@ -185,8 +204,12 @@ struct MomentPanel: View {
             }
             HStack(alignment: .firstTextBaseline, spacing: 7) {
                 Image(systemName: "lock.fill").font(.system(size: 10))
-                Text(audio ? "Picture, score, voice and ambience locked" : "All other layers and audio locked")
-                    .font(UI.small.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                Text(
+                    scope.mixed
+                        ? "Only selected layers and clips can change"
+                        : audio ? "Picture and all other audio locked" : "All other layers and audio locked"
+                )
+                .font(UI.small.weight(.medium)).fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(UI.label2)
             if !scope.protected.isEmpty {
@@ -237,8 +260,12 @@ struct MomentPanel: View {
             SmallCapsLabel("Direction")
             TextField(
                 "Direction", text: $session.instruction,
-                prompt: Text(audio ? "Soften the impact and fade it out…" : "Slide up gently, then settle…")
-                    .foregroundColor(UI.dim),
+                prompt: Text(
+                    scope.mixed
+                        ? "Lift the title and soften the click…"
+                        : audio ? "Lower the sound by 3 dB…" : "Slide up gently, then settle…"
+                )
+                .foregroundColor(UI.dim),
                 axis: .vertical
             )
             .lineLimit(3...6).font(UI.font).foregroundStyle(UI.text).textFieldStyle(.plain)
@@ -255,9 +282,11 @@ struct MomentPanel: View {
                 Text("Keep the direction under 2,000 characters.").font(UI.small).foregroundStyle(UI.warning)
             }
             Text(
-                audio
-                    ? "Adjust level, pan or fades on complete clips."
-                    : "Adjust motion, position, scale, rotation or opacity."
+                scope.mixed
+                    ? "Motion, scale or opacity for layers. Level, pan or fades for whole clips."
+                    : audio
+                        ? "Adjust level, pan or fades on whole clips. Click notes or hits in Sound to edit individual events."
+                        : "Adjust motion, position, scale, rotation or opacity."
             )
             .font(UI.small).foregroundStyle(UI.dim).fixedSize(horizontal: false, vertical: true)
             HStack {
@@ -281,7 +310,10 @@ struct MomentPanel: View {
             Hairline().padding(.vertical, 4)
             SmallCapsLabel("Try a local edit")
             HStack(spacing: 6) {
-                if audio {
+                if scope.mixed {
+                    example("Scale +8%, +2 dB", "emphasize", 1)
+                    example("Dim 15%, −3 dB", "soften", 1)
+                } else if audio {
                     example("−3 dB", "gainDB", -3)
                     example("+2 dB", "gainDB", 2)
                     example("Fade out", "fadeOut", 0.15)
@@ -352,14 +384,14 @@ struct MomentPanel: View {
                 Button("Cancel") { session.cancel() }
             } else if scope.editable.isEmpty {
                 if scope.kind == .unmarked {
-                    Text("Use I and O to set the start and end.").font(UI.small).foregroundStyle(UI.label2)
+                    Text("Choose items above or mark a passage with I and O.").font(UI.small).foregroundStyle(UI.label2)
                     Spacer()
                 } else if scope.kind.isSound {
                     Text("Shift-drag to mark a passage").font(UI.small).foregroundStyle(UI.label2)
                     Spacer()
                     Button("Clear marks") { doc.clearSoundRange() }.disabled(doc.soundStudio.range == nil)
                 } else {
-                    Text("Select layers in Motion").font(UI.small).foregroundStyle(UI.label2)
+                    Text("Choose items above or select layers in Motion.").font(UI.small).foregroundStyle(UI.label2)
                     Spacer()
                 }
             } else if !connected {

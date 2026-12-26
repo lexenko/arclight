@@ -30,29 +30,59 @@ extension MCPServer {
         }
     }
 
+    // Print a bundled instrument in an isolated temporary directory. Never create an
+    // asset, a revision, or a persistent FX cache entry just to audition a different take.
+    static func alternateTake(_ request: JSONValue, in scene: Scene) throws -> (id: String, processed: Stereo) {
+        guard let fields = request.object, fields.count == 2, case .string(let id) = fields["id"], !id.isEmpty,
+            case .string(let voice) = fields["voice"], !voice.isEmpty,
+            let ref = scene.sound(id), ref.mute != true, scene.includesSound(ref),
+            let saved = ref.phrase, saved.voice != voice
+        else { throw ToolError("Recast needs a playing phrase id and a different bundled voice.") }
+        let phrase = saved.revoiced(voice)
+        guard phrase.instrument.pitched == saved.instrument.pitched else {
+            throw ToolError("Keep MIDI pitches on pitched instruments and relative hits on percussion or Foley.")
+        }
+        let audio = try phrase.render(available: scene.duration - (ref.offset ?? 0))
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("part.wav")
+        try SceneMix.write(audio, to: file)
+        if let fx = ClipFX(ref) {
+            let out = folder.appendingPathComponent("processed.caf")
+            try fx.render(file, to: out)
+            return (id, try Stereo.read(out))
+        }
+        return (id, try Stereo.read(file))
+    }
+
     func compareMix(
-        _ scene: Scene, store: ProjectStore, start: Double, duration: Double, omitting ids: JSONValue, picture: Bool
+        _ scene: Scene, store: ProjectStore, start: Double, duration: Double, omitting ids: JSONValue?,
+        recast: JSONValue?, picture: Bool
     ) throws -> [JSONValue] {
         guard start >= 0, (0.5...7).contains(duration), start + duration <= scene.duration + 1e-8 else {
             throw ToolError("Compare 0.5–7 seconds inside the scene.")
         }
-        let lighter = try Self.auditionScene(scene, omitting: ids)
+        let alternative = try Self.auditionScene(scene, omitting: ids)
         try AudioReviewPreparer.validateSceneSources(scene, store: store)
+        let take = try recast.map { try Self.alternateTake($0, in: scene) }
         let first = Int((start * Stereo.rate).rounded())
         let last = Int(((start + duration) * Stereo.rate).rounded())
-        func passage(_ version: Scene) throws -> ListeningPass {
-            let mix = try AudioReviewPreparer.sceneMaster(version, assets: store.assetsURL)
+        func passage(_ version: Scene, audition: (id: String, processed: Stereo)? = nil) throws -> ListeningPass {
+            let mix = try AudioReviewPreparer.sceneMaster(version, assets: store.assetsURL, audition: audition)
             guard first >= 0, last <= mix.count else { throw ToolError("Invalid comparison range.") }
             let cut = Stereo(l: Array(mix.l[first..<last]), r: Array(mix.r[first..<last]))
             return try ListeningPass(samples: cut.mono)
         }
         let a = try passage(scene)
-        let b = try passage(lighter)
+        let b = try passage(alternative, audition: take)
         guard a.samples != b.samples else {
-            throw ToolError("No difference in this mono passage. Check the omitted layers and time range.")
+            throw ToolError("No difference in this mono passage. Check the selected layers and time range.")
         }
+        let change = recast.map { "recast \(compactJSON($0))" } ?? "muted \(compactJSON(ids ?? .null))"
         let title =
-            "Scene \(scene.id) rev \(scene.rev) · \(Format.number(start))–\(Format.number(start+duration))s twice. A full mix, B muted \(compactJSON(ids)). Matched for comparison only."
+            "Scene \(scene.id) rev \(scene.rev) · \(Format.number(start))–\(Format.number(start+duration))s twice. A full mix, B \(change). Matched for comparison only."
         let blocks = try comparison(a, b, scene: scene, store: store, start: start, title: title, picture: picture)
         try authorizeListening(scene, store: store, detail: title)
         return blocks

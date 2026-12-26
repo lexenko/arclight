@@ -136,6 +136,7 @@ enum ChatToolNames {
     }
 
     static func action(_ item: ChatItem, live: Bool) -> String {
+        if live, let progress = StudioProgress.progress(item) { return progress }
         if plain(item.tool ?? "") == "guide" {
             let data = Data((item.input ?? "").utf8)
             let topics =
@@ -290,6 +291,9 @@ struct ChatProgress: View {
         if plan.isComplete { return "All \(plan.steps.count) steps done" }
         if chat.waitingForChoice || (plan.waiting && !chat.running) { return "Waiting for your answer below" }
         let step = plan.current?.title ?? ""
+        if chat.running, !step.isEmpty, let activity, ["Working", "Thinking", "Writing"].contains(activity) {
+            return step
+        }
         if let activity, chat.running { return step.isEmpty ? activity : "\(step) — \(activity.lowercased())" }
         if !chat.running { return step.isEmpty ? "Paused" : "Next: \(step)" }
         return step

@@ -172,6 +172,18 @@ public enum EditorSnapshot {
                 doc.switching = ws
             } else if it == "sound-studio" {
                 doc.setSoundStudioActive(true, framing: .keep)
+            } else if it == "performance", let key = doc.soundClipKey(forSelection: doc.selectedSound),
+                let p = doc.soundStemLayout().placement(for: key)
+            {
+                doc.openPerformance(p)
+            } else if it == "tracks-large" {
+                doc.soundStudio.tallTimeline = true
+            } else if it == "tracks-folded" {
+                doc.soundStudio.expandedStems.removeAll()
+            } else if it == "track", let key = doc.soundClipKey(forSelection: doc.selectedSound),
+                let p = doc.soundStemLayout().placement(for: key)
+            {
+                doc.inspectStudioClip(p)
             } else if ["moment", "moment-before", "moment-proposed"].contains(it) {
                 // Use the real in-memory review path. No submission or Apply in snapshot mode.
                 doc.openMoment()

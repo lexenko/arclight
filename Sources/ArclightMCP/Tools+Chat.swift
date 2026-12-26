@@ -1,4 +1,5 @@
 import ArclightCore
+import ArclightPrompts
 import Foundation
 
 extension MCPServer {
@@ -80,5 +81,39 @@ extension MCPServer {
             do { _ = try ChatPlan.parse(args) } catch { throw ToolError("\(error)") }
             return text(ChatPlan.ack)
         }
+    }
+}
+
+/// One per connection. The server sees tool calls, not the author's conversation.
+/// Offer a reminder only at meaningful boundaries and let the author skip repeats.
+struct StudioDirection {
+    private var lastPrompt: TimeInterval?
+    private var suggestedStudy = false
+
+    mutating func reminder(
+        after name: String, args: [String: JSONValue], scene: Scene?, now: TimeInterval
+    ) -> String? {
+        if name == ChatPlan.toolName, let plan = try? ChatPlan.parse(args) {
+            if lastPrompt == nil { suggestedStudy = false }
+            lastPrompt = plan.activeIndex == nil ? nil : now
+            return nil
+        }
+        var lines: [String] = []
+        if !suggestedStudy, name == "scene_create", let scene, !scene.nodes.isEmpty, scene.duration >= 1,
+            scene.audibleClips.isEmpty
+        {
+            suggestedStudy = true
+            lines.append(Prompt.text("Runtime/Orchestration/studio-study"))
+        }
+        if let lastPrompt, now - lastPrompt >= 45,
+            [
+                "asset_write", "scene_create", "scene_apply", "render_frames", "sound_phrase", "sound_score",
+                "sound_import", "sound_sketch", "audio_listen", "image_generate", "mix_check", "review_cut",
+            ].contains(name)
+        {
+            self.lastPrompt = now
+            lines.append(Prompt.text("Runtime/Orchestration/studio-progress"))
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 }

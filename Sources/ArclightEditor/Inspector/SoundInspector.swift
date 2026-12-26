@@ -38,6 +38,23 @@ struct SoundInspector: View {
         let excluded = !isReference && !doc.scene.includesSound(ref)
         if studio {
             studioHeader(ref, key: key, role: role, info: info)
+            if !isReference, info != nil, let part = PhraseTimeline(ref: ref, duration: doc.scene.duration) {
+                HStack {
+                    Button {
+                        if doc.soundStudio.performance?.key == key {
+                            doc.closePerformance()
+                        } else if let p = doc.soundStemLayout().placement(for: key) {
+                            doc.openPerformance(p)
+                        }
+                    } label: {
+                        Label(
+                            doc.soundStudio.performance?.key == key ? "Back to tracks" : "Edit " + part.countLabel,
+                            systemImage: "pianokeys")
+                    }.buttonStyle(PillButtonStyle(primary: true, compact: true))
+                    Spacer()
+                    instrumentMenu(key, part: part)
+                }.padding(.horizontal, UI.inset).padding(.bottom, 10)
+            }
         } else {
             InspectorHeader(
                 icon: SoundStemStyle.symbol(for: role),
@@ -182,6 +199,34 @@ struct SoundInspector: View {
             }.padding(.horizontal, UI.inset).padding(.vertical, 10)
             Hairline()
         }
+    }
+
+    private func instrumentMenu(_ key: SoundClipKey, part: PhraseTimeline) -> some View {
+        let phrase = part.phrase
+        let name = phrase.voice ?? phrase.sample ?? "Sound"
+        return Menu {
+            ForEach(phrase.voiceFamilies, id: \.title) { family in
+                Menu(family.title) {
+                    ForEach(family.names, id: \.self) { voice in
+                        Button {
+                            guard let p = doc.soundStemLayout().placement(for: key), p.ref.phrase == phrase else {
+                                doc.flash("This part changed. Select it again.")
+                                return
+                            }
+                            doc.editEvent(.voice(voice), in: p)
+                        } label: {
+                            if phrase.voice == voice { Label(voice, systemImage: "checkmark") } else { Text(voice) }
+                        }.disabled(voice == phrase.voice || !phrase.supportsVoice(voice))
+                    }
+                }
+            }
+        } label: {
+            Text(name).font(UI.small).lineLimit(1).truncationMode(.middle)
+        }.menuStyle(.borderlessButton).fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: 130, alignment: .trailing)
+            .disabled(doc.soundStudio.printing != nil)
+            .accessibilityLabel("Change instrument, \(name)")
+            .help("Change the sound of this whole part. Notes, timing and clip effects stay in place. Undo with ⌘Z.")
     }
 
     private func roleMenu(_ key: SoundClipKey, ref: AudioRef, role: SoundStemRole) -> some View {

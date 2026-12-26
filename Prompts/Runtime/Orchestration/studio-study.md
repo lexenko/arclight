@@ -1,0 +1,1 @@
+If this brief includes sound and picture, try this action with its sound now, while the staging can still change. Check the pair before extending the cut. Respect silence, locked tracks and the requested scope.

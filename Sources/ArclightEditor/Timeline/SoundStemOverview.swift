@@ -76,7 +76,7 @@ struct SoundStemOverview: Equatable {
     ) {
         let tint = SoundStemStyle.tint(for: row.role)
         let top = row.yOffset + 5
-        let height = row.height - 10
+        let height = TL.stemRowH - 10
         let mid = top + height * 0.57
         var active = Path(), inactive = Path(), wave = Path(), starts = Path(), depth = Path()
         for (i, bin) in columns.enumerated() where bin.occupied {
@@ -103,7 +103,7 @@ struct SoundStemOverview: Equatable {
         ink.fill(starts, with: .color(tint))
         ink.fill(wave, with: .color(tint.opacity(0.88)))
 
-        guard let p = row.selection(selected) else { return }
+        guard !row.expanded, let p = row.selection(selected) else { return }
         let left = map.x(p.clip.audibleStart), right = map.x(p.clip.audibleEnd)
         let width = CGFloat(columns.count)
         var title = p.displayName

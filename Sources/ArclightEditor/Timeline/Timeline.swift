@@ -21,11 +21,8 @@ enum TL {
     static var audioH: CGFloat { laneHeight(Pref.audioLaneHeight, default: 46) }
     static var soundsRowH: CGFloat { laneHeight(Pref.soundsLaneHeight, default: 34) }
     static func soundsH(rows: Int) -> CGFloat { soundsRowH * CGFloat(max(rows, 1)) + 4 }
-    static let stemRowH: CGFloat = 54
-    static func stemSlotH(expanded: Bool) -> CGFloat { expanded ? stemRowH * 1.75 : stemRowH }
-    static func stemLayoutHeight(_ layout: SoundStemLayout) -> CGFloat {
-        max(layout.totalHeight, stemRowH * 4)
-    }
+    static let stemRowH: CGFloat = 40
+    static let stemLaneH: CGFloat = 36
     static let laneRange: ClosedRange<CGFloat> = 28...240
 
     private static func clamp(_ v: CGFloat, _ r: ClosedRange<CGFloat>) -> CGFloat {
@@ -98,7 +95,11 @@ struct TimelineView: View {
                     HStack(spacing: 0) {
                         TabPage(selection: isStudio) {
                             if isStudio {
-                                SoundStudioTrackListHeader(width: names, doc: doc)
+                                if let focus = doc.soundStudio.performance, doc.focusedPerformance != nil {
+                                    PerformanceHeader(doc: doc, focus: focus)
+                                } else {
+                                    SoundStudioTrackListHeader(width: names, doc: doc)
+                                }
                             } else {
                                 LayerListHeader(doc: doc)
                             }
@@ -111,7 +112,11 @@ struct TimelineView: View {
                     Hairline()
                     TabPage(selection: isStudio) {
                         if isStudio {
-                            soundStudioTracks(trackW: trackW, viewH: viewH, names: names)
+                            if let focus = doc.soundStudio.performance, let part = doc.focusedPerformance {
+                                PerformanceEditor(doc: doc, part: part, focus: focus, width: trackW)
+                            } else {
+                                soundStudioTracks(trackW: trackW, viewH: viewH, names: names)
+                            }
                         } else {
                             motionTracks(trackW: trackW, viewH: viewH)
                         }
@@ -148,10 +153,20 @@ struct TimelineView: View {
                     Hairline(vertical: true)
                     SoundStemTracksView(doc: doc, layout: layout, width: trackW)
                 }
-                .frame(minHeight: max(TL.stemLayoutHeight(layout), viewH), alignment: .top)
+                .frame(minHeight: max(layout.totalHeight, viewH), alignment: .top)
                 .trackPosition(stemsPosition, scene: doc.scene.id, proxy: proxy)
             }
-            .scrollIndicators(.never)
+            .scrollIndicators(.visible)
+            .onChange(of: doc.soundStudio.revealClip, initial: true) { _, key in
+                guard let key else { return }
+                proxy.scrollTo(key, anchor: .center)
+                doc.soundStudio.revealClip = nil
+            }
+            .onChange(of: doc.soundStudio.revealRole) { _, role in
+                guard let role else { return }
+                proxy.scrollTo(role, anchor: .top)
+                doc.soundStudio.revealRole = nil
+            }
         }
     }
 

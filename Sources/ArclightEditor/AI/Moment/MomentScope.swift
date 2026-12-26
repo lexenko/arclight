@@ -4,11 +4,23 @@ import Foundation
 /// The model only addresses numbered targets. Mapping back to an editor ID and
 /// determining which fields can change are both responsibilities of the host.
 struct MomentScope: Equatable, Sendable {
-    struct Target: Identifiable, Equatable, Sendable {
+    /// Layer and clip IDs have separate namespaces. Keep that distinction even if
+    /// the filmmaker happened to give a layer and its sound the same name.
+    struct Key: Hashable, Sendable {
+        let id: String
+        let role: SoundStemRole?
+    }
+
+    struct Target: Equatable, Sendable {
         let id: String
         let name: String
         let span: ClosedRange<Double>
         var firstCue: Double?
+        var role: SoundStemRole?
+        var key: Key { Key(id: id, role: role) }
+        var label: String { role == .music ? "Score" : role == .sfx ? "Foley" : "Layer" }
+        var symbol: String { role == .music ? "music.note" : role == .sfx ? "waveform" : "square.on.square" }
+        var cue: Double { firstCue ?? span.lowerBound }
     }
 
     struct Protected: Equatable, Sendable {
@@ -22,7 +34,7 @@ struct MomentScope: Equatable, Sendable {
     enum Kind: Equatable, Sendable {
         case layer
         case unmarked
-        case foley(SoundTimelineRange)
+        case passage(SoundTimelineRange)
 
         var isSound: Bool { self != .layer }
     }
@@ -43,18 +55,27 @@ struct MomentScope: Equatable, Sendable {
                 nil
             }
         case .unmarked: nil
-        case .foley(let range): range.closedRange
+        case .passage(let range): range.closedRange
         }
     }
 
+    var hasPicture: Bool { editable.contains { $0.role == nil } }
+    var hasAudio: Bool { editable.contains { $0.role != nil } }
+    var mixed: Bool { hasPicture && hasAudio }
+
     var title: String {
+        if mixed {
+            let layers = editable.filter { $0.role == nil }.count
+            let sounds = editable.count - layers
+            return "\(layers) \(layers == 1 ? "layer" : "layers") + \(sounds) \(sounds == 1 ? "sound" : "sounds")"
+        }
         switch kind {
         case .layer:
             return editable.count > 1 ? "\(editable.count) layers" : editable.first?.name ?? "Select layers"
         case .unmarked: return "Choose a clip or passage"
-        case .foley:
+        case .passage:
             if editable.isEmpty { return "No editable clips" }
-            return editable.count == 1 ? editable[0].name : "\(editable.count) clips in range"
+            return editable.count == 1 ? editable[0].name : "\(editable.count) clips"
         }
     }
 
@@ -72,9 +93,13 @@ struct MomentScope: Equatable, Sendable {
 
 extension EditorDocument {
     func momentScope() -> MomentScope {
-        if soundStudio.active || selectedSound != nil { return foleyScope() }
+        if let targets = moment.picked { return explicitScope(targets) }
+        if soundStudio.active || selectedSound != nil { return timelineSoundScope() }
+        return layerScope(selectedLayerIds)
+    }
+
+    private func layerScope(_ selected: [String]) -> MomentScope {
         var scope = MomentScope(kind: .layer)
-        let selected = selectedLayerIds
         let counts = Dictionary(grouping: scene.nodes, by: \.id)
         let parents = Set(scene.nodes.compactMap(\.parent))
         for id in selected {
@@ -101,23 +126,53 @@ extension EditorDocument {
             }
         }
         if scope.editable.isEmpty {
-            scope.hint = "Select unlocked layers in Motion, or switch to Sound to edit Foley clips."
+            scope.hint = "Choose one or more layers and sounds, even if they happen at different times."
         }
         return scope
     }
 
-    func chooseMomentClips() {
-        guard soundStudio.active, !moment.needsAttention else { return }
-        let previous = Set(momentScope().excluding(moment.excluded).editable.map(\.id))
-        setSoundRange(frames: 0, endExclusive: max(1, Int((scene.duration * fps).rounded())))
-        // Widen the list without silently opting any extra clips into a revision.
-        moment.excluded = Set(momentScope().editable.map(\.id)).subtracting(previous)
-        moment.error = nil
+    /// The picker is opt-in. Dragging out a passage on the ruler still selects
+    /// only contained Foley. It cannot inadvertently unlock the score.
+    func availableMomentTargets(role: SoundStemRole?) -> MomentScope {
+        guard let role else { return layerScope(scene.nodes.map(\.id)) }
+        let range = SoundTimelineRange(
+            startFrame: 0, endFrameExclusive: max(1, Int((scene.duration * fps).rounded())), fps: fps)
+        return soundScope(soundStemLayout().row(for: role)?.placements ?? [], range: range)
     }
 
-    private func foleyScope() -> MomentScope {
+    private func explicitScope(_ keys: Set<MomentScope.Key>) -> MomentScope {
+        let layers = layerScope(scene.nodes.map(\.id).filter { keys.contains(.init(id: $0, role: nil)) })
+        let sounds = keys.filter { $0.role != nil }
+        if sounds.isEmpty { return layers }
         let layout = soundStemLayout()
-        let maxFrame = max(1, Int((scene.duration * fps).rounded()))
+        let chosen = [SoundStemRole.sfx, .music].flatMap { layout.row(for: $0)?.placements ?? [] }.filter { p in
+            guard let id = p.key.selectionId else { return false }
+            return keys.contains(.init(id: id, role: p.role))
+        }
+        let last = max(1, Int((scene.duration * fps).rounded()))
+        var start = layers.editable.map(\.span.lowerBound).min() ?? scene.duration
+        var end = layers.editable.map(\.span.upperBound).max() ?? 0
+        for p in chosen {
+            start = min(start, p.clip.audibleStart)
+            end = max(end, p.clip.audibleEnd)
+            if let room = scene.room, room.effectiveMix > 0,
+                RoomBus.effectiveSend(for: p.ref, isReference: false) > 0
+            {
+                end = scene.duration
+            }
+        }
+        let range = SoundTimelineRange(
+            startFrame: max(0, min(last - 1, Int((start * fps).rounded(.down)))),
+            endFrameExclusive: min(last, Int((end * fps).rounded(.up))), fps: fps)
+        var scope = soundScope(chosen, range: range)
+        scope.editable = layers.editable + scope.editable
+        scope.protected += layers.protected
+        if !scope.editable.isEmpty { scope.hint = nil }
+        return scope
+    }
+
+    private func timelineSoundScope() -> MomentScope {
+        let layout = soundStemLayout()
         let marked = soundStudio.active ? soundStudio.range : nil
         let selected = soundClipKey(forSelection: selectedSound).flatMap { layout.placement(for: $0) }
         // Never substitute different clips near the playhead for a missing or ambiguous selection.
@@ -127,19 +182,23 @@ extension EditorDocument {
         else {
             return MomentScope(
                 kind: .unmarked,
-                hint: "Select one Foley clip or Shift-drag on the ruler to include several complete clips.")
+                hint: "Choose layers and sounds, or Shift-drag on the ruler to include complete Foley clips.")
         }
-        var scope = MomentScope(kind: .foley(range))
         let clips = layout.row(for: .sfx)?.placements ?? []
-        let candidates = marked == nil ? [selected].compactMap { $0 } : clips
+        return soundScope(marked == nil ? [selected].compactMap { $0 } : clips, range: range)
+    }
+
+    private func soundScope(_ candidates: [SoundClipPlacement], range: SoundTimelineRange) -> MomentScope {
+        var scope = MomentScope(kind: .passage(range))
+        let maxFrame = max(1, Int((scene.duration * fps).rounded()))
         for item in candidates {
             let clip = item.clip
             guard clip.audibleStart < range.endSeconds, clip.audibleEnd > range.startSeconds else { continue }
             let name = item.displayName
             let reason: String?
-            if item.isReference || item.role != .sfx {
+            if item.isReference || (item.role != .sfx && item.role != .music) {
                 reason = "Protected audio"
-            } else if item.ref.role != SoundStemRole.sfx.rawValue {
+            } else if item.ref.role != item.role.rawValue {
                 reason = "Assign Foley first"
             } else if item.key.selectionId == nil {
                 reason = "Needs a unique ID"
@@ -175,7 +234,8 @@ extension EditorDocument {
             } else if let id = item.key.selectionId {
                 scope.editable.append(
                     .init(
-                        id: id, name: name, span: clip.audibleStart...clip.audibleEnd, firstCue: item.firstScheduledCue)
+                        id: id, name: name, span: clip.audibleStart...clip.audibleEnd, firstCue: item.firstScheduledCue,
+                        role: item.role)
                 )
             }
         }
@@ -184,7 +244,7 @@ extension EditorDocument {
                 scope.hint =
                     "Only complete clips can change. Expand the passage to include a clip or adjust the markers."
             } else {
-                scope.hint = "Select an audible Foley clip or Shift-drag across a complete clip on the ruler."
+                scope.hint = "Choose an audible Foley or score clip, or Shift-drag across complete Foley clips."
             }
         }
         return scope

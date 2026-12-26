@@ -75,6 +75,14 @@ extension SoundLibrary {
         return scored.sorted { a, b in a.0 == b.0 ? a.1 < b.1 : a.0 > b.0 }.map { $0.2 }
     }
 
+    /// Offer actual bundled take IDs on a failed audition. Never substitute a
+    /// recording or contact an online provider on the caller's behalf.
+    public static func suggestedTakes(for query: String) -> [String] {
+        let term = String(query.prefix(96)).replacingOccurrences(of: "motion-", with: "")
+        guard !words(term).isEmpty else { return [] }
+        return ranked(localItems, query: term, requireAll: true).prefix(4).map(\.id)
+    }
+
     static func explicitLocalItem(_ query: String) -> Item? {
         let id = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !id.isEmpty else { return nil }

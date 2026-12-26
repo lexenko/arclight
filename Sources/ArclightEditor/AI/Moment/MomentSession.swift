@@ -15,6 +15,15 @@ import Observation
     var focusDirection = false
     var instruction = ""
     var excluded = Set<String>()
+    var picked: Set<MomentScope.Key>?
+    var choosing: Set<MomentScope.Key>?
+
+    func followTimeline() {
+        picked = nil
+        choosing = nil
+        excluded.removeAll()
+        error = nil
+    }
     var pending: MomentRequest?
     var proposal: MomentProposal?
     var receipt: Receipt?
@@ -29,12 +38,12 @@ import Observation
     var needsAttention: Bool { proposal != nil || pending != nil }
     var reviewWindow: ClosedRange<Double>? { reviewing ? proposal?.playbackWindow : nil }
     var pinnedPassage: SoundTimelineRange? {
-        guard isPresented, case .foley(let range) = proposal?.scope.kind ?? pending?.scope.kind else { return nil }
+        guard isPresented, case .passage(let range) = proposal?.scope.kind ?? pending?.scope.kind else { return nil }
         return range
     }
     /// Keep the target visible in collapsed stacks without changing the user's selection.
     var auditionClip: String? {
-        guard reviewing, let scope = proposal?.scope, scope.kind.isSound, scope.editable.count == 1 else { return nil }
+        guard reviewing, let scope = proposal?.scope, scope.hasAudio, scope.editable.count == 1 else { return nil }
         return scope.editable[0].id
     }
 
@@ -56,7 +65,7 @@ extension EditorDocument {
     /// The editor model stays on the saved scene for export, autosave and undo.
     /// Only the viewport reads the proposed picture during an audition.
     var momentPicture: Scene {
-        if moment.reviewing, moment.side == .b, let proposal = moment.proposal, !proposal.scope.kind.isSound {
+        if moment.reviewing, moment.side == .b, let proposal = moment.proposal, proposal.changesPicture {
             return proposal.after
         }
         return scene
@@ -64,13 +73,14 @@ extension EditorDocument {
 
     var momentReady: Bool {
         guard moment.reviewing, let proposal = moment.proposal else { return false }
-        guard proposal.scope.kind.isSound else { return true }
+        guard proposal.changesAudio else { return true }
         let comparison = soundStudio.comparison
         return comparison.active && !comparison.preparing && comparison.error == nil
             && comparison.match != nil && soundStudio.comparisonController?.isReady == true
     }
 
     func openMoment(clip: SoundClipKey? = nil, focus: Bool = false) {
+        closePerformance()
         guard canDirectMoment else { return }
         viewerOnly = false
         if !moment.isPresented, let receipt = moment.receipt,
@@ -79,6 +89,7 @@ extension EditorDocument {
             moment.receipt = nil
         }
         if !moment.needsAttention, let clip {
+            moment.followTimeline()
             selectSoundClip(clip)
             clearSoundRange()
             moment.excluded.removeAll()
@@ -103,11 +114,14 @@ extension EditorDocument {
         moment.cancel()
         stopMomentReview()
         moment.focusDirection = false
+        moment.choosing = nil
+        if moment.proposal == nil && moment.receipt == nil { moment.followTimeline() }
         moment.isPresented = false
     }
 
     func resetMoment() {
         hideMoment()
+        moment.followTimeline()
         moment.proposal = nil
         moment.receipt = nil
         moment.instruction = ""
@@ -131,6 +145,7 @@ extension EditorDocument {
 
     func useWholeClip(_ range: SoundTimelineRange, id: String) {
         guard scene.sounds?.filter({ $0.id == id }).count == 1 else { return }
+        moment.followTimeline()
         selectSoundClip(.sound(id: id))
         setSoundRange(frames: range.startFrame, endExclusive: range.endFrameExclusive)
         moment.excluded = Set(momentScope().editable.map(\.id)).subtracting([id])
@@ -145,13 +160,15 @@ extension EditorDocument {
 
     private func momentRequest() throws -> MomentRequest {
         guard canDirectMoment, moment.isPresented, !moment.needsAttention, !inGesture, busy == nil,
+            soundStudio.printing == nil,
             existingChats?.runningCount ?? 0 == 0
         else { throw MomentError.busy }
         guard saveFailure == nil, reloadFailure == nil, saveNow().succeeded else { throw MomentError.save }
         let scope = momentScope().excluding(moment.excluded)
-        guard !scope.editable.isEmpty else { throw MomentError.unsupported }
+        guard !scope.editable.isEmpty, moment.choosing == nil else { throw MomentError.unsupported }
+        if let picked = moment.picked, Set(scope.editable.map(\.key)) != picked { throw MomentError.conflict }
         guard scope.editable.count <= 64 else { throw MomentError.tooMany }
-        if case .foley(let range) = scope.kind, scene.duration > 180, range.durationSeconds > 30 {
+        if case .passage(let range) = scope.kind, scene.duration > 180, range.durationSeconds > 30 {
             throw MomentError.longPassage
         }
         return MomentRequest(
@@ -161,7 +178,19 @@ extension EditorDocument {
     func previewMoment(_ action: String, value: Double) {
         do {
             let request = try momentRequest()
-            let edits = request.scope.editable.indices.map { MomentEdit(slot: $0 + 1, operation: action, value: value) }
+            let edits = request.scope.editable.enumerated().map { index, target in
+                if action == "emphasize" {
+                    return target.role == nil
+                        ? MomentEdit(slot: index + 1, operation: "scale", value: 108)
+                        : MomentEdit(slot: index + 1, operation: "gainDB", value: 2)
+                }
+                if action == "soften" {
+                    return target.role == nil
+                        ? MomentEdit(slot: index + 1, operation: "opacity", value: 85)
+                        : MomentEdit(slot: index + 1, operation: "gainDB", value: -3)
+                }
+                return MomentEdit(slot: index + 1, operation: action, value: value)
+            }
             startMomentReview(try request.preview(edits, source: "Local edit"))
         } catch { moment.error = error.localizedDescription }
     }
@@ -206,7 +235,7 @@ extension EditorDocument {
         moment.proposal = proposal
         moment.error = nil
         moment.side = .b
-        if proposal.scope.kind.isSound {
+        if proposal.changesAudio {
             clearAnySolo()
             soundStudio.comparisonController?.stop()
             moment.savedComparison = soundStudio.comparison
@@ -215,7 +244,7 @@ extension EditorDocument {
             comparison.candidateScene = proposal.after
             comparison.originalLevels = true
             comparison.active = true
-            comparison.window = proposal.scope.window
+            comparison.window = proposal.playbackWindow
             soundStudio.comparison = comparison
             prepareSoundComparison()
         }
@@ -252,7 +281,7 @@ extension EditorDocument {
     func auditionMoment(_ side: SoundComparisonSide) {
         guard moment.reviewing, let proposal = moment.proposal else { return }
         moment.side = side
-        if proposal.scope.kind.isSound { setSoundCompareSide(side) }
+        if proposal.changesAudio { setSoundCompareSide(side) }
         redrawViewer()
     }
 
@@ -260,7 +289,7 @@ extension EditorDocument {
         guard momentReady, let window = moment.reviewWindow else { return }
         if restart {
             playing = false
-            time = window.lowerBound
+            time = moment.proposal.flatMap { $0.changesAudio ? $0.cue(fps: fps) : nil } ?? window.lowerBound
         }
         togglePlay()
     }

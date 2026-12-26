@@ -38,7 +38,7 @@ enum MomentError: Error, LocalizedError {
         case .unavailable: "Choose a connected API or Codex in Chat settings, or try a local edit."
         case .failed: "The model couldn’t complete this edit. Check your connection and try again."
         case .save: "Couldn’t save this revision. Check the project on disk before trying again."
-        case .tooMany: "Select up to 64 clips in one passage."
+        case .tooMany: "Select up to 64 layers and sounds."
         case .longPassage: "Mark a passage up to 30 seconds long for this extended scene."
         }
     }
@@ -67,33 +67,36 @@ struct MomentRequest: Sendable {
             let target = scope.editable[edit.slot - 1]
             var fields = touched[edit.slot, default: []]
             let description: String
-            switch scope.kind {
-            case .unmarked: throw MomentError.unsupported
-            case .layer:
+            guard scope.kind != .unmarked else { throw MomentError.unsupported }
+            if target.role == nil {
                 guard let index = after.nodes.firstIndex(where: { $0.id == target.id }) else {
                     throw MomentError.conflict
                 }
                 description = try edit.apply(
                     to: &after.nodes[index], fields: &fields, span: target.span, time: time, fps: fps,
                     animation: &animation)
-            case .foley(let range):
-                guard range.startSeconds <= target.span.lowerBound,
+            } else {
+                guard case .passage(let range) = scope.kind, let role = target.role,
+                    role == .sfx || role == .music, range.startSeconds <= target.span.lowerBound,
                     target.span.upperBound <= min(before.duration, range.endSeconds)
                         || range.endFrameExclusive == Int((before.duration * fps).rounded()),
                     var list = after.sounds, let index = list.firstIndex(where: { $0.id == target.id }),
-                    list[index].role == SoundStemRole.sfx.rawValue,
+                    list[index].role == role.rawValue,
                     list.filter({ $0.id == target.id }).count == 1
                 else { throw MomentError.conflict }
                 description = try edit.apply(to: &list[index], fields: &fields, span: target.span)
                 after.sounds = list
             }
             touched[edit.slot] = fields
-            changes.append(scope.editable.count == 1 ? description : "\(target.name) · \(description)")
+            let label = scope.mixed ? "\(target.label) · \(target.name)" : target.name
+            changes.append(scope.editable.count == 1 ? description : "\(label) · \(description)")
         }
         guard after != before else { throw MomentError.noChange }
         let existing = Validator.validate(before)
         guard Validator.validate(after).allSatisfy({ existing.contains($0) }) else { throw MomentError.unsupported }
-        return MomentProposal(request: self, after: after, changes: changes, source: source, animation: animation)
+        return MomentProposal(
+            request: self, after: after, changes: changes, source: source, animation: animation,
+            changesAudio: before.sounds != after.sounds, changesPicture: before.nodes != after.nodes)
     }
 }
 
@@ -105,14 +108,23 @@ struct MomentProposal: Sendable {
     let animation: ClosedRange<Double>?
 
     var scope: MomentScope { request.scope }
+    let changesAudio: Bool
+    let changesPicture: Bool
 
     var playbackWindow: ClosedRange<Double>? {
-        guard let animation, let span = scope.window else { return scope.window }
+        guard !changesAudio, let animation, let span = scope.window else { return scope.window }
         let start = max(span.lowerBound, animation.lowerBound - 0.25)
         return start...min(span.upperBound, animation.upperBound + 0.6)
     }
 
     func cue(fps: Double) -> Double? {
+        if changesAudio, let span = playbackWindow {
+            let starts = scope.editable.filter {
+                $0.role != nil && request.before.sound($0.id) != after.sound($0.id)
+            }.map(\.cue)
+            let first = min(starts.min() ?? span.lowerBound, animation?.lowerBound ?? span.upperBound)
+            return max(span.lowerBound, min(span.upperBound, first - 0.3))
+        }
         guard let animation else { return nil }
         let t = animation.lowerBound + (animation.upperBound - animation.lowerBound) * 0.4
         return AnimationPresets.snap(t, fps)

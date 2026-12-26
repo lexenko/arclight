@@ -19,6 +19,7 @@ public final class MCPServer {
     var transcriptProviderOverride: TranscriptProvider?
     var pageAppearance: (project: URL, summary: String)?
     var soundBriefed = false
+    var direction = StudioDirection()
     var lastBed: (url: URL, stamp: Double, ref: AudioRef, duration: Double, span: Range<Int>, level: Double)?
     let listeningConnection = UUID()
     let audioAuthor = ProcessInfo.processInfo.environment["ARCLIGHT_AUDIO_AUTHOR"].flatMap(UUID.init(uuidString:))
@@ -172,6 +173,13 @@ public final class MCPServer {
                     content.append(["type": "text", "text": .string(soundBrief())])
                 }
                 wrote = log(name, args, sceneId: sceneId, before: before, error: nil)
+                if chat,
+                    let note = direction.reminder(
+                        after: name, args: args, scene: sceneId.flatMap { store?.scenes[$0] },
+                        now: ProcessInfo.processInfo.systemUptime)
+                {
+                    content += text(note)
+                }
                 reply(["content": .array(content)])
             } catch let e {
                 wrote = log(name, args, sceneId: sceneId, before: before, error: "\(e)")

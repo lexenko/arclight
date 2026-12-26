@@ -194,8 +194,11 @@ public struct ClipFX: Equatable, Sendable {
         let tmp = out.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).caf")
         defer { try? FileManager.default.removeItem(at: tmp) }
         do {
+            var settings = fmt.settings
+            // AVAudioFile accepts planar buffers but requires interleaved storage on disk.
+            settings[AVLinearPCMIsNonInterleaved] = false
             let writer = try AVAudioFile(
-                forWriting: tmp, settings: fmt.settings, commonFormat: fmt.commonFormat, interleaved: fmt.isInterleaved)
+                forWriting: tmp, settings: settings, commonFormat: fmt.commonFormat, interleaved: fmt.isInterleaved)
             guard let buf = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: block) else {
                 throw RenderError.setup("fx buffer")
             }

@@ -38,23 +38,8 @@ struct ChatWorkGroup: View, Equatable {
         userOpen ?? (live && steps.count <= 2 && !steps.contains { ChatToolNames.plain($0.tool ?? "") == "guide" })
     }
 
-    /// Use the plan the agent actually sent, and only credit successful calls.
     static func milestones(_ steps: [ChatItem]) -> [String] {
-        var result: [String] = []
-        for step in steps where step.kind == .tool && step.ok == true {
-            let name = ChatToolNames.plain(step.tool ?? "")
-            guard
-                [
-                    "scene_create", "scene_apply", "scene_refit", "render_frames", "layout_check",
-                    "audio_listen", "sound_phrase", "sound_score", "sound_fit", "sound_sketch", "mix_check",
-                    "review_cut", "export", "asset_import", "image_generate",
-                ].contains(name)
-            else { continue }
-            let label = ChatToolNames.action(step, live: false)
-            result.removeAll { $0 == label }
-            result.append(label)
-        }
-        return Array(result.suffix(3))
+        StudioProgress.recent(steps)
     }
 
     static func == (a: Self, b: Self) -> Bool {
@@ -66,21 +51,7 @@ struct ChatWorkGroup: View, Equatable {
         let current = live ? steps.last(where: { $0.kind == .tool && $0.ok == nil }) : nil
         let milestones = Self.milestones(steps)
         VStack(alignment: .leading, spacing: 6) {
-            if live, let plan, let index = plan.activeIndex {
-                VStack(alignment: .leading, spacing: 5) {
-                    Label(plan.steps[index].title, systemImage: "circle.dotted")
-                        .font(UI.font.weight(.semibold)).foregroundStyle(UI.text)
-                    if let note = plan.steps[index].note, !note.isEmpty {
-                        Text(note).font(UI.small).foregroundStyle(UI.label2)
-                    }
-                    if !milestones.isEmpty {
-                        Text(milestones.joined(separator: " · ")).font(UI.small).foregroundStyle(UI.label2)
-                    }
-                    if let next = plan.steps.dropFirst(index + 1).first(where: { $0.status == .pending }) {
-                        Text("Next · " + next.title).font(UI.small).foregroundStyle(UI.dim)
-                    }
-                }.fixedSize(horizontal: false, vertical: true)
-            }
+            if live { ChatStudioUpdate(plan: plan, results: milestones) }
             Button {
                 withMotion(Motion.snappy) { userOpen = !isOpen }
             } label: {
@@ -100,6 +71,12 @@ struct ChatWorkGroup: View, Equatable {
                     )
                     .lineLimit(1).truncationMode(.tail).shimmering(live)
                     Spacer(minLength: 4)
+                    if live, let start = steps.first?.created {
+                        SwiftUI.TimelineView(.periodic(from: .now, by: 1)) { tick in
+                            Text(Self.duration(max(0, tick.date.timeIntervalSince(start))))
+                                .font(UI.small.monospacedDigit()).foregroundStyle(UI.dim)
+                        }
+                    }
                     Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).foregroundStyle(UI.faint)
                         .rotationEffect(.degrees(isOpen ? 90 : 0))
                 }
@@ -156,28 +133,23 @@ struct ChatWorkGroup: View, Equatable {
             if ChatToolNames.plain(c.tool ?? "") == "guide" { return ChatToolNames.action(c, live: true) + "…" }
             return ChatToolNames.action(c, live: true) + "…" + (tools.count > 1 ? "  ·  step \(tools.count)" : "")
         }
-        if live && tools.isEmpty { return "Thinking…" }
-        if live { return failed > 0 ? "Working · \(failed) failed" : "Working · \(tools.count) steps" }
-        let finished = Self.milestones(steps)
-        if !finished.isEmpty {
-            return finished.joined(separator: " · ") + (failed > 0 ? " · \(failed) failed" : "")
+        if live && tools.isEmpty { return plan?.current == nil ? "Thinking…" : "In progress" }
+        if live {
+            if failed > 0 { return "\(failed) failed · Show details" }
+            if let active = plan?.activeIndex, let plan { return "Step \(active + 1) of \(plan.steps.count) · Details" }
+            return "In progress · Details"
         }
-        var s = Self.span(steps).map { "Worked for " + Self.duration($0) } ?? (tools.isEmpty ? "Thought" : "Worked")
-        if !tools.isEmpty {
-            var seen: [String] = []
-            for t in tools where t.ok == true {
-                let d = ChatToolNames.action(t, live: false)
-                if !seen.contains(d) { seen.append(d) }
-            }
-            if !seen.isEmpty {
-                s +=
-                    " · \(tools.count) step\(tools.count == 1 ? "" : "s"): "
-                    + seen.prefix(3).map { $0.prefix(1).lowercased() + $0.dropFirst() }.joined(separator: ", ")
-                if seen.count > 3 { s += "…" }
-            }
+        if failed > 0 { return "\(failed) failed · Show details" }
+        if let last = Self.milestones(steps).last { return last }
+        if tools.isEmpty { return Self.span(steps).map { "Thought for " + Self.duration($0) } ?? "Details" }
+        let research = [
+            "guide", "sound_search", "scene_get", "project_get", "font_list", "asset_list",
+            "image_status", "editor_state", "script_get", "style_get", "sound_notes", "note_list",
+        ]
+        if tools.allSatisfy({ research.contains(ChatToolNames.plain($0.tool ?? "")) }) {
+            return "Project and references"
         }
-        if failed > 0 { s += " · \(failed) failed" }
-        return s
+        return tools.last(where: { $0.ok == true }).map { ChatToolNames.action($0, live: false) } ?? "Details"
     }
 
     static func span(_ steps: [ChatItem]) -> TimeInterval? {
