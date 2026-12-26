@@ -24,8 +24,12 @@ public enum SceneAudio {
         DispatchQueue.global(qos: .utility).async { _ = speech(scene, assets: assets) }
     }
 
+    package static func needsSpeech(_ scene: Scene) -> Bool {
+        (scene.sounds ?? []).contains { ($0.duck ?? 0) > 0 && $0.mute != true }
+    }
+
     public static func speech(_ scene: Scene, assets: URL?) -> [ClosedRange<Double>] {
-        guard (scene.sounds ?? []).contains(where: { ($0.duck ?? 0) > 0 && $0.mute != true }) else { return [] }
+        guard needsSpeech(scene) else { return [] }
         return SoundAudit.speechPhrases(scene, assets: assets)
     }
 

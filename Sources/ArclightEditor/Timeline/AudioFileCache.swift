@@ -4,17 +4,37 @@ import SwiftUI
 
 final class AudioFileCache {
     static let shared = AudioFileCache()
+    private static let synchronousLimit = 20.0
     private static let peaksPerSecond = 200.0
 
     struct Entry { var info: SceneAudio.Info; var peaks: [Float]? }
-    private var entries: [String: Entry] = [:]
+    private final class Source {
+        let revision: AudioFileRevision
+        let info: SceneAudio.Info
+        var peaks: [Float]?
+        var phrases: [ClosedRange<Double>]?
+        var pending: Set<PartialKeyPath<Source>> = []
+
+        init(revision: AudioFileRevision, info: SceneAudio.Info) {
+            self.revision = revision
+            self.info = info
+        }
+    }
+
+    private var entries: [URL: Source] = [:]
     private(set) var generation = 0
     static let loaded = Notification.Name("arclight.audioPeaksLoaded")
-    private var loading: Set<String> = []
 
-    private func key(_ url: URL) -> String {
-        let stamp = FileStamp.of(url.path)
-        return "\(url.path)|\(stamp)"
+    private func source(_ url: URL) -> Source? {
+        guard let revision = AudioFileRevision(url) else {
+            entries.removeValue(forKey: url)
+            return nil
+        }
+        if let cached = entries[url], cached.revision == revision { return cached }
+        guard let info = SceneAudio.info(url) else { return nil }
+        let result = Source(revision: revision, info: info)
+        entries[url] = result
+        return result
     }
 
     private static func normalized(_ p: [Float]) -> [Float] {
@@ -23,31 +43,55 @@ final class AudioFileCache {
     }
 
     func entry(_ url: URL, onLoad: @escaping () -> Void) -> Entry? {
-        let k = key(url)
-        if let e = entries[k], e.peaks != nil { return e }
-        if entries[k] == nil {
-            guard let info = SceneAudio.info(url) else { return nil }
-            entries[k] = Entry(info: info, peaks: nil)
+        guard let file = source(url) else { return nil }
+        let duration = file.info.duration
+        let peaks = load(\.peaks, from: file, onLoad: onLoad) {
+            let buckets = Int(min(200_000, max(1, duration * Self.peaksPerSecond)))
+            return Self.normalized(SceneAudio.peaks(url, buckets: buckets))
         }
-        if !loading.contains(k), let info = entries[k]?.info {
-            let buckets = max(1, min(200_000, Int(info.duration * Self.peaksPerSecond)))
-            if info.duration <= 20 {
-                entries[k]?.peaks = Self.normalized(SceneAudio.peaks(url, buckets: buckets))
-                return entries[k]
-            }
-            loading.insert(k)
-            DispatchQueue.global(qos: .userInitiated).async {
-                let p = Self.normalized(SceneAudio.peaks(url, buckets: buckets))
-                DispatchQueue.main.async {
-                    self.entries[k]?.peaks = p
-                    self.loading.remove(k)
-                    self.generation += 1
-                    onLoad()
-                    NotificationCenter.default.post(name: Self.loaded, object: nil)
-                }
+        return Entry(info: file.info, peaks: peaks)
+    }
+
+    func speech(in scene: ArclightCore.Scene, assets: URL?, onLoad: @escaping () -> Void) -> [ClosedRange<Double>] {
+        guard let ref = SoundAudit.speechReference(in: scene) else { return [] }
+        let url = SceneAudio.url(ref, assets: assets)
+        guard let file = source(url),
+            file.info.duration <= Self.synchronousLimit || SceneAudio.needsSpeech(scene)
+        else { return [] }
+        let phrases = load(\.phrases, from: file, onLoad: onLoad) { SoundAudit.sourcePhrases(url) }
+        guard let phrases else {
+            _ = StemPeakUpdates.shared.generation
+            return []
+        }
+        let clip = AudioClip(ref, fileDuration: file.info.duration, sceneDuration: scene.duration)
+        return SoundAudit.speechPhrases(in: clip, source: phrases)
+    }
+
+    /// Decode each long source once per measurement. The weak capture prevents
+    /// late work from being applied to a replacement at the same path.
+    private func load<Value: Sendable>(
+        _ field: ReferenceWritableKeyPath<Source, Value?>, from file: Source, onLoad: @escaping () -> Void,
+        compute: @escaping () -> Value
+    ) -> Value? {
+        if let hit = file[keyPath: field] { return hit }
+        if file.info.duration <= Self.synchronousLimit {
+            let value = compute()
+            file[keyPath: field] = value
+            return value
+        }
+        guard file.pending.insert(field).inserted else { return nil }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self, weak file] in
+            let value = compute()
+            DispatchQueue.main.async { [weak self, weak file] in
+                guard let self, let file else { return }
+                file[keyPath: field] = value
+                file.pending.remove(field)
+                generation += 1
+                onLoad()
+                NotificationCenter.default.post(name: Self.loaded, object: nil)
             }
         }
-        return entries[k]
+        return nil
     }
 }
 
@@ -85,5 +129,4 @@ final class LaneMemo {
 
     var audio: (key: Key, value: (clip: AudioClip, ref: AudioRef, entry: AudioFileCache.Entry)?)?
     var sounds: [String: (key: Key, value: [EditorDocument.SoundRow])] = [:]
-    var speech: [String: [ClosedRange<Double>]] = [:]
 }

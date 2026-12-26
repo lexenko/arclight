@@ -3,10 +3,10 @@ import os
 
 /// An edited asset may have been replaced by another file with the same
 /// modification time. Include the file identity and keep nanosecond precision.
-struct AudioFileRevision: Hashable {
+package struct AudioFileRevision: Hashable, Sendable {
     let key: String
 
-    init?(_ url: URL) {
+    package init?(_ url: URL) {
         var info = stat()
         guard stat(url.path, &info) == 0 else { return nil }
         let modified = info.st_mtimespec

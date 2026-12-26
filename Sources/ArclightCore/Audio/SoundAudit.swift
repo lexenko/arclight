@@ -4,14 +4,29 @@ public enum SoundAudit {
     private static let phraseCache = AudioAnalysisCache<[ClosedRange<Double>]>()
 
     public static func speechPhrases(_ scene: Scene, assets: URL?) -> [ClosedRange<Double>] {
-        guard let a = scene.audio, a.role == nil || a.role == "voice", a.mute != true, !a.src.isEmpty,
-            !scene.isStemMuted(for: a, isReference: true)
-        else { return [] }
-        let u = SceneAudio.url(a, assets: assets)
-        guard let phrases = phraseCache.value(for: u, compute: { try? AudioAnalysis.analyze(u).phrases }),
-            let dur = SceneAudio.info(u)?.duration
-        else { return [] }
-        let clip = AudioClip(a, fileDuration: dur, sceneDuration: scene.duration)
+        guard let ref = speechReference(in: scene) else { return [] }
+        let url = SceneAudio.url(ref, assets: assets)
+        guard let info = SceneAudio.info(url) else { return [] }
+        let clip = AudioClip(ref, fileDuration: info.duration, sceneDuration: scene.duration)
+        return speechPhrases(in: clip, source: sourcePhrases(url))
+    }
+
+    package static func speechReference(in scene: Scene) -> AudioRef? {
+        guard let ref = scene.audio, ref.role == nil || ref.role == "voice", ref.mute != true, !ref.src.isEmpty,
+            !scene.isStemMuted(for: ref, isReference: true)
+        else { return nil }
+        return ref
+    }
+
+    package static func sourcePhrases(_ url: URL) -> [ClosedRange<Double>] {
+        phraseCache.value(for: url) { try? AudioAnalysis.analyze(url).phrases } ?? []
+    }
+
+    /// Analysis belongs to the source. Projection depends on the current edit,
+    /// including the clip length and both trim boundaries.
+    package static func speechPhrases(
+        in clip: AudioClip, source phrases: [ClosedRange<Double>]
+    ) -> [ClosedRange<Double>] {
         let shift = clip.offset - clip.trim
         return phrases.compactMap { p in
             let lo = max(clip.audibleStart, p.lowerBound + shift)
