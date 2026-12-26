@@ -22,11 +22,18 @@ public enum AudioFiles {
     public static func slug(_ s: String) -> String { Naming.slug(Naming.latin(s), maxWords: 4, fallback: "sound") }
 
     public static func write(_ data: Data, base: String, store: ProjectStore) throws -> String {
+        try write(data, base: base, store: store, credit: nil)
+    }
+
+    static func write(_ data: Data, base: String, store: ProjectStore, credit: String?) throws -> String {
         guard data.count <= maxBytes else { throw ImageAIError.failed("the sound file is too big (over 60 MB)") }
         guard let ext = sniff(data) else {
             throw ImageAIError.failed("that isn't a sound file Arclight can play (wav, mp3, m4a, aiff, flac)")
         }
-        return try store.createAsset(name: base + "." + ext) { url in
+        func record(_ asset: String) throws {
+            if let credit { try appendCredit(store, asset: asset, line: credit) }
+        }
+        return try store.createAsset(name: base + "." + ext, onInstall: record) { url in
             try data.write(to: url, options: .withoutOverwriting)
             guard let info = SceneAudio.info(url), info.duration > 0 else {
                 throw ImageAIError.failed("the sound came back unreadable")
@@ -170,16 +177,32 @@ public enum AudioFiles {
         return (down, rate)
     }
 
+    /// Best-effort updates for already published files. Library imports use the
+    /// throwing path above so a failed credit cannot leave an uncredited asset.
     public static func credit(_ store: ProjectStore, asset: String, line: String) {
+        try? store.coordinated { try appendCredit(store, asset: asset, line: line) }
+    }
+
+    /// Caller holds the project writer lock. Only a missing file permits a new
+    /// header. Never overwrite unreadable notes or follow a credit-file link.
+    private static func appendCredit(_ store: ProjectStore, asset: String, line: String) throws {
         let u = store.assetsURL.appendingPathComponent("CREDITS.md")
-        var s =
-            (try? String(contentsOf: u, encoding: .utf8))
-            ?? "# Credits\n\nSounds and music from other people used in this project. Credit them where the video is published.\n\n"
+        var s: String
+        do {
+            let attributes = try FileManager.default.attributesOfItem(atPath: u.path)
+            guard attributes[.type] as? FileAttributeType == .typeRegular else {
+                throw ModelError.invalid("assets/CREDITS.md must be a regular file.")
+            }
+            s = try String(contentsOf: u, encoding: .utf8)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            s =
+                "# Credits\n\nSounds and music from other people used in this project. Credit them where the video is published.\n\n"
+        }
         let entry = "- \(asset): \(line)\n"
         guard !s.contains(entry) else { return }
         if !s.hasSuffix("\n") { s += "\n" }
         s += entry
-        try? s.write(to: u, atomically: true, encoding: .utf8)
+        try s.write(to: u, atomically: true, encoding: .utf8)
     }
 }
 

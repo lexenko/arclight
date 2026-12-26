@@ -1,4 +1,3 @@
-import Darwin
 import Foundation
 
 package struct SoundPrint: Sendable {
@@ -50,41 +49,6 @@ extension ProjectStore {
             try SceneMix.write(part.audio, to: asset.stage)
         }
 
-        return try coordinated {
-            var installed: [SoundInstallation] = []
-            do {
-                for asset in staged { installed.append(try SoundInstallation(asset)) }
-                return try commit(installed.map(\.url.lastPathComponent))
-            } catch {
-                // Never remove a pre-existing file. Roll back only the exclusive
-                // renames completed by this call, before releasing the lock.
-                for asset in installed { asset.rollback() }
-                throw error
-            }
-        }
-    }
-}
-
-/// External tools can replace an asset even while Arclight holds its lock.
-/// A rename preserves the inode, so only unlink the file we installed.
-private struct SoundInstallation {
-    let url: URL
-    private let identity: stat
-
-    init(_ asset: ProjectStore.StagedAsset) throws {
-        var info = stat()
-        guard lstat(asset.stage.path, &info) == 0 else {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-        }
-        identity = info
-        url = try asset.install(replace: false)
-    }
-
-    func rollback() {
-        var info = stat()
-        guard lstat(url.path, &info) == 0, info.st_dev == identity.st_dev, info.st_ino == identity.st_ino else {
-            return
-        }
-        unlink(url.path)
+        return try withInstalledAssets(staged, commit: commit)
     }
 }

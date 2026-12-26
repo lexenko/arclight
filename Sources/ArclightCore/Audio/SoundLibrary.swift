@@ -260,64 +260,6 @@ public struct SoundLibrary: Sendable {
             attribution: r["attribution"]?.string)
     }
 
-    public func get(_ id: String) async throws -> Item {
-        if id.hasPrefix("motion-") {
-            guard let take = MotionRecording.find(id) else { throw ImageAIError.failed("Unknown motion recording") }
-            return Self.motionItem(take)
-        }
-        if id.hasPrefix("music-") {
-            guard let track = Music.find(id) else { throw ImageAIError.failed("Unknown bundled music") }
-            return Self.musicItem(track)
-        }
-        if id.hasPrefix("foley-") { return Self.localItem(try Self.recording(id)) }
-        let v = try await json(
-            api.appendingPathComponent("audio").appendingPathComponent(id).appendingPathComponent(""))
-        guard let item = Self.item(v) else { throw ImageAIError.failed("sound '\(id)' has no file Arclight can play") }
-        return item
-    }
-
-    public func importSound(
-        _ id: String, name: String? = nil, store: ProjectStore
-    ) async throws -> (
-        item: Item, asset: String
-    ) {
-        let item = try await get(id)
-        if id.hasPrefix("foley-") || Music.find(id) != nil || MotionRecording.find(id) != nil {
-            let url = try Music.find(id)?.asset ?? MotionRecording.find(id)?.asset ?? Self.recording(id).asset
-            let asset = try AudioFiles.write(
-                Data(contentsOf: url), base: AudioFiles.slug(name ?? id), store: store)
-            AudioFiles.credit(store, asset: asset, line: item.credit)
-            return (item, asset)
-        }
-        guard let u = URL(string: item.fileURL), u.scheme == "https" || u.scheme == "http" else {
-            throw ImageAIError.failed("sound library: bad file URL")
-        }
-        let data = try await get(u)
-        let asset = try AudioFiles.write(data, base: AudioFiles.slug(name ?? item.title), store: store)
-        AudioFiles.credit(store, asset: asset, line: item.credit)
-        ImageAI.log(
-            store, op: "sound", model: "openverse/\(item.source)", prompt: item.title, source: item.landing,
-            asset: asset)
-        return (item, asset)
-    }
-
-    public func measure(_ item: Item) async throws -> AudioDescriptors {
-        if let take = MotionRecording.find(item.id) { return try AudioDescriptors.measure(take.asset) }
-        if let track = Music.find(item.id) { return try AudioDescriptors.measure(track.asset) }
-        if item.id.hasPrefix("foley-") { return try AudioDescriptors.measure(Self.recording(item.id).asset) }
-        guard let u = URL(string: item.fileURL), u.scheme == "https" || u.scheme == "http" else {
-            throw ImageAIError.failed("sound library: bad file URL")
-        }
-        let data = try await get(u)
-        guard data.count <= AudioFiles.maxBytes, let ext = AudioFiles.sniff(data) else {
-            throw ImageAIError.failed("not a playable sound")
-        }
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("measure-\(UUID().uuidString).\(ext)")
-        try data.write(to: tmp)
-        defer { try? FileManager.default.removeItem(at: tmp) }
-        return try AudioDescriptors.measure(tmp)
-    }
-
     func get(_ url: URL) async throws -> Data {
         try await LibraryHTTP.get(url, session: session) { code in
             code == 404

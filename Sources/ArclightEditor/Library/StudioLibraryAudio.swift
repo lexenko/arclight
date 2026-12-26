@@ -37,14 +37,15 @@ enum StudioLibraryCatalog {
 
     static func add(_ id: String, to doc: EditorDocument) {
         if let hint = placementHint(doc) { doc.flash(hint); return }
-        guard let item = SoundLibrary.localItems.first(where: { $0.id == id }), let url = file(item) else {
+        guard let item = SoundLibrary.localItems.first(where: { $0.id == id }), file(item) != nil else {
             doc.flash("Bundled sound is missing.")
             return
         }
         do {
-            // Same local write and attribution as SoundLibrary.importSound, without an async target change.
-            let name = try AudioFiles.write(Data(contentsOf: url), base: AudioFiles.slug(id), store: doc.store)
-            AudioFiles.credit(doc.store, asset: name, line: item.credit)
+            guard let name = try SoundLibrary.importBundled(id, store: doc.store)?.asset else {
+                doc.flash("Bundled sound is missing.")
+                return
+            }
             doc.libraryVersion += 1
             let role: SoundStemRole = SoundLibrary.family(of: id) == "ambience" ? .ambience : .sfx
             doc.addSound(name, role: role)
