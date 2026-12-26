@@ -162,11 +162,11 @@ import QuartzCore
         renderer.draft = true
         project = st.project
         workspace = ws
-        let (first, tgt, rev) = EditorDocument.initialTarget(ws, store: st)
-        syncedScene = first
-        scene = first
-        target = tgt
-        baseRev = rev
+        let first = WorkspaceContent.resolve(ws, in: st)
+        syncedScene = first.scene
+        scene = first.scene
+        target = first.target
+        baseRev = first.scene.rev
         project = effectiveProject()
         stamps = fileStamps()
         tlVisible = fitSpan()

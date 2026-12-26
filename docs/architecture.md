@@ -28,7 +28,7 @@ Start at [main.swift](../Sources/Arclight/main.swift). With no arguments it open
 1. [EditorApp](../Sources/ArclightEditor/App/EditorApp.swift) starts AppKit. [AppDelegate](../Sources/ArclightEditor/App/AppDelegate.swift) opens a project and [EditorWindowController](../Sources/ArclightEditor/App/EditorWindowController.swift) hosts the SwiftUI [EditorView](../Sources/ArclightEditor/App/EditorView.swift).
 2. [EditorDocument](../Sources/ArclightEditor/Shared/EditorDocument.swift) owns the working scene. Its `apply` method runs [SceneOps](../Sources/ArclightCore/Model/SceneOps.swift). The `edit` method records undo and schedules a save. A drag can issue many edits within one gesture.
 3. [Document+Persistence](../Sources/ArclightEditor/Shared/Document+Persistence.swift) saves the working copy and polls for external edits. A change from an agent arrives through the project folder.
-4. [Document+Thumbnails](../Sources/ArclightEditor/App/Document+Thumbnails.swift) saves before switching workspaces and restores the last scene or artboard. The current workspace is stored on the project. Keep any future first-launch preference separate from that saved choice.
+4. [Document+Workspace](../Sources/ArclightEditor/App/Document+Workspace.swift) saves before switching and resolves the remembered target against the current project. An artboard uses its page’s revision. [Document+Thumbnails](../Sources/ArclightEditor/App/Document+Thumbnails.swift) owns page and artboard operations. The current workspace is stored on the project. Keep any future first-launch preference separate from that saved choice.
 
 ## Start with a change
 

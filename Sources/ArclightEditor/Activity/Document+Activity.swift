@@ -18,16 +18,8 @@ extension EditorDocument {
     }
 
     func layerExists(_ id: String, in sceneId: String?) -> Bool {
-        let s =
-            sceneId == nil || sceneId == scene.id
-            ? scene
-            : sceneId.flatMap { id in
-                store.scenes[id]
-                    ?? id.split(separator: "~", maxSplits: 1).map(String.init).nonEmptyPair.flatMap {
-                        store.thumbnails[$0.0]?.artboard($0.1)?.asScene(thumbnail: $0.0)
-                    }
-            }
-        return s?.node(id) != nil
+        guard let sceneId, sceneId != scene.id else { return scene.node(id) != nil }
+        return WorkspaceContent(id: sceneId, in: store)?.scene.node(id) != nil
     }
 
     func restore(scene sceneId: String?, rev: Int) {
@@ -45,8 +37,4 @@ extension EditorDocument {
         let scale = max(0.02, min(1, width / Double(cw)))
         return try? renderer.image(scene: s, project: project, assets: assets, time: t, scale: scale)
     }
-}
-
-extension Array where Element == String {
-    fileprivate var nonEmptyPair: (String, String)? { count == 2 ? (self[0], self[1]) : nil }
 }

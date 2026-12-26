@@ -2,55 +2,12 @@ import ArclightCore
 import Foundation
 import SwiftUI
 
-enum Workspace: String, CaseIterable, Identifiable {
-    case motion, thumbnail
-    var id: String { rawValue }
-    var title: String { self == .motion ? "Motion" : "Thumbnails (Preview)" }
-    var symbol: String { self == .motion ? "film" : "photo.on.rectangle" }
-}
-
-/// Motion and Sound share the same scene on disk. A tab names the editor
-/// destination separately so an artboard can return directly to Sound.
-enum EditorMode: String {
-    case motion, sound, thumbnail
-
-    var workspace: Workspace { self == .thumbnail ? .thumbnail : .motion }
-}
-
-enum EditTarget: Equatable {
-    case scene(String)
-    case artboard(thumbnail: String, artboard: String)
-    case none
-
-    var thumbnailId: String? { if case .artboard(let p, _) = self { return p }; return nil }
-    var artboardId: String? { if case .artboard(_, let a) = self { return a }; return nil }
-}
-
 extension EditorDocument {
-    static let placeholderSceneId = "~none"
-
     static func starterThumbnail(id: String, name: String? = nil) -> Thumbnail {
         var a = Artboard(id: "a", name: "A")
         a.background = .value("$bg")
         return Thumbnail(id: id, name: name ?? "Thumbnail", artboards: [a])
     }
-
-    static func placeholderScene() -> Scene { Scene(id: placeholderSceneId, duration: 5) }
-
-    static func initialTarget(_ ws: Workspace, store st: ProjectStore) -> (Scene, EditTarget, Int) {
-        switch ws {
-        case .motion:
-            if let s = st.orderedScenes.first { return (s, .scene(s.id), s.rev) }
-        case .thumbnail:
-            if let p = st.orderedThumbnails.first, let a = p.artboards.first {
-                return (a.asScene(thumbnail: p.id, rev: p.rev), .artboard(thumbnail: p.id, artboard: a.id), p.rev)
-            }
-        }
-        return (placeholderScene(), .none, 0)
-    }
-
-    var isThumbnail: Bool { workspace == .thumbnail }
-    var isEmptyWorkspace: Bool { target == .none }
 
     var openThumbnail: Thumbnail? { target.thumbnailId.flatMap { store.thumbnails[$0] } }
 
@@ -63,106 +20,10 @@ extension EditorDocument {
 
     var themeIsDetached: Bool { openThumbnail?.theme.isDetached ?? false }
 
-    var editorMode: EditorMode {
-        if let switching { return switching }
-        if isThumbnail { return .thumbnail }
-        return soundStudio.active ? .sound : .motion
-    }
-
-    func switchWorkspace(_ mode: EditorMode) {
-        guard mode != editorMode else { return }
-        if mode.workspace == workspace || Motion.reduce {
-            switching = nil
-            activate(mode)
-            return
-        }
-
-        // Only a different project target needs a cutover. Keep the tab bar live
-        // and ignore callbacks superseded by a more recent click or keystroke.
-        let fade = 0.09
-        withMotion(.easeIn(duration: fade)) { switching = mode }
-        DispatchQueue.main.asyncAfter(deadline: .now() + fade) { [weak self] in
-            guard let self, self.switching == mode else { return }
-            self.activate(mode)
-            // The target swap disables implicit animation. Finish in a fresh
-            // transaction so the new surface can fade in, even for empty projects.
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.switching == mode else { return }
-                withMotion(UI.fade) { self.switching = nil }
-            }
-        }
-    }
-
-    private func activate(_ mode: EditorMode) {
-        if workspace != mode.workspace { setWorkspace(mode.workspace) }
-        guard workspace == mode.workspace, workspace == .motion else { return }
-        setSoundStudioActive(mode == .sound, framing: .keep)
-    }
-
-    func setWorkspace(_ ws: Workspace) {
-        guard ws != workspace else { return }
-        guard saveNow().succeeded else { return }
-        lastTargets[workspace] = target
-        var t = Transaction()
-        t.disablesAnimations = true
-        withTransaction(t) {
-            var p = store.project
-            p.workspace = ws.rawValue
-            do { try store.update(project: p) } catch { flash(String(describing: error)); return }
-            workspace = ws
-            notedProjectWrite()
-            let (s, target, rev) = returnTarget(ws)
-            open(s, target: target, rev: rev)
-        }
-    }
-
-    private func returnTarget(_ ws: Workspace) -> (Scene, EditTarget, Int) {
-        switch lastTargets[ws] {
-        case .scene(let id)?:
-            if let s = store.scenes[id], !s.isDraft { return (s, .scene(id), s.rev) }
-        case .artboard(let pid, let aid)?:
-            if let p = store.thumbnails[pid], let a = p.artboard(aid) {
-                return (a.asScene(thumbnail: pid, rev: p.rev), .artboard(thumbnail: pid, artboard: aid), p.rev)
-            }
-        default: break
-        }
-        return EditorDocument.initialTarget(ws, store: store)
-    }
-
-    func open(_ s: Scene, target t: EditTarget, rev: Int) {
-        target = t
-        switchTo(s)
-        baseRev = rev
-        project = effectiveProject()
-        stateChanged()
-    }
-
-    func open(thumbnail id: String, artboard: String? = nil) {
-        guard saveNow().succeeded else { return }
-        guard let p = store.thumbnails[id], let a = p.artboard(artboard) ?? p.artboards.first else { return }
-        open(a.asScene(thumbnail: p.id, rev: p.rev), target: .artboard(thumbnail: p.id, artboard: a.id), rev: p.rev)
-    }
-
-    func open(sceneOrArtboard id: String) -> Bool {
-        guard saveNow().succeeded else { return false }
-        if let r = id.range(of: "~") {
-            let p = String(id[..<r.lowerBound]), a = String(id[r.upperBound...])
-            guard store.thumbnails[p]?.artboard(a) != nil else { return false }
-            if workspace != .thumbnail { workspace = .thumbnail }
-            open(thumbnail: p, artboard: a)
-            return true
-        }
-        guard store.scenes[id] != nil else { return false }
-        if workspace != .motion { workspace = .motion }
-        open(scene: id)
-        return true
-    }
-
     func newThumbnail() {
         guard saveNow().succeeded else { return }
-        var k = store.thumbnails.count + 1
-        while store.thumbnails["thumbnail-\(k)"] != nil { k += 1 }
-        let p = EditorDocument.starterThumbnail(id: "thumbnail-\(k)", name: "Thumbnail \(k)")
+        let next = Workspace.thumbnail.nextItem(in: store)
+        let p = EditorDocument.starterThumbnail(id: next.id, name: next.name)
         do {
             let saved = try store.save(thumbnail: p, summary: "create", source: .editor)
             refreshProject()
@@ -248,9 +109,9 @@ extension EditorDocument {
     func duplicateThumbnail(_ pid: String) {
         guard saveNow().succeeded else { return }
         guard var p = store.thumbnails[pid] else { return }
-        var k = 2
-        while store.thumbnails["\(pid)-\(k)"] != nil { k += 1 }
-        p.id = "\(pid)-\(k)"; p.rev = 0; p.name = (p.name ?? pid) + " copy"
+        p.id = Naming.unique(pid) { store.thumbnails[$0] != nil }
+        p.rev = 0
+        p.name = (p.name ?? pid) + " copy"
         do {
             let saved = try store.save(thumbnail: p, summary: "duplicate", source: .editor)
             refreshProject(); open(thumbnail: saved.id)
@@ -263,8 +124,7 @@ extension EditorDocument {
         themeHistories[.detached(pid)] = nil
         refreshProject()
         if target.thumbnailId == pid {
-            let (s, t, rev) = EditorDocument.initialTarget(.thumbnail, store: store)
-            open(s, target: t, rev: rev)
+            open(.resolve(.thumbnail, in: store))
         }
     }
 
@@ -296,9 +156,7 @@ extension EditorDocument {
             if let open = openThumbnail {
                 p = open
             } else {
-                var k = store.thumbnails.count + 1
-                while store.thumbnails["thumbnail-\(k)"] != nil { k += 1 }
-                p = ArclightCore.Thumbnail(id: "thumbnail-\(k)", name: t.name)
+                p = ArclightCore.Thumbnail(id: Workspace.thumbnail.nextItem(in: store).id, name: t.name)
             }
             let aid = p.uniqueArtboardId(String(t.id.replacingOccurrences(of: "thumb-", with: "").prefix(24)))
             var a = try Templates.instantiateArtboard(t, params: params, artboardId: aid, store: store)

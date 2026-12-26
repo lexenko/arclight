@@ -14,21 +14,6 @@ extension EditorDocument {
         switchTo(s)
     }
 
-    func switchTo(_ s: Scene) {
-        resetMoment()
-        savePending?.cancel(); savePending = nil
-        if !s.id.contains("~") { target = .scene(s.id); project = store.project }
-        scene = s; syncedScene = s; baseRev = s.rev
-        undoStack.removeAll(); redoStack.removeAll()
-        timelineUI.selectedKeys = []
-        timelineUI.focused = false
-        selection = nil; selectedSound = nil; multiSelection = []; soloIds = []; workArea = nil; flashIds = []
-        marquee = nil; aiPrompt = nil
-        resetSoundStudioForTarget()
-        playing = false; time = 0
-        zoomToFit(animated: false)
-    }
-
     var recoveryDrafts: [Scene] { store.recoveryDrafts }
 
     func includeRecoveryDraft(_ id: String) {
@@ -46,10 +31,9 @@ extension EditorDocument {
     func newScene() {
         guard saveNow().succeeded else { return }
         if workspace != .motion { workspace = .motion }
-        var k = store.scenes.count + 1
-        while store.scenes["scene-\(k)"] != nil { k += 1 }
-        var s = Scene(id: "scene-\(k)", duration: 5)
-        s.name = "Scene \(k)"
+        let next = Workspace.motion.nextItem(in: store)
+        var s = Scene(id: next.id, duration: 5)
+        s.name = next.name
         s.background = .value("$bg")
         do {
             let saved = try store.save(scene: s, summary: "create", source: .editor)
@@ -60,9 +44,9 @@ extension EditorDocument {
     func duplicateScene(_ id: String) {
         guard saveNow().succeeded else { return }
         guard var s = store.scenes[id] else { return }
-        var k = 2
-        while store.scenes["\(id)-\(k)"] != nil { k += 1 }
-        s.id = "\(id)-\(k)"; s.rev = 0; s.name = (s.name ?? id) + " copy"
+        s.id = Naming.unique(id) { store.scenes[$0] != nil }
+        s.rev = 0
+        s.name = (s.name ?? id) + " copy"
         do {
             let saved = try store.save(scene: s, summary: "duplicate", source: .editor)
             refreshProject(); open(scene: saved.id)

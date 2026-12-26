@@ -74,9 +74,7 @@ extension EditorDocument {
                 copy.artboards[i].update(from: scene)
                 copy.id = id; copy.rev = 0; copy.name = (copy.name ?? pid) + " copy"
                 let saved = try store.save(thumbnail: copy, summary: "Save a copy", source: .editor)
-                open(
-                    saved.artboards[i].asScene(thumbnail: id, rev: saved.rev),
-                    target: .artboard(thumbnail: id, artboard: aid), rev: saved.rev)
+                open(WorkspaceContent(saved.artboards[i], in: saved))
             }
             saveFailure = nil
             project = effectiveProject()
@@ -134,8 +132,8 @@ extension EditorDocument {
         discardStaleThemeHistory()
         switch target {
         case .none:
-            let (s, t, rev) = EditorDocument.initialTarget(workspace, store: store)
-            if t != .none { open(s, target: t, rev: rev) }
+            let content = WorkspaceContent.resolve(workspace, in: store)
+            if content.target != .none { open(content) }
             return
         case .artboard(let pid, let aid):
             pollArtboard(pid, aid)
@@ -147,18 +145,17 @@ extension EditorDocument {
         } else if let first = store.orderedScenes.first {
             switchTo(first)
         } else {
-            open(EditorDocument.placeholderScene(), target: .none, rev: 0)
+            open(.empty)
         }
     }
 
     private func pollArtboard(_ pid: String, _ aid: String) {
         guard let p = store.thumbnails[pid] else {
-            let (s, t, rev) = EditorDocument.initialTarget(.thumbnail, store: store)
-            open(s, target: t, rev: rev)
+            open(.resolve(.thumbnail, in: store))
             return
         }
         guard let a = p.artboard(aid) else { open(thumbnail: pid); return }
-        adoptExternalScene(a.asScene(thumbnail: pid, rev: p.rev))
+        adoptExternalScene(WorkspaceContent(a, in: p).scene)
     }
 
     private func adoptExternalScene(_ disk: Scene) {
