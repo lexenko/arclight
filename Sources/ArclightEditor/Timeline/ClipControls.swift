@@ -4,26 +4,15 @@ import SwiftUI
 extension EditorDocument {
     var monitoredClips: [AudioRef] {
         guard let soloSound else { return scene.resolvedAudibleClips(soloRole: soundStudio.soloStem).map(\.ref) }
-        let clip = soloSound == Self.sceneAudioId ? scene.audio : scene.sound(soloSound)
-        guard var clip else { return scene.audibleClips }
+        guard var clip = resolvedClip(for: soloSound)?.ref else { return scene.audibleClips }
         clip.mute = nil
         return [clip]
     }
 
     @discardableResult func nudgeSound(_ frames: Int) -> Bool {
-        guard let id = selectedSound else { return false }
+        guard let key = soundClipKey(forSelection: selectedSound) else { return false }
         let delta = Double(frames) / fps
-        if id == Self.sceneAudioId, let ref = scene.audio {
-            edit { $0.audio?.offset = (ref.offset ?? 0) + delta }
-        } else if let r = scene.sound(id) {
-            editSounds { sounds in
-                guard let index = sounds.firstIndex(where: { $0.id == id }) else { return }
-                sounds[index].offset = (r.offset ?? 0) + delta
-            }
-        } else {
-            return false
-        }
-        return true
+        return editSoundClip(key, grow: true) { $0.offset = ($0.offset ?? 0) + delta } != nil
     }
 
     func duplicateSound(_ id: String) {

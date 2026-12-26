@@ -24,17 +24,13 @@ final class AudioPlayback {
             s.loudness = source.loudness
             s.stemMix = source.stemMix
             s.room = source.room
-            if let solo, let ref = solo == EditorDocument.sceneAudioId ? source.audio : source.sound(solo) {
-                let isRef = solo == EditorDocument.sceneAudioId
-                var audible = ref
+            if let solo, let clip = ResolvedSoundClip(selection: solo, in: source) {
+                var audible = clip.ref
                 audible.mute = nil
-                let role = SoundStemRole.resolve(ref.role, isReference: isRef)
-                if var map = s.stemMix, var entry = map[role.rawValue], entry.isMuted {
-                    entry.mute = nil
-                    if entry.isNeutral { map.removeValue(forKey: role.rawValue) } else { map[role.rawValue] = entry }
-                    s.stemMix = map.isEmpty ? nil : map
+                if s.stemMix(for: clip.role)?.isMuted == true {
+                    s.editStemMix(clip.role) { $0.mute = nil }
                 }
-                if isRef { s.audio = audible } else { s.sounds = [audible] }
+                if clip.isReference { s.audio = audible } else { s.sounds = [audible] }
                 self.soloStem = nil
             } else {
                 s.audio = source.audio

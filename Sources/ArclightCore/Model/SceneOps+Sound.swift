@@ -53,32 +53,30 @@ extension SceneOps {
     }
 
     static func updateStem(_ o: [String: JSONValue], in s: inout Scene) throws -> [String] {
-        guard let roleRaw = o["role"]?.string, SoundStemRole(rawValue: roleRaw) != nil else {
+        guard let roleRaw = o["role"]?.string, let role = SoundStemRole(rawValue: roleRaw) else {
             throw ModelError.invalid(
                 "role must be one of \(SoundStemRole.ordered.map(\.rawValue).joined(separator: ", "))")
         }
-        var map = s.stemMix ?? [:]
-        var entry = map[roleRaw] ?? SoundStemMix()
-        if let gVal = o["gain"] {
-            if gVal == .null {
-                entry.gain = nil
-            } else {
-                guard let g = gVal.double, g.isFinite, (0...4).contains(g) else {
-                    throw ModelError.invalid("gain must be a finite number in 0…4")
+        try s.editStemMix(role) { entry in
+            if let gVal = o["gain"] {
+                if gVal == .null {
+                    entry.gain = nil
+                } else {
+                    guard let g = gVal.double, g.isFinite, (0...4).contains(g) else {
+                        throw ModelError.invalid("gain must be a finite number in 0…4")
+                    }
+                    entry.gain = SoundStemMix.normalizedGain(g)
                 }
-                entry.gain = SoundStemMix.normalizedGain(g)
+            }
+            if let mVal = o["mute"] {
+                if mVal == .null {
+                    entry.mute = nil
+                } else {
+                    guard let m = mVal.bool else { throw ModelError.invalid("mute must be true, false, or null") }
+                    entry.mute = m ? true : nil
+                }
             }
         }
-        if let mVal = o["mute"] {
-            if mVal == .null {
-                entry.mute = nil
-            } else {
-                guard let m = mVal.bool else { throw ModelError.invalid("mute must be true, false, or null") }
-                entry.mute = m ? true : nil
-            }
-        }
-        map[roleRaw] = entry.isNeutral ? nil : entry
-        s.stemMix = map.isEmpty ? nil : map
         return ["stem:\(roleRaw)"]
     }
 

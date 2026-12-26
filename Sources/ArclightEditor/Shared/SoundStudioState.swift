@@ -2,30 +2,6 @@ import ArclightCore
 import Foundation
 import Observation
 
-/// Stable session identity for a sound clip in Sound Studio, including the scene's reference audio
-/// and legacy extra clips that may lack an ID or share a duplicate ID.
-enum SoundClipKey: Hashable, Equatable, Sendable {
-    case reference
-    case sound(id: String)
-    case legacy(index: Int, src: String)
-
-    var selectionId: String? {
-        switch self {
-        case .reference: return EditorDocument.sceneAudioId
-        case .sound(let id): return id
-        case .legacy: return nil
-        }
-    }
-
-    var stableSortKey: String {
-        switch self {
-        case .reference: return "0:@audio"
-        case .sound(let id): return "1:\(id)"
-        case .legacy(let index, let src): return "2:\(index):\(src)"
-        }
-    }
-}
-
 /// Dedicated observable for live stereo output metering so 20 Hz updates never invalidate
 /// the timeline, canvas, or AI chat views.
 @Observable final class SoundStudioMeter {

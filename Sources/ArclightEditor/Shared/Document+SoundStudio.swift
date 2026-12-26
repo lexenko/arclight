@@ -15,11 +15,9 @@ extension EditorDocument {
     }
 
     private func prepareSoundTracks() {
-        let selected = soundClipKey(forSelection: selectedSound)
-        let role = selected.flatMap { key in
-            soundRef(key).map { SoundStemRole.resolve($0.role, isReference: key == .reference) }
-        }
-        soundStudio.prepareTracks(count: soundTrackCount, groups: soundGroups, selection: selected, role: role)
+        let selected = resolvedClip(for: selectedSound)
+        soundStudio.prepareTracks(
+            count: soundTrackCount, groups: soundGroups, selection: selected?.key, role: selected?.role)
     }
 
     /// Explicitly opening a fitted audio overview can still restore the previous
@@ -70,103 +68,6 @@ extension EditorDocument {
         }
     }
 
-    // MARK: - Stable Clip Identification & Safe ID-Based Edits
-
-    func soundClipKey(forSelection id: String?) -> SoundClipKey? {
-        guard let id else { return nil }
-        if id == Self.sceneAudioId { return scene.audio != nil ? .reference : nil }
-        if scene.sound(id) != nil { return .sound(id: id) }
-        return nil
-    }
-
-    func soundRef(_ key: SoundClipKey) -> AudioRef? {
-        switch key {
-        case .reference: return scene.audio
-        case .sound(let id): return scene.sound(id)
-        case .legacy(let index, let src):
-            guard let list = scene.sounds, list.indices.contains(index), list[index].src == src else { return nil }
-            return list[index]
-        }
-    }
-
-    func selectSoundClip(_ key: SoundClipKey?) {
-        guard let key else {
-            selectedSound = nil
-            return
-        }
-        selection = nil
-        multiSelection = []
-        switch key {
-        case .reference:
-            if scene.audio != nil { selectedSound = Self.sceneAudioId }
-        case .sound(let id):
-            if scene.sound(id) != nil { selectedSound = id }
-        case .legacy(let index, let src):
-            // Promote a legacy clip without a unique ID on selection/edit only when edited;
-            // if it happens to have an ID now, select it.
-            if let list = scene.sounds, list.indices.contains(index), list[index].src == src,
-                let id = list[index].id, !id.isEmpty
-            {
-                selectedSound = id
-            }
-        }
-    }
-
-    /// Safe ID-based clip edit helper. Promotes legacy nil/duplicate IDs to a unique `SceneOps` ID
-    /// within the same undoable transaction.
-    @discardableResult
-    func editSoundClip(
-        _ key: SoundClipKey,
-        grow: Bool = false,
-        _ mutate: (inout AudioRef) -> Void
-    ) -> SoundClipKey? {
-        var resultingKey: SoundClipKey?
-        switch key {
-        case .reference:
-            guard scene.audio != nil else { return nil }
-            edit(grow: grow) { s in
-                guard var a = s.audio else { return }
-                mutate(&a)
-                s.audio = a
-            }
-            resultingKey = .reference
-        case .sound(let id):
-            guard scene.sounds?.contains(where: { $0.id == id }) == true else { return nil }
-            edit(grow: grow) { s in
-                guard var list = s.sounds, let idx = list.firstIndex(where: { $0.id == id }) else { return }
-                mutate(&list[idx])
-                s.sounds = list
-            }
-            resultingKey = .sound(id: id)
-        case .legacy(let index, let src):
-            guard let current = scene.sounds, current.indices.contains(index), current[index].src == src else {
-                return nil
-            }
-            let assignedId = SceneOps.uniqueSoundId(src, in: current)
-            edit(grow: grow) { s in
-                guard var list = s.sounds, list.indices.contains(index), list[index].src == src else { return }
-                list[index].id = assignedId
-                mutate(&list[index])
-                s.sounds = list
-            }
-            let newKey = SoundClipKey.sound(id: assignedId)
-            selectedSound = assignedId
-            resultingKey = newKey
-        }
-        return resultingKey
-    }
-
-    func assignSoundRole(_ key: SoundClipKey, role: SoundStemRole) {
-        let updated = editSoundClip(key, grow: false) { ref in
-            ref.role = role.rawValue
-        }
-        if let updated {
-            soundStudio.expandedStems.insert(role)
-            soundStudio.revealClip = updated
-            soundStudio.focusedStem = role
-        }
-    }
-
     // MARK: - Persistent Stem Mix & Transient Solo
 
     func stemMix(_ role: SoundStemRole) -> SoundStemMix {
@@ -178,30 +79,14 @@ extension EditorDocument {
             guard gain.isFinite, (0...4).contains(gain) else { return }
         }
         let cleaned = gain.map { min(4, max(0, ($0 * 1000).rounded() / 1000)) }
-        edit(grow: false) { s in
-            var map = s.stemMix ?? [:]
-            var entry = map[role.rawValue] ?? SoundStemMix()
-            entry.gain = SoundStemMix.normalizedGain(cleaned)
-            if entry.isNeutral {
-                map.removeValue(forKey: role.rawValue)
-            } else {
-                map[role.rawValue] = entry
-            }
-            s.stemMix = map.isEmpty ? nil : map
+        edit(grow: false) { scene in
+            scene.editStemMix(role) { $0.gain = SoundStemMix.normalizedGain(cleaned) }
         }
     }
 
     func toggleStemMute(_ role: SoundStemRole) {
-        edit(grow: false) { s in
-            var map = s.stemMix ?? [:]
-            var entry = map[role.rawValue] ?? SoundStemMix()
-            entry.mute = entry.isMuted ? nil : true
-            if entry.isNeutral {
-                map.removeValue(forKey: role.rawValue)
-            } else {
-                map[role.rawValue] = entry
-            }
-            s.stemMix = map.isEmpty ? nil : map
+        edit(grow: false) { scene in
+            scene.editStemMix(role) { $0.mute = $0.isMuted ? nil : true }
         }
     }
 

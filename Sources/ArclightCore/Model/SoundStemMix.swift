@@ -73,6 +73,22 @@ extension Scene {
         stemMix?[role.rawValue]
     }
 
+    /// Document edits, tool calls and solo previews all omit neutral entries.
+    /// Commit only after the complete change validates.
+    package mutating func editStemMix(
+        _ role: SoundStemRole, _ change: (inout SoundStemMix) throws -> Void
+    ) rethrows {
+        var entry = stemMix(for: role) ?? SoundStemMix()
+        try change(&entry)
+        if entry.isNeutral {
+            stemMix?[role.rawValue] = nil
+            if stemMix?.isEmpty == true { stemMix = nil }
+        } else {
+            if stemMix == nil { stemMix = [:] }
+            stemMix?[role.rawValue] = entry
+        }
+    }
+
     /// Persistent stem gain multiplier for a clip. Returns 1 when `stemMix` is absent or neutral.
     public func effectiveStemGain(for ref: AudioRef, isReference: Bool) -> Double {
         guard let stemMix, !stemMix.isEmpty else { return 1 }
