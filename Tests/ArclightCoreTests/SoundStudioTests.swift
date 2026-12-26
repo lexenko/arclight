@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 
@@ -5,6 +6,76 @@ import Testing
 @testable import ArclightEditor
 
 @Suite(.serialized) struct SoundStudioTests {
+    @MainActor @Test func rangeKeysRespectStudioWithSelectedLayer() throws {
+        let (doc, project) = try makeDoc(scene: EditorDocumentTests.scene)
+        defer { project.remove() }
+        func press(
+            _ key: String, _ code: UInt16, _ mods: NSEvent.ModifierFlags = [], handled: Bool = true
+        ) throws {
+            let event = try #require(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: mods, timestamp: 0, windowNumber: 0,
+                    context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code))
+            let result = KeyCommands.routeEditorKey(event, doc: doc) { _ in Issue.record("Unexpected cinema toggle") }
+            #expect(handled ? result == nil : result === event)
+        }
+
+        doc.selection = "title"
+        doc.timelineUI.focused = false
+        doc.time = 0.5
+        try press("i", 34)
+        doc.time = 3.5
+        try press("o", 31)
+        #expect(doc.scene.node("title")?.start == 0.5)
+        #expect(doc.scene.node("title")?.end == 3.5)
+        let picture = doc.scene
+        let edits = doc.undoStack.count
+        doc.workArea = 0...2
+        doc.setSoundStudioActive(true)
+        doc.time = 1
+        try press("i", 34)
+        #expect(doc.soundStudio.range?.startFrame == Int(doc.fps.rounded()))
+        doc.time = 3
+        try press("o", 31)
+        #expect(doc.soundStudio.range?.endFrameExclusive == Int((3 * doc.fps).rounded()))
+        let marked = try #require(doc.soundStudio.range)
+        doc.time = 2
+        try press("i", 34, [.option, .command], handled: false)
+        try press("o", 31, .command, handled: false)
+        try press("i", 34, .option, handled: false)
+        try press("o", 31, .shift, handled: false)
+        try press("x", 7, [.option, .shift], handled: false)
+        #expect(doc.soundStudio.range == marked)
+        #expect(doc.scene == picture)
+        try press("x", 7, .option)
+        #expect(doc.soundStudio.range == nil)
+        #expect(doc.workArea == 0...2)
+        #expect(doc.selection == "title")
+        #expect(doc.scene == picture)
+        #expect(doc.undoStack.count == edits)
+
+        doc.setSoundStudioActive(false)
+        try press("x", 7, .option)
+        #expect(doc.scene.node("title")?.start == nil)
+        #expect(doc.scene.node("title")?.end == nil)
+    }
+
+    @MainActor @Test func contextDraftOutsideRangeKeepsSelectionAndClickedMoment() throws {
+        let box = try TempProject(scenes: [Scene(id: "range", duration: 10)])
+        defer { box.remove() }
+        let doc = try EditorDocument(url: box.url)
+        doc.setSoundStudioActive(true)
+        doc.setSoundRange(frames: 30, endExclusive: 60)
+        let selection = try #require(doc.soundStudio.range)
+        let target = doc.makeSoundTimelineTarget(at: 8, stem: .music)
+        #expect(target.momentSeconds == 8)
+        #expect(target.range == selection)
+        doc.draftSoundTimelineAction(.matchPicture, target: target)
+        #expect(doc.chat.composedText.contains("range startFrame=30"))
+        #expect(doc.chat.composedText.contains("endFrameExclusive=60"))
+        #expect(doc.soundStudio.range == selection)
+    }
+
     @MainActor @Test func pendingComparisonNeverPreparesRegularMixForScrubbing() throws {
         var scene = Scene(id: "comparison", duration: 1)
         scene.sounds = [AudioRef(src: "tone.wav")]

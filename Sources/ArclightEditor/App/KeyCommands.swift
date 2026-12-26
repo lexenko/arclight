@@ -223,20 +223,16 @@ enum KeyCommands {
         case "j": doc.shuttle(-1)
         case "k": doc.shuttle(0)
         case "l": doc.shuttle(1)
-        case "i":
-            if doc.soundStudio.active && (doc.timelineUI.focused || doc.selection == nil) {
-                doc.markSoundRangeBoundary(isStart: true)
+        case "i", "o":
+            if doc.soundStudio.active {
+                guard mods.isEmpty else { return e }
+                doc.markSoundRangeBoundary(isStart: chars == "i")
             } else {
-                doc.setInOut(isIn: true)
-            }
-        case "o":
-            if doc.soundStudio.active && (doc.timelineUI.focused || doc.selection == nil) {
-                doc.markSoundRangeBoundary(isStart: false)
-            } else {
-                doc.setInOut(isIn: false)
+                doc.setInOut(isIn: chars == "i")
             }
         case "x" where opt:
-            if doc.soundStudio.active && (doc.timelineUI.focused || doc.selection == nil) {
+            if doc.soundStudio.active {
+                guard mods == .option else { return e }
                 doc.clearSoundRange()
             } else {
                 doc.clearInOut()

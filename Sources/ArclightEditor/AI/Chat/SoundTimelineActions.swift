@@ -262,7 +262,8 @@ extension EditorDocument {
 
         let explicitRange: SoundTimelineRange? = {
             guard let r = soundStudio.range else { return nil }
-            if let time, time < r.startSeconds - 1e-6 || time > r.endSeconds + 1e-6 {
+            // In Studio the click identifies the moment or clip, while the marks define the edit span.
+            if !soundStudio.active, let time, time < r.startSeconds - 1e-6 || time > r.endSeconds + 1e-6 {
                 return nil
             }
             return r
