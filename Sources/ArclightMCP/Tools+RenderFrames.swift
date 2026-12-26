@@ -3,14 +3,12 @@ import CoreGraphics
 import Foundation
 
 extension MCPServer {
-    private static let singleSheetLimit = 9
-
     func renderFramesTool() -> Tool {
         Tool(
             name: "render_frames",
             description:
                 "Render labelled contact sheets and critic errors. Stills show poses and timing, but cannot verify real-time playback or diagnose dropped frames. Single scene: "
-                + "{scene, times, scale} (default first and last frames plus interior poses at scale 0.25, up to \(Self.singleSheetLimit) frames). Cross-scene: "
+                + "{scene, times, scale} (default first and last frames plus interior poses at scale 0.25, up to \(ReviewFrameGrid.sheetLimit) frames). Cross-scene: "
                 + "{shots:[{scene, times}]} (<=\(ContactSheet.maxScenes) scenes, <=\(ContactSheet.maxFrames) frames). "
                 + "Pixel inspection: add region:[x,y,w,h] or focus:nodeId for a native 1:1 lossless PNG crop "
                 + "(uncaptioned, bounded). The returned sheet's long edge is capped at \(ContactSheet.maxReturnEdge); "
@@ -60,31 +58,17 @@ extension MCPServer {
             if let shots = a["shots"]?.array {
                 return try renderCrossSceneSheet(shots, a, store: s, renderer: r)
             }
-            return try renderSingleSceneSheet(a, store: s, renderer: r)
+            let scene = try s.scene(a.str("scene"))
+            let times = a["times"]?.doubles ?? a["time"]?.double.map { [$0] } ?? []
+            if let around = a["around"], around.double == nil { throw ToolError("around requires seconds") }
+            return try renderSceneSheet(
+                scene, times: times, scale: sheetScale(a), store: s, renderer: r,
+                around: a["around"]?.double, values: a["values"]?.bool, save: a["save"]?.string)
         }
-    }
-
-    /// Sample the same frame grid as a single-scene export. Never pad the ends with duplicate poses.
-    static func contactTimes(around seconds: Double? = nil, duration: Double, fps: Double) throws -> [Double] {
-        guard let count = Int(exactly: (duration * fps).rounded(.up)), count > 0, fps > 0 else {
-            throw ToolError("Invalid duration or frame rate")
-        }
-        let last = count - 1
-        guard let seconds else {
-            // Keep the four-frame budget, but catch stray artwork at either edit boundary.
-            if count <= 4 { return (0..<count).map { Double($0) / fps } }
-            let third = Int((Double(last) / 3).rounded())
-            return [0, third, last - third, last].map { Double($0) / fps }
-        }
-        guard seconds >= 0, seconds <= duration else {
-            throw ToolError("around requires a time within the scene")
-        }
-        let center = min(last, Int((seconds * fps).rounded()))
-        return (max(0, center - 2)...min(last, center + 2)).map { Double($0) / fps }
     }
 
     private func sheetScale(_ a: [String: JSONValue]) -> Double {
-        min(max(a["scale"]?.double ?? 0.25, 0.05), 1)
+        a["scale"]?.double ?? 0.25
     }
 
     private func criticCaption(
@@ -128,6 +112,7 @@ extension MCPServer {
 
     private struct Shot {
         let scene: Scene
+        let frameCount: Int
         let samples: [(Double, CGImage)]
         let remaining: ArraySlice<Double>
 
@@ -140,12 +125,11 @@ extension MCPServer {
 
     private func renderShot(
         _ scene: Scene, times requested: [Double], limit: Int, scale: Double,
-        store: ProjectStore, renderer: Renderer
+        store: ProjectStore, renderer: Renderer, around: Double? = nil
     ) throws -> Shot {
-        let times =
-            requested.isEmpty
-            ? try Self.contactTimes(duration: scene.duration, fps: scene.fps ?? store.project.fps)
-            : requested
+        let grid = try ReviewFrameGrid(duration: scene.duration, fps: scene.fps ?? store.project.fps)
+        let times = requested.isEmpty || around != nil ? try grid.contactTimes(around: around) : requested
+        let scale = min(max(scale, 0.05), 1)
         let samples = try times.prefix(limit).map { time in
             (
                 time,
@@ -153,42 +137,38 @@ extension MCPServer {
                     scene: scene, project: store.project, assets: store.assetsURL, time: time, scale: scale)
             )
         }
-        return Shot(scene: scene, samples: samples, remaining: times.dropFirst(limit))
+        return Shot(scene: scene, frameCount: grid.count, samples: samples, remaining: times.dropFirst(limit))
     }
 
-    private func renderSingleSceneSheet(
-        _ a: [String: JSONValue], store s: ProjectStore, renderer r: Renderer
-    ) throws
-        -> [JSONValue]
-    {
-        let scene = try s.scene(try a.str("scene"))
-        var times = a["times"]?.doubles ?? a["time"]?.double.map { [$0] } ?? []
-        if let around = a["around"] {
-            guard let seconds = around.double else { throw ToolError("around requires seconds") }
-            times = try Self.contactTimes(around: seconds, duration: scene.duration, fps: scene.fps ?? s.project.fps)
-        }
+    /// A cut review already owns its scene and store. Use that same revision
+    /// throughout, without dispatching another MCP call for each strip.
+    func renderSceneSheet(
+        _ scene: Scene, times requested: [Double], scale: Double, store s: ProjectStore, renderer r: Renderer,
+        around: Double? = nil, values requestedValues: Bool? = nil, save: String? = nil
+    ) throws -> [JSONValue] {
         let shot = try renderShot(
-            scene, times: times, limit: Self.singleSheetLimit, scale: sheetScale(a), store: s, renderer: r)
+            scene, times: requested, limit: ReviewFrameGrid.sheetLimit, scale: scale, store: s, renderer: r,
+            around: around)
         let samples = shot.samples, remaining = shot.remaining
-        times = shot.times
+        let times = shot.times
         let img = try ContactSheet.tile(
-            samples.map { $0.1 }, labels: times.map { String(format: a["around"] == nil ? "t=%.2fs" : "t=%.4fs", $0) })
+            samples.map { $0.1 }, labels: times.map { String(format: around == nil ? "t=%.2fs" : "t=%.4fs", $0) })
         var caption = shot.heading
         if !remaining.isEmpty {
-            let next = remaining.prefix(Self.singleSheetLimit).map { String(format: "%g", $0) }.joined(separator: ", ")
+            let next = remaining.prefix(ReviewFrameGrid.sheetLimit).map { String(format: "%g", $0) }.joined(
+                separator: ", ")
             caption +=
-                "\n\(remaining.count) frames omitted (budget \(Self.singleSheetLimit)). Render next with times=[\(next)]."
+                "\n\(remaining.count) frames omitted (budget \(ReviewFrameGrid.sheetLimit)). Render next with times=[\(next)]."
         }
         caption += criticCaption(scene, store: s, renderer: r, frames: samples)
         if chat && scene.isDraft {
             caption += "\n" + (samples.count > 1 ? ArtDirection.sequenceReview : ArtDirection.stillReview)
         }
-        let values = a["values"]?.bool ?? (chat && scene.isDraft && samples.count >= 3)
+        let values = requestedValues ?? (chat && scene.isDraft && samples.count >= 3)
         let study = values ? try DraftImages.valueStudy(samples.map { $0.1 }) : nil
-        let result = try sheetReturn(img, caption: caption, study: study, save: a["save"]?.string, store: s)
+        let result = try sheetReturn(img, caption: caption, study: study, save: save, store: s)
         recordPreview(scene, times: times)
-        let totalFrames = max(1, Int(ceil(scene.duration * (scene.fps ?? s.project.fps))))
-        if times.count >= 4 || times.count >= totalFrames {
+        if times.count >= 4 || times.count >= shot.frameCount {
             reviewedScenes.insert(scene.id)
         }
         return result

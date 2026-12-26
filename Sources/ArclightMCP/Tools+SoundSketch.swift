@@ -98,7 +98,7 @@ extension MCPServer {
         let second = b.matched(to: target)
         let offset = Double(first.count) / Stereo.rate + 0.25
         let count = 12
-        let listen = tools.contains { $0.name == "audio_listen" }
+        let listen = canListen
         let mode =
             listen
             ? "Mono WAV A at 0s, B at \(Format.number(offset))s."

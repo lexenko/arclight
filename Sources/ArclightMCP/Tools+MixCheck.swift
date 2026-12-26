@@ -179,8 +179,10 @@ extension MCPServer {
         return ContactSheet.jpeg(img).map(MediaBlock.jpeg)
     }
 
+    var canListen: Bool { tools.contains { $0.name == "audio_listen" } }
+
     func listeningStatus(_ scene: Scene, project: URL) -> String {
-        guard tools.contains(where: { $0.name == "audio_listen" }) else {
+        guard canListen else {
             return "\nMeasurements only. This connection cannot audition audio."
         }
         if let last = lastMixAudition, last.project == project, last.scene == scene.id {
