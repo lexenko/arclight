@@ -48,7 +48,7 @@ extension MCPServer {
     }
 
     struct BedMeasurement {
-        let revision: AudioFileRevision
+        let revision: AssetRevision
         let ref: AudioRef
         let duration: Double
         let span: Range<Int>
@@ -60,7 +60,7 @@ extension MCPServer {
     func musicBaseline(in scene: Scene, assets: URL, range: Range<Int>) -> Double? {
         for ref in scene.arrangedSounds where ref.role == "music" && ref.mute != true && !ref.src.isEmpty {
             let url = SceneAudio.url(ref, assets: assets)
-            guard let revision = AudioFileRevision(url) else { continue }
+            guard let revision = AssetRevision(url) else { continue }
             if let cached = lastBed, cached.ref == ref, cached.revision == revision,
                 cached.duration == scene.duration
             {
@@ -74,7 +74,7 @@ extension MCPServer {
             else { continue }
             let level = Loudness.integrated(Loudness.kWeighted(stem.audio))
             guard level > -70 else { continue }
-            if AudioFileRevision(url) == revision {
+            if AssetRevision(url) == revision {
                 lastBed = BedMeasurement(
                     revision: revision, ref: ref, duration: scene.duration, span: stem.range, level: level)
             }

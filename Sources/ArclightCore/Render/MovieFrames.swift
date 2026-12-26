@@ -172,7 +172,7 @@ extension Renderer {
         let src = n.str("src", "")
         let url = AssetPath.url(src, assets: assets)
         guard MovieAsset.supports(url) else { return texture(src: src, assets: assets) }
-        let key = url.path + "#" + String(FileStamp.of(url.path))
+        let key = url.path + "#" + FileStamp.version(url.path)
         if movies[key] == nil {
             if movies.count >= 4 { movies.removeAll() }
             movies[key] = MovieFrames(url)

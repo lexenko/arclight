@@ -148,12 +148,12 @@ final class ProjectMix: Sendable {
     struct Key: Equatable, Sendable {
         var scenes: [Scene]
         var project: Project
-        var revisions: [AudioFileRevision?]
+        var revisions: [AssetRevision?]
         init(scenes: [Scene], project: Project, assets: URL) {
             self.scenes = scenes
             self.project = project
             let clips = scenes.flatMap(\.audibleClips) + (project.soundtrack ?? [])
-            revisions = AudioFileRevision.sources(of: clips, assets: assets)
+            revisions = AssetRevision.sources(of: clips, assets: assets)
         }
     }
     let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")

@@ -140,8 +140,10 @@ exports, previews and review ranges. Summing the unrounded durations first can m
 
 [`SceneMix+Window`](../Sources/ArclightCore/Audio/SceneMix+Window.swift) reads only the required part of a
 long source. Keep fades and ducking on the original clock when the range starts inside a clip.
-[`AudioFileRevision`](../Sources/ArclightCore/Audio/AudioFileRevision.swift) identifies the source on disk
-for playback and analysis caches. A replacement can keep both the old path and the old modification time.
+[`AssetRevision`](../Sources/ArclightCore/Support/AssetRevision.swift) identifies the source on disk for
+playback, analysis, rendering and pending edits. A replacement can keep the old path and modification time.
+Use `FileStamp.version` for display caches, which may reuse a lookup for half a second during playback.
+Pending edits check a fresh revision. Export freshness uses `FileStamp.of` for chronological comparisons.
 
 ### Agent, project folder and editor
 

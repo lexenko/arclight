@@ -186,19 +186,26 @@ import Testing
         return try #require(doc.assetTask)
     }
 
-    @Test(arguments: ["switch", "source", "delete", "replaceFile", "external", "unchanged"])
+    @Test(arguments: ["switch", "source", "delete", "replaceFile", "overwrite", "external", "unchanged"])
     func delayedImageOnlyAppliesToOriginalInput(change: String) async throws {
         let tp = try TempProject(scenes: [scene("a"), scene("b")])
         defer { tp.remove() }
         let doc = try EditorDocument(url: tp.url)
         let source = doc.assets.appendingPathComponent("a.png")
         try Data([1]).write(to: source)
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: source.path)
         let task = try cutout(doc)
         switch change {
         case "switch": doc.open(scene: "b"); doc.selection = "photo"
         case "source": doc.setRaw("photo", "src", .value("new.png")); doc.saveNow()
         case "delete": doc.edit { $0.nodes = [] }; doc.saveNow()
         case "replaceFile": try Data([2, 3]).write(to: source, options: .atomic)
+        case "overwrite":
+            let handle = try FileHandle(forWritingTo: source)
+            try handle.write(contentsOf: Data([2]))
+            try handle.close()
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: source.path)
         case "external":
             var s = try tp.store.scene("a")
             s.nodes[0].props["src"] = .value("external.png")

@@ -9,13 +9,13 @@ final class AudioFileCache {
 
     struct Entry { var info: SceneAudio.Info; var peaks: [Float]? }
     private final class Source {
-        let revision: AudioFileRevision
+        let revision: AssetRevision
         let info: SceneAudio.Info
         var peaks: [Float]?
         var phrases: [ClosedRange<Double>]?
         var pending: Set<PartialKeyPath<Source>> = []
 
-        init(revision: AudioFileRevision, info: SceneAudio.Info) {
+        init(revision: AssetRevision, info: SceneAudio.Info) {
             self.revision = revision
             self.info = info
         }
@@ -26,7 +26,7 @@ final class AudioFileCache {
     static let loaded = Notification.Name("arclight.audioPeaksLoaded")
 
     private func source(_ url: URL) -> Source? {
-        guard let revision = AudioFileRevision(url) else {
+        guard let revision = AssetRevision(url) else {
             entries.removeValue(forKey: url)
             return nil
         }

@@ -96,7 +96,7 @@ public struct ClipFX: Equatable, Sendable {
     }
 
     public func processed(_ source: URL) -> URL? {
-        guard let revision = AudioFileRevision(source) else { return nil }
+        guard let revision = AssetRevision(source) else { return nil }
         let cacheKey = revision.key + "|" + key
         let hash = SHA256.hash(data: Data(cacheKey.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
         let base = source.deletingPathExtension().lastPathComponent

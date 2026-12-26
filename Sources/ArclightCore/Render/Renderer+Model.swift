@@ -42,7 +42,7 @@ final class GPUMesh {
 extension Renderer {
     func gpuMesh(src: String, assets: URL?) -> GPUMesh? {
         let url = AssetPath.url(src, assets: assets)
-        let stamp = FileStamp.of(url.path)
+        let stamp = FileStamp.version(url.path)
         let key = "\(url.path)#\(stamp)"
         if let m = meshes[key] { return m ?? nil }
         let built = (try? Mesh.load(url)).flatMap { makeGPUMesh($0) }

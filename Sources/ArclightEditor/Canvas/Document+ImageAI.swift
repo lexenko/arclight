@@ -15,21 +15,11 @@ extension EditorDocument {
         return id
     }
 
-    private struct ImageSource: Equatable {
-        let modified: Date?
-        let size: Int?
-        let inode: UInt64?
-
-        init?(layer: String?, scene: Scene, assets: URL) {
-            guard let layer, case .value(let value)? = scene.node(layer)?.props["src"],
-                let path = value.string
-            else { return nil }
-            let file = AssetPath.url(path, assets: assets)
-            let attributes = try? FileManager.default.attributesOfItem(atPath: file.path)
-            modified = attributes?[.modificationDate] as? Date
-            size = attributes?[.size] as? Int
-            inode = attributes?[.systemFileNumber] as? UInt64
-        }
+    private func imageRevision(_ layer: String?) -> AssetRevision? {
+        guard let layer, case .value(let value)? = scene.node(layer)?.props["src"],
+            let path = value.string
+        else { return nil }
+        return AssetRevision(AssetPath.url(path, assets: assets))
     }
 
     func cancelAssetJob() {
@@ -48,7 +38,7 @@ extension EditorDocument {
         guard assetTask == nil, busy == nil else { flash("Still working on the last one…"); return }
         guard allowEmpty || target != .none, !inGesture, saveNow().succeeded else { return }
         let s = scene, p = project, st = store, origin = target, layer = selection
-        let source = ImageSource(layer: layer, scene: s, assets: assets)
+        let source = imageRevision(layer)
         busy = label
         assetTask = Task.detached { [weak self] in
             let result: Result<(String, Value), Error>
@@ -67,7 +57,7 @@ extension EditorDocument {
                     self.poll(force: true)
                     guard self.target == origin, self.scene == s, self.project == p, self.selection == layer,
                         !self.inGesture, self.savePending == nil, self.reloadFailure == nil, self.saveFailure == nil,
-                        ImageSource(layer: layer, scene: s, assets: self.assets) == source
+                        self.imageRevision(layer) == source
                     else {
                         self.libraryVersion += 1
                         self.flash("Saved \(asset) to Assets. The original edit is no longer current.")

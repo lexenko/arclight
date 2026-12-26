@@ -2,31 +2,43 @@ import Foundation
 import QuartzCore
 
 public enum FileStamp {
-    public static var hold = false {
-        didSet { if !hold { reset() } }
+    private struct Entry {
+        let status: AssetRevision.Status?
+        let at: CFTimeInterval
     }
 
     private static let lock = NSLock()
-    private static var seen: [String: (stamp: Double, at: CFTimeInterval)] = [:]
+    private static var holding = false
+    private static var seen: [String: Entry] = [:]
 
-    public static func of(_ path: String) -> Double {
-        func modified() -> Double {
-            var st = stat()
-            guard stat(path, &st) == 0 else { return 0 }
-            return Double(st.st_mtimespec.tv_sec) + Double(st.st_mtimespec.tv_nsec) / 1e9
+    public static var hold: Bool {
+        get { lock.withLock { holding } }
+        set {
+            lock.withLock {
+                holding = newValue
+                if !newValue { seen.removeAll(keepingCapacity: true) }
+            }
         }
-        guard hold else { return modified() }
-        let now = CACurrentMediaTime()
-        lock.lock()
-        if let s = seen[path], now - s.at < 0.5 { lock.unlock(); return s.stamp }
-        lock.unlock()
-        let stamp = modified()
-        lock.lock()
-        if seen.count > 4096 { seen.removeAll(keepingCapacity: true) }
-        seen[path] = (stamp, now)
-        lock.unlock()
-        return stamp
     }
 
-    public static func reset() { lock.lock(); seen.removeAll(keepingCapacity: true); lock.unlock() }
+    /// Chronological checks such as export freshness use the modification time.
+    public static func of(_ path: String) -> Double { status(path)?.modified ?? 0 }
+
+    /// Render and browser cache keys must distinguish assets with the same timestamp.
+    package static func version(_ path: String) -> String { status(path)?.token ?? "-" }
+
+    private static func status(_ path: String) -> AssetRevision.Status? {
+        guard hold else { return AssetRevision.Status(path) }
+        let now = CACurrentMediaTime()
+        if let entry = lock.withLock({ seen[path] }), now - entry.at < 0.5 { return entry.status }
+        let status = AssetRevision.Status(path)
+        lock.withLock {
+            guard holding else { return }
+            if seen.count > 4096 { seen.removeAll(keepingCapacity: true) }
+            seen[path] = Entry(status: status, at: now)
+        }
+        return status
+    }
+
+    public static func reset() { lock.withLock { seen.removeAll(keepingCapacity: true) } }
 }

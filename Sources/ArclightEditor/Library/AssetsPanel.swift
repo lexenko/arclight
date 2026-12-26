@@ -221,7 +221,7 @@ struct BrowserAssets {
         }) {
             switch LibraryModel.AssetKind.classify(file) {
             case .image:
-                images.append(ImageFile(url: file, key: "asset|\(file.path)|\(FileStamp.of(file.path))"))
+                images.append(ImageFile(url: file, key: "asset|\(file.path)|\(FileStamp.version(file.path))"))
             case .video: videos.append(file)
             case .audio: audio.append(file)
             default: break

@@ -179,11 +179,11 @@ extension EditorDocument {
 /// instrument sample before committing a render that ran outside the editor.
 private struct PerformanceAsset: Equatable, Sendable {
     let url: URL
-    private let revision: AudioFileRevision
+    private let revision: AssetRevision
 
     init(_ path: String, store: ProjectStore) throws {
         url = try store.audioAssetURL(path)
-        guard let revision = AudioFileRevision(url) else { throw ModelError.invalid("'\(path)' not found in assets/") }
+        guard let revision = AssetRevision(url) else { throw ModelError.invalid("'\(path)' not found in assets/") }
         self.revision = revision
     }
 }

@@ -86,6 +86,12 @@ extension Renderer {
         return try? loader.newTexture(cgImage: expanded, options: options)
     }
 
+    // Playback prefetch and synchronous loads must address the same colour space and revision.
+    static func imageCacheKey(_ path: String, linear: Bool) -> (key: String, source: String) {
+        let source = path + (linear ? "#linear#" : "#srgb#")
+        return (source + FileStamp.version(path), source)
+    }
+
     /// Speculate only during playback. A seek, changed file or late load still takes the normal draw path.
     public func prepareUpcomingImages(scene: Scene, assets: URL?, time: Double) {
         if let lastLookahead, time >= lastLookahead, time - lastLookahead < 0.2 { return }
@@ -97,7 +103,7 @@ extension Renderer {
             else { continue }
             let url = AssetPath.url(src, assets: assets)
             if MovieAsset.supports(url) { continue }
-            let key = url.path + "#srgb#" + String(FileStamp.of(url.path))
+            let key = Self.imageCacheKey(url.path, linear: false).key
             guard !images.contains(key), !missingImages.contains(key), keys.insert(key).inserted else { continue }
             upcomingImages.request(key, url: url, loader: textureLoader)
             if keys.count == 4 { break }
@@ -107,9 +113,7 @@ extension Renderer {
 
     func texture(src: String, assets: URL?, linear: Bool = false) -> MTLTexture? {
         let url = AssetPath.url(src, assets: assets)
-        let stamp = FileStamp.of(url.path)
-        let prefix = url.path + (linear ? "#linear#" : "#srgb#")
-        let key = prefix + "\(stamp)"
+        let (key, prefix) = Self.imageCacheKey(url.path, linear: linear)
         if let t = images.read(key) { return t }
         if missingImages.contains(key) { return nil }
         let t =

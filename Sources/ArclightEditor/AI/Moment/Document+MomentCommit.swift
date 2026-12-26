@@ -113,25 +113,12 @@ extension EditorDocument {
         leftTab = "history"
     }
 
-    struct AudioInput: Equatable, Sendable {
-        let modified: Date?
-        let size: Int?
-        let inode: UInt64?
-    }
-
-    func momentAudioInputs() -> [String: AudioInput] {
+    func momentAudioInputs() -> [String: AssetRevision?] {
         let refs = (scene.sounds ?? []) + [scene.audio].compactMap { $0 }
-        let names = Set(refs.map(\.src))
+        // Keep the source name even for a missing asset. Undo may follow unrelated edits.
         return Dictionary(
-            uniqueKeysWithValues: names.map { name in
-                let path = AssetPath.url(name, assets: assets).path
-                let attributes = try? FileManager.default.attributesOfItem(atPath: path)
-                return (
-                    name,
-                    AudioInput(
-                        modified: attributes?[.modificationDate] as? Date, size: attributes?[.size] as? Int,
-                        inode: (attributes?[.systemFileNumber] as? NSNumber)?.uint64Value)
-                )
+            uniqueKeysWithValues: Set(refs.map(\.src)).map { name in
+                (name, AssetRevision(AssetPath.url(name, assets: assets)))
             })
     }
 }

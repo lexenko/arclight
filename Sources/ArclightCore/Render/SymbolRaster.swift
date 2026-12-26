@@ -36,8 +36,7 @@ final class SymbolRasterCache {
     }
 
     static func fileDate(_ url: URL) -> String {
-        let s = FileStamp.of(url.path)
-        return s == 0 ? "-" : "\(s)"
+        FileStamp.version(url.path)
     }
 
     static func extent(_ s: VectorSprite, size: Double) -> CGSize {

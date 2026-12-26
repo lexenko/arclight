@@ -50,7 +50,7 @@ import Testing
         let scene = ArclightCore.Scene(id: "cut", nodes: [image])
         renderer.prepareUpcomingImages(scene: scene, assets: assets, time: 1.25)
         let path = assets.appendingPathComponent(src).path
-        let key = path + "#srgb#" + String(FileStamp.of(path))
+        let key = Renderer.imageCacheKey(path, linear: false).key
         for _ in 0..<200 {
             if let texture = renderer.upcomingImages.take(key) {
                 #expect(texture.width == 8 && texture.height == 4)

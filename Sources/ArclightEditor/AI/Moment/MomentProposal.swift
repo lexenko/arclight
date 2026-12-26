@@ -49,7 +49,7 @@ struct MomentRequest: Sendable {
     let before: Scene
     let project: Project
     let time: Double
-    let audioInputs: [String: EditorDocument.AudioInput]
+    let audioInputs: [String: AssetRevision?]
 
     /// The dry-run and the commit both use this constructor. Neither path calls
     /// edit(grow:), which would also retime followed audio and extend the scene.
