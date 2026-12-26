@@ -8,7 +8,6 @@ struct SoundInspector: View {
     @Environment(\.notePresenter) private var notes
     @Environment(\.inspectorQuery) private var query
 
-    private var clipKey: SoundClipKey? { doc.soundClipKey(forSelection: id) }
     private var isReference: Bool { id == EditorDocument.sceneAudioId }
 
     var body: some View {
@@ -18,7 +17,7 @@ struct SoundInspector: View {
             } else if let i = doc.scene.sounds?.firstIndex(where: { $0.id == id }) {
                 inspectorBody(ref: doc.scene.sounds![i], key: .sound(id: id), soundIndex: i)
             }
-        }
+        }.id([doc.scene.id, id])
     }
 
     private static let listField = Schema.sceneFields.first { $0.name == "sounds" }
@@ -31,130 +30,156 @@ struct SoundInspector: View {
     @ViewBuilder
     private func inspectorBody(ref: AudioRef, key: SoundClipKey, soundIndex: Int?) -> some View {
         let role = SoundStemRole.resolve(ref.role, isReference: isReference)
-        let roleInferred = !SoundStemRole.isKnown(ref.role)
+        let schema = (isReference ? Self.audioField : Self.listField)?.subSchema
+        let fields = schema?.fields.filter { $0.name != "id" && $0.matches(query) } ?? []
         let info = doc.soundClip(ref)
-        let missing = info == nil
-        let subtitle: String = {
-            if missing { return "Missing media" }
-            if !isReference && !doc.scene.includesSound(ref) { return "Excluded at this intensity" }
-            return isReference ? "Scene audio · \(role.title)" : role.title
-        }()
-
+        let file = (ref.src as NSString).lastPathComponent
+        let assigned = SoundStemRole.isKnown(ref.role)
+        let excluded = !isReference && !doc.scene.includesSound(ref)
         InspectorHeader(
             icon: SoundStemStyle.symbol(for: role),
-            title: isReference ? (ref.src as NSString).lastPathComponent : id,
-            subtitle: subtitle,
-            doc: "\((ref.src as NSString).lastPathComponent) at \(fmt(ref.offset ?? 0)) s."
-        ) {
-            actions
+            title: isReference ? file : id,
+            subtitle: isReference ? "Scene audio" : "",
+            doc: "\(isReference ? "" : file + " · ")Starts at \(fmt(ref.offset ?? 0)) s"
+        ) { actions }
+
+        if info == nil || excluded {
+            Label(
+                info == nil ? "Missing audio in assets/ — \(ref.src)" : "Excluded at this intensity",
+                systemImage: "exclamationmark.triangle.fill"
+            )
+            .font(UI.small).foregroundStyle(UI.warning).padding(.horizontal, UI.inset).padding(.bottom, 6)
+        }
+
+        if matches("role stem score ambience foley voice solo mute preview loop")
+            || fields.contains(where: { ["role", "mute"].contains($0.name) })
+        {
+            HStack(spacing: 6) {
+                TimelineMenu(title: assigned ? role.title : "\(role.title) · Auto") { dismiss in
+                    ForEach(SoundStemRole.ordered, id: \.self) { option in
+                        PopoverMenuRow(
+                            title: option.title, symbol: SoundStemStyle.symbol(for: option), checked: option == role
+                        ) {
+                            dismiss()
+                            doc.assignSoundRole(key, role: option)
+                        }
+                    }
+                }
+                .accessibilityLabel("Stem role, \(role.title)")
+                .help(assigned ? "Change stem role" : "Role unassigned. Choose a stem.")
+                Spacer(minLength: 0)
+                Button("Mute") {
+                    doc.editSoundClip(key) { $0.mute = $0.mute == true ? nil : true }
+                }
+                .buttonStyle(PillButtonStyle(primary: ref.mute == true, compact: true))
+                .accessibilityValue(ref.mute == true ? "On" : "Off")
+                .help("Mute this clip in playback and export. Solo still previews it.")
+                Button("Solo") { doc.toggleClipSolo(id) }
+                    .buttonStyle(PillButtonStyle(primary: doc.soloSound == id, compact: true))
+                    .accessibilityValue(doc.soloSound == id ? "On" : "Off")
+                    .help("Listen to this clip alone until you change selection. Export stays unchanged.")
+                Button {
+                    doc.loopSound(ref)
+                } label: {
+                    Image(systemName: "repeat").frame(width: 18)
+                }
+                .accessibilityLabel("Preview loop")
+                .buttonStyle(PillButtonStyle(compact: true))
+                .disabled(info == nil)
+                .help("Loop this range during playback. Use Timing & repeat for exported loops.")
+            }
+            .padding(.horizontal, UI.inset).padding(.bottom, 10)
         }
         Hairline()
 
-        if missing {
-            HStack(spacing: 8) {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(UI.warning)
-                Text("Audio file “\(ref.src)” not found in assets/.").font(UI.small).foregroundStyle(UI.label2)
-            }
-            .padding(UI.inset)
-            Hairline()
+        let parameters = ClipMixParameter.allCases.filter {
+            matches($0.keywords) || fields.contains(where: $0.matchesField)
         }
-
-        // Stem role picker
-        if matches("role stem score ambience foley voice") {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    SmallCapsLabel("Stem role")
-                    Spacer()
-                    if roleInferred {
-                        Text("Role unassigned").font(UI.monoSmall).foregroundStyle(UI.warning)
-                    }
+        if !parameters.isEmpty {
+            VStack(spacing: 6) {
+                ForEach(parameters, id: \.self) { parameter in
+                    SoundClipMixRow(
+                        doc: doc, key: key, ref: ref, parameter: parameter,
+                        span: info.map { $0.0.audibleEnd - $0.0.audibleStart } ?? doc.scene.duration)
                 }
-                AnimatedTabs(
-                    options: SoundStemRole.ordered,
-                    selection: Binding(
-                        get: { role },
-                        set: { doc.assignSoundRole(key, role: $0) }
-                    ),
-                    fill: true
-                ) { $0.title }
             }
-            .padding(UI.inset)
+            .padding(.horizontal, UI.inset).padding(.vertical, 10)
             Hairline()
         }
 
-        // Quick frame nudge, solo, loop, follow
-        if matches("follow nudge solo loop duplicate timing offset") {
-            ClipControls(doc: doc, id: id, clip: ref)
-            if isReference {
-                Text("Scene reference audio plays on the scene clock and drives Voice ducking when its role is Voice.")
-                    .font(.system(size: 10.5)).foregroundStyle(UI.faint)
-                    .padding(.horizontal, UI.inset).padding(.bottom, 8)
-            }
-            Hairline()
-        }
-
-        if matches("repeat playback loop crossfade seam length duration end") {
-            SoundRepeatControl(doc: doc, key: key, ref: ref, clip: info?.0)
-                .id("repeat-\(doc.scene.id)-\(key.stableSortKey)")
-            Hairline()
-        }
-
-        // Tactile Tone control (Warm <-> Bright curve)
-        if matches("tone warm bright eq lowpass highpass filter") {
-            SoundToneControl(doc: doc, key: key, ref: ref)
-            Hairline()
-        }
-
-        // Distance / Space control (Dry / Room / Hall / Cathedral)
-        if matches("space distance reverb dry room hall cathedral width tail") {
-            SoundSpaceControl(doc: doc, key: key, ref: ref, clip: info?.0)
-            Hairline()
-        }
-
-        if matches("shared room space send wet dry") {
-            SoundRoomSendControl(doc: doc, key: key, ref: ref)
-                .id("send-\(doc.scene.id)-\(key.stableSortKey)")
-            Hairline()
-        }
-
-        // Stereo Pan control
-        if matches("pan stereo left right center") {
-            SoundPanControl(doc: doc, key: key, ref: ref)
-            Hairline()
-        }
-
-        // Fades control
-        if matches("fade fadein fadeout envelope") {
-            SoundFadeControls(doc: doc, key: key, ref: ref, clip: info?.0)
-            Hairline()
-        }
-
-        // Ducking helper note when reference voiceover is absent
-        if !isReference, matches("duck voice sidechain"), doc.scene.audio == nil {
-            HStack(spacing: 6) {
-                Image(systemName: "waveform.circle").foregroundStyle(UI.dim)
-                Text("Add scene voiceover to use ducking").font(UI.small).foregroundStyle(UI.dim)
-            }
-            .padding(.horizontal, UI.inset).padding(.vertical, 8)
-            Hairline()
-        }
-
-        // Collapsible Advanced DSP preserving full schema searchability
-        if isReference, let f = Self.audioField, case .object(let schema) = f.kind {
-            CollapsibleSection(title: "Advanced DSP", forceOpen: !query.isEmpty) {
-                ObjectSection(
-                    doc: doc, slot: doc.slot(.scene, "audio", field: f), schema: schema, asSection: false, title: "")
-            }
-        } else if let idx = soundIndex, let list = Self.listField, case .list(let schema) = list.kind {
-            let slot = doc.slot(.scene, "sounds", field: list)
-            let fields = schema.fields.filter { $0.name != "id" }
-            let filtered = query.isEmpty ? fields : fields.filter { $0.matches(query) }
-            if !filtered.isEmpty || query.isEmpty {
-                CollapsibleSection(title: "Advanced DSP", forceOpen: !query.isEmpty) {
-                    FieldList(doc: doc, fields: filtered, showAdvanced: !query.isEmpty) { f in
-                        doc.child(slot, ["\(idx)", f.name], f)
+        let timing = fields.filter { ["offset", "trim", "length"].contains($0.name) }
+        if matches("follow nudge duplicate timing offset repeat playback loop crossfade seam length duration end")
+            || !timing.isEmpty || fields.contains(where: { $0.name == "loop" })
+        {
+            ClipDisclosure(title: "Timing & repeat", detail: SoundRepeatMode(ref).rawValue) {
+                VStack(spacing: 8) {
+                    HStack(spacing: 5) {
+                        Text("Nudge").font(UI.small).foregroundStyle(UI.label2)
+                        Spacer(minLength: 2)
+                        ForEach([-6, -1, 1, 6], id: \.self) { frames in
+                            Button(String(format: "%+d", frames)) { doc.nudgeSound(frames) }
+                                .accessibilityLabel("Move \(frames) frames")
+                        }
+                    }.buttonStyle(PillButtonStyle(compact: true))
+                        .help("Move by frames · ⌥← / → one frame · ⇧⌥← / → six frames")
+                    fieldList(timing.filter { $0.name != "length" || ref.loop != true }, index: soundIndex)
+                    if !isReference {
+                        SoundFollowLayerPicker(doc: doc, id: id, clip: ref)
+                    } else {
+                        Text("Scene audio drives ducking when its role is Voice.").font(UI.small).foregroundStyle(
+                            UI.dim)
                     }
-                }
+                }.padding(.horizontal, UI.inset)
+                SoundRepeatControl(doc: doc, key: key, ref: ref, clip: info?.0)
+            }
+        }
+
+        if matches(
+            "tone warm bright eq lowpass highpass filter space distance reverb dry room hall cathedral width tail shared send wet"
+        ) {
+            ClipDisclosure(title: "Tone & space") {
+                SoundToneControl(doc: doc, key: key, ref: ref)
+                SoundSpaceControl(doc: doc, key: key, ref: ref, clip: info?.0)
+                SoundRoomSendControl(doc: doc, key: key, ref: ref)
+            }
+        }
+
+        let advanced = fields.filter {
+            ClipMixParameter(rawValue: $0.name) == nil
+                && !["mute", "role", "offset", "trim", "length", "loop"].contains($0.name)
+        }
+        if !advanced.isEmpty || matches("duck voice sidechain") {
+            ClipDisclosure(title: "Source & advanced") {
+                VStack(alignment: .leading, spacing: 8) {
+                    if advanced.contains(where: { $0.name == "minimumIntensity" }) {
+                        SmallCapsLabel("Play from intensity")
+                        AnimatedTabs(
+                            options: SoundIntensity.allCases,
+                            selection: Binding(
+                                get: { ref.minimumIntensity ?? .sparse },
+                                set: { choice in
+                                    doc.editSoundClip(key) { $0.minimumIntensity = choice == .sparse ? nil : choice }
+                                }), fill: true
+                        ) { $0.rawValue.capitalized }
+                        .help("Choose the lowest intensity that plays this clip. Voice always plays unless muted.")
+                    }
+                    fieldList(advanced.filter { $0.name == "src" }, index: soundIndex)
+                        .environment(\.inspectorIndent, UI.labelWidth - 48)
+                    fieldList(advanced.filter { !["minimumIntensity", "src"].contains($0.name) }, index: soundIndex)
+                    if !isReference, matches("duck voice sidechain"), doc.scene.audio == nil {
+                        Text("Add scene voiceover to use ducking").font(UI.small).foregroundStyle(UI.dim)
+                    }
+                }.padding(.horizontal, UI.inset).padding(.bottom, 12)
+            }
+        }
+    }
+
+    @ViewBuilder private func fieldList(_ fields: [Field], index: Int?) -> some View {
+        if let field = isReference ? Self.audioField : Self.listField {
+            let slot = doc.slot(.scene, field.name, field: field)
+            FieldList(doc: doc, fields: fields, showAdvanced: true) { f in
+                if let index { return doc.child(slot, [String(index), f.name], f) }
+                return doc.child(slot, f)
             }
         }
     }
@@ -164,6 +189,11 @@ struct SoundInspector: View {
             if Pref.chatEnabled {
                 IconButton(symbol: "text.bubble.fill", help: "Add a note to AI Chat") {
                     notes?.begin(doc.chat, doc.soundNoteReferences(id))
+                }
+            }
+            if !isReference {
+                IconButton(symbol: "plus.square.on.square", help: "Duplicate at the playhead") {
+                    doc.duplicateSound(id)
                 }
             }
             IconButton(symbol: "trash", help: "Remove (⌫)") { doc.deleteSelection() }
@@ -253,7 +283,11 @@ struct SoundToneControl: View {
                         get: { effectiveAmount },
                         set: { v in
                             let snapped = abs(v) < 0.04 ? 0 : v
-                            draftAmount = snapped
+                            if editing {
+                                draftAmount = snapped
+                            } else {
+                                doc.editSoundClip(key) { SoundClipMacros.applyTone(snapped, to: &$0) }
+                            }
                         }
                     ),
                     in: -1...1,
@@ -337,137 +371,21 @@ struct SoundSpaceControl: View {
     }
 }
 
-struct SoundPanControl: View {
-    let doc: EditorDocument
-    let key: SoundClipKey
-    let ref: AudioRef
-
-    @State private var draftPan: Double?
-    @State private var editing = false
-
-    private var pan: Double { draftPan ?? (ref.pan ?? 0) }
+private struct ClipDisclosure<Content: View>: View {
+    let title: String
+    var detail: String = ""
+    @ViewBuilder let content: () -> Content
+    @Environment(\.inspectorQuery) private var query
+    @State private var expanded = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                SmallCapsLabel("Stereo Pan")
-                Spacer()
-                Text(panLabel(pan)).font(UI.monoSmall).foregroundStyle(abs(pan) > 0.01 ? UI.text : UI.dim)
-                if abs(pan) > 0.01 {
-                    Button("Center") {
-                        draftPan = nil
-                        doc.editSoundClip(key, grow: false) { $0.pan = nil }
-                    }
-                    .buttonStyle(.plain).font(UI.small).foregroundStyle(UI.dim).cursor(.pointingHand)
-                }
-            }
-            HStack(spacing: 8) {
-                Text("L").font(UI.monoSmall).foregroundStyle(UI.dim)
-                Slider(
-                    value: Binding(
-                        get: { pan },
-                        set: { v in
-                            let snapped = abs(v) < 0.04 ? 0 : (v * 100).rounded() / 100
-                            draftPan = snapped
-                        }
-                    ),
-                    in: -1...1,
-                    onEditingChanged: { on in
-                        if on {
-                            editing = true
-                            doc.beginGesture()
-                        } else {
-                            if let p = draftPan {
-                                doc.editSoundClip(key, grow: false) { $0.pan = abs(p) < 1e-4 ? nil : p }
-                            }
-                            doc.endGesture()
-                            draftPan = nil
-                            editing = false
-                        }
-                    }
-                )
-                .accessibilityLabel("Stereo Pan")
-                .accessibilityValue(panLabel(pan))
-                Text("R").font(UI.monoSmall).foregroundStyle(UI.dim)
-            }
+        SectionTitle(
+            title: title, collapsible: query.isEmpty, open: expanded || !query.isEmpty,
+            trailing: detail.isEmpty ? nil : AnyView(Text(detail).font(UI.monoSmall).foregroundStyle(UI.dim))
+        ) {
+            expanded.toggle()
         }
-        .padding(UI.inset)
-        .onDisappear {
-            if editing { doc.endGesture(); editing = false; draftPan = nil }
-        }
-    }
-
-    private func panLabel(_ v: Double) -> String {
-        if abs(v) < 0.01 { return "Center" }
-        return v < 0 ? "L \(Int((-v * 100).rounded()))%" : "R \(Int((v * 100).rounded()))%"
-    }
-}
-
-struct SoundFadeControls: View {
-    let doc: EditorDocument
-    let key: SoundClipKey
-    let ref: AudioRef
-    let clip: AudioClip?
-
-    @State private var draftIn: Double?
-    @State private var draftOut: Double?
-    @State private var editing = false
-
-    private var maxSpan: Double {
-        max(0.05, clip.map { max(0.05, $0.audibleEnd - $0.audibleStart) } ?? doc.scene.duration)
-    }
-
-    var body: some View {
-        let fadeIn = draftIn ?? (ref.fadeIn ?? 0)
-        let fadeOut = draftOut ?? (ref.fadeOut ?? 0)
-        VStack(alignment: .leading, spacing: 8) {
-            SmallCapsLabel("Fades")
-            fadeRow(title: "Fade in", value: fadeIn, isIn: true)
-            fadeRow(title: "Fade out", value: fadeOut, isIn: false)
-        }
-        .padding(UI.inset)
-        .onDisappear {
-            if editing { doc.endGesture(); editing = false; draftIn = nil; draftOut = nil }
-        }
-    }
-
-    private func fadeRow(title: String, value: Double, isIn: Bool) -> some View {
-        let frames = Int((value * doc.fps).rounded())
-        let ms = Int((value * 1000).rounded())
-        return VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text(title).font(UI.small).foregroundStyle(UI.label2)
-                Spacer()
-                Text(value < 1e-4 ? "0 ms" : "\(ms) ms · \(frames)f")
-                    .font(UI.monoSmall).foregroundStyle(UI.dim)
-            }
-            Slider(
-                value: Binding(
-                    get: { min(maxSpan, value) },
-                    set: { v in
-                        let snapped = (v * doc.fps).rounded() / doc.fps
-                        if isIn { draftIn = snapped } else { draftOut = snapped }
-                    }
-                ),
-                in: 0...maxSpan,
-                onEditingChanged: { on in
-                    if on {
-                        editing = true
-                        doc.beginGesture()
-                    } else {
-                        let chosen = isIn ? draftIn : draftOut
-                        if let c = chosen {
-                            doc.editSoundClip(key, grow: false) { r in
-                                if isIn { r.fadeIn = c < 1e-5 ? nil : c } else { r.fadeOut = c < 1e-5 ? nil : c }
-                            }
-                        }
-                        doc.endGesture()
-                        if isIn { draftIn = nil } else { draftOut = nil }
-                        editing = false
-                    }
-                }
-            )
-            .accessibilityLabel(title)
-        }
+        if expanded || !query.isEmpty { content() }
+        Hairline()
     }
 }
