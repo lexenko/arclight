@@ -112,13 +112,7 @@ extension MCPServer {
             """)
         if picture {
             let times = (0..<count).map { (Double($0) + 0.5) * duration / Double(count) }
-            let renderer = try renderer()
-            let (w, h) = store.project.size(for: scene)
-            let scale = min(1, 320.0 / Double(max(w, h)))
-            let pictures = try times.map {
-                try renderer.image(
-                    scene: scene, project: store.project, assets: store.assetsURL, time: start + $0, scale: scale)
-            }
+            let pictures = try listeningFrames(times.map { start + $0 }, scene: scene, store: store)
             let labels = times.map {
                 listen
                     ? String(format: "%.2fs · A %.2f B %.2f", start + $0, $0, offset + $0)
@@ -126,15 +120,13 @@ extension MCPServer {
             }
             let sheet = try ContactSheet.tile(pictures, labels: labels)
             guard let jpeg = ContactSheet.jpeg(sheet) else { throw ToolError("Could not encode sketch frames.") }
-            blocks.append(["type": "image", "mimeType": "image/jpeg", "data": .string(jpeg.base64EncodedString())])
+            blocks.append(MediaBlock.jpeg(jpeg))
         }
         if listen {
             let samples = first + [Float](repeating: 0, count: Int(Stereo.rate / 4)) + second
             let reel = Stereo(l: samples, r: samples)
             let clip = try AudioReviewPreparer.excerpt(reel, label: "Comparison", start: 0, duration: reel.duration)
-            blocks.append([
-                "type": "audio", "mimeType": "audio/wav", "data": .string(clip.wav.base64EncodedString()),
-            ])
+            blocks.append(MediaBlock.wav(clip.wav))
         }
         return blocks
     }
