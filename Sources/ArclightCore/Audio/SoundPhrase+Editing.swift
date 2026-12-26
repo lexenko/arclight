@@ -10,17 +10,40 @@ extension SoundPhrase {
         public let defaultGate: Double?
     }
 
-    public var instrument: Instrument {
-        if let voice {
-            if let synth = SynthVoice(rawValue: voice) {
-                return Instrument(pitched: true, pitchRange: synth.pitchRange, defaultGate: synth.defaultDuration)
+    /// One lookup for the editor, score compiler and renderer. A recorded
+    /// source is resolved separately because its limits depend on the takes.
+    enum BuiltInVoice {
+        case synth(SynthVoice)
+        case played(PlayedInstrument)
+        case contact(ContactVoice)
+
+        init?(_ name: String) {
+            if let voice = SynthVoice(rawValue: name) {
+                self = .synth(voice)
+            } else if let voice = PlayedInstrument(rawValue: name) {
+                self = .played(voice)
+            } else if let voice = ContactVoice(rawValue: name) {
+                self = .contact(voice)
+            } else {
+                return nil
             }
-            if let played = PlayedInstrument(rawValue: voice) {
-                return Instrument(pitched: true, pitchRange: played.pitchRange, defaultGate: played.defaultDuration)
-            }
-            if ContactVoice(rawValue: voice) != nil {
+        }
+
+        var instrument: Instrument {
+            switch self {
+            case .synth(let voice):
+                return Instrument(pitched: true, pitchRange: voice.pitchRange, defaultGate: voice.defaultDuration)
+            case .played(let voice):
+                return Instrument(pitched: true, pitchRange: voice.pitchRange, defaultGate: voice.defaultDuration)
+            case .contact:
                 return Instrument(pitched: false, pitchRange: -1...1, defaultGate: nil)
             }
+        }
+    }
+
+    public var instrument: Instrument {
+        if let voice {
+            if let builtIn = BuiltInVoice(voice) { return builtIn.instrument }
             let roots = Self.recorded[voice]?.map(\.midi) ?? []
             if let lo = roots.min(), let hi = roots.max(), hi > 0 {
                 return Instrument(pitched: true, pitchRange: (lo - 24)...(hi + 24), defaultGate: nil)

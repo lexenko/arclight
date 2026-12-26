@@ -94,8 +94,7 @@ extension ScorePlan {
 
 extension ScorePlan.Part {
     var playableRange: ClosedRange<Double>? {
-        if ContactVoice(rawValue: voice) != nil { return -1...1 }
-        return SoundPhrase.SynthVoice(rawValue: voice)?.pitchRange ?? PlayedInstrument(rawValue: voice)?.pitchRange
+        SoundPhrase.BuiltInVoice(voice)?.instrument.pitchRange
     }
 
     func resolvedRange() throws -> ClosedRange<Double> {

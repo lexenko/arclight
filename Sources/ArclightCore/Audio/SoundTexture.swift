@@ -94,31 +94,8 @@ public struct SoundTexture: Codable, Equatable, Sendable {
         }
         let gain = min(SceneMix.ceiling, Float(pow(10, peak / 20))) / maximum
         for i in 0..<out.count { out.l[i] *= gain; out.r[i] *= gain }
-        if !dynamics.isEmpty { apply(dynamics, to: &out) }
+        out.applyDynamics(dynamics)
         if out.peak > SceneMix.ceiling { return SceneMix.master(out) }
         return out
-    }
-
-    /// Follows SoundPhrase.applyDynamics: linear interpolation clamped at the ends.
-    private func apply(_ points: [(Double, Double)], to output: inout Stereo) {
-        let sr = Stereo.rate
-        var k = 0
-        for i in 0..<output.count {
-            let t = Double(i) / sr
-            while k + 2 < points.count && points[k + 1].0 <= t { k += 1 }
-            let g: Double
-            if t <= points[0].0 {
-                g = points[0].1
-            } else if t >= points[points.count - 1].0 {
-                g = points[points.count - 1].1
-            } else {
-                let (t0, g0) = points[k], (t1, g1) = points[k + 1]
-                let x = t1 > t0 ? max(0, min(1, (t - t0) / (t1 - t0))) : 1
-                g = g0 + (g1 - g0) * x
-            }
-            let fg = Float(g)
-            output.l[i] *= fg
-            output.r[i] *= fg
-        }
     }
 }
