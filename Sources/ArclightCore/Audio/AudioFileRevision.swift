@@ -9,10 +9,16 @@ package struct AudioFileRevision: Hashable, Sendable {
     package init?(_ url: URL) {
         var info = stat()
         guard stat(url.path, &info) == 0 else { return nil }
-        let modified = info.st_mtimespec
+        let modified = info.st_mtimespec, changed = info.st_ctimespec
         key =
             "\(url.standardizedFileURL.path)|\(info.st_dev):\(info.st_ino):\(info.st_size)"
-            + "|\(modified.tv_sec):\(modified.tv_nsec)"
+            + "|\(modified.tv_sec):\(modified.tv_nsec)|\(changed.tv_sec):\(changed.tv_nsec)"
+    }
+
+    /// Playback keys already include the clip metadata. Stat each distinct
+    /// source once in stable order and keep missing entries in their slots.
+    package static func sources(of clips: [AudioRef], assets: URL) -> [Self?] {
+        Set(clips.map(\.src)).sorted().map { Self(AssetPath.url($0, assets: assets)) }
     }
 }
 

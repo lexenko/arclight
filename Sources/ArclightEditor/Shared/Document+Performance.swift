@@ -116,21 +116,19 @@ extension EditorDocument {
                 flash("Removed the last event and its clip · ⌘Z to undo")
                 return nil
             }
-            let source = try store.audioAssetURL(ref.src)
-            let sourceStamp = FileStamp.of(source.path)
-            let sample = try phrase.sample.map { try store.audioAssetURL($0) }
-            let stamp = sample.map { FileStamp.of($0.path) }
+            let source = try PerformanceAsset(ref.src, store: store)
+            let sample = try phrase.sample.map { try PerformanceAsset($0, store: store) }
             guard PathGuard.isInside(assets, root: url) else { throw ModelError.invalid("Project assets unavailable.") }
             let token = UUID()
             soundStudio.printing = token
             let available = min(
                 60,
                 max(
-                    SceneAudio.info(source)?.duration ?? 0,
+                    SceneAudio.info(source.url)?.duration ?? 0,
                     (duration - part.origin) * part.rate,
                     (phrase.dynamics?.last?.first ?? 0) * part.secondsPerUnit * part.rate))
             let render = Task.detached(priority: .userInitiated) {
-                try phrase.render(resolvedSample: sample, available: available)
+                try phrase.render(resolvedSample: sample?.url, available: available)
             }
             return Task { @MainActor [weak self] in
                 let result = await render.result
@@ -140,9 +138,8 @@ extension EditorDocument {
                     let audio = try result.get()
                     guard self.target == target, soundRef(key) == ref, scene.duration == duration, !inGesture,
                         !moment.needsAttention, PathGuard.isInside(assets, root: url),
-                        try store.audioAssetURL(ref.src) == source, FileStamp.of(source.path) == sourceStamp,
-                        sample.map({ FileStamp.of($0.path) }) == stamp,
-                        try phrase.sample.map({ try self.store.audioAssetURL($0) }) == sample
+                        try PerformanceAsset(ref.src, store: store) == source,
+                        try phrase.sample.map({ try PerformanceAsset($0, store: self.store) }) == sample
                     else { throw ModelError.invalid("The clip changed during rendering. Your other edit was kept.") }
                     let name = try SoundPhrase.printAsset(audio, id: ref.id ?? "performance", store: store)
                     guard
@@ -175,5 +172,18 @@ extension EditorDocument {
             return
         }
         editEvent(change, in: placement)
+    }
+}
+
+/// Re-resolve the project path and verify both the printed clip and any
+/// instrument sample before committing a render that ran outside the editor.
+private struct PerformanceAsset: Equatable, Sendable {
+    let url: URL
+    private let revision: AudioFileRevision
+
+    init(_ path: String, store: ProjectStore) throws {
+        url = try store.audioAssetURL(path)
+        guard let revision = AudioFileRevision(url) else { throw ModelError.invalid("'\(path)' not found in assets/") }
+        self.revision = revision
     }
 }

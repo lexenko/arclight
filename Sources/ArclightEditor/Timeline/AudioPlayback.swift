@@ -17,7 +17,7 @@ final class AudioPlayback {
     struct Input: Equatable {
         let scene: Scene
         let soloStem: SoundStemRole?
-        let stamps: [Double]
+        let revisions: [AudioFileRevision?]
 
         init(_ source: Scene, solo: String?, soloStem: SoundStemRole? = nil, assets: URL) {
             var s = Scene(id: source.id, duration: source.duration)
@@ -43,9 +43,7 @@ final class AudioPlayback {
             }
             scene = s
             let activeClips = s.resolvedAudibleClips(soloRole: self.soloStem).map(\.ref)
-            stamps = Set(activeClips.map(\.src)).sorted().map {
-                FileStamp.of(AssetPath.url($0, assets: assets).path)
-            }
+            revisions = AudioFileRevision.sources(of: activeClips, assets: assets)
         }
 
         var hasAudibleOutput: Bool {

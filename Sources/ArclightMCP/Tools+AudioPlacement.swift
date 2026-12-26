@@ -47,13 +47,21 @@ extension MCPServer {
         placeProps.merging(extra) { $1 }
     }
 
+    struct BedMeasurement {
+        let revision: AudioFileRevision
+        let ref: AudioRef
+        let duration: Double
+        let span: Range<Int>
+        let level: Double
+    }
+
     // Measure the existing bed once per edit. A short, bright accent should not
     // inherit the delivery loudness target when the music is deliberately quiet.
     func musicBaseline(in scene: Scene, assets: URL, range: Range<Int>) -> Double? {
         for ref in scene.arrangedSounds where ref.role == "music" && ref.mute != true && !ref.src.isEmpty {
             let url = SceneAudio.url(ref, assets: assets)
-            let stamp = FileStamp.of(url.path)
-            if let cached = lastBed, cached.ref == ref, cached.url == url, cached.stamp == stamp,
+            guard let revision = AudioFileRevision(url) else { continue }
+            if let cached = lastBed, cached.ref == ref, cached.revision == revision,
                 cached.duration == scene.duration
             {
                 if cached.span.overlaps(range) { return cached.level }
@@ -66,7 +74,10 @@ extension MCPServer {
             else { continue }
             let level = Loudness.integrated(Loudness.kWeighted(stem.audio))
             guard level > -70 else { continue }
-            lastBed = (url, stamp, ref, scene.duration, stem.range, level)
+            if AudioFileRevision(url) == revision {
+                lastBed = BedMeasurement(
+                    revision: revision, ref: ref, duration: scene.duration, span: stem.range, level: level)
+            }
             return level
         }
         return nil
