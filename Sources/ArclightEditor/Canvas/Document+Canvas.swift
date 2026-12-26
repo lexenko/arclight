@@ -40,14 +40,21 @@ extension EditorDocument {
     }
 
     private var topLevelSelectedIds: Set<String> {
-        Set(LayerTree.topLevel(scene, selectedIds.filter { scene.node($0) != nil }))
+        Set(LayerTree.topLevel(scene, selectedIds))
+    }
+
+    private func unlockedSelection(in nodes: [EvalNode]) -> [EvalNode] {
+        let ids = topLevelSelectedIds
+        guard !ids.isEmpty else { return [] }
+        if ids.count == 1, let id = ids.first {
+            return isLocked(id) ? [] : nodes.filter { $0.node.id == id }
+        }
+        let locks = LayerLocks(scene)
+        return nodes.filter { ids.contains($0.node.id) && !locks.contains($0.node.id) }
     }
 
     func movable2D(_ nodes: [EvalNode]) -> [EvalNode] {
-        let ids = topLevelSelectedIds
-        return nodes.filter {
-            ids.contains($0.node.id) && !$0.is3D && !isLocked($0.node.id) && renderer.localBounds($0) != nil
-        }
+        unlockedSelection(in: nodes).filter { !$0.is3D && renderer.localBounds($0) != nil }
     }
 
     var selected3D: String? {
@@ -102,8 +109,7 @@ extension EditorDocument {
     func nudge(dx: Double, dy: Double) -> Bool {
         guard canvasFocused else { return false }
         let nodes = evaluate()
-        let ids = topLevelSelectedIds
-        let targets = nodes.filter { ids.contains($0.node.id) && !isLocked($0.node.id) }
+        let targets = unlockedSelection(in: nodes)
         guard !targets.isEmpty else { return false }
         offsetLayers(targets.map { ($0, CGSize(width: dx, height: dy)) }, in: nodes)
         return true

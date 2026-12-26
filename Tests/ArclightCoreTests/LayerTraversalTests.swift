@@ -39,6 +39,46 @@ import Testing
         #expect(rows.map(\.soloVisible) == [false, true, true])
     }
 
+    @Test func bulkLockRulesMatchIndividualLookupsForDamagedAndReorderedScenes() {
+        let variants: [String?] = [nil, "a", "b", "c", "missing", "@camera"]
+        for a in variants {
+            for b in variants {
+                for mask in 0..<8 {
+                    var nodes = [
+                        Node(id: "b", type: "shape", parent: b),
+                        Node(id: "a", type: "group", parent: a),
+                        Node(id: "c", type: "shape", parent: "a"),
+                        Node(id: "@camera", type: "group"),
+                        Node(id: "b", type: "shape", parent: "a", props: ["_locked": .value(true)]),
+                    ]
+                    for i in 0..<3 where mask & (1 << i) != 0 { nodes[i].props["_locked"] = .value(true) }
+                    let scene = Scene(id: "locks", nodes: nodes)
+                    let locks = LayerLocks(scene)
+                    for id in ["a", "b", "c", "@camera", "@look", "missing"] {
+                        let chain = [id] + LayerTree.ancestors(scene, id)
+                        let expected = LayerTree.isPinned(id) || chain.contains { scene.node($0)?.layerLocked == true }
+                        #expect(locks.contains(id) == expected)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func lockIndexBelongsToOneSnapshotAndHandlesDeepTreesIteratively() {
+        var scene = Scene(
+            id: "locks",
+            nodes: (0..<5000).map { i in
+                Node(id: "n\(i)", type: "group", parent: i == 0 ? nil : "n\(i-1)")
+            })
+        scene.nodes[5].props["_locked"] = .value(true)
+        let locked = LayerLocks(scene)
+        scene.nodes[5].props["_locked"] = nil
+        #expect(!locked.contains("n4"))
+        #expect(locked.contains("n5"))
+        #expect(locked.contains("n4999"))
+        #expect(!LayerLocks(scene).contains("n4999"))
+    }
+
     @Test func dragHitTestingRejectsInvalidGeometry() {
         let scene = Scene(id: "s", nodes: [Node(id: "a", type: "shape"), Node(id: "b", type: "shape")])
         let rows = LayerTree.rows(scene, selection: nil, pinned: false)

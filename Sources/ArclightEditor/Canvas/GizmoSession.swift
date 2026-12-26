@@ -142,7 +142,8 @@ import simd
     }
 
     func hit(_ c: CGPoint, doc: EditorDocument, pickBackgrounds: Bool, in list: [EvalNode]? = nil) -> EvalNode? {
-        for n in (list ?? nodes).reversed() where !n.is3D && !doc.isLocked(n.node.id) {
+        let locks = LayerLocks(doc.scene)
+        for n in (list ?? nodes).reversed() where !n.is3D && !locks.contains(n.node.id) {
             guard let b = doc.renderer.localBounds(n) else { continue }
             if !pickBackgrounds && doc.isFullFrame(n) { continue }
             let l = n.world.inverse * SIMD4<Float>(Float(c.x), Float(c.y), 0, 1)
@@ -182,8 +183,9 @@ import simd
     }
 
     private func selectInside(_ r: CGRect, additive: Bool, doc: EditorDocument) {
+        let locks = LayerLocks(doc.scene)
         let hits = nodes.filter { n in
-            !n.is3D && !doc.isLocked(n.node.id) && !doc.isFullFrame(n) && (doc.canvasRect(n)?.intersects(r) ?? false)
+            !n.is3D && !locks.contains(n.node.id) && !doc.isFullFrame(n) && (doc.canvasRect(n)?.intersects(r) ?? false)
         }.map(\.node.id)
         let ids = Set(LayerTree.topLevel(doc.scene, Set(hits)))
         var all = additive ? doc.selectedIds.union(ids) : ids

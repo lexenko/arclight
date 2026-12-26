@@ -100,6 +100,7 @@ extension EditorDocument {
 
     private func layerScope(_ selected: [String]) -> MomentScope {
         var scope = MomentScope(kind: .layer)
+        let locks = LayerLocks(scene)
         let counts = Dictionary(grouping: scene.nodes, by: \.id)
         let parents = Set(scene.nodes.compactMap(\.parent))
         for id in selected {
@@ -110,7 +111,7 @@ extension EditorDocument {
             let reason: String?
             if counts[id]?.count != 1 {
                 reason = "Shared layer ID"
-            } else if isLocked(id) {
+            } else if locks.contains(id) {
                 reason = "Locked layer or parent"
             } else if node.type == "group" || node.type == "light" || parents.contains(id) {
                 reason = "Affects other layers"

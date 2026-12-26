@@ -62,11 +62,12 @@ extension EditorDocument {
         let original = proposal.request.before
         guard target == .scene(original.id), project == proposal.request.project else { return nil }
         var result = scene
+        lazy var locks = LayerLocks(scene)
         for item in proposal.scope.editable {
             if item.role == nil {
                 guard let prior = original.node(item.id), let applied = receipt.saved.node(item.id) else { return nil }
                 if prior == applied { continue }
-                guard !isLocked(item.id), result.nodes.filter({ $0.id == item.id }).count == 1,
+                guard !locks.contains(item.id), result.nodes.filter({ $0.id == item.id }).count == 1,
                     let i = result.nodes.firstIndex(where: { $0.id == item.id }), result.nodes[i] == applied
                 else { return nil }
                 result.nodes[i] = prior

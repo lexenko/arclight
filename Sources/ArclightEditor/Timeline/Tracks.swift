@@ -306,10 +306,11 @@ struct Tracks: View {
     private func keys(in r: CGRect, map: TimeMap) -> Set<KeyRef> {
         guard r.width > 0 || r.height > 0 else { return [] }
         let range = map.t(r.minX)...map.t(r.maxX)
+        let locks = LayerLocks(doc.scene)
         var out = Set<KeyRef>()
         for (i, row) in rows.enumerated() {
             let cy = CGFloat(i) * TL.rowH + TL.rowH / 2
-            guard cy >= r.minY - 4, cy <= r.maxY + 4, !doc.isLocked(row.node.id) else { continue }
+            guard cy >= r.minY - 4, cy <= r.maxY + 4, !locks.contains(row.node.id) else { continue }
             out.formUnion(KeyEdit.refs(doc.scene, node: row.node.id, prop: row.prop, in: range))
         }
         return out

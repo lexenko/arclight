@@ -15,6 +15,29 @@ extension Node {
     var layerLocked: Bool { props["_locked"] == .value(true) }
 }
 
+/// Lock state for a single selection or hit test. Only explicit locks propagate.
+/// Pinned rows themselves are read-only even when they have no backing Node.
+struct LayerLocks {
+    private var locked = Set<String>()
+
+    init(_ scene: Scene) {
+        var pending = scene.nodes.compactMap { $0.layerLocked ? $0.id : nil }
+        guard !pending.isEmpty else { return }
+        let hierarchy = NodeHierarchy(scene.nodes)
+        // Like Scene.node, use the first occurrence of a duplicate ID for
+        // both the direct lock and its parent. A cycle must terminate.
+        pending.removeAll { hierarchy.node($0)?.layerLocked != true }
+        while let id = pending.popLast() {
+            guard locked.insert(id).inserted else { continue }
+            for child in hierarchy.children(of: id) where hierarchy.node(child.id)?.parent == id {
+                pending.append(child.id)
+            }
+        }
+    }
+
+    func contains(_ id: String) -> Bool { LayerTree.isPinned(id) || locked.contains(id) }
+}
+
 enum LayerTree {
     static let cameraId = "@camera"
     static let lookId = "@look"
