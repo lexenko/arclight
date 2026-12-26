@@ -83,7 +83,7 @@ struct TextBaseline {
         return SIMD2(f.x, f.y) + t * (p.x + originX - s) + SIMD2(-t.y, t.x) * (p.y - originY)
     }
 
-    func inkBounds(_ layout: TextLayout, _ n: EvalNode) -> CGRect? {
+    func inkBounds(_ layout: TextLayout, _ n: EvalNode, onSlice: ((CGRect) -> Void)? = nil) -> CGRect? {
         var lo = SIMD2<Float>(repeating: .infinity), hi = -lo
         layout.forEachPlacedGlyph(n) { g, unit, _, clip in
             var glyph = g.glyph
@@ -96,21 +96,35 @@ struct TextBaseline {
             let y0 = max(clip.y, center.y - radius.y), y1 = min(clip.w, center.y + radius.y)
             guard x1 > x0, y1 > y0 else { return }
             let pivot = layout.pivotX(g, unit: unit)
+            var previous: (SIMD2<Float>, SIMD2<Float>)?
             func include(_ at: Float) {
                 let a = map(SIMD2(at, y0), pivot: pivot), b = map(SIMD2(at, y1), pivot: pivot)
-                lo = simd_min(lo, simd_min(a, b))
-                hi = simd_max(hi, simd_max(a, b))
+                let lower = simd_min(a, b), upper = simd_max(a, b)
+                lo = simd_min(lo, lower)
+                hi = simd_max(hi, upper)
+                guard let onSlice else { return }
+                // A single enclosing rectangle also contains the empty space under
+                // an arch. Keep narrow bounds along the warped glyph for collisions.
+                if let previous {
+                    let start = simd_min(lower, previous.0)
+                    let size = simd_max(upper, previous.1) - start
+                    onSlice(
+                        CGRect(
+                            x: CGFloat(start.x), y: CGFloat(start.y), width: CGFloat(size.x), height: CGFloat(size.y)))
+                }
+                previous = (lower, upper)
             }
             include(x0)
-            include(x1)
-            guard bend else { return }
-            let step = length / Float(samples.count - 1)
-            let first = Int(min(Float(samples.count), max(0, ceil((x0 + originX) / step))))
-            for j in first..<samples.count {
-                let x = Float(j) * step - originX
-                if x >= x1 { break }
-                include(x)
+            if bend {
+                let step = length / Float(samples.count - 1)
+                let first = Int(min(Float(samples.count), max(0, ceil((x0 + originX) / step))))
+                for j in first..<samples.count {
+                    let x = Float(j) * step - originX
+                    if x >= x1 { break }
+                    if x > x0 { include(x) }
+                }
             }
+            include(x1)
         }
         guard lo.x.isFinite, hi.x.isFinite else { return nil }
         return CGRect(x: CGFloat(lo.x), y: CGFloat(lo.y), width: CGFloat(hi.x - lo.x), height: CGFloat(hi.y - lo.y))

@@ -86,6 +86,28 @@ import simd
         return CGRect(x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1)
     }
 
+    @Test func parallelArchesKeepTheirNegativeSpaceButCrossingTypeStillReportsAnOverlap() throws {
+        let top = title(["text": "MMMMMMMMMMMM", "size": 30])
+        var lower = Node(id: "lower", type: "text", props: top.props)
+        lower.props["text"] = .value("NNNNNNNNNNNN")
+        lower.props["y"] = .value(44)
+        let ev = Evaluator()
+        let samples = ev.evaluate(scene([top, lower]), T: 1)
+        let a = try #require(SceneCritic.screenBounds(samples[0], evaluator: ev))
+        let b = try #require(SceneCritic.screenBounds(samples[1], evaluator: ev))
+        #expect(a.intersection(b).height > a.height * 0.15)
+        func overlaps() -> Bool {
+            SceneCritic.analyze(scene([top, lower]), project: project).contains { $0.message.contains("overlaps") }
+        }
+        #expect(!overlaps())
+        lower.props["y"] = .value(7)
+        #expect(overlaps())
+        lower.props["baseline"] = .value(false)
+        lower.props["x"] = .value(200)
+        lower.props["y"] = .value(124)
+        #expect(overlaps())
+    }
+
     @Test(.requiresMetal) func bendsInsideOneGlyphAndTracksRenderedBoundsAtBothScales() throws {
         let r = try Renderer()
         let s = scene([title(["text": "—", "size": 200])])

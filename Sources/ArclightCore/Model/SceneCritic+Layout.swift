@@ -14,11 +14,20 @@ extension SceneCritic {
             !$0.is3D && !maskIds.contains($0.node.id) && $0.opacity > 0.15 && $0.node.type != "group"
         }
         var rects: [String: CGRect] = [:]
+        var curvedInk: [String: [CGRect]] = [:]
         var texts: [(EvalNode, CGRect, String)] = []
         var issues: [SceneIssue] = []
+        let canvas = CGRect(x: 0, y: 0, width: W, height: H)
 
         for n in draw2D {
-            guard let r = screenBounds(n, evaluator: ev) else { continue }
+            var slices: [CGRect] = []
+            let bounds = screenBounds(n, evaluator: ev) { slice in
+                slices.append(transformRect(slice, matrix: n.world))
+            }
+            guard let r = bounds else { continue }
+            if !slices.isEmpty {
+                curvedInk[n.node.id] = slices.map { $0.intersection(canvas) }.filter { !$0.isEmpty }
+            }
             rects[n.node.id] = r
             if n.node.type == "text" {
                 texts.append((n, r, TextLayoutInput.formatText(n)))
@@ -32,7 +41,6 @@ extension SceneCritic {
             // letters together for density only. Keep each glyph for clipping and overlaps.
             var preceding = [String: CGRect]()
             var units = 0
-            let canvas = CGRect(x: 0, y: 0, width: W, height: H)
             for (layer, rect, content) in texts.sorted(by: { $0.1.minX < $1.1.minX }) where canvas.intersects(rect) {
                 let text = content.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !text.isEmpty else { continue }
@@ -53,7 +61,7 @@ extension SceneCritic {
                             "several simultaneous text elements — check the reading order and time available for each"))
             }
         }
-        issues += checkOverlaps(texts: texts, time: T, state: &state)
+        issues += checkOverlaps(texts: texts, curvedInk: curvedInk, time: T, state: &state)
         issues += checkContrast2D(
             nodes: draw2D, rects: rects, scene: scene, time: T, evaluator: ev, has3D: has3D, state: &state)
         issues += checkImageQuality(nodes: draw2D, time: T, assets: assets, state: &state)
@@ -62,14 +70,16 @@ extension SceneCritic {
         return issues
     }
 
-    static func screenBounds(_ n: EvalNode, evaluator ev: Evaluator) -> CGRect? {
+    static func screenBounds(
+        _ n: EvalNode, evaluator ev: Evaluator, curvedSlice: ((CGRect) -> Void)? = nil
+    ) -> CGRect? {
         let local: CGRect?
         switch n.node.type {
         case "text":
             let l = TextLayoutInput(n, evaluator: ev).layout()
             guard !l.glyphs.isEmpty else { return nil }
             if let path = TextBaseline(n, layout: l) {
-                local = path.inkBounds(l, n)
+                local = path.inkBounds(l, n, onSlice: curvedSlice)
                 break
             }
             var inkBox = CGRect.null
@@ -175,7 +185,7 @@ extension SceneCritic {
     }
 
     private static func checkOverlaps(
-        texts: [(EvalNode, CGRect, String)], time T: Double, state: inout LayoutState
+        texts: [(EvalNode, CGRect, String)], curvedInk: [String: [CGRect]], time T: Double, state: inout LayoutState
     ) -> [SceneIssue] {
         var out: [SceneIssue] = []
         for i in 0..<texts.count {
@@ -188,6 +198,11 @@ extension SceneCritic {
                 guard !inter.isNull, inter.width > 0, inter.height > 0 else { continue }
                 let minArea = min(ra.width * ra.height, rb.width * rb.height)
                 guard minArea > 0, inter.width * inter.height > 0.12 * minArea else { continue }
+                if curvedInk[a.node.id] != nil || curvedInk[b.node.id] != nil {
+                    let left = curvedInk[a.node.id] ?? [ra], right = curvedInk[b.node.id] ?? [rb]
+                    guard left.contains(where: { x in x.intersects(inter) && right.contains(where: x.intersects) })
+                    else { continue }
+                }
                 state.overlapPairs.insert(key)
                 let aStart = a.node.start ?? 0, bStart = b.node.start ?? 0
                 let earlier = aStart <= bStart ? a.node.id : b.node.id
