@@ -78,6 +78,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         Pref.store.set(!on, forKey: Pref.leftVisible)
     }
     @objc func toggleTimeline(_ sender: Any?) {
+        guard !doc.soundStudio.active else { return }
         let on = Pref.store.object(forKey: Pref.timelineVisible) as? Bool ?? true
         Pref.store.set(!on, forKey: Pref.timelineVisible)
     }
@@ -111,6 +112,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         case #selector(toggleLeftSidebar(_:)):
             item.state = (Pref.store.object(forKey: Pref.leftVisible) as? Bool ?? true) ? .on : .off; return true
         case #selector(toggleTimeline(_:)):
+            if doc.soundStudio.active { item.state = .on; return false }
             item.state = (Pref.store.object(forKey: Pref.timelineVisible) as? Bool ?? true) ? .on : .off
             return !doc.isThumbnail
         case #selector(toggleInspector(_:)):

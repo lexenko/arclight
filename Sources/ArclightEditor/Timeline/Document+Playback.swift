@@ -3,12 +3,34 @@ import QuartzCore
 
 extension EditorDocument {
 
+    /// A/B renders a half-open interval. Keep the picture on the same clock without
+    /// changing the user's work area, even if the selection moves during playback.
+    var comparisonPlaybackWindow: ClosedRange<Double>? {
+        let comparison = soundStudio.comparison
+        guard comparison.active, comparison.hasBaseline else { return nil }
+        return comparison.window
+    }
+
+    func cueComparisonIfOutside() {
+        guard let window = comparisonPlaybackWindow else { return }
+        let position = playing ? playTime : time
+        guard position < window.lowerBound || position >= window.upperBound else { return }
+        time = window.lowerBound
+        playTime = time
+        followPlayhead()
+    }
+
     func tick() -> Double {
         guard playing else { return time }
         let now = CACurrentMediaTime()
-        if rate == 1 && preparingAudio { lastTick = now; return playTime }
+        let comparison = comparisonPlaybackWindow
+        if rate == 1 && (comparison == nil ? preparingAudio : soundStudio.comparison.preparing) {
+            lastTick = now
+            return playTime
+        }
         let step = PlaybackLoop.advance(
-            playTime, by: (now - lastTick) * rate, duration: scene.duration, loop: loopEnabled, range: workArea)
+            playTime, by: (now - lastTick) * rate, duration: scene.duration, loop: loopEnabled,
+            range: comparison ?? workArea)
         playTime = step.t
         lastTick = now
         if step.stop { playing = false; time = (playTime * fps).rounded() / fps; return playTime }
@@ -24,7 +46,14 @@ extension EditorDocument {
 
     func togglePlay() {
         if let overview { overview.toggle(); return }
-        if playing { playing = false; time = (playTime * fps).rounded() / fps } else { rate = 1; playing = true }
+        if playing {
+            playing = false
+            time = (playTime * fps).rounded() / fps
+        } else {
+            rate = 1
+            cueComparisonIfOutside()
+            playing = true
+        }
     }
 
     func shuttle(_ dir: Double) {
@@ -32,7 +61,9 @@ extension EditorDocument {
         if playing && (rate > 0) == (dir > 0) {
             rate = max(-8, min(8, rate * 2))
         } else {
-            rate = dir; if !playing { playing = true }
+            rate = dir
+            if dir == 1 { cueComparisonIfOutside() }
+            if !playing { playing = true }
         }
         flash(String(format: "%@ %g×", rate < 0 ? "◀︎" : "▶︎", abs(rate)))
     }

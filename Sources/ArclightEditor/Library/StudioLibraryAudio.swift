@@ -25,7 +25,9 @@ enum StudioLibraryCatalog {
 
     static func placementHint(_ doc: EditorDocument) -> String? {
         guard doc.canOpenSoundStudio, doc.target == .scene(doc.scene.id) else { return "Open a scene to add sounds." }
-        guard !doc.playing, !doc.preparingAudio else { return "Pause playback to add sounds." }
+        // A paused scene can be building its next monitor mix in the background.
+        // Adding a clip invalidates that mix through the usual scene watcher.
+        guard !doc.playing else { return "Pause playback to add sounds." }
         guard doc.busy == nil else { return "Wait for the current task to finish." }
         guard doc.time >= 0, (doc.time * 1000).rounded() / 1000 < doc.scene.duration else {
             return "Move the playhead before the end."

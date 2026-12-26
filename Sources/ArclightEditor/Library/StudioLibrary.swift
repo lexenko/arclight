@@ -8,7 +8,7 @@ struct StudioLibrary: View {
     @State private var audition = StudioLibraryAudition()
 
     private var preview: AssetAudioPreview { audition.preview }
-    private var playing: Bool { doc.playing || doc.preparingAudio }
+    private var playing: Bool { doc.playing }
 
     var body: some View {
         let items = StudioLibraryCatalog.items(query: query, family: family)

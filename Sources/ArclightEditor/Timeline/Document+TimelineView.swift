@@ -21,7 +21,11 @@ extension EditorDocument {
         return e
     }
 
-    func fitSpan() -> Double { let e = contentEnd; return e + max(2, e * 0.25) }
+    func fitSpan() -> Double {
+        if soundStudio.active { return max(1 / fps, scene.duration * 1.045) }
+        let e = contentEnd
+        return e + max(2, e * 0.25)
+    }
 
     var panLimit: Double { Self.timelineLimit }
 

@@ -15,11 +15,22 @@ extension EditorDocument {
             guard !isThumbnail, !isEmptyWorkspace else { return }
             if cinema { cinema = false }
             if viewerOnly { viewerOnly = false }
+            guard !soundStudio.active else { return }
+            soundStudio.savedMotionView = (tlOffset, tlVisible)
+            soundStudio.inspectorTab = selectedSound == nil ? .mix : .clip
             soundStudio.active = true
+            zoomToFit(animated: false)
         } else {
+            guard soundStudio.active else { return }
             endSoundComparison()
+            clearAnySolo()
             soundStudio.active = false
-            soundStudio.showCompactInspector = false
+            zoomToFit(animated: false)
+            if let saved = soundStudio.savedMotionView {
+                tlVisible = saved.span
+                setTimelineOffset(saved.offset)
+                soundStudio.savedMotionView = nil
+            }
             soundStudio.showAIActionsPopover = false
         }
     }
@@ -189,6 +200,7 @@ extension EditorDocument {
         if soundStudio.soloStem == role {
             soundStudio.soloStem = nil
         } else {
+            leaveComparisonForSolo()
             soloSound = nil
             soundStudio.soloStem = role
             soundStudio.focusedStem = role
@@ -199,12 +211,23 @@ extension EditorDocument {
         if soloSound == id {
             soloSound = nil
         } else {
+            leaveComparisonForSolo()
             soundStudio.soloStem = nil
             selection = nil
             multiSelection = []
             selectedSound = id
             soloSound = id
         }
+    }
+
+    /// Solo monitors the current scene. Preserve A and let either comparison button resume it.
+    private func leaveComparisonForSolo() {
+        guard soundStudio.comparison.active else { return }
+        soundStudio.comparisonController?.stop()
+        soundStudio.comparison.active = false
+        soundStudio.comparison.preparing = false
+        soundStudio.comparison.match = nil
+        soundStudio.comparison.error = nil
     }
 
     func clearAnySolo() {
@@ -311,6 +334,7 @@ extension EditorDocument {
     }
 
     func captureSoundBaseline(label: String = "Snapshot A") {
+        clearAnySolo()
         soundStudio.comparison.baselineScene = scene
         soundStudio.comparison.baselineLabel = label
         soundStudio.comparison.candidateScene = nil
@@ -325,13 +349,15 @@ extension EditorDocument {
 
     func setSoundCompareSide(_ side: SoundComparisonSide) {
         guard soundStudio.comparison.hasBaseline else { return }
+        let resuming = !soundStudio.comparison.active
+        clearAnySolo()
         soundStudio.comparison.side = side
         soundStudio.comparison.active = true
-        soundStudio.comparisonController?.switchSide(side)
+        if resuming { prepareSoundComparison() } else { soundStudio.comparisonController?.switchSide(side) }
     }
 
     func toggleSoundCompareSide() {
-        guard soundStudio.comparison.active, soundStudio.comparison.hasBaseline else { return }
+        guard soundStudio.comparison.hasBaseline else { return }
         setSoundCompareSide(soundStudio.comparison.side == .a ? .b : .a)
     }
 

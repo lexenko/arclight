@@ -209,6 +209,7 @@ final class SoundStemSlotCache {
 }
 
 @Observable final class SoundStudioState {
+    var browserTab: StudioBrowserTab = .clips
     var active = false
     var soloStem: SoundStemRole?
     var focusedStem: SoundStemRole?
@@ -217,10 +218,10 @@ final class SoundStemSlotCache {
     var rangeStartFrame: Int?
     var rangeEndFrameExclusive: Int?
     var rangeFPS: Double = 30
-    var showClipControls = true
+    var inspectorTab: StudioInspectorTab = .mix
+    var savedMotionView: (offset: Double, span: Double)?
     var showsAutomation = false
     var showAIActionsPopover = false
-    var showCompactInspector = false
     let comparison = SoundComparisonState()
     let meter = SoundStudioMeter()
     @ObservationIgnored let slotCache = SoundStemSlotCache()
@@ -238,7 +239,8 @@ final class SoundStemSlotCache {
         rangeStartFrame = nil
         rangeEndFrameExclusive = nil
         showAIActionsPopover = false
-        showCompactInspector = false
+        savedMotionView = nil
+        inspectorTab = .mix
         comparisonController?.stop()
         comparison.reset()
         meter.reset()

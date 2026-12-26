@@ -65,9 +65,6 @@ struct TransportBar: View {
             }
             Spacer(minLength: 4)
             if isSoundStudio {
-                if let r = doc.soundStudio.range {
-                    SoundRangeChip(doc: doc, range: r).fixedSize()
-                }
                 DirectWithAIButton(doc: doc, isPresented: $showAIActions, compact: d == .tight).fixedSize()
             }
             if d != .tight || doc.monitorVolume != 1 || doc.soloSound != nil || doc.soundStudio.soloStem != nil {
@@ -105,7 +102,18 @@ struct TransportBar: View {
                 }
             }
             Hairline(vertical: true).frame(height: 16).padding(.horizontal, d == .tight ? 1 : 4)
-            AddLayerMenu(doc: doc)
+            if isSoundStudio {
+                Button {
+                    NotificationCenter.default.post(name: .openStudioLibrary, object: doc)
+                } label: {
+                    if d == .tight { Image(systemName: "plus") } else { Label("Sound", systemImage: "plus") }
+                }
+                .buttonStyle(PillButtonStyle(compact: true))
+                .fixedSize().help("Browse included sounds or import an audio file")
+                .accessibilityLabel("Add sound")
+            } else {
+                AddLayerMenu(doc: doc)
+            }
             TimelineOptions(doc: doc, detailed: $detailed, showSteps: d != .full)
         }
     }

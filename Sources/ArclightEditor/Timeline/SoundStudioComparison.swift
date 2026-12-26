@@ -73,6 +73,7 @@ final class SoundStudioComparison {
         doc.soundStudio.comparison.preparing = true
         doc.soundStudio.comparison.error = nil
         doc.soundStudio.comparison.window = range
+        if doc.playing && doc.rate == 1 { doc.cueComparisonIfOutside() }
 
         let job = DispatchWorkItem { [weak self] in
             let resA = Self.renderSide(sceneA, assets: assets, range: range)

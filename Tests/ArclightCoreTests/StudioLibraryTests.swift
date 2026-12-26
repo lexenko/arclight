@@ -48,6 +48,19 @@ import Testing
         #expect(doc.scene.sounds == [first, second])
     }
 
+    @MainActor @Test func backgroundPreparationDoesNotMasqueradeAsPlayback() throws {
+        let box = try TempProject(scenes: [Scene(id: "test", duration: 3)])
+        defer { box.remove() }
+        let doc = try EditorDocument(url: box.url)
+        doc.preparingAudio = true
+        #expect(StudioLibraryCatalog.placementHint(doc) == nil)
+        doc.playing = true
+        defer { doc.playing = false }
+        #expect(StudioLibraryCatalog.placementHint(doc) != nil)
+        StudioLibraryCatalog.add("motion-settle", to: doc)
+        #expect(!doc.canUndo)
+    }
+
     @MainActor @Test func blockedOrUnknownAddDoesNotWrite() throws {
         let box = try TempProject(scenes: [Scene(id: "test", duration: 3)])
         defer { box.remove() }

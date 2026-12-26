@@ -16,7 +16,6 @@ struct EditorView: View {
     @State private var liveChatWidth: Double?
     @State private var showExport = false
     @State private var showShortcuts = false
-    @State private var showSoundClipPopover = false
     @State private var notes = NotePresenter()
     @State private var pill: CGRect = .zero
 
@@ -42,12 +41,13 @@ struct EditorView: View {
                     TopBar(doc: doc, export: { showExport = true })
                     Hairline()
                     GeometryReader { g in
+                        let chat = (Pref.panelEnabled && aiOpen && !aiFloating) ? (liveChatWidth ?? aiW) : 0
                         panels(
                             PanelWidths.fit(
                                 total: g.size.width,
-                                left: leftVisible ? leftW : 0,
-                                right: rightVisible ? rightW : 0,
-                                ai: (Pref.panelEnabled && aiOpen && !aiFloating) ? (liveChatWidth ?? aiW) : 0))
+                                left: studio ? 0 : (leftVisible ? leftW : 0),
+                                right: studio ? 0 : (rightVisible ? rightW : 0),
+                                ai: chat, minimumCenter: studio ? 736 : PanelWidths.minCenter))
                     }
                 }
             }
@@ -126,10 +126,10 @@ struct EditorView: View {
         let soundStudio: Bool
     }
 
-    private func panels(_ w: PanelWidths) -> some View {
-        let isSoundStudio = doc.soundStudio.active && !doc.isThumbnail && !doc.isEmptyWorkspace
-        let showTimeline = !doc.isThumbnail && !doc.isEmptyWorkspace && (timelineVisible || isSoundStudio)
-        let effectiveTimelineH = isSoundStudio ? max(timelineH, 290) : timelineH
+    private var studio: Bool { doc.soundStudio.active && !doc.isThumbnail && !doc.isEmptyWorkspace }
+
+    private func motionPanels(_ w: PanelWidths) -> some View {
+        let showTimeline = !doc.isThumbnail && !doc.isEmptyWorkspace && timelineVisible
         return HStack(spacing: 0) {
             if w.left > 0 {
                 VStack(spacing: 0) {
@@ -159,25 +159,13 @@ struct EditorView: View {
                     ViewportView(doc: doc)
                         .overlay { if doc.isEmptyWorkspace { EmptyWorkspaceView(doc: doc) } }
                 }
-                if isSoundStudio && w.right == 0 {
-                    Hairline()
-                    SoundMixCompactTray(doc: doc) { showSoundClipPopover.toggle() }
-                        .fastPopover(isPresented: $showSoundClipPopover, edge: .top, align: .trailing) {
-                            InspectorView(doc: doc, soundOnly: true)
-                                .frame(width: 340, height: 420)
-                        }
-                }
-                if isSoundStudio {
-                    Hairline()
-                    SoundDirectionStrip(doc: doc)
-                }
                 if showTimeline { ResizeHandle(height: $timelineH) }
                 if !doc.isEmptyWorkspace {
                     Parked(parked: !showTimeline) {
-                        TimelineView(doc: doc, presentation: isSoundStudio ? .soundStudio : .motion)
+                        TimelineView(doc: doc, presentation: .motion)
                             .environment(\.notePresenter, notes)
                     }
-                    .frame(height: showTimeline ? effectiveTimelineH : 0)
+                    .frame(height: showTimeline ? timelineH : 0)
                     .opacity(showTimeline ? 1 : 0)
                     .allowsHitTesting(showTimeline)
                     .accessibilityHidden(!showTimeline)
@@ -189,17 +177,22 @@ struct EditorView: View {
             if w.right > 0 {
                 SideResizeHandle(width: $rightW, range: 300...640, growsRight: false, defaultWidth: 360)
                     .background(UI.panel).zIndex(11)
-                Group {
-                    if isSoundStudio {
-                        SoundMixConsole(doc: doc)
-                    } else {
-                        InspectorView(doc: doc)
-                    }
-                }
-                .frame(width: w.right).background(UI.panel)
-                .clipped()
-                .zIndex(2)
-                .transition(.move(edge: .trailing).combined(with: .opacity))
+                InspectorView(doc: doc)
+                    .frame(width: w.right).background(UI.panel)
+                    .clipped()
+                    .zIndex(2)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+    }
+
+    private func panels(_ w: PanelWidths) -> some View {
+        HStack(spacing: 0) {
+            if studio {
+                SoundWorkspace(doc: doc, leftVisible: leftVisible, rightVisible: rightVisible)
+                    .environment(\.notePresenter, notes)
+            } else {
+                motionPanels(w)
             }
             if w.ai > 0 {
                 SideResizeHandle(
@@ -222,7 +215,7 @@ struct EditorView: View {
             Motion.snappy,
             value: PanelAnimKey(
                 left: leftVisible, right: rightVisible, timeline: timelineVisible, ai: aiOpen && !aiFloating,
-                soundStudio: isSoundStudio)
+                soundStudio: studio)
         )
         .overlay {
             if aiFloating || w.autoFloat { FloatingAIPanel(doc: doc, pill: pill) }
@@ -243,19 +236,21 @@ struct PanelWidths: Equatable {
     static let handle: Double = 7
     static let mins = (left: 160.0, right: 300.0, ai: 320.0)
 
-    static func fit(total: Double, left: Double, right: Double, ai: Double = 0) -> PanelWidths {
+    static func fit(
+        total: Double, left: Double, right: Double, ai: Double = 0, minimumCenter: Double = minCenter
+    ) -> PanelWidths {
         var w = PanelWidths(left: left, right: right, ai: ai)
         let handles = (left > 0 ? handle : 0) + (right > 0 ? handle : 0) + (ai > 0 ? handle : 0)
         if ai > 0 {
-            let reserved = minCenter + handles + (left > 0 ? mins.left : 0) + (right > 0 ? mins.right : 0)
+            let reserved = minimumCenter + handles + (left > 0 ? mins.left : 0) + (right > 0 ? mins.right : 0)
             if total < reserved + mins.ai {
-                var fallback = fit(total: total, left: left, right: right)
+                var fallback = fit(total: total, left: left, right: right, minimumCenter: minimumCenter)
                 fallback.autoFloat = true
                 return fallback
             }
             w.aiMaximum = max(mins.ai, min(720, total - reserved))
         }
-        var over = w.left + w.right + w.ai + minCenter + handles - total
+        var over = w.left + w.right + w.ai + minimumCenter + handles - total
         func take(_ v: inout Double, _ min: Double) {
             guard over > 0, v > min else { return }
             let d = Swift.min(over, v - min)

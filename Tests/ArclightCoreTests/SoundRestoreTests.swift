@@ -5,6 +5,38 @@ import Testing
 @testable import ArclightEditor
 
 @MainActor @Suite(.serialized) struct SoundRestoreTests {
+    @Test func restoreAndUndoSurviveSavingAcrossRevisions() throws {
+        var s = Scene(id: "shot", duration: 4)
+        var ref = AudioRef(src: "tone.wav")
+        ref.id = "score"
+        ref.role = "music"
+        s.sounds = [ref]
+        let project = try TempProject(scenes: [s])
+        defer { project.remove() }
+        try tone(project.store.assetsURL.appendingPathComponent(ref.src), seconds: 1)
+        let doc = try EditorDocument(url: project.url)
+        doc.setSoundStudioActive(true)
+        doc.captureSoundBaseline()
+        defer { doc.endSoundComparison() }
+        doc.edit(grow: false) { $0.nodes = [Node(id: "new-title", type: "text")] }
+        let picture = doc.scene.nodes
+        doc.toggleStemMute(.music)
+        #expect(doc.saveNow().succeeded)
+        let b = try ProjectStore(url: project.url).scene("shot")
+        #expect(b.stemMix?["music"]?.isMuted == true)
+
+        #expect(doc.restoreSoundBaseline())
+        #expect(doc.saveNow().succeeded)
+        let restored = try ProjectStore(url: project.url).scene("shot")
+        #expect(restored.rev > b.rev)
+        #expect(restored.stemMix == nil && restored.sounds == b.sounds && restored.nodes == picture)
+        doc.undo()
+        #expect(doc.saveNow().succeeded)
+        let recovered = try ProjectStore(url: project.url).scene("shot")
+        #expect(recovered.rev > restored.rev)
+        #expect(recovered.stemMix == b.stemMix && recovered.sounds == b.sounds && recovered.nodes == picture)
+    }
+
     @Test func restoresOnlySoundAndRebuildsCurrentSideInOneUndoStep() throws {
         var a = Scene(id: "take", duration: 5)
         var clip = AudioRef(src: "tone.wav")

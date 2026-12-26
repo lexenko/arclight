@@ -60,7 +60,16 @@ import QuartzCore
     var monitorVolume: Float = 1
     var soloSound: String?
     var selectedSound: String? {
-        didSet { if selectedSound != soloSound { soloSound = nil } }
+        didSet {
+            if selectedSound != soloSound { soloSound = nil }
+            if soundStudio.active {
+                if selectedSound != nil {
+                    soundStudio.inspectorTab = .clip
+                } else if soundStudio.inspectorTab == .clip {
+                    soundStudio.inspectorTab = .mix
+                }
+            }
+        }
     }
     let soundStudio = SoundStudioState()
     static let sceneAudioId = "@audio"

@@ -42,7 +42,7 @@ struct TopBar: View {
                 WorkspaceSwitch(doc: doc).fixedSize().layoutPriority(3)
             }
             if doc.canOpenSoundStudio {
-                SoundStudioToggle(doc: doc, compact: density == .compact).fixedSize().layoutPriority(3)
+                SoundStudioToggle(doc: doc, compact: width < 1070).fixedSize().layoutPriority(3)
             }
             if !doc.isEmptyWorkspace {
                 Text("/").foregroundStyle(UI.faint)
@@ -236,7 +236,7 @@ private struct PanelToggles: View {
                 active: leftVisible,
                 help: leftVisible ? "Hide left sidebar (⌥⌘L)" : "Show left sidebar (⌥⌘L)"
             ) { withMotion(Motion.snappy) { leftVisible.toggle() } }
-            if !doc.isThumbnail {
+            if !doc.isThumbnail && !doc.soundStudio.active {
                 PanelToggleButton(
                     symbol: "rectangle.bottomthird.inset.filled",
                     active: timelineVisible,
