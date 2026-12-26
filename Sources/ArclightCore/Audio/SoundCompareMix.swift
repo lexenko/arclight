@@ -113,23 +113,26 @@ public enum SoundCompareMix {
     ) -> (audio: Stereo, isWindowPreview: Bool, missing: [String]) {
         let clampedLo = max(0, min(scene.duration, range.lowerBound))
         let clampedHi = max(clampedLo, min(scene.duration, range.upperBound))
-        guard clampedHi > clampedLo else { return (Stereo(count: 0), false, []) }
+        // Round absolute endpoints once, as in the full mix. Rounding a duration
+        // separately can duplicate a sample and shift the phase at fractional frame rates.
+        let startIdx = Int((clampedLo * Stereo.rate).rounded())
+        let endIdx = Int((clampedHi * Stereo.rate).rounded())
+        guard endIdx > startIdx else { return (Stereo(count: 0), false, []) }
 
         if scene.duration <= 180 {
             let rendered = SceneMix.render(scene, assets: assets, retainStems: false)
             let mastered = SceneMix.master(rendered.mix, loudness: scene.loudness)
-            let startIdx = max(0, min(mastered.count, Int((clampedLo * Stereo.rate).rounded())))
-            let endIdx = max(startIdx, min(mastered.count, Int((clampedHi * Stereo.rate).rounded())))
             let slice = Stereo(l: Array(mastered.l[startIdx..<endIdx]), r: Array(mastered.r[startIdx..<endIdx]))
             return (slice, false, rendered.missing)
         }
 
         // Warm the room for a full decay plus early reflections. Keep the limiter lookahead bounded.
         let decay = scene.room.flatMap { $0.effectiveMix > 0 ? $0.defaults.rt60Max : nil } ?? 0
-        let ctxLo = max(0, clampedLo - (0.25 + decay))
-        let ctxHi = min(scene.duration, clampedHi + 0.25)
-        let ctxTotal = Int(((ctxHi - ctxLo) * Stereo.rate).rounded())
-        guard ctxTotal > 0 else { return (Stereo(count: 0), true, []) }
+        let ctxStart = max(0, startIdx - Int(((0.25 + decay) * Stereo.rate).rounded()))
+        let ctxEnd = min(Int((scene.duration * Stereo.rate).rounded()), endIdx + Int(0.25 * Stereo.rate))
+        let ctxLo = Double(ctxStart) / Stereo.rate
+        let ctxHi = Double(ctxEnd) / Stereo.rate
+        let ctxTotal = ctxEnd - ctxStart
 
         var mix = Stereo(count: ctxTotal)
         var sends = scene.room == nil ? nil : Stereo(count: ctxTotal)
@@ -171,11 +174,8 @@ public enum SoundCompareMix {
         // A quiet passage cannot tell us the full scene's integrated loudness.
         // Preserve local dynamics and let the optional A/B match set monitor gain.
         let mastered = SceneMix.master(mix)
-        let trimStart = max(0, min(mastered.count, Int(((clampedLo - ctxLo) * Stereo.rate).rounded())))
-        let trimCount = max(0, min(mastered.count - trimStart, Int(((clampedHi - clampedLo) * Stereo.rate).rounded())))
-        let slice = Stereo(
-            l: Array(mastered.l[trimStart..<(trimStart + trimCount)]),
-            r: Array(mastered.r[trimStart..<(trimStart + trimCount)]))
+        let selection = (startIdx - ctxStart)..<(endIdx - ctxStart)
+        let slice = Stereo(l: Array(mastered.l[selection]), r: Array(mastered.r[selection]))
         return (slice, true, missing)
     }
 

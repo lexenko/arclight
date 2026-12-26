@@ -42,6 +42,23 @@ final class SoundStudioComparison {
         playerA != nil && playerB != nil
     }
 
+    /// A snapshot may end partway through (or before) the current selection.
+    /// Pad after mastering so loops, fades and loudness retain their original scene boundary.
+    static func renderSide(
+        _ scene: Scene, assets: URL, range: ClosedRange<Double>
+    ) -> (audio: Stereo, isWindowPreview: Bool) {
+        var result = SoundCompareMix.renderWindow(scene, assets: assets, range: range)
+        let start = Int((range.lowerBound * Stereo.rate).rounded())
+        let end = Int((range.upperBound * Stereo.rate).rounded())
+        let padding = end - start - result.audio.count
+        if padding > 0 {
+            let silence = repeatElement(Float.zero, count: padding)
+            result.audio.l.append(contentsOf: silence)
+            result.audio.r.append(contentsOf: silence)
+        }
+        return (result.audio, result.isWindowPreview)
+    }
+
     func prepare() {
         guard let doc, let sceneA = doc.soundStudio.comparison.baselineScene else { return }
         let sceneB = doc.soundStudio.comparison.candidateScene ?? doc.scene
@@ -58,8 +75,8 @@ final class SoundStudioComparison {
         doc.soundStudio.comparison.window = range
 
         let job = DispatchWorkItem { [weak self] in
-            let resA = SoundCompareMix.renderWindow(sceneA, assets: assets, range: range)
-            let resB = SoundCompareMix.renderWindow(sceneB, assets: assets, range: range)
+            let resA = Self.renderSide(sceneA, assets: assets, range: range)
+            let resB = Self.renderSide(sceneB, assets: assets, range: range)
             let match = SoundCompareMix.matchGains(a: resA.audio, b: resB.audio)
 
             let built = Result<(ProjectMix, AVAudioPlayer, ProjectMix, AVAudioPlayer), Error> {
