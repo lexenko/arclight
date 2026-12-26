@@ -3,7 +3,7 @@ import Metal
 
 enum CoverageMask {
     static func context(width: Int, height: Int) -> CGContext? {
-        guard
+        guard (1...SafeNumber.maxCanvas).contains(width), (1...SafeNumber.maxCanvas).contains(height),
             let ctx = CGContext(
                 data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                 space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
