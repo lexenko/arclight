@@ -18,13 +18,10 @@ struct ListSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             header
-            if open {
+            if open, !rows.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(Array(rows.indices), id: \.self) { i in
                         ListRow(doc: doc, list: slot, schema: schema, index: i, count: rows.count)
-                    }
-                    if rows.isEmpty {
-                        Text("Empty").font(UI.small).foregroundStyle(UI.faint).frame(height: 20)
                     }
                 }
                 .padding(.leading, UI.nestIndent)
@@ -36,12 +33,17 @@ struct ListSection: View {
 
     private var header: some View {
         HStack(spacing: 6) {
-            DisclosureButton(open: open, toggle: { userOpen = !open }) {
-                Text(slot.field.label).font(.system(size: 11.5, weight: .medium)).foregroundStyle(
-                    rows.isEmpty ? UI.dim : UI.text)
-                Text("\(rows.count)").font(UI.monoSmall).foregroundStyle(UI.faint)
+            let title = Text(slot.field.label).font(.system(size: 11.5, weight: .medium))
+            if rows.isEmpty {
+                title.foregroundStyle(UI.dim).help(slot.field.doc)
+                Spacer(minLength: 4)
+            } else {
+                DisclosureButton(open: open, toggle: { userOpen = !open }) {
+                    title.foregroundStyle(UI.text)
+                    Text("\(rows.count)").font(UI.monoSmall).foregroundStyle(UI.faint)
+                }
+                .help(slot.field.doc)
             }
-            .help(slot.field.doc)
             if isItems {
                 IconButton(symbol: "plus", help: "Add a variant from the symbol library") { picking = true }
                     .fastPopover(isPresented: $picking, edge: .leading, align: .leading) {
@@ -64,7 +66,10 @@ struct ListSection: View {
         return .object(o)
     }
 
-    private func add(_ row: JSONValue) { doc.write(slot, .array(rows + [row])) }
+    private func add(_ row: JSONValue) {
+        userOpen = true
+        doc.write(slot, .array(rows + [row]))
+    }
 }
 
 private struct ListRow: View {

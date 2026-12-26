@@ -60,8 +60,11 @@ struct SceneInspector: View {
                 }.padding(10)
             }
             let shown = fields.filter { $0.matches(query) }
+            let essentials = shown.filter { Self.section(for: $0.name) == .scene }
+            let audio = shown.filter { Self.section(for: $0.name) == .audio }
+            let light = shown.filter { Self.section(for: $0.name) == .lighting }
             let nameShown = matches("scene name")
-            if nameShown || !shown.isEmpty {
+            if nameShown || !essentials.isEmpty {
                 CollapsibleSection(title: doc.isThumbnail ? "Artboard" : "Scene", forceOpen: !query.isEmpty) {
                     VStack(alignment: .leading, spacing: UI.rowSpacing) {
                         if nameShown {
@@ -77,13 +80,20 @@ struct SceneInspector: View {
                                 }
                             }
                         }
-                        FieldList(doc: doc, fields: shown, showAdvanced: !query.isEmpty) { f in
+                        FieldList(doc: doc, fields: essentials, showAdvanced: !query.isEmpty) { f in
                             doc.slot(.scene, f.name, field: f)
                         }
                     }
                 }
             }
-            if matches("3d camera look grade post fog effects") {
+            if !audio.isEmpty {
+                CollapsibleSection(title: "Scene audio", forceOpen: !query.isEmpty) {
+                    FieldList(doc: doc, fields: audio, showAdvanced: !query.isEmpty) { f in
+                        doc.slot(.scene, f.name, field: f)
+                    }
+                }
+            }
+            if !light.isEmpty || matches("3d camera look grade post fog effects") {
                 CollapsibleSection(title: "3D & Look", forceOpen: !query.isEmpty) {
                     VStack(spacing: UI.rowSpacing) {
                         if !doc.isThumbnail {
@@ -99,10 +109,25 @@ struct SceneInspector: View {
                         NavRow(icon: "camera.filters", title: "Look", detail: lookSummary(s)) {
                             doc.selection = PropHost.lookSelection
                         }
+                        if !light.isEmpty {
+                            FieldList(doc: doc, fields: light, showAdvanced: !query.isEmpty) { f in
+                                doc.slot(.scene, f.name, field: f)
+                            }
+                        }
                     }
                 }
             }
 
+        }
+    }
+
+    enum Section { case scene, audio, lighting }
+
+    static func section(for field: String) -> Section {
+        switch field {
+        case "room", "audio", "loudness", "sounds", "soundIntensity": return .audio
+        case "ambientSky", "ambientGround": return .lighting
+        default: return .scene
         }
     }
 

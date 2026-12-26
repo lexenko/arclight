@@ -100,19 +100,12 @@ struct TopBar: View {
                     Label(language, systemImage: "globe").lineLimit(1).frame(maxWidth: 94)
                 }.buttonStyle(PillButtonStyle(compact: true)).help("Preview and export language · " + language)
             }
-            if Pref.scriptEnabled { ProjectScriptButton(doc: doc, compact: density == .compact) }
             if !doc.isThumbnail {
                 CanvasMenu(doc: doc, showFPS: density > .compact)
             }
-            if !doc.viewerOnly { PanelToggles(doc: doc) }
+            EditorOptions(doc: doc)
             if Pref.panelEnabled {
                 AILauncher(doc: doc, compact: width < 1180 && thumbnails)
-            }
-            IconButton(symbol: "keyboard", help: "Keyboard shortcuts (⌘?)") {
-                NotificationCenter.default.post(name: .showShortcuts, object: doc)
-            }
-            IconButton(symbol: "gearshape", help: "Settings (⌘,)") {
-                (NSApp.delegate as? AppDelegate)?.showSettings(nil)
             }
             Button(action: export) {
                 if doc.exportJob.outdated != nil && !doc.isThumbnail {
@@ -161,7 +154,7 @@ private struct TopBarLayout: Layout {
         let natural = ProposedViewSize(width: nil, height: bounds.height)
         let trailing = bounds.maxX - subviews[2].sizeThatFits(natural).width
         let tabs = subviews[1].sizeThatFits(natural).width
-        let ideal = bounds.midX - 72 - tabs / 2
+        let ideal = bounds.midX - tabs / 2
         let start = tabs > 0 ? min(ideal, trailing - 12 - tabs).rounded() : trailing
         let title = ProposedViewSize(width: max(0, start - bounds.minX - 12), height: bounds.height)
         subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: title)
@@ -204,7 +197,10 @@ private struct CanvasMenu: View {
                 Text("\(w)×\(h)" + (showFPS ? " · \(fmt(doc.fps)) fps" : "")).font(UI.monoSmall).lineLimit(1)
                 Image(systemName: "chevron.down").font(.system(size: 8))
             }
-            .outlinedChip(hover: hover || popover, height: 26, cornerRadius: 6)
+            .foregroundStyle(hover || popover ? UI.text : UI.dim)
+            .padding(.horizontal, 6).frame(height: 26)
+            .background(hover || popover ? UI.hover : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain).fixedSize().cursor(.pointingHand)
         .onHover { hover = $0 }
@@ -250,7 +246,9 @@ private struct CanvasMenu: View {
     }
 }
 
-private struct PanelToggles: View {
+private struct EditorOptions: View {
+    @State private var open = false
+    @State private var showScript = false
     let doc: EditorDocument
     @Preference(Pref.leftVisible) private var leftVisible = true
     @Preference(Pref.timelineVisible) private var timelineVisible = true
@@ -263,53 +261,59 @@ private struct PanelToggles: View {
     }
 
     var body: some View {
-        HStack(spacing: 1) {
-            PanelToggleButton(
-                symbol: "sidebar.leading",
-                active: leftVisible,
-                help: leftVisible ? "Hide left sidebar (⌥⌘L)" : "Show left sidebar (⌥⌘L)"
-            ) { withMotion(Motion.snappy) { leftVisible.toggle() } }
-            if !doc.isThumbnail {
-                PanelToggleButton(
-                    symbol: "rectangle.bottomthird.inset.filled",
-                    active: timelineVisible,
-                    help: timelineVisible ? "Hide timeline (⌥⌘T)" : "Show timeline (⌥⌘T)"
-                ) { withMotion(Motion.snappy) { timelineVisible.toggle() } }
-            }
-            PanelToggleButton(
-                symbol: "sidebar.trailing",
-                active: inspectorShown,
-                help: doc.soundStudio.active
-                    ? (inspectorShown ? "Hide Mix Console (⌥⌘I)" : "Show Mix Console (⌥⌘I)")
-                    : (inspectorShown ? "Hide properties inspector (⌥⌘I)" : "Show properties inspector (⌥⌘I)")
-            ) { doc.toggleInspectorDock() }
+        IconButton(symbol: "ellipsis.circle", help: "Editor options, panels and settings", active: open) {
+            open.toggle()
         }
-        .padding(2)
-        .background(RoundedRectangle(cornerRadius: 6).fill(UI.panel))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(UI.border))
-    }
-}
-
-private struct PanelToggleButton: View {
-    let symbol: String
-    let active: Bool
-    let help: String
-    let action: () -> Void
-    @State private var hover = false
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(active ? UI.text : (hover ? UI.label2 : UI.dim))
-                .frame(width: 26, height: 24)
-                .background(
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(hover ? UI.hover : (active ? UI.selected.opacity(0.65) : .clear))
-                )
+        .accessibilityLabel("Editor options")
+        .fastPopover(isPresented: $open, edge: .bottom, align: .trailing) {
+            VStack(alignment: .leading, spacing: 2) {
+                if Pref.scriptEnabled {
+                    PopoverMenuRow(title: "Project script…", symbol: "doc.text") {
+                        open = false
+                        showScript = true
+                    }
+                    PopoverMenuDivider()
+                }
+                if !doc.viewerOnly {
+                    PopoverMenuRow(
+                        title: leftVisible ? "Hide sidebar" : "Show sidebar",
+                        symbol: "sidebar.leading", trailing: "⌥⌘L"
+                    ) {
+                        open = false
+                        withMotion(Motion.snappy) { leftVisible.toggle() }
+                    }
+                    if !doc.isThumbnail {
+                        PopoverMenuRow(
+                            title: timelineVisible ? "Hide timeline" : "Show timeline",
+                            symbol: "rectangle.bottomthird.inset.filled", trailing: "⌥⌘T"
+                        ) {
+                            open = false
+                            withMotion(Motion.snappy) { timelineVisible.toggle() }
+                        }
+                    }
+                    let panel = doc.soundStudio.active ? "mixer" : "inspector"
+                    PopoverMenuRow(
+                        title: (inspectorShown ? "Hide " : "Show ") + panel,
+                        symbol: "sidebar.trailing", trailing: "⌥⌘I"
+                    ) {
+                        open = false
+                        doc.toggleInspectorDock()
+                    }
+                    PopoverMenuDivider()
+                }
+                PopoverMenuRow(title: "Keyboard shortcuts", symbol: "keyboard", trailing: "⌘?") {
+                    open = false
+                    NotificationCenter.default.post(name: .showShortcuts, object: doc)
+                }
+                PopoverMenuRow(title: "Settings…", symbol: "gearshape", trailing: "⌘,") {
+                    open = false
+                    (NSApp.delegate as? AppDelegate)?.showSettings(nil)
+                }
+            }.padding(6).frame(width: 235)
         }
-        .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }.help(help)
-        .accessibilityLabel(help).accessibilityValue(active ? "Shown" : "Hidden")
+        .sheet(isPresented: $showScript) {
+            ProjectScriptEditor(project: doc.url, scenes: doc.scenes) { showScript = false }.themedRoot()
+        }
     }
 }
 

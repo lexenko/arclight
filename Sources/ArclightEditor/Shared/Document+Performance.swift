@@ -42,6 +42,10 @@ extension EditorDocument {
         if moment.isPresented { hideMoment() }
         if soundStudio.performance != nil { closePerformance() }
         if !soundStudio.active { setSoundStudioActive(true, framing: .keep) }
+        // Both the browser and inspector can enter note editing with the timeline hidden.
+        if PrefChanges.shared.read(Pref.timelineVisible) as? Bool == false {
+            PrefChanges.shared.write(Pref.timelineVisible, true)
+        }
         inspectStudioClip(placement)
         let focus = PhraseFocus(key: placement.key, index: event.id, savedOffset: tlOffset, savedSpan: tlVisible)
         soundStudio.performance = focus

@@ -2,7 +2,9 @@ import SwiftUI
 
 private final class InspectorCollapse: ObservableObject {
     static let shared = InspectorCollapse()
-    @Published var closed: Set<String> = ["3D & Look", "Effects", "Timing", "Colors & Fonts", "Custom", "Advanced DSP"]
+    @Published var closed: Set<String> = [
+        "3D & Look", "Scene audio", "Effects", "Timing", "Colors & Fonts", "Custom", "Advanced DSP",
+    ]
 
     func isOpen(_ title: String) -> Bool { !closed.contains(title) }
     func toggle(_ title: String) {

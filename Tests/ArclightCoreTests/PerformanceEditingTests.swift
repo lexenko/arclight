@@ -90,6 +90,23 @@ import Testing
         #expect(abs((shortened.gate ?? 0) - 0.2) < 0.0001)
     }
 
+    @Test func openingAPartRevealsTheHiddenEditorWithoutChangingTheMix() throws {
+        let box = try TempProject()
+        defer { box.remove() }
+        let saved = Pref.store.object(forKey: Pref.timelineVisible)
+        defer { PrefChanges.shared.write(Pref.timelineVisible, saved) }
+        PrefChanges.shared.write(Pref.timelineVisible, false)
+        let doc = try voice(SoundPhrase(voice: "felt", notes: [[0.25, 60, -15, 0.2]]), in: box)
+        let clip = try part(doc)
+        let scene = doc.scene
+        doc.inspectStudioClip(clip)
+        #expect(!Pref.store.bool(forKey: Pref.timelineVisible))
+        doc.openPerformance(clip)
+        #expect(Pref.store.bool(forKey: Pref.timelineVisible))
+        #expect(doc.soundStudio.performance?.key == clip.key)
+        #expect(doc.scene == scene)
+    }
+
     @Test func renderedNotesSurviveSaveUndoRedoAndReopen() async throws {
         let box = try TempProject()
         defer { box.remove() }
