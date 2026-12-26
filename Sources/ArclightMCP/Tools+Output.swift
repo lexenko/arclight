@@ -129,11 +129,8 @@ extension MCPServer {
         if let path = save { try ImageFile.exportPNG(img, to: outputURL(path, in: s)) }
         let returned = ContactSheet.downscaled(img, maxEdge: ContactSheet.maxReturnEdge)
         guard let jpg = ContactSheet.jpeg(returned) else { throw ToolError("encode failed") }
-        func image(_ jpeg: Data) -> JSONValue {
-            ["type": "image", "data": .string(jpeg.base64EncodedString()), "mimeType": "image/jpeg"]
-        }
-        var content = [image(jpg)]
-        if let study { content.append(image(study)) }
+        var content = [MediaBlock.jpeg(jpg)]
+        if let study { content.append(MediaBlock.jpeg(study)) }
         let legend = study == nil ? "" : "\nSecond image: small unlabelled grayscale studies in the same order."
         content.append(["type": "text", "text": .string(caption + legend)])
         return content

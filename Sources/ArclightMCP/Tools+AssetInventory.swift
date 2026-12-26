@@ -114,7 +114,7 @@ private func assetPreview(_ urls: [URL], labels: [String]) throws -> JSONValue {
     }
     let sheet = try ContactSheet.tile(thumbnails, labels: labels)
     guard let jpeg = ContactSheet.jpeg(sheet, quality: 0.88) else { throw ToolError("Cannot encode asset preview") }
-    return ["type": "image", "mimeType": "image/jpeg", "data": .string(jpeg.base64EncodedString())]
+    return MediaBlock.jpeg(jpeg)
 }
 
 func rasterSummary(_ url: URL, inspect: Bool = true) -> String {

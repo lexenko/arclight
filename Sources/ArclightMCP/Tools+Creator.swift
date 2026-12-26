@@ -171,9 +171,7 @@ extension MCPServer {
             if let small = ImageData.resize(img, 480, max(1, 480 * img.height / max(img.width, 1))),
                 let jpg = ContactSheet.jpeg(small)
             {
-                blocks.append([
-                    "type": "image", "data": .string(jpg.base64EncodedString()), "mimeType": "image/jpeg",
-                ])
+                blocks.append(MediaBlock.jpeg(jpg))
             }
             var lines = [
                 "\(v): \(r.width)x\(r.height), \(r.tone), contrast \(r.contrast):1",

@@ -1,4 +1,5 @@
 import ArclightCore
+import CoreGraphics
 import Foundation
 
 struct ToolError: Error, CustomStringConvertible {
@@ -7,6 +8,16 @@ struct ToolError: Error, CustomStringConvertible {
 }
 
 func text(_ s: String) -> [JSONValue] { [["type": "text", "text": .string(s)]] }
+
+enum MediaBlock {
+    static func jpeg(_ bytes: Data) -> JSONValue {
+        ["type": "image", "mimeType": "image/jpeg", "data": .string(bytes.base64EncodedString())]
+    }
+
+    static func wav(_ bytes: Data) -> JSONValue {
+        ["type": "audio", "mimeType": "audio/wav", "data": .string(bytes.base64EncodedString())]
+    }
+}
 
 func compactJSON<T: Encodable>(_ v: T) -> String {
     JSONFormat.compactString(v) ?? "{}"
@@ -33,6 +44,17 @@ extension Dictionary where Key == String, Value == JSONValue {
 }
 
 extension MCPServer {
+    /// Use identical framing in measurement sheets, auditions and A/B comparisons.
+    func listeningFrames(_ times: [Double], scene: Scene, store: ProjectStore) throws -> [CGImage] {
+        let renderer = try renderer()
+        let (w, h) = store.project.size(for: scene)
+        let scale = min(1, 320.0 / Double(max(w, h)))
+        return try times.map { time in
+            try renderer.image(
+                scene: scene, project: store.project, assets: store.assetsURL, time: time, scale: scale)
+        }
+    }
+
     func outputURL(_ path: String, in s: ProjectStore) throws -> URL {
         let url = URL(expandingPath: path)
         guard chat else { return try authorization.externalFile(url, in: s, writing: true) }

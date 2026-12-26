@@ -95,7 +95,7 @@ extension MCPServer {
                     assets: s.assetsURL, times: [0, 1, 2, 3], scale: 0.2),
                 let jpg = ContactSheet.jpeg(img)
             {
-                out.append(["type": "image", "data": .string(jpg.base64EncodedString()), "mimeType": "image/jpeg"])
+                out.append(MediaBlock.jpeg(jpg))
             }
             return out + text(lines.joined(separator: "\n"))
         }

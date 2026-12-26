@@ -79,6 +79,16 @@ public enum SoundArcCritic {
     public static func evaluateJoined(
         arc: SoundArc, scenes: [Scene], counts: [Int], fps: Double, project: Project, assets: URL?
     ) throws -> Report {
+        try joinedAnalysis(
+            arc: arc, scenes: scenes, counts: counts, fps: fps, project: project, assets: assets
+        ).report
+    }
+
+    /// Measurement and critique must refer to the same export, including its
+    /// tail and legacy frame padding. Keep nil distinct from a silent buffer.
+    package static func joinedAnalysis(
+        arc: SoundArc, scenes: [Scene], counts: [Int], fps: Double, project: Project, assets: URL?
+    ) throws -> (mix: Stereo?, report: Report) {
         let timeline = try ProjectSound.SampleTimeline(counts: counts, fps: fps)
         let exported = try ProjectSound.exportMix(
             scenes: scenes, counts: counts, fps: fps, project: project, assets: assets)
@@ -112,7 +122,7 @@ public enum SoundArcCritic {
         }
         let context = Context(
             duration: duration, mix: mix, tracks: tracks, missing: missing, diagnostics: diagnostics, scope: "joined")
-        return run(arc: arc, context: context)
+        return (exported, run(arc: arc, context: context))
     }
 
     struct Track {

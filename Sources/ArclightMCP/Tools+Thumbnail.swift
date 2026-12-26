@@ -269,7 +269,7 @@ extension MCPServer {
             if let path = a["save"]?.string { try ImageFile.writePNG(sheet, to: outputURL(path, in: s)) }
             guard let jpg = ContactSheet.jpeg(sheet) else { throw ToolError("encode failed") }
             return [
-                ["type": "image", "data": .string(jpg.base64EncodedString()), "mimeType": "image/jpeg"],
+                MediaBlock.jpeg(jpg),
                 ["type": "text", "text": .string("\(p.id) rev \(p.rev): \(labels.joined(separator: ", "))")],
             ]
         }
