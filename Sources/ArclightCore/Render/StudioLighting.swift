@@ -50,6 +50,18 @@ struct Projector {
     }
 }
 
+/// The change in world-space ray direction per output pixel at unit view depth.
+struct PixelRays {
+    let right: SIMD3<Float>
+    let down: SIMD3<Float>
+
+    init(_ camera: CameraState, scale: Float) {
+        let size = 1 / max(1e-6, camera.focalPx * scale)
+        right = camera.right * size
+        down = -camera.up * size
+    }
+}
+
 struct FinishU {
     var worldToLocal = matrix_identity_float4x4
     var material = SIMD4<Float>.zero

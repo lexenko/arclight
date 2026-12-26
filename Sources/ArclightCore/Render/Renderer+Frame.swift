@@ -196,6 +196,10 @@ extension Renderer {
             enc.setFragmentSamplerState(sampler, index: 0)
             enc.setFragmentBytes(&fu, length: MemoryLayout<FrameU>.stride, index: 1)
             rig.bind(enc)
+            if rig.maps != nil {
+                var pixel = PixelRays(cam, scale: Float(scale))
+                enc.setFragmentBytes(&pixel, length: MemoryLayout<PixelRays>.stride, index: 5)
+            }
             enc.setDepthStencilState(depthTest)
             frameInstances.removeAll(keepingCapacity: true)
             let instancers = world.filter { $0.node.type == "repeater" || $0.node.type == "light" }

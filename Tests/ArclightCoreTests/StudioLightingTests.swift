@@ -395,6 +395,32 @@ import simd
         #expect(error(b) < error(linear) / 10)
     }
 
+    @Test func pixelRaysFollowLensRollAndOutputScale() {
+        let camera = CameraState.make(["roll": 37, "fov": 61], width: 240, height: 160)
+        let rays = PixelRays(camera, scale: 2)
+        let step = 1 / (2 * camera.focalPx)
+        #expect(abs(simd_dot(rays.right, camera.right) - step) < 1e-7)
+        #expect(abs(simd_dot(rays.down, camera.up) + step) < 1e-7)
+        #expect(abs(simd_dot(rays.right, rays.down)) < 1e-7)
+        #expect(abs(simd_dot(rays.down, camera.forward)) < 1e-7)
+    }
+
+    @Test(.requiresMetal) func subpixelGrainIsFilteredUntilTheCameraCanResolveIt() throws {
+        let renderer = try Renderer()
+        func frame(_ grain: Double, scale: Double) throws -> Data {
+            let plate = wall(finish: ["metallic": 0.5, "grain": .number(grain), "scale": 0.9])
+            return try renderer.image(
+                scene: scene([plate, lamp(["width": 65])]), project: project, assets: nil, time: 0, scale: scale
+            ).dataProvider!.data! as Data
+        }
+        let small = try frame(1, scale: 1)
+        #expect(try frame(0, scale: 1) == small)
+        let large = try frame(1, scale: 2)
+        #expect(try frame(0, scale: 2) != large)
+        #expect(try frame(1, scale: 1) == small)
+        #expect(try frame(1, scale: 2) == large)
+    }
+
     @Test(.requiresMetal) func polishedMetalReflectsTheOrientedPanelAndKeepsItsTexture() throws {
         let renderer = try Renderer()
         func frame(_ rotation: Double, grain: Double = 0, time: Double = 0) throws -> CGImage {

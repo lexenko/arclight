@@ -1,5 +1,7 @@
 extension ShaderSource {
     static let surfaceFinish = """
+        struct PixelRays { float3 right, down; };
+
         struct FinishU {
             float4x4 worldToLocal;
             float4 material;  // metallic, coat, brush, enabled
@@ -48,9 +50,18 @@ extension ShaderSource {
             return max(0.0, mass.x * mass.y) * 3.14159265 * dot(q,q) / max(projectedArea, 1e-8);
         }
 
+        // Intersect one-pixel ray steps with the local tangent plane. Fragment quad
+        // derivatives can vary along fine silhouettes where a triangle covers only
+        // part of a pixel group. No neighbouring fragments are needed here.
+        static float3 pixelStep(float3 rayStep, float3 N, float3 V, float3x3 local, float scale) {
+            float nv = dot(N,V);
+            float depth = dot(N,rayStep) / copysign(max(abs(nv), 1e-4), nv);
+            return (local * (rayStep - V * depth)) * scale;
+        }
+
         static float3 studioSurface(float4 base, MOut in, float3 N, float3 V, float4 key, float roughness,
                                     constant FinishU& u, constant LightsU& lights, constant ProjectorU* projectors,
-                                    depth2d_array<float> maps, texture3d<float> noise) {
+                                    depth2d_array<float> maps, texture3d<float> noise, constant PixelRays& pixel) {
             float visibility[8];
             for (uint i = 0; i < uint(lights.eyeCount.w); ++i) {
                 WorldLight l = lights.lights[i];
@@ -67,19 +78,33 @@ extension ShaderSource {
             float3x3 local = float3x3(u.worldToLocal[0].xyz, u.worldToLocal[1].xyz, u.worldToLocal[2].xyz);
             float3 q = (u.worldToLocal * float4(in.wpos,1)).xyz * u.grain.y;
             float3 axis = transpose(local)[brush < 0 ? 1 : 0];
+            float3 footprint = 0;
+            if (u.grain.x > 0 || u.grain.z > 0.5) {
+                float scale = in.vz * u.grain.y;
+                float3 dx = pixelStep(pixel.right, N, V, local, scale);
+                float3 dy = pixelStep(pixel.down, N, V, local, scale);
+                footprint = abs(dx) + abs(dy);
+                if (u.grain.z > 0.5) {
+                    float2 radial = q.xy / max(length(q.xy), 1e-5);
+                    footprint = float3(0, abs(dot(radial,dx.xy)) + abs(dot(radial,dy.xy)), footprint.z);
+                }
+            }
             if (u.grain.z > 0.5) {
                 // A lathe cuts across the radius. Use distance to the spindle for a
                 // seamless pattern. Relax the brush near the singularity at its axis.
                 float radius = length(q.xy);
                 axis = transpose(local) * float3(-q.y, q.x, 0);
-                brush = abs(brush) * smoothstep(0.0, max(2.5*fwidth(radius), 3.0), radius);
+                brush = abs(brush) * smoothstep(0.0, max(2.5*footprint.y, 3.0), radius);
                 q = float3(0, radius, q.z);
             }
             float3 T = tangentTo(axis, N);
             float3 B = cross(N,T);
             if (u.grain.x > 0) {
-                q[brush < 0 ? 1 : 0] *= exp2(-6.0*abs(brush));
-                float amount = u.grain.x * (1.0 - smoothstep(0.55, 1.8, length(fwidth(q))));
+                uint along = brush < 0 ? 1 : 0;
+                float stretch = exp2(-6.0*abs(brush));
+                q[along] *= stretch;
+                footprint[along] *= stretch;
+                float amount = u.grain.x * (1.0 - smoothstep(0.55, 1.8, length(footprint)));
                 float4 g = latticeAt(noise, q) + 0.53*latticeAt(noise, q*0.463 + 7.83);
                 float2 bump = float2(g.x*(1.0-abs(brush)),g.y) * (0.28 * amount);
                 N = normalize(N + T*bump.x + B*bump.y);
@@ -149,12 +174,13 @@ extension ShaderSource {
         fragment FOut studio_box_fs(MOut in [[stage_in]], constant BoxU& u [[buffer(0)]],
                                      constant FrameU& f [[buffer(1)]], constant LightsU& lights [[buffer(2)]],
                                      constant ProjectorU* projectors [[buffer(3)]], constant FinishU& surface [[buffer(4)]],
+                                     constant PixelRays& pixel [[buffer(5)]],
                                      texture2d<float> tex [[texture(0)]], depth2d_array<float> maps [[texture(1)]],
                                      texture3d<float> noise [[texture(2)]], sampler s [[sampler(0)]]) {
             float4 t = boxSample(in.uv, u, tex, s);
             float4 base = float4(t.rgb * t.a, t.a) * u.color;
             float3 V = normalize(lights.eyeCount.xyz - in.wpos);
-            float3 c = studioSurface(base, in, in.n, V, u.light, u.params.z, surface, lights, projectors, maps, noise);
+            float3 c = studioSurface(base, in, in.n, V, u.light, u.params.z, surface, lights, projectors, maps, noise, pixel);
             FOut out = finish(float4(c + base.rgb*u.params.w, base.a), in.vz, in.pos.xy, f);
             return receiver(out, surface.grain.w, in.vz, pushedDepth(in.vz,f).depth, f);
         }
@@ -162,6 +188,7 @@ extension ShaderSource {
         fragment FOut studio_mesh_fs(MOut in [[stage_in]], constant MeshU& u [[buffer(0)]],
                                       constant FrameU& f [[buffer(1)]], constant LightsU& lights [[buffer(2)]],
                                       constant ProjectorU* projectors [[buffer(3)]], constant FinishU& surface [[buffer(4)]],
+                                      constant PixelRays& pixel [[buffer(5)]],
                                       texture2d<float> tex [[texture(0)]], depth2d_array<float> maps [[texture(1)]],
                                       texture3d<float> noise [[texture(2)]], sampler s [[sampler(0)]]) {
             float4 t = tex.sample(s, in.uv);
@@ -170,7 +197,7 @@ extension ShaderSource {
             float3 N = length(in.n) > 1e-6 ? normalize(in.n) : V;
             if (dot(N,V) < 0) N = -N;
             float4 key = float4(normalize(u.light.xyz),u.params.x);
-            float3 c = studioSurface(base, in, N, V, key, u.params.z, surface, lights, projectors, maps, noise);
+            float3 c = studioSurface(base, in, N, V, key, u.params.z, surface, lights, projectors, maps, noise, pixel);
             float rim = u.params.y + (u.eye.w > 1.5 ? 0.35 : 0.0);
             if (rim > 0) c += pow(1.0 - saturate(dot(N,V)),3.0)*rim*base.a*0.6;
             FOut out = finish(float4(c + base.rgb*u.extra.x, base.a), in.vz, in.pos.xy, f);
