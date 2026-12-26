@@ -43,11 +43,6 @@ public final class Evaluator {
     public var theme: [String: JSONValue]
     public var fps: Double = 30
 
-    struct CamCtx {
-        let base: simd_float4x4
-        let props: [String: JSONValue]
-    }
-
     // A 2D camera on a group: zoom about `center`, pan by x/y, with parallax. A child on plane `parallax`
     // follows the camera by distance/(distance+parallax): farther planes lag, nearer planes lead.
     static func cameraMatrix(_ c: [String: JSONValue], parallax: Double) -> simd_float4x4 {
@@ -153,90 +148,6 @@ public final class Evaluator {
     public func background(_ scene: Scene, T: Double) -> RGBA {
         RGBA.parse(scene.background.map { value($0, t: T, T: T, duration: scene.duration) } ?? resolve("$bg"))
             ?? RGBA(0, 0, 0)
-    }
-
-    public func evaluate(_ scene: Scene, T: Double) -> [EvalNode] {
-        // Frame sequences tend to have one active layer among hundreds of stills.
-        // Filter before building lookup tables or allocating per-layer evaluation state.
-        let active = scene.nodes.filter { node in
-            let end = node.end ?? scene.duration
-            return T >= (node.start ?? 0) && (T < end || end >= scene.duration)
-        }
-        let byId = active.byID
-        var memo: [String: EvalNode?] = [:]
-        var plainWorlds: [String: simd_float4x4] = [:]
-        var camCtxs: [String: CamCtx?] = [:]
-
-        func eval(_ n: Node, depth: Int) -> EvalNode? {
-            if let m = memo[n.id] { return m }
-            guard depth < 64 else { return nil }
-            // A parent cycle can exhaust a worker's stack before the depth limit.
-            // Mark the node absent while resolving it, then replace it on success.
-            memo[n.id] = .some(nil)
-            let start = n.start ?? 0
-            var parentPlain = matrix_identity_float4x4, parentOpacity = 1.0, parent3D = false
-            var inheritedT = T
-            var camCtx: CamCtx?
-            if let pid = n.parent {
-                // A trimmed parent hides its subtree. Its children must not jump to canvas coordinates.
-                guard let p = byId[pid], let pe = eval(p, depth: depth + 1) else { return nil }
-                parentPlain = plainWorlds[p.id] ?? pe.world
-                parentOpacity = pe.opacity; parent3D = pe.is3D
-                inheritedT = pe.t + Double(p.start ?? 0)
-                if p.type == "group", let c = pe.props["camera"]?.object, !c.isEmpty {
-                    camCtx = CamCtx(base: parentPlain, props: c)
-                } else {
-                    camCtx = camCtxs[p.id] ?? nil
-                }
-            }
-            var tAnim = inheritedT
-            if case .value(let sv)? = n.props["step"], let s = sv.double, s > 1 {
-                tAnim = (tAnim * fps / s).rounded(.down) * s / fps
-            }
-            let t = tAnim - start
-            var props: [String: JSONValue] = [:]
-            for (k, p) in n.props {
-                props[k] = value(p, t: t, T: T, duration: scene.duration)
-                if case .value = p, let v = props[k] {
-                    props[k] = nestedKeyframes(v, type: n.type, prop: k, t: t, T: T, duration: scene.duration)
-                }
-            }
-            if let variant {
-                if n.type == "text", let source = props["text"]?.string, let translated = variant.text[source] {
-                    props["text"] = .string(translated)
-                }
-                if n.type == "image", let source = props["src"]?.string, let localized = variant.images[source] {
-                    props["src"] = .string(localized)
-                }
-            }
-            if props["visible"]?.bool == false { return nil }
-            let plain = parentPlain * Evaluator.localMatrix(props)
-            plainWorlds[n.id] = plain
-            camCtxs[n.id] = camCtx
-            var world = plain
-            if let camCtx {
-                let mc = Evaluator.cameraMatrix(camCtx.props, parallax: props["parallax"]?.double ?? 0)
-                world = camCtx.base * mc * camCtx.base.inverse * plain
-            }
-            var e = EvalNode(
-                node: n, world: world, opacity: parentOpacity * (props["opacity"]?.double ?? 1), t: t, props: props)
-            e.is3D = props["3d"]?.bool ?? (parent3D || Schema.always3D.contains(n.type))
-            memo[n.id] = e
-            return e
-        }
-        let markers = Dictionary((scene.markers ?? []).map { ($0.name, $0.t) }, uniquingKeysWith: { a, _ in a })
-        expr.markerProvider = { markers[$0] }
-        var stats: [String: (lit: Int, total: Int)] = [:]
-        expr.litProvider = { [unowned self] id in
-            if let s = stats[id] { return s }
-            guard let node = byId[id], node.type == "repeater", let e = eval(node, depth: 1) else { return (0, 0) }
-            let items = e.props["items"]?.array?.compactMap(\.object) ?? [[:]]
-            let inst = InstanceLayout.build(e, items: items, evaluator: self, T: T, duration: scene.duration)
-            let s = (inst.filter { $0.lit >= 0.5 }.count, inst.count)
-            stats[id] = s
-            return s
-        }
-        return active.compactMap { eval($0, depth: 0) }
     }
 
     static func localMatrix(_ p: [String: JSONValue]) -> simd_float4x4 {
