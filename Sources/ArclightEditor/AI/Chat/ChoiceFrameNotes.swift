@@ -7,8 +7,8 @@ import Foundation
     private var drafts: [String: [Int: String]] = [:]
 
     func text(for choice: ChatChoice, option: String, beat: Int) -> String {
-        if let answer = choice.answer {
-            return answer.frameNotes?.first { $0.optionID == option && $0.beat == beat }?.text ?? ""
+        if choice.answer != nil {
+            return notes(for: choice).first { $0.optionID == option && $0.beat == beat }?.text ?? ""
         }
         return choiceID == choice.id ? drafts[option]?[beat] ?? "" : ""
     }
@@ -23,7 +23,9 @@ import Foundation
     }
 
     func notes(for choice: ChatChoice) -> [ChatChoice.FrameNote] {
-        if let answer = choice.answer { return answer.frameNotes ?? [] }
+        if let answer = choice.answer {
+            return (answer.frameNotes ?? []).filter { choice.storyboardFrame(for: $0) != nil }
+        }
         guard choiceID == choice.id else { return [] }
         var result: [ChatChoice.FrameNote] = []
         for option in choice.options {

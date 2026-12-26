@@ -119,7 +119,7 @@ struct ChoiceViewer: View {
                 if let v = current?.visual {
                     ChoiceVisual(
                         doc: doc, frames: frames, visual: v, playing: true, width: v.loop ? 960 : 1600,
-                        times: beats.count > 1 && !playingWorld ? [beats[min(beat, beats.count - 1)]] : nil,
+                        times: beats.count > 1 && !playingWorld ? [beats[min(max(0, beat), beats.count - 1)]] : nil,
                         moodStripCycle: playingWorld
                     )
                     .shadow(color: .black.opacity(0.45), radius: 24, y: 10)
@@ -331,13 +331,7 @@ struct ChoiceViewer: View {
                     Text(notes.count == 1 ? "1 frame comment" : "\(notes.count) frame comments")
                         .font(UI.small).foregroundStyle(UI.label2)
                 }
-                Button(submission.title, action: confirm)
-                    .buttonStyle(PillButtonStyle(primary: !isWorld || !picked.isEmpty || !comment.isEmpty))
-                    .fixedSize()
-                    .disabled(!submission.enabled || (!chat.hasCredentials && !chat.running))
-                    .help(
-                        chat.hasCredentials || chat.running
-                            ? "Send this choice to the AI" : "Connect a provider to send your choice")
+                ChoiceSubmitButton(submission: submission, chat: chat, confirm: confirm)
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 12)

@@ -17,14 +17,14 @@ import Testing
         card.stage = .world
         card.options[0].note = "One signal echoes back."
         let action = ChoiceSubmission(card, picked: [], comment: "", hasNotes: false)
-        #expect(action.enabled && action.title == "Try new worlds")
+        #expect(action.enabled && !action.primary && action.title == "Try new worlds")
         let reply = card.resultText(.init(picked: [], comment: action.comment))
         #expect(reply.contains("One signal echoes back."))
         #expect(reply.contains("Close up"))
         #expect(reply.contains("different worlds"))
         #expect(!reply.contains("stage the decisive action"))
         let edit = ChoiceSubmission(card, picked: [], comment: "Keep the music", hasNotes: false)
-        #expect(edit.comment == "Keep the music")
+        #expect(edit.primary && edit.comment == "Keep the music")
         #expect(ChoiceSubmission(card, picked: ["A"], comment: "", hasNotes: false).title == "Go with A")
     }
 
@@ -119,5 +119,38 @@ import Testing
             frameNotes: [.init(optionID: "B", beat: 0, text: "Keep the outline")])
         #expect(board.resultText(typed).contains("More contrast"))
         #expect(board.resultText(typed).contains("scene board-b · frame 1 · t=0.5s — Keep the outline"))
+    }
+
+    @Test func reopeningFiltersStaleFrameNotesWithoutRewritingStoredAnswer() {
+        var choice = board
+        let notes: [ChatChoice.FrameNote] = [
+            .init(optionID: "A", beat: Int.max, text: "Past the end"),
+            .init(optionID: "B", beat: -1, text: "Before the start"),
+            .init(optionID: "missing", beat: 0, text: "Missing option"),
+            .init(optionID: "B", beat: 1, text: "Hold on this frame"),
+        ]
+        let answer = ChatChoice.Answer(frameNotes: notes)
+        choice.answer = answer
+        let reopened = ChoiceFrameNotes()
+        #expect(reopened.notes(for: choice) == [notes[3]])
+        #expect(reopened.text(for: choice, option: "A", beat: Int.max).isEmpty)
+        #expect(reopened.text(for: choice, option: "B", beat: 1) == notes[3].text)
+        #expect(choice.answer?.frameNotes == notes)
+        #expect(choice.resultText(answer) == choice.resultText(.init(frameNotes: [notes[3]])))
+    }
+
+    @Test func choiceSelectionPreservesSavedIntentAndOrder() {
+        var choice = board
+        #expect(ChoiceSelection.initial(for: choice, answer: nil).isEmpty)
+        #expect(ChoiceSelection.toggling("B", in: ["A"], for: choice) == ["B"])
+        #expect(ChoiceSelection.toggling("B", in: ["B"], for: choice).isEmpty)
+        choice.multiple = true
+        #expect(ChoiceSelection.toggling("A", in: ["B"], for: choice) == ["B", "A"])
+        #expect(ChoiceSelection.toggling("B", in: ["B", "A"], for: choice) == ["A"])
+        #expect(ChoiceSelection.initial(for: choice, answer: .init(picked: ["B", "A"])) == ["B", "A"])
+        choice.options.removeLast()
+        #expect(ChoiceSelection.initial(for: choice, answer: nil) == ["A"])
+        #expect(ChoiceSelection.initial(for: choice, answer: .init(comment: "Edit")).isEmpty)
+        #expect(ChoiceSelection.toggling("A", in: ["A"], for: choice) == ["A"])
     }
 }
