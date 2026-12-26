@@ -138,19 +138,8 @@ struct ViewportView: View {
 
     private func drop(_ providers: [NSItemProvider], at location: CGPoint) -> Bool {
         let c = vp.canvasPoint(location)
-        let group = DispatchGroup()
-        var urls: [Int: URL] = [:]
-        let lock = NSLock()
-        for (i, p) in providers.enumerated() where p.canLoadObject(ofClass: URL.self) {
-            group.enter()
-            _ = p.loadObject(ofClass: URL.self) { u, _ in
-                if let u, u.isFileURL { lock.lock(); urls[i] = u; lock.unlock() }
-                group.leave()
-            }
-        }
-        group.notify(queue: .main) {
-            let list = urls.keys.sorted().compactMap { urls[$0] }
-            if !list.isEmpty { doc.dropFiles(list, at: c) }
+        DropReader.load(providers, includeImages: false) { files, _ in
+            if !files.isEmpty { doc.dropFiles(files, at: c) }
         }
         return true
     }

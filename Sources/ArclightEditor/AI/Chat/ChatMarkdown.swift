@@ -7,50 +7,48 @@ struct ChatMarkdown: View {
     var live = false
     var brief = false
 
-    private static let parsed: NSCache<NSString, Boxed<[Block]>> = {
-        let c = NSCache<NSString, Boxed<[Block]>>()
-        c.countLimit = 600
-        return c
-    }()
+    private static let parsed = ChatContentCache<String, [Block]>(limit: 600)
 
     static func cachedBlocks(_ text: String, live: Bool) -> [Block] {
         if live, let cut = settledEnd(text) {
             return cachedBlocks(String(text[..<cut.lowerBound]), live: false) + blocks(String(text[cut.upperBound...]))
         }
         if live { return blocks(text) }
-        if let hit = parsed.object(forKey: text as NSString) { return hit.value }
-        let b = blocks(text)
-        parsed.setObject(Boxed(b), forKey: text as NSString)
-        return b
+        return parsed.value(for: text) { blocks(text) }
     }
 
-    private static func settledEnd(_ s: String) -> Range<String.Index>? {
-        var end = s.endIndex
-        while let gap = s.range(of: "\n\n", options: .backwards, range: s.startIndex..<end) {
-            let fences = s[..<gap.lowerBound].split(separator: "\n", omittingEmptySubsequences: false)
-                .filter { $0.drop { $0 == " " || $0 == "\t" }.hasPrefix("```") }.count
-            if fences % 2 == 0 { return gap }
-            end = gap.lowerBound
+    /// Only split at a blank line outside a code fence. A long unfinished
+    /// code block used to rescan its entire prefix for every blank line.
+    private static func settledEnd(_ text: String) -> Range<String.Index>? {
+        guard let lastGap = text.range(of: "\n\n", options: .backwards) else { return nil }
+        if !text.contains(fence) { return lastGap }
+        var boundary: Range<String.Index>?
+        var inside = false
+        var start = text.startIndex
+        while let end = text[start...].firstIndex(of: "\n") {
+            if isFence(text[start..<end]) { inside.toggle() }
+            let next = text.index(after: end)
+            if !inside, next < text.endIndex, text[next] == "\n" {
+                boundary = end..<text.index(after: next)
+            }
+            if end >= lastGap.lowerBound { break }
+            start = next
         }
-        return nil
+        return boundary
     }
 
-    enum Block: Equatable {
+    private static let fence = "```"
+
+    private static func isFence(_ line: Substring) -> Bool {
+        line.unicodeScalars.drop(while: CharacterSet.whitespaces.contains).starts(with: fence.unicodeScalars)
+    }
+
+    enum Block: Hashable {
         case paragraph(String)
         case heading(String, Int)
         case bullet(String, Int)
         case numbered(String, String)
         case code(String)
-
-        fileprivate var cacheKey: String {
-            switch self {
-            case .paragraph(let s): return "p:\(s)"
-            case .heading(let s, let l): return "h\(l):\(s)"
-            case .bullet(let s, let i): return "b\(i):\(s)"
-            case .numbered(let s, let n): return "n\(n):\(s)"
-            case .code(let s): return "c:\(s)"
-            }
-        }
     }
 
     enum Segment: Equatable {
@@ -76,11 +74,12 @@ struct ChatMarkdown: View {
         return out
     }
 
-    private static let proseCache: NSCache<NSString, Boxed<NSAttributedString>> = {
-        let c = NSCache<NSString, Boxed<NSAttributedString>>()
-        c.countLimit = 800
-        return c
-    }()
+    private struct ProseKey: Hashable {
+        let theme: AppTheme
+        let brief: Bool
+        let blocks: [Block]
+    }
+    private static let proseCache = ChatContentCache<ProseKey, NSAttributedString>(limit: 800)
 
     static func blocks(_ s: String) -> [Block] {
         var out: [Block] = []
@@ -92,7 +91,7 @@ struct ChatMarkdown: View {
         }
         for raw in s.components(separatedBy: "\n") {
             let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("```") {
+            if isFence(raw[...]) {
                 if let c = code { out.append(.code(c.joined(separator: "\n"))); code = nil } else { flush(); code = [] }
                 continue
             }
@@ -145,16 +144,9 @@ struct ChatMarkdown: View {
     }
 
     static func proseAttributedString(_ blocks: [Block], live: Bool, brief: Bool = false) -> NSAttributedString {
-        if !live {
-            let key =
-                ([AppTheme.current.rawValue, brief ? "brief" : "chat"] + blocks.map(\.cacheKey)).joined(
-                    separator: "\u{1E}") as NSString
-            if let hit = proseCache.object(forKey: key) { return hit.value }
-            let built = buildProse(blocks, liveLast: false, brief: brief)
-            proseCache.setObject(Boxed(built), forKey: key)
-            return built
-        }
-        return buildProse(blocks, liveLast: true, brief: brief)
+        if live { return buildProse(blocks, liveLast: true, brief: brief) }
+        let key = ProseKey(theme: AppTheme.current, brief: brief, blocks: blocks)
+        return proseCache.value(for: key) { buildProse(blocks, liveLast: false, brief: brief) }
     }
 
     private static func buildProse(_ blocks: [Block], liveLast: Bool, brief: Bool) -> NSAttributedString {

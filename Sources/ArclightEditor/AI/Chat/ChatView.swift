@@ -110,7 +110,7 @@ struct ChatView: View {
         .onChange(of: chat.pendingItemID) { _, _ in chat.replyingToChoice = false }
         .onDrop(of: [.fileURL, .image], isTargeted: $dropping) { providers in
             guard canCompose else { return false }
-            Self.load(providers) { urls, images in
+            DropReader.load(providers, includeImages: true) { urls, images in
                 chat.attach(files: urls)
                 for d in images { chat.attach(image: d) }
             }
@@ -196,32 +196,6 @@ struct ChatView: View {
     }()
 
     static func date(_ d: Date) -> String { dateFormatter.string(from: d) }
-
-    static func load(_ providers: [NSItemProvider], done: @escaping ([URL], [Data]) -> Void) {
-        let group = DispatchGroup()
-        let lock = NSLock()
-        var urls: [URL] = []
-        var images: [Data] = []
-        for p in providers {
-            group.enter()
-            if p.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
-                _ = p.loadObject(ofClass: URL.self) { u, _ in
-                    if let u { lock.withLock { urls.append(u) } }
-                    group.leave()
-                }
-            } else {
-                p.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { d, _ in
-                    if let d, let rep = NSBitmapImageRep(data: d),
-                        let png = rep.representation(using: .png, properties: [:])
-                    {
-                        lock.withLock { images.append(png) }
-                    }
-                    group.leave()
-                }
-            }
-        }
-        group.notify(queue: .main) { done(urls, images) }
-    }
 }
 
 private struct ChatBannerLayout<Status: View, Actions: View>: View {
@@ -513,26 +487,5 @@ private struct ChatWorking: View {
 enum ChatSettingsLink {
     static func open(_ detail: AISettingsDetail? = nil) {
         (NSApp.delegate as? AppDelegate)?.showSettings(tab: "AI", detail: detail)
-    }
-}
-
-final class Boxed<T> {
-    let value: T
-    init(_ v: T) { value = v }
-}
-
-enum ChatImageCache {
-    private static let cache: NSCache<NSString, NSImage> = {
-        let c = NSCache<NSString, NSImage>()
-        c.countLimit = 60
-        return c
-    }()
-
-    static func image(_ item: ChatItem) -> NSImage? {
-        guard let d = item.image else { return nil }
-        if let hit = cache.object(forKey: item.id as NSString) { return hit }
-        guard let img = NSImage(data: d) else { return nil }
-        cache.setObject(img, forKey: item.id as NSString)
-        return img
     }
 }

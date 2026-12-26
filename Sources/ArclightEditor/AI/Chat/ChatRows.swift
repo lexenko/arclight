@@ -250,12 +250,10 @@ struct ChatRow: View, Equatable {
     static func copy(_ s: String) { NSPasteboard.general.copyText(s) }
 
     static func markdown(_ s: String, remember: Bool = true) -> AttributedString {
-        if let hit = markdownCache.object(forKey: s as NSString) { return hit.value }
-        let a =
+        markdownCache.value(for: s, remember: remember) {
             (try? AttributedString(
                 markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
-        if remember { markdownCache.setObject(Boxed(a), forKey: s as NSString) }
-        return a
+        }
     }
 
     static func liveMarkdown(_ s: String) -> AttributedString {
@@ -263,9 +261,5 @@ struct ChatRow: View, Equatable {
         return markdown(String(s[...nl])) + markdown(String(s[s.index(after: nl)...]), remember: false)
     }
 
-    private static let markdownCache: NSCache<NSString, Boxed<AttributedString>> = {
-        let c = NSCache<NSString, Boxed<AttributedString>>()
-        c.countLimit = 4000
-        return c
-    }()
+    private static let markdownCache = ChatContentCache<String, AttributedString>(limit: 4000)
 }
