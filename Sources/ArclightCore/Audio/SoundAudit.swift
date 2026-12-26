@@ -1,30 +1,19 @@
 import Foundation
 
 public enum SoundAudit {
-    private static let lock = NSLock()
-    private static var phraseCache: [String: [ClosedRange<Double>]] = [:]
+    private static let phraseCache = AudioAnalysisCache<[ClosedRange<Double>]>()
 
     public static func speechPhrases(_ scene: Scene, assets: URL?) -> [ClosedRange<Double>] {
         guard let a = scene.audio, a.role == nil || a.role == "voice", a.mute != true, !a.src.isEmpty,
             !scene.isStemMuted(for: a, isReference: true)
         else { return [] }
         let u = SceneAudio.url(a, assets: assets)
-        let key = "\(u.path)|\(FileStamp.of(u.path))"
-        lock.lock()
-        var phrases = phraseCache[key]
-        lock.unlock()
-        if phrases == nil {
-            guard let r = try? AudioAnalysis.analyze(u) else { return [] }
-            phrases = r.phrases
-            lock.lock()
-            if phraseCache.count >= 128 { phraseCache.removeAll(keepingCapacity: true) }
-            phraseCache[key] = r.phrases
-            lock.unlock()
-        }
-        guard let dur = SceneAudio.info(u)?.duration else { return [] }
+        guard let phrases = phraseCache.value(for: u, compute: { try? AudioAnalysis.analyze(u).phrases }),
+            let dur = SceneAudio.info(u)?.duration
+        else { return [] }
         let clip = AudioClip(a, fileDuration: dur, sceneDuration: scene.duration)
         let shift = clip.offset - clip.trim
-        return (phrases ?? []).compactMap { p in
+        return phrases.compactMap { p in
             let lo = max(clip.audibleStart, p.lowerBound + shift)
             let hi = min(clip.audibleEnd, p.upperBound + shift)
             return hi > lo ? lo...hi : nil

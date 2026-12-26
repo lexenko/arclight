@@ -1,8 +1,9 @@
 import Foundation
+import os
 
 /// An edited asset may have been replaced by another file with the same
 /// modification time. Include the file identity and keep nanosecond precision.
-struct AudioFileRevision {
+struct AudioFileRevision: Hashable {
     let key: String
 
     init?(_ url: URL) {
@@ -12,5 +13,30 @@ struct AudioFileRevision {
         key =
             "\(url.standardizedFileURL.path)|\(info.st_dev):\(info.st_ino):\(info.st_size)"
             + "|\(modified.tv_sec):\(modified.tv_nsec)"
+    }
+}
+
+/// Each analysis has its own bounded cache. Never hold the lock while decoding
+/// audio, and never cache a failed read or a value for a file that changed.
+final class AudioAnalysisCache<Value: Sendable>: Sendable {
+    private struct Key: Hashable {
+        let file: AudioFileRevision
+        let buckets: Int
+    }
+
+    private let entries = OSAllocatedUnfairLock(initialState: [Key: Value]())
+
+    func value(for url: URL, buckets: Int = 0, compute: () -> Value?) -> Value? {
+        guard let revision = AudioFileRevision(url) else { return nil }
+        let key = Key(file: revision, buckets: buckets)
+        if let hit = entries.withLock({ $0[key] }) { return hit }
+        guard let value = compute() else { return nil }
+        if AudioFileRevision(url) == revision {
+            entries.withLock {
+                if $0.count >= 128 { $0.removeAll(keepingCapacity: true) }
+                $0[key] = value
+            }
+        }
+        return value
     }
 }

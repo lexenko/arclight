@@ -4,8 +4,7 @@ import Foundation
 public enum SceneAudio {
     public static func url(_ a: AudioRef, assets: URL?) -> URL {
         let src = AssetPath.url(a.src, assets: assets)
-        guard let fx = ClipFX(a), FileManager.default.fileExists(atPath: src.path) else { return src }
-        return fx.processed(src) ?? src
+        return ClipFX(a)?.processed(src) ?? src
     }
 
     public struct Info: Equatable, Sendable {
@@ -30,21 +29,20 @@ public enum SceneAudio {
         return SoundAudit.speechPhrases(scene, assets: assets)
     }
 
-    private static var peakCache: [String: [Float]] = [:]
-    private static let lock = NSLock()
+    private static let peakCache = AudioAnalysisCache<[Float]>()
 
     public static func peaks(_ url: URL, buckets: Int) -> [Float] {
-        let stamp = FileStamp.of(url.path)
-        let key = "\(url.path)|\(stamp)|\(buckets)"
-        lock.lock()
-        if let p = peakCache[key] { lock.unlock(); return p }
-        lock.unlock()
-        guard buckets > 0, let f = try? AVAudioFile(forReading: url), f.length > 0 else { return [] }
+        guard buckets > 0 else { return [] }
+        return peakCache.value(for: url, buckets: buckets) { readPeaks(url, buckets: buckets) } ?? []
+    }
+
+    private static func readPeaks(_ url: URL, buckets: Int) -> [Float]? {
+        guard let f = try? AVAudioFile(forReading: url), f.length > 0 else { return nil }
         let fmt = f.processingFormat
         let total = f.length
         var peaks = [Float](repeating: 0, count: buckets)
         let chunk: AVAudioFrameCount = 65536
-        guard let buf = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: chunk) else { return [] }
+        guard let buf = AVAudioPCMBuffer(pcmFormat: fmt, frameCapacity: chunk) else { return nil }
         var pos: AVAudioFramePosition = 0
         while pos < total {
             buf.frameLength = 0
@@ -63,7 +61,6 @@ public enum SceneAudio {
             }
             pos += AVAudioFramePosition(n)
         }
-        lock.lock(); peakCache[key] = peaks; lock.unlock()
         return peaks
     }
 
