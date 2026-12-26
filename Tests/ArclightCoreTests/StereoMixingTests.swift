@@ -20,6 +20,21 @@ struct StereoMixingTests {
         #expect(source.resized(to: 4) == Stereo(l: [1, 2, 3, 0], r: [4, 5, 6, 0]))
     }
 
+    @Test func applyingGainKeepsSharedBuffersIndependentAndSupportsEmptyAudio() {
+        let mono: [Float] = [-0.4, 0.1, 0.3, -1, 0, 0.001, 0.234]
+        let source = Stereo(l: mono, r: mono)
+        for gain: Float in [-1, 0, 0.032, 1, 1.37] {
+            var mix = source
+            mix.applyGain(gain)
+            #expect(mix.l == mono.map { $0 * gain })
+            #expect(mix.r == mix.l)
+            #expect(source.l == mono && source.r == mono)
+        }
+        var empty = Stereo(count: 0)
+        empty.applyGain(0.5)
+        #expect(empty.count == 0)
+    }
+
     @Test func joinedOffsetsUseAbsoluteVideoFrameBoundaries() throws {
         let timeline = try ProjectSound.SampleTimeline(counts: [1, 1, 1, 1], fps: 30_000 / 1001)
         #expect(timeline.offsets == [0, 1602, 3203, 4805])

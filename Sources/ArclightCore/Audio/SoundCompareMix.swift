@@ -164,7 +164,8 @@ public enum SoundCompareMix {
 
     /// Return a scaled copy of `stereo` for verification/playback.
     public static func scaled(_ stereo: Stereo, by gain: Double) -> Stereo {
-        let g = Float(gain)
-        return Stereo(l: stereo.l.map { $0 * g }, r: stereo.r.map { $0 * g })
+        var result = stereo
+        result.applyGain(Float(gain))
+        return result
     }
 }

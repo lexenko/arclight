@@ -93,7 +93,7 @@ public struct SoundTexture: Codable, Equatable, Sendable {
             throw ModelError.invalid("Silent texture. Check source and pressure.")
         }
         let gain = min(SceneMix.ceiling, Float(pow(10, peak / 20))) / maximum
-        for i in 0..<out.count { out.l[i] *= gain; out.r[i] *= gain }
+        out.applyGain(gain)
         out.applyDynamics(dynamics)
         if out.peak > SceneMix.ceiling { return SceneMix.master(out) }
         return out

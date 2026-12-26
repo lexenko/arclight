@@ -1,6 +1,10 @@
 import Foundation
 
 public enum SoundSynth {
+    static func frequency(midi: Double) -> Double {
+        440 * pow(2, (midi - 69) / 12)
+    }
+
     public enum Preset: String, CaseIterable, Sendable {
         // The tool enumerates these in declaration order. Lead with continuous materials.
         case rotor, drag, wind, rain, night, thunder, clockwork, bowl, swell, tension, horizon, heartbeat,

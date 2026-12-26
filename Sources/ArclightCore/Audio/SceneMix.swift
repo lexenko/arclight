@@ -124,7 +124,7 @@ extension SceneMix {
             let now = Loudness.integrated(Loudness.kWeighted(mix))
             if now > -70 {
                 let g = Float(pow(10, min(12, target - now) / 20))
-                out.l = vDSPScale(out.l, g); out.r = vDSPScale(out.r, g)
+                out.applyGain(g)
             }
         }
         let n = out.count
@@ -164,8 +164,6 @@ extension SceneMix {
         }
         return out
     }
-
-    private static func vDSPScale(_ x: [Float], _ g: Float) -> [Float] { x.map { $0 * g } }
 
     public static func write(_ s: Stereo, to url: URL) throws {
         let fmt = AVAudioFormat(standardFormatWithSampleRate: Stereo.rate, channels: 2)!

@@ -70,7 +70,7 @@ extension SoundPhrase {
             self.voice = voice
             seed = note.seed
             midi = note.pitch
-            frequency = 440.0 * pow(2.0, (note.pitch - 69.0) / 12.0)
+            frequency = SoundSynth.frequency(midi: note.pitch)
             effort = min(1.0, max(0.0, note.effort))
             let gate = min(note.gate ?? voice.defaultDuration, available)
             let hold = max(0.05, gate > 0 ? gate : voice.defaultDuration)

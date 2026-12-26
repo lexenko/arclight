@@ -28,6 +28,20 @@ extension Stereo {
         addChannel(source.r, to: &r)
     }
 
+    mutating func applyGain(_ gain: Float) {
+        guard gain != 1 else { return }
+        func scale(_ samples: inout [Float]) {
+            guard !samples.isEmpty else { return }
+            samples.withUnsafeMutableBufferPointer { buffer in
+                guard let start = buffer.baseAddress else { return }
+                var factor = gain
+                vDSP_vsmul(start, 1, &factor, start, 1, vDSP_Length(buffer.count))
+            }
+        }
+        scale(&l)
+        scale(&r)
+    }
+
     func slice(_ range: Range<Int>) -> Stereo {
         let region = range.clamped(to: 0..<count)
         if region.count == count { return self }
