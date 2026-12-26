@@ -29,14 +29,15 @@ extension MCPServer {
                 capability: .audioReview, operation: "Send this scene excerpt to the current chat model",
                 detail: "\(detail). Includes project audio. The WAV becomes part of this conversation.",
                 project: store.url.lastPathComponent,
-                listeningScope: chat ? .init(connection: listeningConnection, scene: scene.id) : nil))
+                listeningScope: chat
+                    ? .init(connection: listeningConnection, scene: scene.id, author: audioAuthor) : nil))
     }
 
     func audioListenTool() -> Tool {
         Tool(
             name: "audio_listen",
             description:
-                "Hear up to 15s as mono WAV in this chat. Give phrase (try a bundled voice with notes or texture without editing), take (bundled recording id), takes (2–6 bundled Foley ids in one compact reel with short excerpts and 0.15s gaps, alone only) or scene (mastered mix). Default mix includes printed parts. Use windows for several moments in one request. Foley solo EXCLUDES sound_phrase. Project audio requires explicit permission. Use mix_check for levels.",
+                "Hear up to 15s as mono WAV in this chat. Give phrase (try a bundled voice with notes or texture without editing), take (bundled recording id), takes (2–6 bundled Foley or motion ids in one compact reel with short excerpts and 0.15s gaps, alone only) or scene (mastered mix). Default mix includes printed parts. Use windows for several moments in one request. Foley solo EXCLUDES sound_phrase. Project audio requires explicit permission. Use mix_check for levels.",
             schema: schema([
                 "omit": Self.omitSounds,
                 "compare": prop(
@@ -51,7 +52,7 @@ extension MCPServer {
                 "take": prop("string", "Local sound_search id, without scene"),
                 "takes": prop(
                     "array",
-                    "2–6 distinct bundled Foley ids for one compact audition reel. Short representative excerpts separated by 0.15s gaps, each labelled with WAV and source times, 15s total. Alone only; no scene, project audio, music or edits.",
+                    "2–6 distinct bundled Foley or motion- ids for one compact audition reel. Short representative excerpts separated by 0.15s gaps, each labelled with WAV and source times, 15s total. Alone only; no scene, project audio, music or edits.",
                     extra: [
                         "items": ["type": "string"], "minItems": 2, "maxItems": 6, "uniqueItems": true,
                     ]),
@@ -269,7 +270,11 @@ private struct ListeningCuts {
                 start: t, duration: d, sourceDuration: scene.duration, sourceLabel: scene.id)
         }
         guard let value else { windows = [try window(start, duration)]; return }
-        guard let pairs = value.array, (2...4).contains(pairs.count) else { throw ToolError("Use 2–4 windows.") }
+        guard let pairs = value.array, (2...4).contains(pairs.count) else {
+            throw ToolError(
+                "Use 2–4 windows per request, at most 15s including 0.15s gaps. Split additional windows into a second request."
+            )
+        }
         windows = try pairs.map { row in
             guard let pair = row.array, pair.count == 2, case .number(let t) = pair[0], case .number(let d) = pair[1]
             else {
@@ -346,12 +351,14 @@ private struct FoleyTakesAudition {
             throw ToolError("takes needs 2–6 distinct bundled Foley ids.")
         }
         var seen = Set<String>()
-        var takes: [(id: String, recording: Foley.Recording)] = []
+        var takes: [(id: String, asset: URL)] = []
         for item in list {
             guard case .string(let id) = item, !id.isEmpty, seen.insert(id).inserted else {
                 throw ToolError("takes needs 2–6 distinct bundled Foley ids.")
             }
-            guard let recording = Foley.recordings.first(where: { $0.id == id }) else {
+            guard
+                let recording = Foley.recordings.first(where: { $0.id == id })?.asset ?? MotionRecording.find(id)?.asset
+            else {
                 throw ToolError("Use 2–6 distinct bundled Foley ids from sound_search; '\(id)' is not one.")
             }
             takes.append((id, recording))
@@ -362,7 +369,7 @@ private struct FoleyTakesAudition {
         let limit = min(Int((Self.maximumTakeDuration * Stereo.rate).rounded()), fairShare)
         var parts: [(id: String, source: Stereo, count: Int)] = []
         for (id, recording) in takes {
-            let source = try Stereo.read(recording.asset)
+            let source = try Stereo.read(recording)
             guard source.count > 0 else { throw ToolError("Bundled Foley '\(id)' has no audio.") }
             parts.append((id, source, min(source.count, limit)))
         }

@@ -24,7 +24,13 @@ public struct ChatApproval: Codable, Equatable, Identifiable, Sendable {
     public struct ListeningScope: Codable, Equatable, Sendable {
         public let connection: UUID
         public let scene: String
-        public init(connection: UUID, scene: String) { self.connection = connection; self.scene = scene }
+        // Set by the editor-launched Codex process, never by a tool argument.
+        public let author: UUID?
+        public init(connection: UUID, scene: String, author: UUID? = nil) {
+            self.connection = connection
+            self.scene = scene
+            self.author = author
+        }
     }
     public var listeningScope: ListeningScope?
 

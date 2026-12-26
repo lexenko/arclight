@@ -136,6 +136,22 @@ enum ChatToolNames {
     }
 
     static func action(_ item: ChatItem, live: Bool) -> String {
+        if plain(item.tool ?? "") == "guide" {
+            let data = Data((item.input ?? "").utf8)
+            let topics =
+                (try? JSONDecoder().decode(JSONValue.self, from: data))?["topic"]?.string?.split(separator: ",") ?? []
+            let subject: String
+            switch topics.first {
+            case "world", "art_direction": subject = "creative direction"
+            case "product": subject = "product staging"
+            case "sound", "scoring", "sound-brief": subject = "sound and scoring"
+            case "scene", "ops", "common", "shape": subject = "scene editing"
+            case "effects", "space": subject = "lighting and effects"
+            case "quickstart": subject = "project setup"
+            default: subject = "available tools"
+            }
+            return (live ? "Checking " : "Checked ") + subject
+        }
         if live, item.tool == "visual_review", let step = item.input {
             return "Reviewing " + step
         }

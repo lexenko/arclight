@@ -13,7 +13,8 @@ import Testing
         defer { project.remove() }
         let server = MCPServer(projectPath: project.url.path, chat: true)
         let summary = server.projectSummary(project.store)
-        let cleanup = try #require(summary.split(separator: "\n").first { $0.contains("scene_delete drafts:true") })
+        #expect(!summary.contains("scene_delete"))
+        let cleanup = try #require(summary.split(separator: "\n").first { $0.contains("preview drafts") })
         #expect(cleanup.hasSuffix("look-a") && !cleanup.contains(recovery.id))
         #expect(summary.contains(recovery.id))
         let context = ProjectScript.orientation(project.store, scene: "main")

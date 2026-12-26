@@ -400,7 +400,7 @@ extension AudioListenTests {
             .array([.string("foley-cream"), .string("https://example.com/take.wav")]),
             .array([.string("foley-cream"), .string("../private.wav")]),
             .array([.string("foley-cream"), .string("music-relay")]),
-            .array([.string("foley-cream"), .string("motion-transfer")]),
+            .array([.string("foley-cream"), .string("motion-unknown")]),
             .array([.string("foley-cream"), .string("keys")]),
             .array([.string("foley-cream"), .string("foley-missing")]),
             .null,
@@ -408,6 +408,8 @@ extension AudioListenTests {
         for value in invalid {
             #expect(throws: ToolError.self) { try tool.run(["takes": value]) }
         }
+        let combined = try tool.run(["takes": ["foley-cream", "motion-transfer"]])
+        #expect(combined.contains { $0["type"] == "audio" })
         let valid: JSONValue = ["foley-cream", "foley-air"]
         for extra: [String: JSONValue] in [
             ["take": "foley-cream"], ["scene": "main"], ["phrase": ["voice": "harp", "notes": [[0, 60, -12]]]],

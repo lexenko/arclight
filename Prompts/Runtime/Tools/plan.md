@@ -1,1 +1,1 @@
-Update the chat progress checklist (required for multi-step jobs; send full step list each call, one in_progress).
+Update the chat progress checklist (required for multi-step jobs; send full step list each call, one in_progress). Title each step with a concrete creative outcome. When building a film with sound, pair the picture and its sound in the first playable study. Keep them together through revisions.

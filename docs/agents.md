@@ -56,7 +56,14 @@ New chats default to **Make it for me** unless you selected creative approvals i
 **…** menu. A conversation that already has messages keeps its existing workflow. The agent
 can still ask for essential missing information. In a new Codex chat you can optionally allow imports
 of images generated in that chat and send up to ten audio excerpts from one scene to Codex.
-These two permissions start off, expire after the first reply and are never saved. Other file access
+These two permissions start off, expire after the first reply and are never saved.
+
+For longer Codex sessions, choose **Allow audio review for this chat** before sending a request, or
+**Allow audio for this chat** on the permission card. This lets Codex receive repeated excerpts of
+up to 15 seconds each from any scene or draft in this project across replies. Audio becomes part
+of the conversation. **Revoke** stops new requests from using this permission. Stopping the run or
+closing the connection also clears it. Drafts stay out of exports and are kept for comparison.
+Deletion, other file access
 and paid generation keep their normal permission checks. Ask explicitly for an export if you want a movie file.
 Chat keeps both versions of a revised movie in the default exports folder. The clock on Export warns
 when the latest recognised scene or project movie predates edits. Custom file names are outside this check.

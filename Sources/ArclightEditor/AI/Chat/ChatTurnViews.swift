@@ -30,19 +30,57 @@ enum ChatBlock: Identifiable {
 struct ChatWorkGroup: View, Equatable {
     let steps: [ChatItem]
     let live: Bool
+    var plan: ChatPlan? = nil
     @State private var userOpen: Bool?
     @State private var hover = false
 
-    private var isOpen: Bool { userOpen ?? live }
+    private var isOpen: Bool {
+        userOpen ?? (live && steps.count <= 2 && !steps.contains { ChatToolNames.plain($0.tool ?? "") == "guide" })
+    }
+
+    /// Use the plan the agent actually sent, and only credit successful calls.
+    static func milestones(_ steps: [ChatItem]) -> [String] {
+        var result: [String] = []
+        for step in steps where step.kind == .tool && step.ok == true {
+            let name = ChatToolNames.plain(step.tool ?? "")
+            guard
+                [
+                    "scene_create", "scene_apply", "scene_refit", "render_frames", "layout_check",
+                    "audio_listen", "sound_phrase", "sound_score", "sound_fit", "sound_sketch", "mix_check",
+                    "review_cut", "export", "asset_import", "image_generate",
+                ].contains(name)
+            else { continue }
+            let label = ChatToolNames.action(step, live: false)
+            result.removeAll { $0 == label }
+            result.append(label)
+        }
+        return Array(result.suffix(3))
+    }
 
     static func == (a: Self, b: Self) -> Bool {
-        a.live == b.live && a.steps == b.steps
+        a.live == b.live && a.steps == b.steps && a.plan == b.plan
     }
 
     var body: some View {
         let failed = steps.filter { $0.kind == .tool && $0.ok == false }.count
-        let current = live ? steps.last : nil
+        let current = live ? steps.last(where: { $0.kind == .tool && $0.ok == nil }) : nil
+        let milestones = Self.milestones(steps)
         VStack(alignment: .leading, spacing: 6) {
+            if live, let plan, let index = plan.activeIndex {
+                VStack(alignment: .leading, spacing: 5) {
+                    Label(plan.steps[index].title, systemImage: "circle.dotted")
+                        .font(UI.font.weight(.semibold)).foregroundStyle(UI.text)
+                    if let note = plan.steps[index].note, !note.isEmpty {
+                        Text(note).font(UI.small).foregroundStyle(UI.label2)
+                    }
+                    if !milestones.isEmpty {
+                        Text(milestones.joined(separator: " · ")).font(UI.small).foregroundStyle(UI.label2)
+                    }
+                    if let next = plan.steps.dropFirst(index + 1).first(where: { $0.status == .pending }) {
+                        Text("Next · " + next.title).font(UI.small).foregroundStyle(UI.dim)
+                    }
+                }.fixedSize(horizontal: false, vertical: true)
+            }
             Button {
                 withMotion(Motion.snappy) { userOpen = !isOpen }
             } label: {
@@ -78,6 +116,11 @@ struct ChatWorkGroup: View, Equatable {
             }
             .buttonStyle(.plain).cursor(.pointingHand).onHover { hover = $0 }
             .help(isOpen ? "Hide the steps" : "Show each step")
+            if live && !isOpen, let latest = steps.last(where: { $0.ok == true && $0.image != nil }),
+                let image = ChatImageCache.image(latest)
+            {
+                ChatToolImage(image: image, title: ChatToolNames.action(latest, live: false), maxHeight: 130)
+            }
             if isOpen {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(steps) { step in
@@ -110,20 +153,28 @@ struct ChatWorkGroup: View, Equatable {
     private func title(_ current: ChatItem?, failed: Int) -> String {
         let tools = steps.filter { $0.kind == .tool }
         if let c = current {
-            if c.kind == .thinking { return "Thinking…" }
+            if ChatToolNames.plain(c.tool ?? "") == "guide" { return ChatToolNames.action(c, live: true) + "…" }
             return ChatToolNames.action(c, live: true) + "…" + (tools.count > 1 ? "  ·  step \(tools.count)" : "")
+        }
+        if live && tools.isEmpty { return "Thinking…" }
+        if live { return failed > 0 ? "Working · \(failed) failed" : "Working · \(tools.count) steps" }
+        let finished = Self.milestones(steps)
+        if !finished.isEmpty {
+            return finished.joined(separator: " · ") + (failed > 0 ? " · \(failed) failed" : "")
         }
         var s = Self.span(steps).map { "Worked for " + Self.duration($0) } ?? (tools.isEmpty ? "Thought" : "Worked")
         if !tools.isEmpty {
             var seen: [String] = []
-            for t in tools {
+            for t in tools where t.ok == true {
                 let d = ChatToolNames.action(t, live: false)
                 if !seen.contains(d) { seen.append(d) }
             }
-            s +=
-                " · \(tools.count) step\(tools.count == 1 ? "" : "s"): "
-                + seen.prefix(3).map { $0.prefix(1).lowercased() + $0.dropFirst() }.joined(separator: ", ")
-            if seen.count > 3 { s += "…" }
+            if !seen.isEmpty {
+                s +=
+                    " · \(tools.count) step\(tools.count == 1 ? "" : "s"): "
+                    + seen.prefix(3).map { $0.prefix(1).lowercased() + $0.dropFirst() }.joined(separator: ", ")
+                if seen.count > 3 { s += "…" }
+            }
         }
         if failed > 0 { s += " · \(failed) failed" }
         return s

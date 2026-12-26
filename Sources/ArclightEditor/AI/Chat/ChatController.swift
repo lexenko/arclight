@@ -56,6 +56,22 @@ import Foundation
     }
     var firstCutPermissions = FirstCutPermissions()
     @ObservationIgnored var allowedImages: ImageScope?
+    var audioChatGrant: UUID?
+    var preparedAudio: BackendConnection?
+
+    func revokeChatAudio() {
+        audioChatGrant = nil
+        preparedAudio = nil
+    }
+
+    func activatePreparedAudio(for connection: BackendConnection) {
+        defer { preparedAudio = nil }
+        guard !stopping, kind == .codex, preparedAudio == connection, connection == .current(.codex),
+            let codex = backend as? CodexChatBackend
+        else { return }
+        firstCutPermissions.audioReview = false
+        audioChatGrant = codex.audioAuthor
+    }
     @ObservationIgnored var allowedListening: (scope: ChatApproval.ListeningScope, remaining: Int)?
     @ObservationIgnored var approvalReply:
         (id: String, reply: EditorApproval.Reply, images: ImageScope?, listening: ChatApproval.ListeningScope?)?
@@ -119,7 +135,11 @@ import Foundation
     }
 
     func settingsChanged() {
-        if kind != ChatSettings.backend { firstCutPermissions = FirstCutPermissions() }
+        if preparedAudio != .current(ChatSettings.backend) { preparedAudio = nil }
+        if kind != ChatSettings.backend {
+            firstCutPermissions = FirstCutPermissions()
+            audioChatGrant = nil
+        }
         kind = ChatSettings.backend
         switch kind {
         case .openAI, .openRouter, .ollama, .lmStudio, .llamaCpp, .compatible:

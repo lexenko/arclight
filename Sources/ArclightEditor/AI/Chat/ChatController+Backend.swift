@@ -3,6 +3,7 @@ import Foundation
 
 extension ChatController {
     func resetBackend() {
+        audioChatGrant = nil
         backend?.close()
         backend = nil
         backendConfig = nil

@@ -23,4 +23,4 @@ Use stage "storyboard" with one still draft and one option. Choose beats at chan
 ## Motion
 Use stage "motion" for 2–3 short playable alternatives. Keep content fixed and vary timing or physics. Use visual {scene:"motion-a",loop:true} per option. See guide("timing").
 
-Build real scenes with the approved assets and recorded timing where available. Check cuts, labels and actual ending. Keep previews until verification. Use scene_delete {drafts:true} only when all previews belong to this job and cleanup is authorised.
+Build real scenes with the approved assets and recorded timing where available. Check cuts, labels and actual ending. Keep previews for later comparison. Never request deletion as a finishing step. Only delete on explicit user request.

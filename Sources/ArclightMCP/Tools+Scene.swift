@@ -215,7 +215,7 @@ extension MCPServer {
         Tool(
             name: "scene_delete",
             description:
-                "Delete one scene by ID (history kept). drafts:true deletes preview drafts and preserves recovery copies.",
+                "Only on explicit user request, never as routine cleanup. Delete one scene by ID (history kept). drafts:true deletes preview drafts and preserves recovery copies.",
             schema: schema([
                 "scene": prop("string"),
                 "drafts": prop("boolean"),

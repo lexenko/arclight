@@ -90,7 +90,7 @@ extension MCPServer {
         let drafts = s.previewDrafts
         if !drafts.isEmpty {
             lines.append(
-                "drafts (direction stages; scene_delete drafts:true when done): "
+                "preview drafts (direction stages, excluded from export, keep unless the user explicitly requests deletion): "
                     + drafts.map(\.id).joined(separator: ", "))
         }
         let recovery = s.recoveryDrafts

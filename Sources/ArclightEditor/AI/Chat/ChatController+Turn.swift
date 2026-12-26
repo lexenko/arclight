@@ -26,6 +26,16 @@ extension ChatController {
     static let allowListening = ChatApproval.Option(
         id: "allow_scene_listening", name: "Allow for this reply", kind: "allow_turn")
 
+    static let allowChatAudio = ChatApproval.Option(
+        id: "allow_chat_audio", name: "Allow audio for this chat", kind: "allow_session")
+
+    private func verifiedAuthor(_ scope: ChatApproval.ListeningScope) -> UUID? {
+        guard kind == .codex, let author = scope.author,
+            author == (backend as? CodexChatBackend)?.audioAuthor
+        else { return nil }
+        return author
+    }
+
     private var imageSession: String? {
         (backend as? CodexChatBackend)?.runningAuthorSession ?? transcript.cliSession
     }
@@ -47,6 +57,13 @@ extension ChatController {
             }
             card.options.append(Self.allowImages)
         } else if let listening = request.listeningScope {
+            if let author = verifiedAuthor(listening) {
+                if audioChatGrant == author {
+                    reply(true)
+                    return
+                }
+                card.options.append(Self.allowChatAudio)
+            }
             if kind == .codex, firstCutPermissions.audioReview {
                 firstCutPermissions.audioReview = false
                 allowedListening = (listening, Self.listeningLimit - 1)
@@ -73,6 +90,12 @@ extension ChatController {
                 scope.session == imageSession, kind == .codex
             {
                 allowedImages = scope
+                pending.reply(true)
+            } else if option == Self.allowChatAudio, let scope = pending.listening,
+                let author = verifiedAuthor(scope), !stopping
+            {
+                allowedListening = nil
+                audioChatGrant = author
                 pending.reply(true)
             } else if option == Self.allowListening, let scope = pending.listening, !stopping {
                 allowedListening = (scope, Self.listeningLimit - 1)
@@ -184,6 +207,7 @@ extension ChatController {
                 editor: editor, style: style, transcript: transcript, stages: stages))
         let context = [
             needsHandoff ? handoff : nil,
+            ChatPrompt.studio,
             transcript.plan.flatMap { $0.current == nil ? nil : $0 }.map {
                 "Plan: \($0.goal.prefix(240)) · Next: \($0.current?.title.prefix(200) ?? "done")"
             },
@@ -210,6 +234,7 @@ extension ChatController {
                 let emit: @Sendable (ChatEvent) -> Void = { [weak self] e in
                     if inbox.post(e) { DispatchQueue.main.asyncAfter(deadline: .now() + 1 / 30) { self?.drain() } }
                 }
+                await MainActor.run { self.activatePreparedAudio(for: connection) }
                 if let codex = b as? CodexChatBackend {
                     let window = transcript.turns.last {
                         $0.backend == .codex && $0.model == turnModel && $0.codexCompacted != nil
@@ -243,6 +268,7 @@ extension ChatController {
     func stop() {
         guard running else { return }
         stopping = true
+        revokeChatAudio()
         firstCutPermissions = FirstCutPermissions()
         allowedListening = nil
         liveTokensPerSecond = nil
@@ -311,7 +337,7 @@ extension ChatController {
             }
             transcript.endTurn(Self.outcome(error))
             recordSceneRevisions()
-            if error != nil { sentContext = nil }
+            if error != nil { sentContext = nil; revokeChatAudio() }
             if let b = backend, error == nil || transcript.cliSession != nil || !transcript.history.isEmpty {
                 transcript.history = b.history
                 transcript.cliSession = b.cliSession

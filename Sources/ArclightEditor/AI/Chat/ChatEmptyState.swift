@@ -68,9 +68,11 @@ struct ChatEmptyState: View {
                         Text("Optional permissions for the first reply").font(UI.small).foregroundStyle(UI.dim)
                         ThemedCheckbox(
                             "Import images generated in this chat", isOn: $chat.firstCutPermissions.generatedImages)
-                        ThemedCheckbox(
-                            "Send up to \(ChatController.listeningLimit) audio clips from one scene to Codex",
-                            isOn: $chat.firstCutPermissions.audioReview)
+                        if chat.preparedAudio == nil {
+                            ThemedCheckbox(
+                                "Send up to \(ChatController.listeningLimit) audio clips from one scene to Codex",
+                                isOn: $chat.firstCutPermissions.audioReview)
+                        }
                     }
                 }
             }

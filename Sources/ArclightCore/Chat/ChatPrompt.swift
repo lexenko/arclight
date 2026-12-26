@@ -5,6 +5,7 @@ public enum ChatPrompt {
     public static let identity = Prompt.text("Constitution/Identity")
     public static let principles = Prompt.text("Constitution/Principles")
     public static let constitution = [identity, principles].joined(separator: "\n\n")
+    public static let studio = Prompt.text("Runtime/Orchestration/studio")
     public static let workflowSummary = Prompt.text("Runtime/Capabilities/workflow")
 
     public static func system(instructions: String, projectPath: String) -> String {

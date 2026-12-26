@@ -12,6 +12,7 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
     let serverCommand: String
     /// Set before a serialized chat turn. Leave all other Codex clients and reviews alone.
     public var earlyCompactionWindow: Int?
+    public let audioAuthor = UUID()
     private var sessionTokens: ChatTokens
     private let catalog: CodexModelCatalog.Snapshot
     private var process: Process?
@@ -81,6 +82,7 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
             "-c", "mcp_servers.arclight.args=[\(mcpArgs)]",
             "-c", "mcp_servers.arclight.enabled=true",
             "-c", "mcp_servers.arclight.required=true",
+            "-c", "mcp_servers.arclight.env_vars=[\"ARCLIGHT_AUDIO_AUTHOR\"]",
         ]
         if let window = earlyCompactionWindow, (32000...100000000).contains(window) {
             a += ["-c", "model_auto_compact_token_limit=\(window * 4 / 5)"]
@@ -590,6 +592,7 @@ public final class CodexChatBackend: ChatBackend, @unchecked Sendable {
         let binDir = executable.deletingLastPathComponent().path
         env["PATH"] =
             binDir.isEmpty ? CLILocator.searchPath(env["PATH"]) : "\(binDir):\(CLILocator.searchPath(env["PATH"]))"
+        env["ARCLIGHT_AUDIO_AUTHOR"] = reviewing ? nil : audioAuthor.uuidString
         p.environment = env
         let input = Pipe(), output = Pipe(), errors = Pipe()
         p.standardInput = input

@@ -58,9 +58,23 @@ struct ApprovalCard: View {
                     Button(listening.name) { chat.resolve(approval, option: listening) }
                         .buttonStyle(PillButtonStyle(primary: false))
                 }
+                if approval.options.contains(ChatController.allowChatAudio) {
+                    Text(
+                        "Let Codex receive audio excerpts (up to 15s each) from any scene or draft in this project across replies. Revoke above the chat or stop the run. Ends when this connection closes."
+                    )
+                    .font(UI.small).foregroundStyle(UI.label2).fixedSize(horizontal: false, vertical: true)
+                    Button(ChatController.allowChatAudio.name) {
+                        chat.resolve(approval, option: ChatController.allowChatAudio)
+                    }
+                    .buttonStyle(PillButtonStyle(primary: false))
+                }
                 HStack(spacing: 6) {
                     Spacer()
-                    ForEach(approval.options.filter { $0 != images && $0 != listening }) { o in
+                    ForEach(
+                        approval.options.filter {
+                            $0 != images && $0 != listening && $0 != ChatController.allowChatAudio
+                        }
+                    ) { o in
                         if o.allows {
                             Button(o.name) { chat.resolve(approval, option: o) }
                                 .buttonStyle(PillButtonStyle(primary: true))
@@ -83,6 +97,8 @@ struct ApprovalCard: View {
             line = approval.answer == nil ? "Stopped before it ran." : "You denied it."
         } else if approval.answer == ChatController.allowImages.id {
             line = "You allowed generated image imports for this chat."
+        } else if approval.answer == ChatController.allowChatAudio.id {
+            line = "You allowed project audio excerpts for this chat."
         } else if approval.answer == ChatController.allowListening.id {
             line = "You allowed scene audio excerpts for this reply."
         } else {

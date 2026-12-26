@@ -106,6 +106,56 @@ struct FrameQueueTests {
 }
 
 @Suite(.serialized) struct ChatPendingReplyTests {
+    @Test @MainActor func codexChatAudioRequiresExplicitGrantAndMatchingAuthor() throws {
+        let box = try TempProject()
+        defer { box.remove() }
+        let chat = ChatSettings.withOverrideURL(box.url.appendingPathComponent("chat-settings.json")) {
+            ChatSettings.backend = .codex
+            return ChatController(project: box.url)
+        }
+        let codex = CodexChatBackend(
+            executable: URL(fileURLWithPath: "/usr/bin/false"),
+            projectPath: box.url.path, serverCommand: "unused", session: nil)
+        chat.backend = codex
+        chat.running = true
+        let result = LockedBox<Bool?>(nil)
+        func ask(_ scope: ChatApproval.ListeningScope?) -> ChatApproval? {
+            result.set(nil)
+            var card = ChatApproval(id: UUID().uuidString, tool: "Audio", detail: "", options: [])
+            card.listeningScope = scope
+            chat.presentEditorApproval(card) { result.set($0) }
+            return chat.transcript.pendingApproval
+        }
+        let scope = ChatApproval.ListeningScope(connection: UUID(), scene: "main", author: codex.audioAuthor)
+        let connection = BackendConnection.current(.codex)
+        chat.preparedAudio = connection
+        chat.activatePreparedAudio(for: connection)
+        #expect(chat.audioChatGrant == codex.audioAuthor)
+        chat.revokeChatAudio()
+        #expect(chat.audioChatGrant == nil && chat.preparedAudio == nil)
+        let first = try #require(ask(scope))
+        #expect(first.listeningScope == nil && first.options.contains(ChatController.allowChatAudio))
+        #expect(chat.audioChatGrant == nil)
+        chat.resolve(first, option: ChatController.allowChatAudio)
+        #expect(result.get() == true)
+        #expect(ask(.init(connection: UUID(), scene: "draft", author: codex.audioAuthor)) == nil)
+        #expect(result.get() == true)
+        for other: ChatApproval.ListeningScope? in [
+            nil, .init(connection: scope.connection, scene: "main"),
+            .init(connection: UUID(), scene: "main", author: UUID()),
+        ] {
+            let denied = try #require(ask(other))
+            #expect(!denied.options.contains(ChatController.allowChatAudio))
+            chat.resolve(denied, option: nil)
+            #expect(result.get() == false)
+        }
+        chat.audioChatGrant = nil
+        let next = try #require(ask(scope))
+        chat.resolve(next, option: ChatController.allowChatAudio)
+        chat.stop()
+        #expect(chat.audioChatGrant == nil)
+    }
+
     @Test @MainActor func listeningGrantIsOptInBoundedAndScopedToOneConnectionAndScene() throws {
         let box = try TempProject()
         defer { box.remove() }
