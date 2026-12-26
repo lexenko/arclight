@@ -3,6 +3,40 @@
 <p align="center">Motion design and sound in one native Mac editor. Work by hand or with an AI agent.</p>
 <p align="center"><a href="https://github.com/xndrpr/arclight/releases/tag/v0.2.1">Download for Mac</a> · <a href="#try-the-edit">Try the edit</a> · <a href="docs/agents.md">Connect an agent</a></p>
 
+<p align="center"><strong>Three shorts made with Arclight</strong> · Watch with sound</p>
+
+<table>
+  <tr>
+    <td width="33%" align="center">
+      <a href="https://cdn.jsdelivr.net/gh/lexenko/arclight@3f78d5fc11ec289c9f7872282e59d5dc47937d03/docs/film/a-little-heavier.mp4">
+        <img src="docs/film/a-little-heavier.jpg" width="100%" alt="The word LIGHT hangs from thin red wires."><br>
+        <strong>▶ A Little Heavier</strong>
+      </a> · 0:14
+    </td>
+    <td width="33%" align="center">
+      <a href="https://cdn.jsdelivr.net/gh/lexenko/arclight@3f78d5fc11ec289c9f7872282e59d5dc47937d03/docs/film/two-more-seconds.mp4">
+        <img src="docs/film/two-more-seconds.jpg" width="100%" alt="A pianist plays behind a lit window in the rain."><br>
+        <strong>▶ Two More Seconds</strong>
+      </a> · 0:23
+    </td>
+    <td width="33%" align="center">
+      <a href="https://cdn.jsdelivr.net/gh/lexenko/arclight@3f78d5fc11ec289c9f7872282e59d5dc47937d03/docs/film/all-but-one.mp4">
+        <img src="docs/film/all-but-one.jpg" width="100%" alt="An orange poppy fills the frame."><br>
+        <strong>▶ All But One</strong>
+      </a> · 0:19
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary>How we made the shorts</summary>
+
+We edited, mixed and exported all three films in Arclight. We created some of the 3D shots and sounds separately and staged the on-screen requests for the films.
+
+</details>
+
+## Is Anybody There?
+
 <a href="https://cdn.jsdelivr.net/gh/xndrpr/arclight@7ab07f6d625123657daa417f8c1cf1e7bdb4afad/docs/film/is-anybody-there.mp4">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/film/rooftops.jpg">
