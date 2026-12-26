@@ -19,7 +19,7 @@ struct ScenesSidebar: View {
         return VStack(alignment: .leading, spacing: 0) {
             SectionHeader(
                 title: scenes.count == 1 ? "1 scene" : "\(scenes.count) scenes",
-                trailing: AnyView(NewSceneMenu(doc: doc))
+                trailing: AnyView(WorkspaceCreationMenu(doc: doc, workspace: .motion))
             )
             .task(id: doc.activity.last?.id) {
                 agentScene = nil
@@ -216,40 +216,6 @@ private struct RowFrames: PreferenceKey {
     static var defaultValue: [String: CGRect] = [:]
     static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
         value.merge(nextValue()) { $1 }
-    }
-}
-
-private struct NewSceneMenu: View {
-    let doc: EditorDocument
-    @State private var popover = false
-    @State private var hover = false
-
-    var body: some View {
-        Button {
-            popover.toggle()
-        } label: {
-            Image(systemName: "plus").font(.system(size: 11, weight: .medium))
-                .foregroundStyle(hover || popover ? UI.text : UI.dim)
-                .frame(width: 24, height: 22)
-                .background(RoundedRectangle(cornerRadius: 5).fill(hover || popover ? UI.hover : .clear))
-                .hitArea()
-        }
-        .buttonStyle(.plain).fixedSize().onHover { hover = $0 }
-        .accessibilityLabel("New scene").help("New scene (⇧⌘N) or from a template (⌥⌘N)").cursor(.pointingHand)
-        .fastPopover(isPresented: $popover, edge: .bottom, align: .trailing) {
-            VStack(alignment: .leading, spacing: 2) {
-                PopoverMenuRow(title: "New Scene", symbol: "plus", trailing: "⇧⌘N") {
-                    popover = false
-                    doc.newScene()
-                }
-                PopoverMenuRow(title: "New Scene from Template…", symbol: "square.stack.3d.up", trailing: "⌥⌘N") {
-                    popover = false
-                    LibrarySheets.templates(doc, mode: .newScene)
-                }
-            }
-            .padding(6)
-            .frame(width: 225)
-        }
     }
 }
 

@@ -47,6 +47,23 @@ import Testing
         #expect(doc.canvasSize == CGSize(width: 1280, height: 720))
     }
 
+    @Test func creationCommandsTargetTheWorkspaceEvenWhenTheOtherSidebarIsStillVisible() throws {
+        let tp = try both()
+        defer { tp.remove() }
+        let doc = try EditorDocument(url: tp.url)
+        #expect(doc.workspace == .motion)
+        #expect(Workspace.thumbnail.creationTemplate == .newArtboard)
+        Workspace.thumbnail.createItem(in: doc)
+        #expect(doc.target.thumbnailId == "thumbnail-2")
+        #expect(doc.scenes.count == 1)
+        #expect(EditorMode.sound.workspace.creationTemplate == .newScene)
+        EditorMode.sound.workspace.createItem(in: doc)
+        #expect(doc.target == .scene("scene-2"))
+        #expect(doc.thumbnails.count == 2)
+        doc.workspace.createItem(in: doc)
+        #expect(doc.target == .scene("scene-3"))
+    }
+
     @Test func editingAnArtboardSavesIntoItsPageWithUndo() throws {
         let tp = try both()
         defer { tp.remove() }

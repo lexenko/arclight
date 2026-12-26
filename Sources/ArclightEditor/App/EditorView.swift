@@ -302,7 +302,7 @@ struct EmptyWorkspaceView: View {
                 .font(.system(size: 15, weight: .semibold)).foregroundStyle(UI.text)
             Text(detail).font(UI.font).foregroundStyle(UI.dim).multilineTextAlignment(.center).frame(maxWidth: 340)
             Button(doc.isThumbnail ? "Create Thumbnail" : "Create Scene") {
-                if doc.isThumbnail { doc.newThumbnail() } else { doc.newScene() }
+                doc.workspace.createItem(in: doc)
             }
             .buttonStyle(PillButtonStyle(primary: true))
             if !doc.isThumbnail {

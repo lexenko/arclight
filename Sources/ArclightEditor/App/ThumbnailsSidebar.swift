@@ -16,7 +16,8 @@ struct ThumbnailsSidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SectionHeader(title: "Thumbnails", trailing: AnyView(NewThumbnailMenu(doc: doc)))
+            SectionHeader(
+                title: "Thumbnails", trailing: AnyView(WorkspaceCreationMenu(doc: doc, workspace: .thumbnail)))
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(doc.thumbnails, id: \.id) { p in page(p).transition(Motion.row) }
@@ -241,40 +242,6 @@ private struct AddArtboardMenu: View {
                 .padding(6)
                 .frame(width: 235)
             }
-        }
-    }
-}
-
-private struct NewThumbnailMenu: View {
-    let doc: EditorDocument
-    @State private var popover = false
-    @State private var hover = false
-
-    var body: some View {
-        Button {
-            popover.toggle()
-        } label: {
-            Image(systemName: "plus").font(.system(size: 11, weight: .medium))
-                .foregroundStyle(hover || popover ? UI.text : UI.dim)
-                .frame(width: 24, height: 22)
-                .background(RoundedRectangle(cornerRadius: 5).fill(hover || popover ? UI.hover : .clear))
-                .hitArea()
-        }
-        .buttonStyle(.plain).fixedSize().onHover { hover = $0 }
-        .help("New thumbnail page (⇧⌘N) or one from a thumbnail template").cursor(.pointingHand)
-        .fastPopover(isPresented: $popover, edge: .bottom, align: .trailing) {
-            VStack(alignment: .leading, spacing: 2) {
-                PopoverMenuRow(title: "New Thumbnail Page", symbol: "plus", trailing: "⇧⌘N") {
-                    popover = false
-                    doc.newThumbnail()
-                }
-                PopoverMenuRow(title: "New from Template…", symbol: "square.stack.3d.up") {
-                    popover = false
-                    LibrarySheets.templates(doc, mode: .newArtboard)
-                }
-            }
-            .padding(6)
-            .frame(width: 215)
         }
     }
 }

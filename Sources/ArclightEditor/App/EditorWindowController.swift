@@ -75,7 +75,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     @objc func paste(_ sender: Any?) { doc.paste() }
     @objc func duplicateLayer(_ sender: Any?) { doc.duplicateSelection() }
     @objc func clearKeyframes(_ sender: Any?) { if let id = doc.selection { doc.clearAllAnimation(id) } }
-    @objc func newScene(_ sender: Any?) { if doc.isThumbnail { doc.newThumbnail() } else { doc.newScene() } }
+    @objc func newScene(_ sender: Any?) { doc.workspace.createItem(in: doc) }
     @objc func saveDocument(_ sender: Any?) { if doc.saveNow().succeeded { doc.flash("Saved") } }
     @objc func toggleAIPanel(_ sender: Any?) { AIPanelState.toggle() }
     @objc func toggleLeftSidebar(_ sender: Any?) {
