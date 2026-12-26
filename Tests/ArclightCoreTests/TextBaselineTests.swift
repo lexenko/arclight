@@ -117,7 +117,7 @@ import simd
         rigid.nodes[0].props["baseline"] = .value(.object(path))
         let n = r.evaluator.evaluate(s, T: 0)[0]
         let bounds = try #require(r.localBounds(n))
-        let transformed = SceneCritic.transformRect(bounds, matrix: n.world)
+        let transformed = M.transformRect(bounds, matrix: n.world)
         #expect(transformed == SceneCritic.screenBounds(n, evaluator: r.evaluator))
         for scale in [1.0, 2.0] {
             let swept = ink(try r.image(scene: s, project: project, assets: nil, time: 0, scale: scale))

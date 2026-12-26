@@ -28,4 +28,26 @@ public enum M {
             simd_length(SIMD3(m.columns.0.x, m.columns.0.y, m.columns.0.z)),
             simd_length(SIMD3(m.columns.1.x, m.columns.1.y, m.columns.1.z)))
     }
+
+    /// Axis-aligned extent of a local rectangle after a planar transform.
+    /// Keep each edge in Double until it is fed to the same Float matrix as Metal.
+    package static func transformRect(_ rect: CGRect, matrix: simd_float4x4) -> CGRect {
+        transformRect(
+            minX: rect.minX, minY: rect.minY, maxX: rect.maxX, maxY: rect.maxY, matrix: matrix)
+    }
+
+    static func transformRect(
+        minX: Double, minY: Double, maxX: Double, maxY: Double, matrix: simd_float4x4
+    ) -> CGRect {
+        func corner(_ x: Double, _ y: Double) -> SIMD2<Float> {
+            let point = matrix * SIMD4<Float>(Float(x), Float(y), 0, 1)
+            return SIMD2(point.x, point.y)
+        }
+        let a = corner(minX, minY), b = corner(maxX, minY)
+        let c = corner(minX, maxY), d = corner(maxX, maxY)
+        let lo = simd_min(simd_min(a, b), simd_min(c, d))
+        let hi = simd_max(simd_max(a, b), simd_max(c, d))
+        return CGRect(
+            x: Double(lo.x), y: Double(lo.y), width: Double(hi.x) - Double(lo.x), height: Double(hi.y) - Double(lo.y))
+    }
 }

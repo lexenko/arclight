@@ -91,22 +91,30 @@ enum ShaderSource {
             return o;
         }
 
-        fragment FOut shape_fs(VOut in [[stage_in]], constant ShapeU& u [[buffer(0)]], constant FrameU& f [[buffer(1)]]) {
+        // Color and depth passes use exactly the same silhouette.
+        static float shapeDistance(float2 p, constant ShapeU& u) {
             float2 h = max(u.geom.xy * 0.5, float2(1e-3));
-            float2 p = in.local;
-            float d;
             if (u.extra.x > 0.5) {
                 float k0 = length(p / h);
                 float k1 = length(p / (h * h));
-                d = k1 > 0 ? k0 * (k0 - 1.0) / k1 : -min(h.x, h.y);
+                return k1 > 0 ? k0 * (k0 - 1.0) / k1 : -min(h.x, h.y);
             } else {
                 float r = min(u.geom.z, min(h.x, h.y));
                 float2 q = abs(p) - h + r;
-                d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+                return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
             }
+        }
+
+        static float shapeFootprint(float2 p) {
             // Pixel footprint in local units. Derived from position, not from d: fwidth(d) is zero
             // for pixels straddling a sub-pixel-thin shape symmetrically, which made thin lines vanish.
-            float aa = max(length(float2(length(dfdx(p)), length(dfdy(p)))) * 0.7071, 1e-4);
+            return max(length(float2(length(dfdx(p)), length(dfdy(p)))) * 0.7071, 1e-4);
+        }
+
+        fragment FOut shape_fs(VOut in [[stage_in]], constant ShapeU& u [[buffer(0)]], constant FrameU& f [[buffer(1)]]) {
+            float2 p = in.local;
+            float d = shapeDistance(p, u);
+            float aa = shapeFootprint(p);
             float4 fill = u.gradInfo.x > 0.5 ? gradientColor(u, p) : u.fill;
             if (u.checker.x > 0) {
                 float k = checkerAA((p + u.checker.yz) / u.checker.x);

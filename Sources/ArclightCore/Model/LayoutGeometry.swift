@@ -43,7 +43,7 @@ struct LayoutGeometry {
             cache[input] = ink
         }
         ink.size *= Double(simd_length(node.world.columns.1))
-        ink.rows = ink.rows.map { SceneCritic.transformRect($0, matrix: node.world) }
+        ink.rows = ink.rows.map { M.transformRect($0, matrix: node.world) }
         if node.props["reveal"] != nil {
             ink.limit = "shows final line boxes only. Inspect the per-glyph reveal in motion."
         }
@@ -55,7 +55,7 @@ struct LayoutGeometry {
             guard let assets, let image = SceneCritic.imageGeometry(node, assets: assets, cache: &images)
             else { return nil }
             let size = image.visible
-            return SceneCritic.transformRect(
+            return M.transformRect(
                 CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height),
                 matrix: node.world)
         }
@@ -71,7 +71,7 @@ struct LayoutGeometry {
             let segment = CGRect(
                 x: length * trim[0] - pad, y: -width / 2,
                 width: length * (trim[1] - trim[0]) + 2 * pad, height: width)
-            return SceneCritic.transformRect(segment, matrix: node.world * M.rotateZ(Float(atan2(to[1], to[0]))))
+            return M.transformRect(segment, matrix: node.world * M.rotateZ(Float(atan2(to[1], to[0]))))
         }
         return SceneCritic.screenBounds(node, evaluator: evaluator)
     }

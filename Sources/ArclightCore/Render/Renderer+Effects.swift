@@ -443,11 +443,9 @@ extension Renderer {
     func effectRegion(_ n: EvalNode, scale: Double, width w: Int, height h: Int) -> MTLScissorRect {
         let full = MTLScissorRect(x: 0, y: 0, width: w, height: h)
         guard let b = localBounds(n), b.width.isFinite, b.height.isFinite else { return full }
-        var minX = Double.infinity, minY = Double.infinity, maxX = -Double.infinity, maxY = -Double.infinity
-        for (x, y) in [(b.minX, b.minY), (b.maxX, b.minY), (b.minX, b.maxY), (b.maxX, b.maxY)] {
-            let p = n.world * SIMD4<Float>(Float(x), Float(y), 0, 1)
-            minX = min(minX, Double(p.x)); maxX = max(maxX, Double(p.x))
-            minY = min(minY, Double(p.y)); maxY = max(maxY, Double(p.y))
+        let bounds = M.transformRect(b, matrix: n.world)
+        guard bounds.minX.isFinite, bounds.minY.isFinite, bounds.maxX.isFinite, bounds.maxY.isFinite else {
+            return full
         }
         let e = n.props["effects"]?.object ?? [:]
         // Boil can displace the silhouette past the ordinary antialiasing margin.
@@ -459,10 +457,14 @@ extension Renderer {
         if let g = e["glow"]?.object { m += 2 * (g["radius"]?.double ?? 30) }
         m += 2 * (e["blur"]?.double ?? 0)
         let pad = m * scale + 4
-        let x0 = Int(max(0, (minX * scale - pad).rounded(.down)))
-        let y0 = Int(max(0, (minY * scale - pad).rounded(.down)))
-        let x1 = Int(min(Double(w), (maxX * scale + pad).rounded(.up)))
-        let y1 = Int(min(Double(h), (maxY * scale + pad).rounded(.up)))
+        // Clip in floating point before converting huge off-screen coordinates.
+        func edge(_ point: Double, limit: Int) -> Int {
+            Int(min(Double(limit), max(0, point)))
+        }
+        let x0 = edge((bounds.minX * scale - pad).rounded(.down), limit: w)
+        let y0 = edge((bounds.minY * scale - pad).rounded(.down), limit: h)
+        let x1 = edge((bounds.maxX * scale + pad).rounded(.up), limit: w)
+        let y1 = edge((bounds.maxY * scale + pad).rounded(.up), limit: h)
         guard x1 > x0, y1 > y0 else { return MTLScissorRect(x: 0, y: 0, width: 1, height: 1) }
         return MTLScissorRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
     }

@@ -22,7 +22,7 @@ extension SceneCritic {
         for n in draw2D {
             var slices: [CGRect] = []
             let bounds = screenBounds(n, evaluator: ev) { slice in
-                slices.append(transformRect(slice, matrix: n.world))
+                slices.append(M.transformRect(slice, matrix: n.world))
             }
             guard let r = bounds else { continue }
             if !slices.isEmpty {
@@ -122,16 +122,7 @@ extension SceneCritic {
             local = nil
         }
         guard let box = local else { return nil }
-        return transformRect(box, matrix: n.world)
-    }
-
-    static func transformRect(_ r: CGRect, matrix m: simd_float4x4) -> CGRect {
-        let pts = [(r.minX, r.minY), (r.maxX, r.minY), (r.minX, r.maxY), (r.maxX, r.maxY)].map { px, py in
-            m * SIMD4<Float>(Float(px), Float(py), 0, 1)
-        }
-        let xs = pts.map { Double($0.x) }, ys = pts.map { Double($0.y) }
-        guard let x0 = xs.min(), let x1 = xs.max(), let y0 = ys.min(), let y1 = ys.max() else { return r }
-        return CGRect(x: x0, y: y0, width: max(0, x1 - x0), height: max(0, y1 - y0))
+        return M.transformRect(box, matrix: n.world)
     }
 
     private static func checkOffscreen(

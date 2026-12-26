@@ -181,13 +181,9 @@ public enum ImageAI {
         let sw = w ?? h.map { $0 * Double(img.width) / Double(img.height) } ?? Double(img.width)
         let sh = h ?? w.map { $0 * Double(img.height) / Double(img.width) } ?? Double(img.height)
         let kx = sw / Double(img.width), ky = sh / Double(img.height)
-        var corners: [SIMD4<Float>] = []
-        for (x, y) in [(b.minX, b.minY), (b.maxX, b.minY), (b.minX, b.maxY), (b.maxX, b.maxY)] {
-            let lx = Float(Double(x) * kx - sw / 2), ly = Float(Double(y) * ky - sh / 2)
-            corners.append(ev.world * SIMD4<Float>(lx, ly, 0, 1))
-        }
-        let xs = corners.map { CGFloat($0.x) }, ys = corners.map { CGFloat($0.y) }
-        return CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+        return M.transformRect(
+            minX: b.minX * kx - sw / 2, minY: b.minY * ky - sh / 2,
+            maxX: b.maxX * kx - sw / 2, maxY: b.maxY * ky - sh / 2, matrix: ev.world)
     }
 
     static func imageLayer(_ id: String, _ scene: Scene, _ store: ProjectStore) throws -> (Node, String, CGImage) {

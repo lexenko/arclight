@@ -228,19 +228,9 @@ extension ShaderSource {
         }
 
         fragment DOut shape_depth_fs(VOut in [[stage_in]], constant ShapeU& u [[buffer(0)]], constant FrameU& f [[buffer(1)]]) {
-            float2 h = max(u.geom.xy * 0.5, float2(1e-3));
             float2 p = in.local;
-            float d;
-            if (u.extra.x > 0.5) {
-                float k0 = length(p / h);
-                float k1 = length(p / (h * h));
-                d = k1 > 0 ? k0 * (k0 - 1.0) / k1 : -min(h.x, h.y);
-            } else {
-                float r = min(u.geom.z, min(h.x, h.y));
-                float2 q = abs(p) - h + r;
-                d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-            }
-            float aa = max(length(float2(length(dfdx(p)), length(dfdy(p)))) * 0.7071, 1e-4);
+            float d = shapeDistance(p, u);
+            float aa = shapeFootprint(p);
             float fa = u.gradInfo.x > 0.5 ? gradientColor(u, p).a : u.fill.a;
             float a = fa * saturate(0.5 - d / aa);
             float sw = u.geom.w;

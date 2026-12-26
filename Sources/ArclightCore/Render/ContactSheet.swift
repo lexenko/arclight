@@ -136,7 +136,7 @@ public enum ContactSheet {
         }
         guard size.width > 0, size.height > 0 else { return nil }
         let box = CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height)
-        return SceneCritic.transformRect(box, matrix: n.world)
+        return M.transformRect(box, matrix: n.world)
     }
 
     /// High-quality downscale so the long edge is at most `maxEdge`; returns the image unchanged
