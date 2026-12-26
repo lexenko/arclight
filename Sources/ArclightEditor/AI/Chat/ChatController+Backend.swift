@@ -2,6 +2,27 @@ import ArclightCore
 import Foundation
 
 extension ChatController {
+    @discardableResult
+    func noteBackendSwitch() -> BackendConnection {
+        let connection = BackendConnection.current(kind)
+        let destination = connection.historyDestination
+        let changed = !transcript.history.isEmpty && transcript.historyDestination != destination
+        transcript.historyDestination = destination
+        if changed || (lastKind != nil && lastKind != kind) {
+            allowedImages = nil
+            transcript.cliSession = nil
+            transcript.history = []
+            limits = nil
+            resetBackend()
+            if !transcript.items.isEmpty {
+                transcript.items.append(
+                    ChatItem(kind: .notice, text: "Switched to \(kind.title). Sharing a summary of this chat."))
+            }
+        }
+        lastKind = kind
+        return connection
+    }
+
     func resetBackend() {
         audioChatGrant = nil
         backend?.close()

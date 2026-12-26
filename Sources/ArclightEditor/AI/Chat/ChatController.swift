@@ -59,22 +59,6 @@ import Foundation
     @ObservationIgnored var allowedImages: ImageScope?
     var audioChatGrant: UUID?
     var preparedAudio: BackendConnection?
-
-    func revokeChatAudio() {
-        firstCutPermissions.audioReview = false
-        allowedListening = nil
-        audioChatGrant = nil
-        preparedAudio = nil
-    }
-
-    func activatePreparedAudio(for connection: BackendConnection) {
-        defer { preparedAudio = nil }
-        guard !stopping, kind == .codex, preparedAudio == connection, connection == .current(.codex),
-            let codex = backend as? CodexChatBackend
-        else { return }
-        firstCutPermissions.audioReview = false
-        audioChatGrant = codex.audioAuthor
-    }
     var allowedListening: (scope: ChatApproval.ListeningScope, remaining: Int)?
     @ObservationIgnored var approvalReply:
         (id: String, reply: EditorApproval.Reply, images: ImageScope?, listening: ChatApproval.ListeningScope?)?
@@ -94,12 +78,7 @@ import Foundation
             transcript.firstCut = !ChatSettings.hasExplicitDirection || ChatSettings.directionStages.isEmpty
         }
         lastKind = t.turns.last(where: { $0.backend != nil })?.backend
-        for i in transcript.items.indices
-        where (transcript.items[i].kind == .tool || transcript.items[i].kind == .approval)
-            && transcript.items[i].ok == nil
-        {
-            transcript.items[i].ok = false
-        }
+        transcript.closeUnfinishedActions()
         transcript.closeAbandonedTurn()
         settingsChanged()
     }
