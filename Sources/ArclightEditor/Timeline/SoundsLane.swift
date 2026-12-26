@@ -223,19 +223,10 @@ struct SoundsLane: View {
         ctx.fill(
             Path(roundedRect: box, cornerRadius: 3),
             with: .color(picked ? UI.focus.opacity(0.20) : (muted ? UI.field : UI.raised)))
-        if let peaks, !peaks.isEmpty, c.fileDuration > 0, box.width > 4 {
-            var wave = Path()
-            let mid = box.midY, half = box.height / 2 - 1
-            var x = floor(max(0, box.minX))
-            let map = TimeMap.Linear(x0: box.minX, t0: c.start, pps: box.width / max(1e-6, c.end - c.start))
-            while x < min(width, box.maxX) {
-                let pk = c.waveformPeak(peaks, from: map.t(x), to: map.t(x + 1))
-                if pk > 0 {
-                    let env = c.envelope(at: map.t(x + 0.5))
-                    let h = min(half, CGFloat(Double(pk) * min(env, 2)) * half)
-                    if h > 0.25 { wave.addRect(CGRect(x: x, y: mid - h, width: 1, height: h * 2)) }
-                }
-                x += 1
+        if let peaks, box.width > 4 {
+            let pps = box.width / max(1e-6, c.end - c.start)
+            let wave = SoundEnvelopeDrawing.waveform(c, peaks: peaks, in: box, width: width, lane: .motion) {
+                c.start + Double(($0 - box.minX) / pps)
             }
             ctx.fill(wave, with: .color(muted ? UI.faint : UI.dim))
         }
@@ -251,12 +242,5 @@ struct SoundsLane: View {
         SoundEnvelopeDrawing.drawTitle(
             ref.id ?? (ref.src as NSString).lastPathComponent, color: muted ? UI.label2 : UI.text,
             in: box, viewWidth: width, context: ctx)
-    }
-}
-
-private extension TimeMap {
-    struct Linear {
-        let x0: CGFloat, t0: Double, pps: CGFloat
-        func t(_ x: CGFloat) -> Double { t0 + Double((x - x0) / pps) }
     }
 }

@@ -98,10 +98,12 @@ struct SoundStemCanvas: View {
                 let box = SoundClipGeometry.box(for: p, in: row, map: map)
                 guard box.maxX > -4, box.minX < width + 4 else { continue }
                 let active = drag?.key == p.key ? drag : nil
-                SoundEnvelopeDrawing.drawStemClip(
-                    ctx, placement: p, box: box, map: map, viewWidth: width,
+                SoundClipDrawing(
+                    placement: p, box: box, map: map, viewWidth: width,
                     selected: p.key == selectedKey || active != nil, hovered: p.key == hoverKey,
-                    activeHit: active?.hit, showAutomation: showAutomation, liveReadout: active?.readout,
+                    activeHit: active?.hit, showAutomation: showAutomation
+                ).draw(
+                    ctx, liveReadout: active?.readout,
                     preview: preview?.key == p.key ? preview?.event : nil)
             }
         }
