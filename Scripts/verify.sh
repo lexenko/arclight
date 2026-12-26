@@ -181,11 +181,20 @@ if want test; then
   # Serial: parallel runs deadlock in the export and texture-loading tests (all workers wait on AVFoundation / MetalKit)
   swift test --no-parallel > "$WORK/test.log" 2>&1
   code=$?
-  n=$(grep -Eo "Test run with [0-9]+ tests? passed" "$WORK/test.log" | grep -Eo "[0-9]+" | tail -1)
-  x=$(grep -Eo "Executed [0-9]+ tests?, with 0 failures" "$WORK/test.log" | grep -Eo "^Executed [0-9]+" | grep -Eo "[0-9]+" | tail -1)
-  total=$(( ${n:-0} + ${x:-0} ))
+  # Swift Testing can include a suite count between the test count and "passed".
+  # XCTest also prints a summary, sometimes with zero tests in a Swift Testing run.
+  total=$(awk '
+    /Test run with [0-9]+ tests?( in [0-9]+ suites?)? passed/ {
+      sub(/^.*Test run with /, ""); swift = $1
+    }
+    /Executed [0-9]+ tests?, with 0 failures/ {
+      sub(/^.*Executed /, ""); xctest = $1
+    }
+    END { print swift + xctest }
+  ' "$WORK/test.log")
   print "$total" > "$OUT/test-count.txt"
   if (( code != 0 )); then fail "swift test failed (exit $code)"; grep -E "✘|error:|failed" "$WORK/test.log" | head -30
+  elif (( total == 0 )); then fail "swift test: no passing tests found in out/verify-work/test.log"
   elif grep -q "warning:" "$WORK/test.log"; then fail "swift test: compiler warnings"; grep "warning:" "$WORK/test.log" | head -20
   elif (( COMPARE )); then
     b=$(cat "$BASE/test-count.txt" 2>/dev/null || print 0)
