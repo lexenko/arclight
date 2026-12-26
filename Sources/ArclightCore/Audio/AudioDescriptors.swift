@@ -74,29 +74,16 @@ public struct AudioDescriptors: Equatable, Sendable {
         var bands = [Double](repeating: 0, count: bandEdges.count + 1)
         var padded = x
         if padded.count < frame { padded += [Float](repeating: 0, count: frame - padded.count) }
-        guard
-            let dft = try? vDSP.DiscreteFourierTransform(
-                previous: nil, count: frame, direction: .forward, transformType: .complexComplex, ofType: Float.self)
-        else { return (0, bands, nil) }
-        let window = vDSP.window(
-            ofType: Float.self, usingSequence: .hanningDenormalized, count: frame, isHalfWindow: false)
-        let zeros = [Float](repeating: 0, count: frame)
+        guard var spectrum = HannSpectrum(frame: frame) else { return (0, bands, nil) }
         var power = [Double](repeating: 0, count: frame / 2)
-        var frames: [[Float]] = []
-        var energies: [Float] = []
-        var start = 0
-        while start + frame <= padded.count {
-            let seg = Array(padded[start..<(start + frame)])
-            frames.append(seg)
-            energies.append(vDSP.meanSquare(seg))
-            start += frame / 2
-        }
+        // Find the gate first. Retain one energy per frame rather than an
+        // overlapping copy of every window of the original recording.
+        let starts = stride(from: 0, through: padded.count - frame, by: frame / 2)
+        let energies = starts.map { vDSP.meanSquare(padded[$0..<($0 + frame)]) }
         let floor = (energies.max() ?? 0) * 1e-5
-        for (seg, e) in zip(frames, energies) where e > floor {
-            var re = [Float](repeating: 0, count: frame), im = [Float](repeating: 0, count: frame)
-            dft.transform(
-                inputReal: vDSP.multiply(seg, window), inputImaginary: zeros, outputReal: &re, outputImaginary: &im)
-            for b in 0..<(frame / 2) { power[b] += Double(re[b] * re[b] + im[b] * im[b]) }
+        for (start, energy) in zip(starts, energies) where energy > floor {
+            spectrum.analyze(padded, start: start)
+            for b in power.indices { power[b] += Double(spectrum.power(at: b)) }
         }
         let hz = Stereo.rate / Double(frame)
         let total = power.reduce(0, +)

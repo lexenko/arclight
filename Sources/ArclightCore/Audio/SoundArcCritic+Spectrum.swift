@@ -1,4 +1,3 @@
-import Accelerate
 import Foundation
 
 extension SoundArcCritic {
@@ -9,46 +8,31 @@ extension SoundArcCritic {
         static let hop = 480
         static let frameSeconds = Double(frame) / Stereo.rate
         static let hopSeconds = Double(hop) / Stereo.rate
-        static let bandNames = ["sub <80", "bass 80–250", "mid 250–2k", "presence 2–5k", "high 5–10k", "air >10k"]
+        static let bandNames = AudioDescriptors.bandNames
         private static let bandByBin: [Int] = {
-            let edges: [Double] = [80, 250, 2000, 5000, 10000]
+            let edges = AudioDescriptors.bandEdges
             let hz = Stereo.rate / Double(frame)
             return (0..<(frame / 2)).map { bin in
                 edges.firstIndex { Double(bin) * hz < $0 } ?? edges.count
             }
         }()
-        private static let window = vDSP.window(
-            ofType: Float.self, usingSequence: .hanningDenormalized, count: frame, isHalfWindow: false)
 
         let powers: [[Double]]
 
         init?(_ audio: Stereo) {
             let frame = Self.frame
             let count = audio.count <= frame ? 1 : (audio.count - frame) / Self.hop + 1
-            guard
-                let dft = try? vDSP.DiscreteFourierTransform(
-                    previous: nil, count: frame, direction: .forward, transformType: .complexComplex, ofType: Float.self
-                )
-            else { return nil }
-            let zeros = [Float](repeating: 0, count: frame)
+            guard var spectrum = HannSpectrum(frame: frame) else { return nil }
             let binBands = Self.bandByBin
-            var samples = zeros, re = zeros, im = zeros
             var result: [[Double]] = []
             result.reserveCapacity(count)
             for f in 0..<count {
                 let start = f * Self.hop
-                let n = min(frame, audio.count - start)
                 var bands = [Double](repeating: 0, count: Self.bandNames.count)
                 for channel in [audio.l, audio.r] {
-                    // Only an input shorter than one frame needs zero padding.
-                    if n == frame {
-                        vDSP.multiply(channel[start..<(start + frame)], Self.window, result: &samples)
-                    } else {
-                        for i in 0..<n { samples[i] = channel[i] * Self.window[i] }
-                    }
-                    dft.transform(inputReal: samples, inputImaginary: zeros, outputReal: &re, outputImaginary: &im)
+                    spectrum.analyze(channel, start: start)
                     for bin in 1..<(frame / 2) {
-                        bands[binBands[bin]] += Double(re[bin] * re[bin] + im[bin] * im[bin])
+                        bands[binBands[bin]] += Double(spectrum.power(at: bin))
                     }
                 }
                 result.append(bands)

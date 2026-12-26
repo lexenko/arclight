@@ -76,23 +76,15 @@ public struct AudioAnalysis: Equatable, Sendable {
     }
 
     static func onsetStrength(_ x: [Float], sr: Double) -> [Double] {
-        guard x.count > frame,
-            let dft = try? vDSP.DiscreteFourierTransform(
-                previous: nil, count: frame, direction: .forward, transformType: .complexComplex, ofType: Float.self)
-        else { return [] }
-        let window = vDSP.window(
-            ofType: Float.self, usingSequence: .hanningDenormalized, count: frame, isHalfWindow: false)
+        guard x.count > frame, var spectrum = HannSpectrum(frame: frame) else { return [] }
         var prev = [Float](repeating: 0, count: frame / 2)
         var out: [Double] = []
-        let zeros = [Float](repeating: 0, count: frame)
         var start = 0
         while start + frame <= x.count {
-            let seg = vDSP.multiply(Array(x[start..<(start + frame)]), window)
-            var re = [Float](repeating: 0, count: frame), im = [Float](repeating: 0, count: frame)
-            dft.transform(inputReal: seg, inputImaginary: zeros, outputReal: &re, outputImaginary: &im)
+            spectrum.analyze(x, start: start)
             var f = 0.0
             for b in 1..<(frame / 2) {
-                let mag = log1p(10 * (re[b] * re[b] + im[b] * im[b]).squareRoot())
+                let mag = log1p(10 * spectrum.power(at: b).squareRoot())
                 let d = mag - prev[b]
                 if d > 0 { f += Double(d) }
                 prev[b] = mag
