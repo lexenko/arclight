@@ -195,7 +195,7 @@ extension MCPServer {
         let updated = SoundBridge.upsert(tracks, clips)
         var project = s.project
         project.soundtrack = updated.isEmpty ? nil : updated
-        try project.validateSoundtrack()
+        if preview { try project.validateSoundtrack() }
         let oldIDs = Set(tracks.compactMap(\.id))
         let added = clips.filter { !oldIDs.contains($0.id ?? "") }.count
         let changed = clips.count - added
@@ -207,15 +207,9 @@ extension MCPServer {
             lines.append((preview ? "would promote " : "promoted ") + promoted.joined(separator: ", "))
         }
         if !preview {
-            for (sceneID, ids) in removals.sorted(by: { $0.key < $1.key }) {
-                guard let scene = scenes.first(where: { $0.id == sceneID }) else { continue }
-                let ops: [JSONValue] = ids.map { ["op": "sound", "id": .string($0), "remove": true] }
-                let applied = try SceneOps.apply(ops, to: scene).scene
-                _ = try saveValidated(
-                    applied, store: s, expectedRev: scene.rev,
-                    summary: "promote \(ids.joined(separator: ", ")) to soundtrack")
-            }
-            try s.update(project: project)
+            let saved = try s.updateSoundtrack(
+                project.soundtrack, removing: removals, source: .ai, validate: validate)
+            for scene in saved { invalidatePreview(scene) }
         }
         lines.append(
             "soundtrack: \(updated.count) clips (\(added) added, \(changed) updated, \(tracks.count) preserved) · "
