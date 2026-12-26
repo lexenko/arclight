@@ -121,9 +121,7 @@ extension ScorePlan {
         case .bool(false), .string("none"), .string("rearticulate"): ties = .none
         default: throw ModelError.invalid("harmony.commonTones must be \"tie\" or \"none\".")
         }
-        let parsed = try chords.map { try VoiceLeading.parseChord($0, in: parsedKey) }
-        return Harmony(
-            key: key, chords: chords, beats: beats, style: style, ties: ties, parsedKey: parsedKey, parsedChords: parsed
-        )
+        return try Harmony(
+            key: key, chords: chords, beats: beats, style: style, ties: ties, parsedKey: parsedKey)
     }
 }

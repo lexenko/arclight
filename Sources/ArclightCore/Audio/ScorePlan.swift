@@ -22,15 +22,31 @@ public struct ScorePlan: Sendable {
         public let key: String
         public let chords: [String]
         public let beats: [Double]
+        public let voicing: String
+        public let commonTones: String
+        public var totalBeats: Double { beats.reduce(0, +) }
+
         // Preserve the original spelling for plan hashes and reports. Reuse the parsed
         // harmony for every part instead of parsing the same symbols for each voice.
         let style: VoiceLeading.Voicing
         let ties: VoiceLeading.CommonTones
         let parsedKey: VoiceLeading.Key
         let parsedChords: [VoiceLeading.Chord]
-        public var voicing: String { style.rawValue }
-        public var commonTones: String { ties.rawValue }
-        public var totalBeats: Double { beats.reduce(0, +) }
+
+        init(
+            key: String, chords: [String], beats: [Double], style: VoiceLeading.Voicing,
+            ties: VoiceLeading.CommonTones, parsedKey: VoiceLeading.Key
+        ) throws {
+            self.key = key
+            self.chords = chords
+            self.beats = beats
+            self.style = style
+            self.ties = ties
+            self.parsedKey = parsedKey
+            voicing = style.rawValue
+            commonTones = ties.rawValue
+            parsedChords = try chords.map { try VoiceLeading.parseChord($0, in: parsedKey) }
+        }
     }
 
     public struct Part: Sendable {

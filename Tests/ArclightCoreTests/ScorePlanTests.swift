@@ -28,6 +28,22 @@ struct ScorePlanTests {
         #expect(result.parts[2].lane.first?.startBeat == 1.25)
     }
 
+    @Test func publicHarmonyNamesMatchTheResolvedPlanAfterParsingLegacyOptions() throws {
+        let request: JSONValue = [
+            "clock": ["beats": 2, "bpm": 120],
+            "harmony": [
+                "key": "C major", "chords": ["I", "V"], "beats": [1, 1],
+                "commonTones": "rearticulate", "voicing": "close",
+            ],
+            "parts": [["id": "test", "voice": "felt"]],
+        ]
+        let plan = try ScorePlan(json: request)
+        let harmony = try #require(plan.harmony)
+        #expect(harmony.voicing == "close" && harmony.style == .close)
+        #expect(harmony.commonTones == "none" && harmony.ties == .none)
+        #expect(harmony.parsedChords.count == harmony.chords.count)
+    }
+
     @Test func rollEndIsLastContactAndSeedsFollowRequestOrder() throws {
         let request: JSONValue = [
             "seed": 22, "clock": ["shape": "roll", "from": 0, "to": 3, "count": 4, "spacing": 1],
