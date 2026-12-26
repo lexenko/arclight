@@ -269,7 +269,6 @@ public final class Renderer {
         fx = try FxKit(
             plain: { try pipeline("post_vs", $0, one, .none) },
             over: { try pipeline("post_vs", $0, one, .premul) },
-            add: { try pipeline("post_vs", $0, one, .additiveAll) },
             jfa: { try pipeline("post_vs", $0, [FxKit.jfaFormat], .none) })
 
         let sd = MTLSamplerDescriptor()

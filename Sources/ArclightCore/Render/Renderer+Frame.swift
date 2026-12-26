@@ -21,11 +21,13 @@ extension Renderer {
         let overlay = nodes.filter { !$0.is3D }
         let post = evaluator.sceneValue(scene.post, scene, T: T)?.object ?? [:]
         let proj = M.ortho(width: W, height: H)
-        let parentOf = scene.nodes.parentsByID
+        let overlayFrame = OverlayFrame(
+            renderer: self, proj: proj, scale: scale, assets: assets, cb: cb, t: t, parentOf: scene.nodes.parentsByID)
 
         var cur: MTLTexture
         let mb = post["motionBlur"]
-        let samples = draft ? 1 : max(1, min(16, Int(mb?.double ?? mb?["samples"]?.double ?? 1)))
+        let requested = mb?.double ?? mb?["samples"]?.double ?? 1
+        let samples = draft ? 1 : (try? SafeNumber.clampedInt(requested, "motionBlur", to: 1...16)) ?? 1
         let overlayBlur = samples > 1 && mb?["overlay"]?.bool == true
         var ovTarget: MTLTexture
         if samples > 1 {
@@ -42,9 +44,7 @@ extension Renderer {
                 )
                 if overlayBlur {
                     motionTime = ti
-                    renderOverlay(
-                        sceneNodes.filter { !$0.is3D }, into: t.ovTmp, world: src, proj: proj, scale: scale,
-                        assets: assets, cb: cb, t: t, divisor: 1, parentOf: parentOf, depth: 0)
+                    overlayFrame.draw(sceneNodes.filter { !$0.is3D }, into: t.ovTmp, world: src)
                     fullscreen(
                         cb, target: t.ovAccum, pso: scalePSO, textures: [t.ovTmp], params: &w,
                         loadAction: i == 0 ? .clear : .load)
@@ -55,18 +55,14 @@ extension Renderer {
                 ovTarget = t.ovAccum
             } else {
                 ovTarget = cur === t.hdrA ? t.hdrB : t.hdrA
-                renderOverlay(
-                    overlay, into: ovTarget, world: cur, proj: proj, scale: scale, assets: assets, cb: cb, t: t,
-                    divisor: 1, parentOf: parentOf, depth: 0)
+                overlayFrame.draw(overlay, into: ovTarget, world: cur)
             }
         } else {
             cur = renderWorld(
                 scene: scene, nodes: nodes.filter(\.is3D), T: T, W: W, H: H, scale: scale,
                 transparent: transparent, assets: assets, cb: cb, t: t)
             ovTarget = cur === t.hdrA ? t.hdrB : t.hdrA
-            renderOverlay(
-                overlay, into: ovTarget, world: cur, proj: proj, scale: scale, assets: assets, cb: cb, t: t,
-                divisor: 1, parentOf: parentOf, depth: 0)
+            overlayFrame.draw(overlay, into: ovTarget, world: cur)
         }
         motionTime = T
 

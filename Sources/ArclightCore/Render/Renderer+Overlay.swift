@@ -46,18 +46,25 @@ struct OverlayStack {
     }
 }
 
-extension Renderer {
-    // Draws a stack of 2D layers (a whole overlay, or one group's precomposed subtree) into target.
-    // `divisor` removes an ancestor group's baked opacity so a precomp can apply it once at composite time.
-    func renderOverlay(
-        _ stack: [EvalNode], into target: MTLTexture, world: MTLTexture, proj: simd_float4x4, scale: Double,
-        assets: URL?, cb: MTLCommandBuffer, t: RenderTargets, divisor: Double, parentOf: [String: String?], depth: Int,
+/// Scene geometry and Metal resources stay fixed while descending through groups.
+struct OverlayFrame {
+    let renderer: Renderer
+    let proj: simd_float4x4
+    let scale: Double
+    let assets: URL?
+    let cb: MTLCommandBuffer
+    let t: RenderTargets
+    let parentOf: [String: String?]
+
+    func draw(
+        _ stack: [EvalNode], into target: MTLTexture, world: MTLTexture, divisor: Double = 1, depth: Int = 0,
         container: FxKit.Targets? = nil
     ) {
+        let fx = renderer.fx
         var ou = FrameU()
         func overlayPass(clear: Bool) -> MTLRenderCommandEncoder? {
-            let enc = pass(cb, color: target, clear: clear ? .zero : nil, coc: t.coc, clearCoc: false)
-            enc?.setFragmentSamplerState(sampler, index: 0)
+            let enc = renderer.pass(cb, color: target, clear: clear ? .zero : nil, coc: t.coc, clearCoc: false)
+            enc?.setFragmentSamplerState(renderer.sampler, index: 0)
             enc?.setFragmentBytes(&ou, length: MemoryLayout<FrameU>.stride, index: 1)
             return enc
         }
@@ -66,38 +73,46 @@ extension Renderer {
         // that supplied it was a leaf or a group. Nested stacks use their own base.
         let storage =
             plan.clipBases.isEmpty
-            ? nil : container ?? (try? fx.targets(device: device, width: t.width, height: t.height))
+            ? nil : container ?? (try? fx.targets(device: renderer.device, width: t.width, height: t.height))
         var currentBase: MTLTexture?
+        var expectsBase = false
         var enc = overlayPass(clear: true)
         for n in plan.layers {
             guard let e = enc else { break }
             let id = n.node.id
             let group = Renderer.groupNeedsPrecomp(n)
             let isBase = plan.clipBases.contains(id)
-            if n.props["clip"]?.bool != true { currentBase = nil }
+            if n.props["clip"]?.bool != true {
+                currentBase = nil
+                expectsBase = isBase
+            } else if expectsBase && currentBase == nil {
+                // Never expose an unclipped layer when its base couldn't be rendered.
+                continue
+            }
             var m = n
             m.opacity = n.opacity / divisor
             if group || isBase || currentBase != nil || Renderer.needsEffects(m) {
                 e.endEncoding()
-                let x =
-                    try? group
-                    ? fx.groupTargets(device: device, width: t.width, height: t.height, depth: depth)
-                    : fx.targets(device: device, width: t.width, height: t.height)
-                if let x {
+                if let x = try? fx.targets(
+                    device: renderer.device, width: t.width, height: t.height, groupDepth: group ? depth : nil)
+                {
                     let mask = n.props["mask"]?["node"]?.string.flatMap { plan.byID[$0] }
+                    let region: MTLScissorRect
                     if group {
-                        drawGroupPrecomp(
-                            n, descendants: plan.descendants[id] ?? [], x: x, into: target, world: world,
-                            divisor: divisor,
-                            clipBase: currentBase, maskNode: mask, depth: depth, proj: proj, scale: scale,
-                            assets: assets, cb: cb, t: t, parentOf: parentOf)
+                        // Children carry their ancestor's opacity. Remove it here and apply it once to the group.
+                        draw(
+                            plan.descendants[id] ?? [], into: x.layer, world: renderer.zeroTexture, divisor: n.opacity,
+                            depth: depth + 1, container: x)
+                        region = MTLScissorRect(x: 0, y: 0, width: t.width, height: t.height)
                     } else {
-                        drawWithEffects(
-                            m, x: x, proj: proj, scale: scale, assets: assets, cb: cb, t: t, target: target,
-                            world: world, clipBase: currentBase, maskNode: mask)
+                        drawIsolated(m, into: x.layer)
+                        region = renderer.effectRegion(m, scale: scale, width: t.width, height: t.height)
                     }
+                    LayerCompositor(frame: self, buffers: x, region: region).compose(
+                        m, opacity: group ? m.opacity : 1, clipBase: currentBase, mask: mask, target: target,
+                        world: world)
                     if isBase, let base = storage?.base {
-                        blit(cb, from: x.comp, to: base)
+                        renderer.blit(cb, from: x.comp, to: base)
                         currentBase = base
                     }
                 }
@@ -106,17 +121,35 @@ extension Renderer {
             }
             let mvp = proj * m.world
             let px = Float(scale) * M.maxScale(m.world)
-            if m.node.type == "text" && glyphsTouch(m, pxScale: px) {
+            if m.node.type == "text" && renderer.glyphsTouch(m, pxScale: px) {
                 e.endEncoding()
-                drawTextUnion(m, mvp: mvp, pxScale: px, cb: cb, t: t, target: target)
+                renderer.drawTextUnion(m, mvp: mvp, pxScale: px, cb: cb, t: t, target: target)
                 enc = overlayPass(clear: false)
                 continue
             }
-            drawFlatLayer(m, mvp: mvp, px: px, assets: assets, enc: e)
+            renderer.drawFlatLayer(m, mvp: mvp, px: px, assets: assets, enc: e)
         }
         enc?.endEncoding()
     }
 
+    func drawIsolated(_ n: EvalNode, into target: MTLTexture) {
+        let mvp = proj * n.world
+        let px = Float(scale) * M.maxScale(n.world)
+        var fu = FrameU()
+        guard let e = renderer.pass(cb, color: target, clear: .zero, coc: t.coc, clearCoc: false) else { return }
+        e.setFragmentSamplerState(renderer.sampler, index: 0)
+        e.setFragmentBytes(&fu, length: MemoryLayout<FrameU>.stride, index: 1)
+        if n.node.type == "text" && renderer.glyphsTouch(n, pxScale: px) {
+            e.endEncoding()
+            renderer.drawTextUnion(n, mvp: mvp, pxScale: px, cb: cb, t: t, target: target)
+            return
+        }
+        renderer.drawFlatLayer(n, mvp: mvp, px: px, assets: assets, enc: e)
+        e.endEncoding()
+    }
+}
+
+extension Renderer {
     func drawFlatLayer(_ n: EvalNode, mvp: simd_float4x4, px: Float, assets: URL?, enc e: MTLRenderCommandEncoder) {
         switch n.node.type {
         case "shape": drawShape(n, mvp: mvp, pxScale: px, enc: e)
