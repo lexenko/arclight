@@ -26,36 +26,6 @@ enum SoundClipKey: Hashable, Equatable, Sendable {
     }
 }
 
-/// Half-open `[startFrame, endFrameExclusive)` AI timeline range stored in exact frames + scene fps.
-struct SoundTimelineRange: Equatable, Hashable, Sendable {
-    var startFrame: Int
-    var endFrameExclusive: Int
-    var fps: Double
-
-    init(startFrame: Int, endFrameExclusive: Int, fps: Double) {
-        let safeFPS = fps > 0 && fps.isFinite ? fps : 30
-        self.startFrame = max(0, startFrame)
-        self.endFrameExclusive = max(self.startFrame + 1, endFrameExclusive)
-        self.fps = safeFPS
-    }
-
-    var startSeconds: Double { Double(startFrame) / fps }
-    var endSeconds: Double { Double(endFrameExclusive) / fps }
-    var durationSeconds: Double { max(0, endSeconds - startSeconds) }
-    var closedRange: ClosedRange<Double> { startSeconds...endSeconds }
-}
-
-extension SoundTimelineRange {
-    /// Include every sample even when a clip starts or ends between frames.
-    static func enclosing(_ clip: AudioClip, fps: Double, duration: Double) -> SoundTimelineRange {
-        let rate = fps > 0 && fps.isFinite ? fps : 30
-        let maxFrame = max(1, Int((duration * rate).rounded()))
-        let start = min(maxFrame - 1, Int((clip.audibleStart * rate).rounded(.down)))
-        let end = min(maxFrame, Int((clip.audibleEnd * rate).rounded(.up)))
-        return SoundTimelineRange(startFrame: start, endFrameExclusive: end, fps: rate)
-    }
-}
-
 /// Dedicated observable for live stereo output metering so 20 Hz updates never invalidate
 /// the timeline, canvas, or AI chat views.
 @Observable final class SoundStudioMeter {
@@ -181,20 +151,13 @@ enum SoundComparisonSide: String, CaseIterable, Hashable, Identifiable, Sendable
     var tallTimeline = false
     var performance: PhraseFocus?
     var printing: UUID?
-    var rangeStartFrame: Int?
-    var rangeEndFrameExclusive: Int?
-    var rangeFPS: Double = 30
+    var range: SoundTimelineRange?
     var inspectorTab: StudioInspectorTab = .mix
     var savedMotionView: (offset: Double, span: Double)?
     var showsAutomation = false
     var comparison = SoundComparisonState()
     let meter = SoundStudioMeter()
     @ObservationIgnored var comparisonController: SoundStudioComparison?
-
-    var range: SoundTimelineRange? {
-        guard let lo = rangeStartFrame, let hi = rangeEndFrameExclusive, hi > lo else { return nil }
-        return SoundTimelineRange(startFrame: lo, endFrameExclusive: hi, fps: rangeFPS)
-    }
 
     /// Open a single group or a handful of tracks. For a larger arrangement,
     /// keep every group in view until the editor picks a track or opens a group.
@@ -216,8 +179,7 @@ enum SoundComparisonSide: String, CaseIterable, Hashable, Identifiable, Sendable
         printing = nil
         revealRole = nil
         revealClip = nil
-        rangeStartFrame = nil
-        rangeEndFrameExclusive = nil
+        range = nil
         hasTrackLayout = false
         expandedStems.removeAll()
         savedMotionView = nil

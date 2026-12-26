@@ -55,7 +55,6 @@ extension EditorDocument {
 
     func resetSoundStudioForTarget() {
         soundStudio.resetTransient()
-        soundStudio.rangeFPS = fps
         if isThumbnail || isEmptyWorkspace {
             soundStudio.active = false
         } else if soundStudio.active {
@@ -65,18 +64,7 @@ extension EditorDocument {
 
     func reconcileSoundStudio() {
         reconcilePerformance()
-        soundStudio.rangeFPS = fps
-        let maxFrame = max(1, Int((scene.duration * fps).rounded()))
-        if let lo = soundStudio.rangeStartFrame, let hi = soundStudio.rangeEndFrameExclusive {
-            let clampedLo = min(max(0, lo), maxFrame - 1)
-            let clampedHi = min(max(clampedLo + 1, hi), maxFrame)
-            if clampedHi <= clampedLo {
-                clearSoundRange()
-            } else if clampedLo != lo || clampedHi != hi {
-                soundStudio.rangeStartFrame = clampedLo
-                soundStudio.rangeEndFrameExclusive = clampedHi
-            }
-        }
+        reconcileSoundRange()
         if let baseline = soundStudio.comparison.baselineScene, baseline.id != scene.id {
             endSoundComparison()
         }
@@ -263,96 +251,15 @@ extension EditorDocument {
         }
     }
 
-    // MARK: - AI Timeline Range (independent of playback loop workArea)
-
-    func setSoundRange(from a: Double, to b: Double) {
-        guard moment.pinnedPassage == nil else { return }
-        let safeFPS = fps > 0 && fps.isFinite ? fps : 30
-        let loSec = max(0, min(scene.duration, min(a, b)))
-        let hiSec = max(0, min(scene.duration, max(a, b)))
-        let startF = Int((loSec * safeFPS).rounded())
-        let endF = max(startF + 1, Int((hiSec * safeFPS).rounded()))
-        let maxF = max(1, Int((scene.duration * safeFPS).rounded()))
-        soundStudio.rangeFPS = safeFPS
-        soundStudio.rangeStartFrame = min(startF, maxF - 1)
-        soundStudio.rangeEndFrameExclusive = min(endF, maxF)
-    }
-
-    func setSoundRange(frames start: Int, endExclusive: Int) {
-        guard moment.pinnedPassage == nil else { return }
-        let safeFPS = fps > 0 && fps.isFinite ? fps : 30
-        let maxF = max(1, Int((scene.duration * safeFPS).rounded()))
-        let lo = min(max(0, start), maxF - 1)
-        let hi = min(max(lo + 1, endExclusive), maxF)
-        soundStudio.rangeFPS = safeFPS
-        soundStudio.rangeStartFrame = lo
-        soundStudio.rangeEndFrameExclusive = hi
-    }
-
-    func markSoundRangeBoundary(isStart: Bool) {
-        guard moment.pinnedPassage == nil else { return }
-        let safeFPS = fps > 0 && fps.isFinite ? fps : 30
-        let maxF = max(1, Int((scene.duration * safeFPS).rounded()))
-        let currentF = min(max(0, Int((viewTime * safeFPS).rounded())), maxF)
-        soundStudio.rangeFPS = safeFPS
-        if isStart {
-            let clampedStart = min(currentF, maxF - 1)
-            soundStudio.rangeStartFrame = clampedStart
-            if let hi = soundStudio.rangeEndFrameExclusive, hi <= clampedStart {
-                soundStudio.rangeEndFrameExclusive = min(maxF, clampedStart + max(1, Int(safeFPS.rounded())))
-            } else if soundStudio.rangeEndFrameExclusive == nil {
-                soundStudio.rangeEndFrameExclusive = maxF
-            }
-            flash("Range start f\(clampedStart)")
-        } else {
-            let clampedEnd = max(1, min(currentF, maxF))
-            soundStudio.rangeEndFrameExclusive = clampedEnd
-            if let lo = soundStudio.rangeStartFrame, lo >= clampedEnd {
-                soundStudio.rangeStartFrame = max(0, clampedEnd - max(1, Int(safeFPS.rounded())))
-            } else if soundStudio.rangeStartFrame == nil {
-                soundStudio.rangeStartFrame = 0
-            }
-            flash("Range end f\(clampedEnd)")
-        }
-    }
-
-    func clearSoundRange() {
-        guard moment.pinnedPassage == nil else { return }
-        soundStudio.rangeStartFrame = nil
-        soundStudio.rangeEndFrameExclusive = nil
-    }
-
-    func loopSoundRange() {
-        guard moment.pinnedPassage == nil else { return }
-        guard let r = soundStudio.range else { return }
-        workArea = r.closedRange
-        loopEnabled = true
-        playing = false
-        time = clampedTime(r.startSeconds)
-        followPlayhead()
-        flash("Looping \(TransportBar.timecode(r.startSeconds))–\(TransportBar.timecode(r.endSeconds))")
-    }
-
     // MARK: - Matched-Loudness A/B Comparison
 
     func effectiveCompareWindow() -> ClosedRange<Double> {
         if moment.savedComparison != nil, let window = moment.reviewWindow { return window }
         let dur = max(0.05, scene.duration)
-        if let r = soundStudio.range {
-            let lo = max(0, min(dur, r.startSeconds))
-            let hi = max(lo, min(dur, r.endSeconds))
-            if dur > 180, hi - lo > 30 {
-                return lo...min(dur, lo + 30)
-            }
-            if hi > lo { return lo...hi }
-        }
-        if loopEnabled, let w = workArea, w.upperBound > w.lowerBound {
-            let lo = max(0, min(dur, w.lowerBound))
-            let hi = max(lo, min(dur, w.upperBound))
-            if dur > 180, hi - lo > 30 {
-                return lo...min(dur, lo + 30)
-            }
-            if hi > lo { return lo...hi }
+        for span in [soundStudio.range?.closedRange, loopEnabled ? workArea : nil].compactMap({ $0 }) {
+            let lo = max(0, min(dur, span.lowerBound))
+            let hi = min(dur, span.upperBound)
+            if hi > lo { return lo...(dur > 180 ? min(hi, lo + 30) : hi) }
         }
         if dur <= 180 {
             return 0...dur

@@ -135,8 +135,7 @@ extension EditorDocument {
     /// only contained Foley. It cannot inadvertently unlock the score.
     func availableMomentTargets(role: SoundStemRole?) -> MomentScope {
         guard let role else { return layerScope(scene.nodes.map(\.id)) }
-        let range = SoundTimelineRange(
-            startFrame: 0, endFrameExclusive: max(1, Int((scene.duration * fps).rounded())), fps: fps)
+        let range = soundFrameGrid.whole
         return soundScope(soundStemLayout().row(for: role)?.placements ?? [], range: range)
     }
 
@@ -149,7 +148,6 @@ extension EditorDocument {
             guard let id = p.key.selectionId else { return false }
             return keys.contains(.init(id: id, role: p.role))
         }
-        let last = max(1, Int((scene.duration * fps).rounded()))
         var start = layers.editable.map(\.span.lowerBound).min() ?? scene.duration
         var end = layers.editable.map(\.span.upperBound).max() ?? 0
         for p in chosen {
@@ -161,9 +159,7 @@ extension EditorDocument {
                 end = scene.duration
             }
         }
-        let range = SoundTimelineRange(
-            startFrame: max(0, min(last - 1, Int((start * fps).rounded(.down)))),
-            endFrameExclusive: min(last, Int((end * fps).rounded(.up))), fps: fps)
+        let range = soundFrameGrid.enclosing(start, end)
         var scope = soundScope(chosen, range: range)
         scope.editable = layers.editable + scope.editable
         scope.protected += layers.protected
@@ -190,7 +186,7 @@ extension EditorDocument {
 
     private func soundScope(_ candidates: [SoundClipPlacement], range: SoundTimelineRange) -> MomentScope {
         var scope = MomentScope(kind: .passage(range))
-        let maxFrame = max(1, Int((scene.duration * fps).rounded()))
+        let maxFrame = soundFrameGrid.frameCount
         for item in candidates {
             let clip = item.clip
             guard clip.audibleStart < range.endSeconds, clip.audibleEnd > range.startSeconds else { continue }
@@ -213,8 +209,7 @@ extension EditorDocument {
             } else if let room = scene.room, room.effectiveMix > 0,
                 RoomBus.effectiveSend(for: item.ref, isReference: false) > 0, range.endFrameExclusive < maxFrame
             {
-                var expanded = SoundTimelineRange.enclosing(clip, fps: fps, duration: scene.duration)
-                expanded.endFrameExclusive = maxFrame
+                let expanded = soundFrameGrid.enclosing(clip.audibleStart, scene.duration)
                 scope.protected.append(
                     .init(
                         name: name, reason: "Room tail beyond passage",
@@ -248,13 +243,5 @@ extension EditorDocument {
             }
         }
         return scope
-    }
-}
-
-extension SoundTimelineRange {
-    /// Compare the actual half-open sample bounds, including the final partial frame.
-    func containsClip(_ clip: AudioClip, duration: Double) -> Bool {
-        let end = endFrameExclusive >= Int((duration * fps).rounded()) ? duration : endSeconds
-        return clip.audibleStart >= startSeconds && clip.audibleEnd <= end
     }
 }

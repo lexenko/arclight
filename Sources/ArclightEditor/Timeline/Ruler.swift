@@ -23,12 +23,12 @@ enum PassageDrag: Equatable {
         // Use the delta so the edge doesn't jump when grabbed away from its exact frame.
         let raw = from + Double(g.translation.width / map.pps)
         let snapped = doc.snapTime(raw, tolerance: map.snapTolerance)
-        let fps = doc.fps
-        let cursor = Int((max(0, min(doc.scene.duration, snapped)) * fps).rounded())
+        let grid = doc.soundFrameGrid
+        let cursor = grid.frame(at: snapped)
         let lo: Int, hi: Int
         switch self {
         case .select(let anchor):
-            let initial = Int((anchor * fps).rounded())
+            let initial = grid.frame(at: anchor)
             lo = min(initial, cursor)
             hi = max(initial, cursor)
         case .resize(true, let original):
@@ -38,8 +38,7 @@ enum PassageDrag: Equatable {
             lo = original.startFrame
             hi = max(cursor, lo + 1)
         }
-        doc.timelineUI.passageDraft =
-            hi > lo ? SoundTimelineRange(startFrame: lo, endFrameExclusive: hi, fps: fps) : nil
+        doc.timelineUI.passageDraft = hi > lo ? grid.range(lo, hi) : nil
     }
 
     static func commit(_ doc: EditorDocument) {

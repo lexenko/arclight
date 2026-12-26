@@ -9,10 +9,15 @@ import QuartzCore
     let store: ProjectStore
     let renderer: Renderer
 
-    var project: Project
+    var project: Project {
+        didSet {
+            if project.fps != oldValue.fps && scene.fps == nil { reconcileSoundRange() }
+        }
+    }
     var scene: Scene {
         didSet {
             if moment.needsAttention && scene != oldValue { invalidateMoment() }
+            if scene.duration != oldValue.duration || scene.fps != oldValue.fps { reconcileSoundRange() }
         }
     }
     var workspace: Workspace = .motion
