@@ -8,6 +8,10 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
+### Fixed
+
+- In Chat, the Copy button now sits beside follow-up messages after tool activity. Hovering or copying leaves the text in place.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added

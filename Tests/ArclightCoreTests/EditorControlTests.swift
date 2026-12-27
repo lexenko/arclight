@@ -78,6 +78,37 @@ import Testing
         #expect(level == 0.01 && edits.count == 4)
     }
 
+    @Test func assistantContinuationLeavesRoomForCopyWithoutRewrappingWhenStreamingEnds() throws {
+        _ = NSApplication.shared
+        let size = NSSize(width: 300, height: 320)
+        let window = Offscreen.window(size)
+        defer { window.close() }
+        func row(live: Bool, header: Bool = false) -> some View {
+            ChatAssistantRow(text: String(repeating: "A word or two. ", count: 18), live: live, showsAuthor: header)
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
+        }
+        let host = NSHostingView(rootView: row(live: true))
+        window.contentView = host
+        window.orderFrontRegardless()
+        func textFrame() throws -> NSRect {
+            host.layoutSubtreeIfNeeded()
+            let text = try #require(descendant(CommentTextView.self, of: host))
+            return text.convert(text.bounds, to: host)
+        }
+
+        let streaming = try textFrame()
+        host.rootView = row(live: false)
+        let finished = try textFrame()
+        #expect(finished == streaming)
+        #expect(finished.width > 0)
+        let copyWidth = NSHostingView(rootView: CopyIconButton(help: "Copy message") {}).fittingSize.width
+        #expect(size.width - finished.maxX >= copyWidth)
+
+        host.rootView = row(live: false, header: true)
+        let withHeader = try textFrame()
+        #expect(withHeader.width > finished.width)
+    }
+
     @Test func replacingDraftGrowsThenShrinksTheComposerWithoutClippingText() async throws {
         _ = NSApplication.shared
         let window = Offscreen.window(NSSize(width: 300, height: 260))

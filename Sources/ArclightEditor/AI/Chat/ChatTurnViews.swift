@@ -176,7 +176,12 @@ struct ChatAssistantRow: View {
                         "Codex recorded these calls without streaming their details. They may be general tools outside Arclight."
                     )
             }
-            ChatMarkdown(text: text, live: live)
+            HStack(alignment: .top, spacing: 6) {
+                ChatMarkdown(text: text, live: live)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                // Reserve the action while streaming so hover and completion never rewrap the text.
+                if !showsAuthor { copyButton(visible: copyShown) }
+            }
             if let turn {
                 ChatTurnFooter(turn: turn)
             }
@@ -187,20 +192,19 @@ struct ChatAssistantRow: View {
         .contextMenu {
             Button("Copy Message") { ChatRow.copy(text) }
         }
-        .overlay(alignment: .topTrailing) {
-            if !showsAuthor && copyShown {
-                copyButton(visible: true)
-                    .background(UI.panel, in: RoundedRectangle(cornerRadius: 5))
-                    .offset(y: -14)
-            }
-        }
         .help(author?.formatted(date: .omitted, time: .standard) ?? "")
     }
 
     private func copyButton(visible: Bool) -> some View {
-        CopyIconButton(help: "Copy message", onCopiedChange: { copyConfirming = $0 }) { ChatRow.copy(text) }
-            .opacity(visible ? 1 : 0)
-            .allowsHitTesting(visible)
-            .animation(Motion.animation(UI.fade), value: visible)
+        CopyIconButton(
+            help: "Copy message",
+            showLabelWhenCopied: showsAuthor,
+            onCopiedChange: { copyConfirming = $0 }
+        ) {
+            ChatRow.copy(text)
+        }
+        .opacity(visible ? 1 : 0)
+        .allowsHitTesting(visible)
+        .animation(Motion.animation(UI.fade), value: visible)
     }
 }
