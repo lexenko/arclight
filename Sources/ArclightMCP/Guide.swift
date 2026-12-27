@@ -36,12 +36,12 @@ enum Guide {
         return Prompt.text("Practice/Skills/treatment", ["countershot": String(countershots[index])])
     }
 
-    static let instructions = Prompt.text("Runtime/Capabilities/mcp")
     static let filmStart = Prompt.text("Runtime/Tools/film-start")
+    static let instructions = Prompt.text("Runtime/Capabilities/mcp", ["filmStart": filmStart])
 
     static let chatInstructions = Prompt.text("Runtime/Capabilities/chat-mcp")
     static let externalInstructions = [
-        ChatPrompt.constitution, ArtDirection.standard, instructions, ChatPrompt.workflowSummary,
+        ChatPrompt.constitution, instructions, ArtDirection.standard, ChatPrompt.workflowSummary,
     ].joined(separator: "\n\n")
 
     static let knowledgeSections: [(index: String, chapters: [String])] = [

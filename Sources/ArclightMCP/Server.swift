@@ -10,7 +10,14 @@ public final class MCPServer {
         let run: ([String: JSONValue]) throws -> [JSONValue]
     }
 
-    var store: ProjectStore?
+    var store: ProjectStore? {
+        didSet {
+            if oldValue?.url != store?.url {
+                direction = StudioDirection()
+                soundBriefed = false
+            }
+        }
+    }
     private var _renderer: Renderer?
     var imageProviderOverride: ImageProvider?
     var assetLibraryOverride: AssetLibrary?
@@ -173,9 +180,12 @@ public final class MCPServer {
                     content.append(["type": "text", "text": .string(soundBrief())])
                 }
                 wrote = log(name, args, sceneId: sceneId, before: before, error: nil)
-                if chat,
+                if chat || wrote,
                     let note = direction.reminder(
-                        after: name, args: args, scene: sceneId.flatMap { store?.scenes[$0] },
+                        after: name, args: args,
+                        scene: wrote && store?.project.workspace != "thumbnail"
+                            ? sceneId.flatMap { store?.scenes[$0] } : nil,
+                        before: before, canListen: tools.contains { $0.name == "audio_listen" },
                         now: ProcessInfo.processInfo.systemUptime)
                 {
                     content += text(note)

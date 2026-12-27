@@ -88,22 +88,24 @@ extension MCPServer {
 /// Offer a reminder only at meaningful boundaries and let the author skip repeats.
 struct StudioDirection {
     private var lastPrompt: TimeInterval?
-    private var suggestedStudy = false
+    private var studyScene: String?
+    private var suggestedPlayback = false
 
     mutating func reminder(
-        after name: String, args: [String: JSONValue], scene: Scene?, now: TimeInterval
+        after name: String, args: [String: JSONValue], scene: Scene?, before: Scene? = nil,
+        canListen: Bool = false, now: TimeInterval
     ) -> String? {
         if name == ChatPlan.toolName, let plan = try? ChatPlan.parse(args) {
-            if lastPrompt == nil { suggestedStudy = false }
+            if lastPrompt == nil {
+                studyScene = nil
+                suggestedPlayback = false
+            }
             lastPrompt = plan.activeIndex == nil ? nil : now
             return nil
         }
         var lines: [String] = []
-        if !suggestedStudy, name == "scene_create", let scene, !scene.nodes.isEmpty, scene.duration >= 1,
-            scene.audibleClips.isEmpty
-        {
-            suggestedStudy = true
-            lines.append(Prompt.text("Runtime/Orchestration/studio-study"))
+        if let scene, let prompt = studyPrompt(after: name, scene: scene, before: before, canListen: canListen) {
+            lines.append(prompt)
         }
         if let lastPrompt, now - lastPrompt >= 45,
             [
@@ -115,5 +117,26 @@ struct StudioDirection {
             lines.append(Prompt.text("Runtime/Orchestration/studio-progress"))
         }
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
+
+    // On a new scene either medium can arrive first. Never turn a change to
+    // existing artwork or an existing mix into a request to direct a film.
+    private mutating func studyPrompt(after name: String, scene: Scene, before: Scene?, canListen: Bool) -> String? {
+        guard !suggestedPlayback, scene.duration >= 1,
+            name == "scene_create" || name == "scene_apply" || MCPServer.soundTools.contains(name)
+        else { return nil }
+        let picture = scene.nodes.contains { $0.type != "group" }
+        let sound = !scene.audibleClips.isEmpty
+        if studyScene == nil {
+            guard picture || sound, before?.nodes.contains(where: { $0.type != "group" }) != true,
+                before?.audio == nil, before?.sounds?.isEmpty != false
+            else { return nil }
+            studyScene = scene.id
+            if !picture || !sound { return Prompt.text("Runtime/Orchestration/studio-study") }
+        }
+        guard studyScene == scene.id, picture, sound else { return nil }
+        suggestedPlayback = true
+        let review = canListen ? "audio_listen with picture:true when permitted" : "mix_check with picture:true"
+        return Prompt.text("Runtime/Orchestration/studio-playback", ["review": review])
     }
 }

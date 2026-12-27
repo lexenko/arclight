@@ -1,1 +1,1 @@
-If this brief includes sound and picture, try this action with its sound now, while the staging can still change. Check the pair before extending the cut. Respect silence, locked tracks and the requested scope.
+For a new film with sound, try one short passage with both motion and sound now, before extending either. What does the viewer expect, and what changes on this beat? Let the timing of each inform the other. Respect silence, locked tracks and single-medium requests.

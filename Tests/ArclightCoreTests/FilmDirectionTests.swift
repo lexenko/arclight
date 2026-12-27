@@ -10,6 +10,11 @@ import Testing
         #expect(tool.readOnly && tool.description.contains("story,world"))
         #expect(!Guide.externalInstructions.contains("workspace_tool"))
         #expect(!Guide.externalInstructions.contains("ask_choice"))
+        // A client may commission a whole film without ever calling guide.
+        #expect(Guide.externalInstructions.contains(Guide.filmStart))
+        #expect(Guide.filmStart.contains("Before writing or delegating the script"))
+        #expect(Guide.filmStart.contains("visible action and sound or silence"))
+        #expect(Guide.filmStart.contains("existing recipe"))
         for entry in ["system", "codex", "mcp", "quickstart"] {
             let instructions = try #require(MCPServer.promptPreview(entry))
             #expect(instructions.contains("story,world"))

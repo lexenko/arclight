@@ -1,0 +1,1 @@
+The study now has picture and sound. Check the same short passage with {{review}} before extending it. Look just before the action and through its consequence. Report what to keep or change. Measurements cannot establish what the mix sounds like.

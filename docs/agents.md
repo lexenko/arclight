@@ -121,9 +121,11 @@ Choose your app, copy its command or configuration, then copy the project path t
 
 ### Start before the script
 
-For a new film, click **Copy film prompt**, paste it in a fresh chat with the connected agent and add your brief. The prompt includes the open project's path when available. For a targeted edit, **Copy project path** gives just the path.
+Ask the connected agent to make a video with Arclight and describe what you want the audience to see or feel. You can start with a brief alone. At connection time Arclight gives the agent guidance for the story, picture and sound. The first project summary repeats it for a blank film. As the first scene takes shape, Arclight suggests checking a short passage with motion and sound together.
 
-If an agent or a saved workflow already writes the story elsewhere, give the writer this step before the outline, including when another agent will build the scenes.
+Some hosts connect only after drafting a script or omit server instructions. **Copy film prompt** is an optional shortcut for those cases. It includes the open project’s path when available. **Copy project path** gives just the path for a targeted edit.
+
+In a saved or delegated workflow, put this step before the outline so the writer has it too.
 
 > Use Arclight from the first idea. Call `guide` with `{"topic":"story,world"}` before writing the script. Tell me what the audience expects, what changes and how picture and sound reveal it. Pass those beats and timings to everyone making the cut. Keep the choices I’ve approved.
 

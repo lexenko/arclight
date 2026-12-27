@@ -5,6 +5,48 @@ import Testing
 @testable import ArclightMCP
 
 struct StudioDirectionTests {
+    @Test func firstPassPairsEitherMediumAndReviewsOnceInTheSameScene() {
+        let blank = Scene(id: "first", duration: 3)
+        var pair = blank
+        pair.nodes = [Node(id: "item", type: "box")]
+        pair.sounds = [AudioRef(src: "contact.wav")]
+        for pictureFirst in [true, false] {
+            var direction = StudioDirection()
+            var first = pair
+            if pictureFirst { first.sounds = nil } else { first.nodes = [] }
+            let picture = "scene_apply", sound = "sound_phrase"
+            #expect(direction.reminder(after: "scene_create", args: [:], scene: blank, now: 1) == nil)
+            let hint = direction.reminder(
+                after: pictureFirst ? picture : sound, args: [:], scene: first, before: blank, now: 2)
+            #expect(hint?.contains("both motion and sound") == true)
+            var other = pair
+            other.id = "another"
+            #expect(direction.reminder(after: "scene_create", args: [:], scene: other, now: 3) == nil)
+            let check = direction.reminder(
+                after: pictureFirst ? sound : picture, args: [:], scene: pair, before: first,
+                canListen: pictureFirst, now: 4)
+            #expect(check?.contains("picture:true") == true)
+            #expect(check?.contains("audio_listen") == pictureFirst)
+            #expect(check?.contains("mix_check") == !pictureFirst)
+            #expect(direction.reminder(after: picture, args: [:], scene: pair, before: pair, now: 5) == nil)
+        }
+    }
+
+    @Test func existingWorkAndShortScenesDoNotStartAStudy() {
+        var direction = StudioDirection()
+        var scene = Scene(id: "first", duration: 0.5)
+        scene.nodes = [Node(id: "item", type: "box")]
+        #expect(direction.reminder(after: "scene_create", args: [:], scene: scene, now: 1) == nil)
+        scene.duration = 5
+        #expect(direction.reminder(after: "scene_apply", args: [:], scene: scene, before: scene, now: 2) == nil)
+        var mix = Scene(id: "first", duration: 5)
+        mix.sounds = [AudioRef(src: "keep.wav")]
+        scene.sounds = mix.sounds
+        #expect(direction.reminder(after: "scene_apply", args: [:], scene: scene, before: mix, now: 3) == nil)
+        #expect(
+            direction.reminder(after: "scene_create", args: [:], scene: scene, now: 4)?.contains("mix_check") == true)
+    }
+
     @Test func ongoingPlanRemindersWaitForRealWorkAndStopWhenDone() {
         var direction = StudioDirection()
         let active: [String: JSONValue] = ["goal": "A cut", "steps": [["title": "Test weight", "status": "active"]]]

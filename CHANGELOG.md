@@ -18,7 +18,7 @@ project format; older projects keep loading.
 
 ### Changed
 
-- For a new film, Arclight prompts the agent to plan the script, picture and sound together before handing off shots. Approved scripts and edit-only requests keep their scope.
+- Connected agents receive story, picture and sound guidance from the first brief. A new scene prompts a joint review whether picture or sound comes first. Approved scripts and edit-only requests keep their scope.
 - `sound_search` lists the playable instruments and pitch ranges. A named instrument can be found locally before searching online for a recording.
 - Score feedback checks repeated timing and accents across instruments. A steady mallet part no longer triggers a recommendation to switch to piano or strings.
 
