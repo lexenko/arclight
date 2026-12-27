@@ -13,6 +13,7 @@ struct ChatMessageList: View, Equatable {
     var pendingScrollToken: Int = 0
     @State private var scrollCtrl = ChatScrollController()
     @State private var jumpHover = false
+    @State var replyHover = ChatReplyHover()
     @State private var editingItemID: String?
     @State private var editDraft = ""
 
@@ -107,6 +108,7 @@ struct ChatMessageList: View, Equatable {
                         item: item, live: running && item.id == lastId, author: line.author,
                         model: line.model,
                         turn: item.kind == .assistant && line.endsTurn ? line.turn : nil,
+                        reply: line.reply,
                         canGoBack: !running && item.checkpoint != nil,
                         isEditing: !running && editingItemID == item.id,
                         editDraft: $editDraft,
@@ -127,10 +129,12 @@ struct ChatMessageList: View, Equatable {
                 ChatWorkGroup(steps: steps, live: active, plan: active ? chat.transcript.plan : nil)
                     .equatable()
             }
-            if let t = line.turn, line.endsTurn, !line.isReply {
-                ChatTurnFooter(turn: t)
+            if line.endsTurn {
+                ChatTurnFooter(turn: line.turn, reply: line.reply, hover: replyHover, copy: ChatRow.copy)
             }
         }
+        .contentShape(Rectangle())
+        .onHover { replyHover.update($0, on: line) }
     }
 
     @ViewBuilder

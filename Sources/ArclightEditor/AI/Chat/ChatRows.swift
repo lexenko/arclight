@@ -8,6 +8,7 @@ struct ChatRow: View, Equatable {
     var author = false
     var model: String?
     var turn: ChatTurn?
+    var reply: ChatReply?
     var canGoBack = false
     var isEditing = false
     @Binding var editDraft: String
@@ -25,7 +26,8 @@ struct ChatRow: View, Equatable {
 
     init(
         item: ChatItem, live: Bool = false, author: Bool = false, model: String? = nil, turn: ChatTurn? = nil,
-        canGoBack: Bool = false, isEditing: Bool = false, editDraft: Binding<String> = .constant(""),
+        reply: ChatReply? = nil, canGoBack: Bool = false, isEditing: Bool = false,
+        editDraft: Binding<String> = .constant(""),
         editFrom: @escaping () -> Void = {}, commitEdit: @escaping () -> Void = {},
         cancelEdit: @escaping () -> Void = {}, revert: @escaping () -> Void = {}
     ) {
@@ -34,6 +36,7 @@ struct ChatRow: View, Equatable {
         self.author = author
         self.model = model
         self.turn = turn
+        self.reply = reply
         self.canGoBack = canGoBack
         self.isEditing = isEditing
         _editDraft = editDraft
@@ -45,7 +48,7 @@ struct ChatRow: View, Equatable {
 
     static func == (a: ChatRow, b: ChatRow) -> Bool {
         a.item == b.item && a.live == b.live && a.canGoBack == b.canGoBack && a.author == b.author
-            && a.model == b.model && a.turn == b.turn && a.isEditing == b.isEditing
+            && a.model == b.model && a.turn == b.turn && a.reply == b.reply && a.isEditing == b.isEditing
             && (!a.isEditing || a.editDraft == b.editDraft)
     }
 
@@ -55,7 +58,11 @@ struct ChatRow: View, Equatable {
         case .assistant:
             ChatAssistantRow(
                 text: item.text, live: live, author: item.created, showsAuthor: author,
-                model: model, turn: turn)
+                model: model, turn: turn
+            )
+            .contextMenu {
+                if let reply { Button("Copy Reply") { Self.copy(reply.text) } }
+            }
         case .thinking: ChatThinkingRow(item: item, live: live && item.duration == nil)
         case .tool: ChatToolRow(item: item)
         case .notice:

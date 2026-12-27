@@ -10,7 +10,8 @@ project format; older projects keep loading.
 
 ### Fixed
 
-- In Chat, the Copy button now sits beside follow-up messages after tool activity. Hovering or copying leaves the text in place.
+- Hover over a completed Chat reply to copy it from the bottom right. One button copies the full reply, even when tool activity separates the paragraphs.
+- Opening the step list in Chat keeps the conversation and draft in place.
 
 ## [0.3.0] - 2026-12-27
 

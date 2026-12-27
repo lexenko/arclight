@@ -1,6 +1,14 @@
 import ArclightCore
 import SwiftUI
 
+struct ChatReply: Equatable, Identifiable {
+    let id: String
+    let parts: [String]
+
+    // Keep the original Markdown and only join the parts when copying.
+    var text: String { parts.joined(separator: "\n\n") }
+}
+
 struct ChatLine: Identifiable {
     let id: String
     let block: ChatBlock
@@ -8,6 +16,7 @@ struct ChatLine: Identifiable {
     var model: String?
     var day: String?
     var turn: ChatTurn?
+    var reply: ChatReply?
     var endsTurn = false
     var isReply: Bool { if case .item(let i) = block { i.kind == .assistant } else { false } }
 
@@ -19,21 +28,29 @@ struct ChatLine: Identifiable {
         var start = 0
         var open: ChatTurn?
         var needsAuthor = true
+        var parts: [String] = []
         func close() {
-            if let t = open, !t.running, start < out.count {
+            // Imported and older conversations can have replies without usage records.
+            let turn = open?.running == false ? open : nil
+            if start < out.count, turn != nil || !parts.isEmpty {
+                let reply = parts.isEmpty ? nil : ChatReply(id: out[start].id, parts: parts)
+                var last = out.count - 1
                 for index in start..<out.count {
                     switch out[index].block {
-                    case .work: out[index].turn = t
-                    case .item(let item) where item.kind == .assistant || item.kind == .choice: out[index].turn = t
-                    default: break
+                    case .work: break
+                    case .item(let item) where item.kind == .assistant || item.kind == .choice: break
+                    default: continue
                     }
+                    out[index].turn = turn
+                    out[index].reply = reply
+                    last = index
                 }
-                let last = out[start...].lastIndex(where: { $0.turn != nil }) ?? out.count - 1
-                out[last].turn = t
+                out[last].turn = turn
                 out[last].endsTurn = true
             }
             start = out.count
             open = nil
+            parts = []
         }
         for block in ChatBlock.group(items) {
             let base = block.id
@@ -62,6 +79,7 @@ struct ChatLine: Identifiable {
                     // Tool calls and notices can split one reply into several messages.
                     line.author = needsAuthor
                     needsAuthor = false
+                    if i.text.contains(where: { !$0.isWhitespace }) { parts.append(i.text) }
                 }
             }
             out.append(line)
@@ -94,12 +112,51 @@ struct ChatDayDivider: View {
     }
 }
 
+/// Only the footer observes hover changes. Keep the same action when crossing tool rows.
+@Observable final class ChatReplyHover {
+    private(set) var replyID: String?
+    @ObservationIgnored private var lineID: String?
+
+    func update(_ inside: Bool, on line: ChatLine) {
+        guard let reply = line.reply else { return }
+        if inside {
+            lineID = line.id
+            replyID = reply.id
+        } else if lineID == line.id {
+            lineID = nil
+            replyID = nil
+        }
+    }
+}
+
 struct ChatTurnFooter: View {
-    let turn: ChatTurn
+    let turn: ChatTurn?
+    let reply: ChatReply?
+    let hover: ChatReplyHover
+    let copy: (String) -> Void
+    @State private var confirming = false
 
     var body: some View {
         HStack(spacing: 6) {
-            ForEach(Array(parts.enumerated()), id: \.offset) { i, p in
+            if let turn { statistics(turn) }
+            if let reply {
+                let visible = hover.replyID == reply.id || confirming
+                Spacer(minLength: 0)
+                CopyIconButton(help: "Copy reply", showLabelWhenCopied: false, onCopiedChange: { confirming = $0 }) {
+                    copy(reply.text)
+                }
+                .accessibilityLabel("Copy reply")
+                .fixedSize()
+                .opacity(visible ? 1 : 0)
+                .allowsHitTesting(visible)
+                .animation(Motion.animation(UI.fade), value: visible)
+            }
+        }
+    }
+
+    private func statistics(_ turn: ChatTurn) -> some View {
+        HStack(spacing: 6) {
+            ForEach(Array(parts(turn).enumerated()), id: \.offset) { i, p in
                 if i > 0 { Text("·").foregroundStyle(UI.faint.opacity(0.6)) }
                 Text(p)
             }
@@ -107,10 +164,10 @@ struct ChatTurnFooter: View {
             if turn.outcome == .failed { Text("· failed").foregroundStyle(UI.danger) }
         }
         .font(.system(size: 10.5).monospacedDigit()).foregroundStyle(UI.faint)
-        .help(details)
+        .help(details(turn))
     }
 
-    private var parts: [String] {
+    private func parts(_ turn: ChatTurn) -> [String] {
         var p: [String] = []
         if let d = turn.duration { p.append(ChatWorkGroup.duration(max(1, d))) }
         if !turn.tokens.isEmpty { p.append(Self.tokens(turn.tokens.total) + " processed") }
@@ -119,7 +176,7 @@ struct ChatTurnFooter: View {
         return p
     }
 
-    private var details: String {
+    private func details(_ turn: ChatTurn) -> String {
         let t = turn.tokens
         var lines: [String] = []
         if let m = turn.model { lines.append("Model: \(m)") }

@@ -143,11 +143,8 @@ struct ChatAssistantRow: View {
     var showsAuthor = false
     var model: String? = nil
     var turn: ChatTurn?
-    @State private var hover = false
-    @State private var copyConfirming = false
 
     var body: some View {
-        let copyShown = (hover || copyConfirming) && !live
         VStack(alignment: .leading, spacing: 4) {
             if showsAuthor {
                 HStack(spacing: 6) {
@@ -163,9 +160,8 @@ struct ChatAssistantRow: View {
                     if let d = author {
                         Text(d.formatted(date: .omitted, time: .shortened)).font(.system(size: 10.5).monospacedDigit())
                             .foregroundStyle(UI.faint)
+                            .help(d.formatted(date: .omitted, time: .standard))
                     }
-                    Spacer(minLength: 0)
-                    copyButton(visible: copyShown)
                 }
                 .padding(.bottom, 2)
             }
@@ -176,35 +172,9 @@ struct ChatAssistantRow: View {
                         "Codex recorded these calls without streaming their details. They may be general tools outside Arclight."
                     )
             }
-            HStack(alignment: .top, spacing: 6) {
-                ChatMarkdown(text: text, live: live)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                // Reserve the action while streaming so hover and completion never rewrap the text.
-                if !showsAuthor { copyButton(visible: copyShown) }
-            }
-            if let turn {
-                ChatTurnFooter(turn: turn)
-            }
+            ChatMarkdown(text: text, live: live)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
-        .onHover { hover = $0 }
-        .contextMenu {
-            Button("Copy Message") { ChatRow.copy(text) }
-        }
-        .help(author?.formatted(date: .omitted, time: .standard) ?? "")
-    }
-
-    private func copyButton(visible: Bool) -> some View {
-        CopyIconButton(
-            help: "Copy message",
-            showLabelWhenCopied: showsAuthor,
-            onCopiedChange: { copyConfirming = $0 }
-        ) {
-            ChatRow.copy(text)
-        }
-        .opacity(visible ? 1 : 0)
-        .allowsHitTesting(visible)
-        .animation(Motion.animation(UI.fade), value: visible)
     }
 }

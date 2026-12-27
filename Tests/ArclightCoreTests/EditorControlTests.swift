@@ -78,7 +78,7 @@ import Testing
         #expect(level == 0.01 && edits.count == 4)
     }
 
-    @Test func assistantContinuationLeavesRoomForCopyWithoutRewrappingWhenStreamingEnds() throws {
+    @Test func allAssistantParagraphsUseTheSameWidthThroughCompletion() throws {
         _ = NSApplication.shared
         let size = NSSize(width: 300, height: 320)
         let window = Offscreen.window(size)
@@ -101,12 +101,10 @@ import Testing
         let finished = try textFrame()
         #expect(finished == streaming)
         #expect(finished.width > 0)
-        let copyWidth = NSHostingView(rootView: CopyIconButton(help: "Copy message") {}).fittingSize.width
-        #expect(size.width - finished.maxX >= copyWidth)
-
         host.rootView = row(live: false, header: true)
         let withHeader = try textFrame()
-        #expect(withHeader.width > finished.width)
+        #expect(withHeader.size == finished.size)
+        #expect(withHeader.minX == finished.minX)
     }
 
     @Test func replacingDraftGrowsThenShrinksTheComposerWithoutClippingText() async throws {

@@ -195,7 +195,8 @@ extension String {
 
 struct ChatProgress: View {
     let chat: ChatController
-    @Preference(Pref.chatPlanOpen) private var open = false
+    @Environment(\.chatVisible) private var chatVisible
+    @State private var open = false
 
     var body: some View {
         let plan = chat.transcript.plan
@@ -229,54 +230,66 @@ struct ChatProgress: View {
     }
 
     private func planView(_ plan: ChatPlan, activity: String?) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Button {
-                withMotion(Motion.snappy) { open.toggle() }
-            } label: {
-                if plan.isComplete && !open {
+        Button {
+            open.toggle()
+        } label: {
+            if plan.isComplete {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: 10)).foregroundStyle(UI.success)
+                    Text(plan.goal.isEmpty ? "Plan" : plan.goal).font(UI.small.weight(.medium))
+                        .foregroundStyle(UI.label2).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text("Done").font(UI.small).foregroundStyle(UI.faint)
+                    Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(
+                        UI.faint
+                    )
+                    .rotationEffect(.degrees(open ? 180 : 0))
+                }
+                .contentShape(Rectangle())
+            } else {
+                VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
-                        Image(systemName: "checkmark.circle.fill").font(.system(size: 10)).foregroundStyle(UI.success)
-                        Text(plan.goal.isEmpty ? "Plan" : plan.goal).font(UI.small.weight(.medium))
-                            .foregroundStyle(UI.label2).lineLimit(1)
+                        Text(plan.goal.isEmpty ? "Plan" : plan.goal).font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(UI.text).lineLimit(1)
                         Spacer(minLength: 4)
-                        Text("Done").font(UI.small).foregroundStyle(UI.faint)
+                        Text(counter(plan)).font(UI.small).foregroundStyle(UI.dim).monospacedDigit()
                         Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(
-                            UI.faint)
+                            UI.dim
+                        )
+                        .rotationEffect(.degrees(open ? 180 : 0))
                     }
-                    .contentShape(Rectangle())
-                } else {
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack(spacing: 6) {
-                            Text(plan.goal.isEmpty ? "Plan" : plan.goal).font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(UI.text).lineLimit(1)
-                            Spacer(minLength: 4)
-                            Text(counter(plan)).font(UI.small).foregroundStyle(UI.dim).monospacedDigit()
-                            Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(
-                                UI.dim
-                            )
-                            .rotationEffect(.degrees(open ? 180 : 0))
-                        }
-                        bar(plan)
-                        HStack(spacing: 6) {
-                            statusIcon(plan, activity: activity)
-                            Text(statusLine(plan, activity: activity)).font(UI.small).foregroundStyle(UI.label2)
-                                .lineLimit(1).truncationMode(.tail)
-                            Spacer(minLength: 0)
-                            if chat.running, let tps = chat.liveTokensPerSecond {
-                                speedLabel(tps)
-                            }
+                    bar(plan)
+                    HStack(spacing: 6) {
+                        statusIcon(plan, activity: activity)
+                        Text(statusLine(plan, activity: activity)).font(UI.small).foregroundStyle(UI.label2)
+                            .lineLimit(1).truncationMode(.tail)
+                        Spacer(minLength: 0)
+                        if chat.running, let tps = chat.liveTokensPerSecond {
+                            speedLabel(tps)
                         }
                     }
-                    .contentShape(Rectangle())
                 }
+                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).cursor(.pointingHand).help(open ? "Hide the steps" : "Show all steps")
-            if open {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(Array(plan.steps.enumerated()), id: \.offset) { i, step in row(i, step) }
-                }
-                .padding(.top, 2).transition(.opacity)
+        }
+        .buttonStyle(.plain).cursor(.pointingHand).help(open ? "Hide the steps" : "Show all steps")
+        .accessibilityValue(open ? "Expanded" : "Collapsed")
+        // Keep the transcript viewport and its scroll anchor fixed while inspecting the plan.
+        .fastPopover(isPresented: $open, edge: .bottom, align: .center, gap: 8) {
+            ViewThatFits(in: .vertical) {
+                steps(plan).fixedSize(horizontal: false, vertical: true)
+                ScrollView { steps(plan) }.frame(height: 320)
             }
+            .frame(maxHeight: 320).fixedSize(horizontal: false, vertical: true)
+            .popoverChrome(width: 320)
+        }
+        .onChange(of: chatVisible) { _, visible in if !visible { open = false } }
+        .onDisappear { open = false }
+    }
+
+    private func steps(_ plan: ChatPlan) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(plan.steps.enumerated()), id: \.offset) { _, step in row(step) }
         }
     }
 
@@ -290,6 +303,7 @@ struct ChatProgress: View {
         if !chat.running, let hold = chat.transcript.pendingReview { return hold.title }
         if plan.isComplete { return "All \(plan.steps.count) steps done" }
         if chat.waitingForChoice || (plan.waiting && !chat.running) { return "Waiting for your answer below" }
+        if open { return chat.running ? activity ?? "Working" : "Paused" }
         let step = plan.current?.title ?? ""
         if chat.running, !step.isEmpty, let activity, ["Working", "Thinking", "Writing"].contains(activity) {
             return step
@@ -325,17 +339,12 @@ struct ChatProgress: View {
         .frame(height: 4)
     }
 
-    private func row(_ i: Int, _ step: ChatPlan.Step) -> some View {
+    private func row(_ step: ChatPlan.Step) -> some View {
         HStack(alignment: .top, spacing: 7) {
             Group {
                 switch step.status {
                 case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(UI.success)
-                case .active:
-                    if chat.running && !chat.waitingForChoice {
-                        ProgressView().controlSize(.mini)
-                    } else {
-                        Image(systemName: "circle.lefthalf.filled").foregroundStyle(UI.ai)
-                    }
+                case .active: Image(systemName: "circle.inset.filled").foregroundStyle(UI.ai)
                 case .skipped: Image(systemName: "minus.circle").foregroundStyle(UI.faint)
                 case .pending: Image(systemName: "circle").foregroundStyle(UI.faint)
                 }
