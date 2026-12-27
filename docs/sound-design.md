@@ -132,15 +132,21 @@ Try `{"scene":"main","parts":[{"id":"reach","voice":"harp","replace":true}]}` to
 
 ### Choose an instrument
 
-In **Sound**, click the note count for a part to edit its notes or change the instrument. The three new voices are synthesized locally. Each responds to note level and effort.
+In **Sound**, click the note count for a part to edit its notes or change the instrument. The instrument picker keeps the written notes, timing and level. An instrument outside your part’s range is dimmed. Six new recorded instruments are under **Played** and three modeled voices are under **Synthesized**. All work offline.
 
 | In the editor | Voice | MIDI range | Listen for |
 | --- | --- | --- | --- |
+| Nylon guitar | `nylon` | 40–84 | Pluck on a classical guitar |
+| Steel-string guitar | `steel` | 40–84 | Steel strings on an acoustic body |
+| Tenor sax | `sax` | 44–80 | Two recorded breath pressures |
+| Harmonica | `harmonica` | 48–96 | Chromatic free reeds |
+| Vibraphone | `vibraphone` | 55–89 | Soft mallets at two dynamics |
+| Kalimba | `kalimba` | 44–79 | Plucked metal tines |
 | Electric guitar | `guitar` | 40–84 | A distinct pick attack followed by a ringing string |
 | Synth bass | `synthbass` | 24–60 | More upper harmonics on accented notes |
 | Pulse lead | `lead` | 45–88 | A changing pulse width and delayed vibrato on held notes |
 
-An agent can list the playable voices and their ranges with `sound_search {"query":"instruments","source":"local"}`. The ranges for recorded notes show the original pitches. Use `sound_phrase` to play them. For an existing recording to import, use `kind:"sfx"` or `kind:"music"`.
+An agent can list the playable voices and their ranges with `sound_search {"query":"instruments","source":"local"}`. The **Recorded MIDI roots** section lists the original pitches. **Stereo MIDI** and **Synthesized MIDI** list playable ranges. Search for `acoustic guitar` to see both acoustic players or `guitar` to compare all three. Use `sound_phrase` to play them. For an existing recording to import, use `kind:"sfx"` or `kind:"music"`.
 
 For an open brief, try two readings of the same action. Change who carries the phrase and where the pulse falls. If the brief already names the instrument or the groove, keep it and vary the phrasing.
 

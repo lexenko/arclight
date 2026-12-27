@@ -4,6 +4,7 @@ import Foundation
 /// Separately named performances keep the original one-shot instruments and their recipes intact.
 enum PlayedInstrument: String, Codable, CaseIterable, Sendable {
     case upright, arco, spiccato, violins, horn
+    case nylon, steel, sax, harmonica, vibraphone, kalimba
 
     var pitchRange: ClosedRange<Double> {
         switch self {
@@ -12,6 +13,11 @@ enum PlayedInstrument: String, Codable, CaseIterable, Sendable {
         case .spiccato: return 34...85
         case .violins: return 53...85
         case .horn: return 41...62
+        case .nylon, .steel: return 40...84
+        case .sax: return 44...80
+        case .harmonica: return 48...96
+        case .vibraphone: return 55...89
+        case .kalimba: return 44...79
         }
     }
 
@@ -22,6 +28,10 @@ enum PlayedInstrument: String, Codable, CaseIterable, Sendable {
         case .spiccato: return 0.48
         case .violins: return 3.2
         case .horn: return 2.8
+        case .nylon, .steel: return 3.8
+        case .sax, .harmonica: return 2.9
+        case .vibraphone: return 3.5
+        case .kalimba: return 1.8
         }
     }
 
@@ -127,6 +137,12 @@ enum PlayedInstrument: String, Codable, CaseIterable, Sendable {
         case .spiccato: release = 0.21
         case .violins: release = 0.36
         case .horn: release = 0.26
+        case .nylon: release = 0.17
+        case .steel: release = 0.22
+        case .sax: release = 0.16
+        case .harmonica: release = 0.11
+        case .vibraphone: release = 0.29
+        case .kalimba: release = 0.18
         }
         let decay = max(1, Int((release * sr).rounded()))
         let count = min(limit, hold + decay, max(player.frames, second?.frames ?? 0))
@@ -142,7 +158,13 @@ enum PlayedInstrument: String, Codable, CaseIterable, Sendable {
         }
         let attack = connected ? max(48, min(glide, Int(sr * 0.09))) : 0
         let color = Float(1 - exp(-2 * .pi * (self == .upright ? 1450 : 1100) / sr))
-        let treble = Float(self == .upright ? 0.32 + 0.8 * touch : 0.58 + 0.36 * touch)
+        let treble: Float
+        switch self {
+        case .upright: treble = Float(0.32 + 0.8 * touch)
+        // A lighter pluck keeps the body of the note and softens the attack.
+        case .nylon, .steel, .kalimba: treble = Float(0.25 + 0.78 * touch)
+        default: treble = Float(0.58 + 0.36 * touch)
+        }
         var lowL: Float = 0, lowR: Float = 0
         for i in 0..<count {
             var pitch = 1.0

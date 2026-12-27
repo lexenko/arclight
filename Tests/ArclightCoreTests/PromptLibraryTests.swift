@@ -15,7 +15,7 @@ import Testing
                 #expect(guide.contains(keyword), "Missing \(keyword)")
             }
         }
-        for name in ["spiccato", "violins", "horn", "flute", "marimba", "organ"] {
+        for name in ["spiccato", "violins", "horn", "flute", "marimba", "organ", "guitar", "harmonica", "kalimba"] {
             #expect(score.contains(name))
             #expect(!server.soundBrief().contains(name))
         }
@@ -49,6 +49,28 @@ import Testing
             #expect(SoundLibrary.gestureHint(for: "strings", items: [])?.contains("spiccato") == true)
             #expect(SoundLibrary.gestureHint(for: "short chalk stroke", items: []) == nil)
         }
+    }
+
+    @Test func acousticSearchKeepsTheRequestedFamilyAndAvoidsNetworkFallback() throws {
+        let guitars = try #require(SoundLibrary.editableVoices(for: "guitar"))
+        #expect(guitars.contains("nylon 40–84") && guitars.contains("steel 40–84") && guitars.contains("guitar 40–84"))
+        let acoustic = try #require(SoundLibrary.editableVoices(for: "acoustic guitars"))
+        #expect(acoustic.contains("nylon 40–84") && acoustic.contains("steel 40–84"))
+        #expect(!acoustic.contains("electric") && !acoustic.contains("arco"))
+        for (term, id) in [
+            ("steel-string guitar", "steel"), ("classical guitar", "nylon"), ("nylon string guitar", "nylon"),
+            ("tenor saxophone", "sax"), ("vibes", "vibraphone"), ("thumb piano", "kalimba"),
+            ("chromatic harmonica", "harmonica"),
+        ] {
+            let match = try #require(SoundLibrary.editableVoices(for: term))
+            #expect(match.contains("Stereo MIDI: " + id + " "))
+            #expect(!match.contains("Synthesized MIDI"))
+            #expect(!match.contains("electric") && !match.contains("spiccato") && !match.contains("upright"))
+        }
+        #expect(SoundLibrary.editableVoices(for: "guitar case closing") == nil)
+        #expect(SoundLibrary.gestureHint(for: "steel door", items: [])?.contains("steel 40") != true)
+        #expect(SoundLibrary.gestureHint(for: "nylon jacket", items: [])?.contains("nylon 40") != true)
+        #expect(SoundLibrary.editableVoices(for: "electric guitar")?.contains("steel") == false)
     }
 
     @Test func eachPublishedTopicResolvesWithinTheLibrary() throws {

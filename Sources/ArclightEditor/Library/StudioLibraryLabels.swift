@@ -33,6 +33,7 @@ extension StudioLibraryCatalog {
 
     private static let names: [String: String] = [
         "guitar": "Electric guitar", "synthbass": "Synth bass", "lead": "Pulse lead",
+        "nylon": "Nylon guitar", "steel": "Steel-string guitar", "sax": "Tenor sax",
         "foley-sole-1": "Soft running shoe", "foley-sole-2": "Light sole",
         "foley-sole-3": "Firm footfall", "foley-sole-4": "Padded footfall",
         "foley-stride": "Running steps", "foley-paving": "Steps on paving",

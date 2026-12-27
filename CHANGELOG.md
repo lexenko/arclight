@@ -12,15 +12,15 @@ project format; older projects keep loading.
 
 ### Added
 
-- Electric guitar, synth bass and pulse lead in the Sound instrument picker and `sound_phrase`. All three play offline.
-- **Copy film prompt** in **Connect an agent**. The `story,world` guide works before a project exists, through MCP or `arclight prompts story,world`.
+- Nine offline instruments in Sound and `sound_phrase`. Choose nylon-string, steel-string or electric guitar, tenor sax, harmonica, vibraphone, kalimba, synth bass or pulse lead.
+- Optional **Copy film prompt** in **Connect an agent**. The `story,world` guide works before a project exists, through MCP or `arclight prompts story,world`.
 - **The Conductor** joins the README gallery with its original stereo mix.
 
 ### Changed
 
 - Connected agents receive story, picture and sound guidance from the first brief. A new scene prompts a joint review whether picture or sound comes first. Approved scripts and edit-only requests keep their scope.
 - `sound_search` lists the playable instruments and pitch ranges. A named instrument can be found locally before searching online for a recording.
-- Score feedback checks repeated timing and accents across instruments. A steady mallet part no longer triggers a recommendation to switch to piano or strings.
+- Score feedback checks timing and accents across instruments. Reviews no longer prescribe a sustained score or a specific replacement instrument. **Pulse** can use the action alone.
 
 ### Fixed
 

@@ -43,6 +43,12 @@ import Testing
             .spiccato: [36, 40, 43, 47, 50, 53, 57, 60, 62, 66, 69, 72, 76, 79, 83],
             .violins: [55, 59, 62, 66, 69, 72, 76, 79, 83],
             .horn: [43, 46, 50, 53, 57, 60],
+            .nylon: Array(40...84).filter { ![42, 44, 46, 49, 51, 68].contains($0) },
+            .steel: [40, 43, 46, 49, 52, 55, 58, 61, 64, 68, 71, 74, 77, 80, 83],
+            .sax: Array(stride(from: 46, through: 78, by: 4)),
+            .harmonica: [48, 52, 55, 60, 64, 67, 72, 76, 79, 84, 88, 91, 96],
+            .vibraphone: [57, 60, 64, 67, 71, 74, 77, 81, 84, 88],
+            .kalimba: [44, 46, 49, 51, 53, 55, 59, 61, 64, 65, 67, 71, 73, 74, 75, 78, 79],
         ]
         for voice in PlayedInstrument.allCases {
             let keys = try #require(roots[voice])
@@ -67,6 +73,25 @@ import Testing
                 }
             }
         }
+    }
+
+    @Test func switchingGuitarsPreservesTheWrittenPerformance() throws {
+        let original = SoundPhrase(
+            voice: "guitar", bpm: 96, notes: [[0, 40, -16, 0.4], [0.5, 60.5, -14, 0.35], [1, 84, -19, 0.6]],
+            effort: 0.57, seed: 7)
+        let electric = try original.render(available: 2)
+        var prior = electric
+        for voice in ["nylon", "steel"] {
+            #expect(original.supportsVoice(voice))
+            let recast = original.revoiced(voice)
+            #expect(recast.revoiced("guitar") == original)
+            let decoded = try JSONDecoder().decode(SoundPhrase.self, from: JSONEncoder().encode(recast))
+            let audio = try decoded.render(available: 2)
+            #expect(decoded == recast)
+            #expect(!audio.l.elementsEqual(prior.l) && !audio.l.elementsEqual(electric.l))
+            prior = audio
+        }
+        #expect(!original.supportsVoice("sax"))
     }
 
     @Test func shortBowsAlternateByPitchInPlaybackOrder() throws {
