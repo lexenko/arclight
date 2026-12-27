@@ -5,6 +5,24 @@ import SwiftUI
 /// so report the final range once, after tracking has finished.
 final class CommentTextView: NSTextView {
     var comment: ((String, CGPoint) -> Void)?
+    private var laidOutWidth: CGFloat?
+
+    func displayText(_ value: NSAttributedString) {
+        guard let storage = textStorage, !storage.isEqual(to: value) else { return }
+        storage.setAttributedString(value)
+        laidOutWidth = nil
+        needsLayout = true
+        invalidateIntrinsicContentSize()
+    }
+
+    override func layout() {
+        super.layout()
+        // SwiftUI sizes the bubble for the whole string. TextKit can estimate the
+        // skipped paragraphs after a scroll jump, leaving a blank tail.
+        guard bounds.width > 0, bounds.width != laidOutWidth, let manager = textLayoutManager else { return }
+        laidOutWidth = bounds.width
+        manager.ensureLayout(for: manager.documentRange)
+    }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -45,10 +63,7 @@ struct CommentText: NSViewRepresentable {
     }
 
     func updateNSView(_ view: CommentTextView, context: Context) {
-        if view.textStorage?.isEqual(to: value) != true {
-            view.textStorage?.setAttributedString(value)
-            view.invalidateIntrinsicContentSize()
-        }
+        view.displayText(value)
         view.linkTextAttributes = [
             .foregroundColor: NSColor(UI.accent), .underlineStyle: NSUnderlineStyle.single.rawValue,
         ]

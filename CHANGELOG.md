@@ -8,6 +8,10 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
+### Fixed
+
+- Long Chat messages no longer show a large blank space after the last line when you jump to the bottom or resize the panel.
+
 ## [0.3.1] - 2026-12-28
 
 ### Added

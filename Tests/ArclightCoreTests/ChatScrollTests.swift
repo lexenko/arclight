@@ -10,6 +10,43 @@ struct ChatScrollTests {
         override var isFlipped: Bool { true }
     }
 
+    @Test @MainActor func jumpingToTheEndOfALongMessageDoesNotLeaveAnEmptyTail() throws {
+        _ = NSApplication.shared
+        let window = Offscreen.window(NSSize(width: 380, height: 350))
+        defer { window.close() }
+        let message = Array(repeating: "A heading\nA line of text that wraps in a narrow panel.", count: 105)
+            .joined(separator: "\n\n")
+        let host = Offscreen.host(
+            ScrollView {
+                VStack(spacing: 0) {
+                    CommentText(value: CommentText.plain(message)).fixedSize(horizontal: false, vertical: true)
+                    Color.clear.frame(height: 600)
+                }
+            }, in: window)
+        window.orderFrontRegardless()
+        Offscreen.pump(0.1)
+        let text = try #require(Offscreen.find(CommentTextView.self, in: host))
+        let scroll = try #require(text.enclosingScrollView)
+        let document = try #require(scroll.documentView)
+        let manager = try #require(text.textLayoutManager)
+        func jumpToLastLines() {
+            let end = text.convert(text.bounds, to: document).maxY
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: end - 160))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            Offscreen.pump(0.05)
+            // Forcing layout here would hide the bug. Allow for rounding and the extra point in sizeThatFits.
+            let gap = text.bounds.height - manager.usageBoundsForTextContainer.height
+            #expect(abs(gap) < 3)
+        }
+
+        jumpToLastLines()
+        let original = text.bounds.height
+        window.setContentSize(NSSize(width: 175, height: 350))
+        Offscreen.pump(0.05)
+        #expect(text.bounds.height > original)
+        jumpToLastLines()
+    }
+
     @Test @MainActor func livePreviewsFollowTheBottomUntilTheUserScrollsAway() async {
         _ = NSApplication.shared
         let size = NSSize(width: 300, height: 200)
