@@ -8,10 +8,29 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-28
+
+### Added
+
+- Three recorded instruments for editable scores. Short strings alternate bow strokes on repeated notes. Sustained violins and French horn have soft and firm takes.
+- Compare the full mix with the score alone at matched loudness in an audio-capable chat. Both versions use the same passage and can include picture.
+- **Animate → Change text** keeps shared words or letters visible as a title changes. **Word lift**, **Letter ripple** and **Color sweep** add emphasis without rewriting the line. Try the new **Type in motion** example.
+- Agents can create spheres, cylinders and rounded boxes as reusable 3D models in the project.
+
+### Changed
+
+- The directing guide pairs the hardest musical passage with motion early. Mix and cut reviews point to doubled parts, short string notes and effects that may mask the score.
+- Cut review flags abrupt camera speed changes and checks 3D visibility against the rendered frames. It reports scene findings once across all preview strips.
+
 ### Fixed
 
 - Hover over a completed Chat reply to copy it from the bottom right. One button copies the full reply, even when tool activity separates the paragraphs.
 - Opening the step list in Chat keeps the conversation and draft in place.
+- Chat shows readable review captions when a tool returns an encoded image or audio clip.
+- A single score edit can save up to 12 parts of up to 60 seconds each without hitting a combined three-minute limit.
+- Layout checks skip unrelated artwork on dense timelines and can detect gaps between two image layers.
+- Editor captures fit the timeline to the scene even when a keyframe falls beyond the end.
+- Asset searches accept file extensions such as `.glb`.
 
 ## [0.3.0] - 2026-12-27
 
@@ -658,7 +677,8 @@ Found while preparing the release and fixed before it:
 - Requires macOS 14 or later on a Mac with Metal.
 - The project format may still change before 1.0. Old projects will keep loading.
 
-[Unreleased]: https://github.com/lexenko/arclight/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/lexenko/arclight/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/lexenko/arclight/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/lexenko/arclight/compare/v0.2.1...v0.3.0
 [0.3.0-rc.1]: https://github.com/lexenko/arclight/compare/v0.3.0-beta.1...v0.3.0-rc.1
 [0.3.0-beta.1]: https://github.com/lexenko/arclight/compare/v0.2.1...v0.3.0-beta.1

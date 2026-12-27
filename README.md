@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/assets/logo.png" width="72" alt=""></p>
 <h1 align="center">Arclight</h1>
 <p align="center">Motion design and sound in one native Mac editor. Work by hand or with an AI agent.</p>
-<p align="center"><a href="https://github.com/lexenko/arclight/releases/tag/v0.3.0">Download 0.3.0 for Mac</a> · <a href="#try-the-edit">Try the edit</a> · <a href="docs/agents.md">Connect an agent</a></p>
+<p align="center"><a href="https://github.com/lexenko/arclight/releases/tag/v0.3.1">Download 0.3.1 for Mac</a> · <a href="#try-the-edit">Try the edit</a> · <a href="docs/agents.md">Connect an agent</a></p>
 
 <p align="center"><strong>Three shorts made with Arclight</strong> · Watch with sound</p>
 
@@ -62,7 +62,7 @@ to tell the story of the edit.
 
 ## Try the edit
 
-[Arclight 0.3.0](https://github.com/lexenko/arclight/releases/tag/v0.3.0) runs on Apple Silicon Macs with macOS 14 or later.
+[Arclight 0.3.1](https://github.com/lexenko/arclight/releases/tag/v0.3.1) runs on Apple Silicon Macs with macOS 14 or later.
 It is signed ad hoc and has no Apple notarization. [Verify and install it](docs/install.md)
 or [build from source](docs/install.md#build-and-install-it-yourself). Back up older projects before saving.
 
