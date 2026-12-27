@@ -21,6 +21,7 @@ enum KeyCommands {
 
     private static func route(_ e: NSEvent) -> NSEvent? {
         guard NSApp.keyWindow?.sheetParent == nil, NSApp.keyWindow?.attachedSheet == nil else { return e }
+        if let text = NSApp.keyWindow?.firstResponder as? CommentTextView, text.handleSelectionKey(e) { return nil }
         if let spaceResult = routeSpaceKey(e) { return spaceResult.passThrough ? e : nil }
         guard let wc = EditorWindowController.frontmost else { return e }
         let doc = wc.doc

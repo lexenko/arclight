@@ -11,6 +11,7 @@ project format; older projects keep loading.
 ### Fixed
 
 - Long Chat messages no longer show a large blank space after the last line when you jump to the bottom or resize the panel.
+- ⌘C copies the selected text in Chat with a Russian keyboard layout. ⌘A selects the message.
 
 ## [0.3.1] - 2026-12-28
 

@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import SwiftUI
 
 /// Read-only TextKit view. AppKit tracks a mouse selection inside mouseDown,
@@ -25,6 +26,22 @@ final class CommentTextView: NSTextView {
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    // A non-Latin input source can report "с" for the Copy key. Handle the
+    // selection before the editor clears focus or dispatches a layer command.
+    func handleSelectionKey(_ event: NSEvent, pasteboard: NSPasteboard = .general) -> Bool {
+        guard event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command else { return false }
+        let key = (event.characters ?? event.charactersIgnoringModifiers ?? "").lowercased()
+        let useKeyCode = key.first?.isASCII == false
+        if key == "a" || (useKeyCode && event.keyCode == kVK_ANSI_A) {
+            selectAll(nil)
+            return true
+        }
+        guard key == "c" || (useKeyCode && event.keyCode == kVK_ANSI_C), selectedRange().length > 0 else {
+            return false
+        }
+        return writeSelection(to: pasteboard, types: writablePasteboardTypes)
+    }
 
     override func mouseDown(with event: NSEvent) {
         super.mouseDown(with: event)

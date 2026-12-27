@@ -97,4 +97,45 @@ struct BetaChatTests {
         #expect(mine.isSelectable && mine.comment == nil)
         #expect(answer.comment != nil)
     }
+
+    @Test @MainActor func copyFromMyMessageRespectsTheSelectionAcrossKeyboardLayouts() throws {
+        _ = NSApplication.shared
+        let message = "Before моя строка 👋🏽\nAfter"
+        let window = Offscreen.window(NSSize(width: 340, height: 160))
+        defer { window.close() }
+        let host = Offscreen.host(ChatRow(item: ChatItem(kind: .user, text: message)), in: window)
+        host.layoutSubtreeIfNeeded()
+        let text = try #require(Offscreen.find(CommentTextView.self, in: host))
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        func press(
+            _ characters: String, _ ignoring: String, code: UInt16 = 8, mods: NSEvent.ModifierFlags = .command
+        )
+            throws -> Bool
+        {
+            let event = try #require(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: mods, timestamp: 0,
+                    windowNumber: window.windowNumber,
+                    context: nil, characters: characters, charactersIgnoringModifiers: ignoring, isARepeat: false,
+                    keyCode: code))
+            return text.handleSelectionKey(event, pasteboard: board)
+        }
+        let excerpt = "моя строка 👋🏽"
+        let selection = (message as NSString).range(of: excerpt)
+        text.setSelectedRange(selection)
+        for (characters, ignoring) in [("c", "c"), ("c", "с"), ("с", "с")] {
+            board.clearContents()
+            #expect(try press(characters, ignoring))
+            #expect(board.string(forType: .string) == excerpt)
+            #expect(text.selectedRange() == selection)
+        }
+        #expect(try !press("j", "j"))
+        #expect(try !press("с", "с", mods: [.command, .shift]))
+        #expect(try press("ф", "ф", code: 0))
+        #expect(try press("с", "с"))
+        #expect(board.string(forType: .string) == message)
+        text.setSelectedRange(NSRange(location: 0, length: 0))
+        #expect(try !press("c", "c"))
+    }
 }
