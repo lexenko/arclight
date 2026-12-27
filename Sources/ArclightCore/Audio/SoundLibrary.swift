@@ -140,7 +140,7 @@ public struct SoundLibrary: Sendable {
     static let contactHint =
         "For repeated contact try sound_phrase voices landing (padded), knock (wood) or latch (switch). Use [time, 0, peak dBFS] and vary force while the recordings stay at native pitch."
     static let instrumentHint =
-        "Recorded stereo sound_phrase voices (MIDI): upright 35–87, arco 34–55 (bowed cellos), violins 53–85 (sustained), spiccato 34–85 (short alternating bows), horn 41–62. Peak dBFS sets touch unless you specify effort 0–1."
+        #"For editable sound_phrase instruments and ranges use sound_search {query:"instruments",source:"local"}."#
     private static let bankHint =
         "Gesture banks use sound_fit or audio_listen take. Try keys for typed key down/up edits or trace for fine friction. Import motion-* for stylized UI gestures."
     public static let gestureHintText = [contactHint, instrumentHint, bankHint].joined(separator: "\n")
@@ -163,12 +163,7 @@ public struct SoundLibrary: Sendable {
         ]) {
             hints.append(contactHint)
         }
-        if !terms.isDisjoint(with: [
-            "instrument", "music", "score", "piano", "upright", "cello", "arco", "marimba",
-            "string", "strings", "violin", "violins", "spiccato", "bow", "horn", "brass", "orchestra", "orchestral",
-        ]) {
-            hints.append(instrumentHint)
-        }
+        if let hint = instrumentHint(for: terms) { hints.append(hint) }
         if !terms.isDisjoint(with: ["drag", "slide", "sliding", "friction", "scrape"]) {
             hints.append(
                 "For continuous dry friction of a specific length, compare the synthesized sound_synth preset drag with foley-glide."

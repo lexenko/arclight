@@ -169,17 +169,19 @@ public enum SoundAudit {
             let lo = max(start, clip.audibleStart), hi = min(end, clip.audibleEnd)
             guard lo < hi else { continue }
             if let part = ref.phrase, let voice = part.voice,
-                voice == "bounce" || (ref.role == "music" && ["marimba", "bell", "bubble"].contains(voice)),
                 ref.loop != true, ref.reverse != true, (ref.rate ?? 1) == 1
             {
-                let attacks = Set(part.scheduledStarts(in: clip, from: lo, to: hi, limit: SoundPhrase.maximumNotes))
-                if clustered(attacks.sorted()) {
-                    if voice == "bounce" {
+                if voice == "bounce" {
+                    let attacks = part.scheduledStarts(in: clip, from: lo, to: hi, limit: SoundPhrase.maximumNotes)
+                    if clustered(Set(attacks).sorted()) {
                         return
                             "'\(stem.id)' repeats a small ball impact in quick succession. Listen for a mechanical rattle. Try keeping only the first bounce and the last settle."
                     }
+                } else if ref.role == "music", part.instrument.pitched, part.dynamics == nil,
+                    evenPulse(part, in: clip, from: lo, to: hi)
+                {
                     return
-                        "'\(stem.id)' has a run of \(voice) attacks. Compare a sparser line on upright or a held arco response. Keep the mallets if their pulse carries the scene."
+                        "'\(stem.id)' has evenly spaced \(voice) attacks at the same written level. Keep that pulse if it carries the scene. Otherwise compare a rest or a change of emphasis."
                 }
             }
             guard ref.role == nil || ref.role == "sfx" else { continue }
@@ -201,6 +203,25 @@ public enum SoundAudit {
 
     private static func clustered(_ times: [Double]) -> Bool {
         times.indices.dropFirst(5).contains { times[$0] - times[$0 - 5] <= 3 }
+    }
+
+    // Count a chord once. Swing, accents and deliberate dynamics already give
+    // the phrase shape, regardless of which instrument plays it.
+    private static func evenPulse(_ part: SoundPhrase, in clip: AudioClip, from: Double, to: Double) -> Bool {
+        let attacks: [(time: Double, peak: Double)] = part.scheduledAttacks(
+            in: clip, from: from, to: to, limit: SoundPhrase.maximumNotes
+        ) { time, row in row.count >= 3 ? (time, row[2]) : nil }
+        let peaks = Dictionary(attacks, uniquingKeysWith: max)
+        let times = peaks.keys.sorted()
+        return times.indices.dropFirst(5).contains { end in
+            let start = end - 5
+            let step = (times[end] - times[start]) / 5
+            guard (0.06...0.6).contains(step) else { return false }
+            return (1...5).allSatisfy { i in
+                abs(times[start + i] - times[start] - Double(i) * step) < 0.01
+                    && peaks[times[start + i]] == peaks[times[start]]
+            }
+        }
     }
 
     public static func cueNotes(_ scene: Scene, report: MixReport) -> [String] {

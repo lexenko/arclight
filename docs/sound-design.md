@@ -130,6 +130,20 @@ Every note has a contact time relative to the clip, pitch and peak level in dBFS
 
 Try `{"scene":"main","parts":[{"id":"reach","voice":"harp","replace":true}]}` to change the performer while retaining the notes, tempo and mix. Use `scene_get` with `section:"sounds"` and `detail:"full"` to retrieve the score before rewriting notes. Keep the original sample in the project for later edits. The tool accepts up to 256 events in 60 seconds per part, 12 parts and 180 seconds of combined clip length per call. Split longer scores at phrase boundaries.
 
+### Choose an instrument
+
+In **Sound**, click the note count for a part to edit its notes or change the instrument. The three new voices are synthesized locally. Each responds to note level and effort.
+
+| In the editor | Voice | MIDI range | Listen for |
+| --- | --- | --- | --- |
+| Electric guitar | `guitar` | 40–84 | A distinct pick attack followed by a ringing string |
+| Synth bass | `synthbass` | 24–60 | More upper harmonics on accented notes |
+| Pulse lead | `lead` | 45–88 | A changing pulse width and delayed vibrato on held notes |
+
+An agent can list the playable voices and their ranges with `sound_search {"query":"instruments","source":"local"}`. The ranges for recorded notes show the original pitches. Use `sound_phrase` to play them. For an existing recording to import, use `kind:"sfx"` or `kind:"music"`.
+
+For an open brief, try two readings of the same action. Change who carries the phrase and where the pulse falls. If the brief already names the instrument or the groove, keep it and vary the phrasing.
+
 ### Recorded instruments
 
 For short strings use `spiccato`. Repeated pitches alternate two bow strokes at each dynamic. For a sustained line try `violins` above the cellos (`arco`) or `horn` for a different attack. `upright` supplies a recorded piano. See the [instrument ranges and recording credits](../Prompts/Practice/Library/Instruments/README.md).

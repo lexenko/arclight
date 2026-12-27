@@ -7,7 +7,7 @@ extension MCPServer {
         Tool(
             name: "sound_search",
             description:
-                "Find recordings by action or material. Empty query lists ALL local Foley and motion recordings (59) with contact times and family counts. Zero local matches return honest proxies (never fake matches) and the paid path. Auto tries local before Openverse (remote query). Use kind music with empty query for included instrumental tracks. Gesture banks keys/trace are not listed here: use sound_fit or audio_listen take.",
+                "Find recordings by action or material. Query instruments with source local for editable sound_phrase voices and ranges. An empty query lists local Foley and motion recordings with contact times and family counts. Auto tries local before Openverse (remote query). Use kind music with empty query for included instrumental tracks. For gesture banks keys/trace use sound_fit or audio_listen take.",
             schema: schema(
                 [
                     "query": prop("string", "English keywords or empty for offline catalog"),
@@ -27,6 +27,13 @@ extension MCPServer {
             }
             let kind = SoundLibrary.Kind(rawValue: a["kind"]?.string ?? "any") ?? .any
             let limit = try SafeNumber.int(a["limit"]?.double ?? (q.isEmpty ? 100 : 12), "limit", in: 1...100)
+            if source != .online, kind == .any, a["min_seconds"] == nil, a["max_seconds"] == nil,
+                a["measure"]?.bool != true, let voices = SoundLibrary.editableVoices(for: q)
+            {
+                return text(
+                    "Editable sound_phrase voices. Use role:\"music\" for score parts.\n" + voices
+                )
+            }
             let lib = soundLibrary
             let maxS = a["max_seconds"]?.double, minS = a["min_seconds"]?.double
             let commercial = a["any_license"]?.bool != true

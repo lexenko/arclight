@@ -11,11 +11,46 @@ import Testing
         #expect(score == Guide.topic("scoring"))
         let server = MCPServer(projectPath: nil)
         for guide in [score, server.soundBrief(), try #require(Guide.topic("sound"))] {
-            for keyword in ["spiccato", "violins", "horn", "sound_sketch", #"scope:"music""#, #"role:"music""#] {
+            for keyword in [#"query:"instruments""#, "sound_sketch", #"scope:"music""#, #"role:"music""#] {
                 #expect(guide.contains(keyword), "Missing \(keyword)")
             }
         }
+        for name in ["spiccato", "violins", "horn", "flute", "marimba", "organ"] {
+            #expect(score.contains(name))
+            #expect(!server.soundBrief().contains(name))
+        }
     }
+
+    @Test func offlineInstrumentSearchCoversTheEditorPaletteWithoutSuggestingASelectedEnsemble() async throws {
+        try await offPool {
+            let server = MCPServer(projectPath: nil)
+            let all = try server.toolText("sound_search", ["query": "instruments", "source": "local"])
+            #expect(all.contains("sound_phrase") && !all.contains("sound_import"))
+            let fields = MCPServer.performanceFields["voice"]?["description"]?.string ?? ""
+            let palette = SoundPhrase(voice: "piano", notes: []).voiceFamilies.flatMap(\.names)
+            for id in palette {
+                #expect(all.contains(id + " "), "Missing \(id) in the local catalog")
+                #expect(fields.contains(id + " "), "Missing \(id) in the tool schema")
+            }
+            let marimba = try server.toolText("sound_search", ["query": "marimba", "source": "local"])
+            #expect(marimba.contains("marimba 40.9–96"))
+            #expect(!marimba.contains("upright") && !marimba.contains("Paid path"))
+            let wind = try server.toolText("sound_search", ["query": "bassoon", "source": "local"])
+            #expect(wind.contains("bassoon 38–67"))
+            #expect(!wind.contains("arco"))
+            #expect(SoundLibrary.editableVoices(for: "marimba") != nil)
+            #expect(SoundLibrary.editableVoices(for: "keys") == nil)
+            #expect(SoundLibrary.editableVoices(for: "wooden chair") == nil)
+            for (name, voice) in [("electric guitar", "guitar"), ("pulse lead", "lead"), ("synth bass", "synthbass")] {
+                let match = try #require(SoundLibrary.editableVoices(for: name))
+                #expect(match.contains("Synthesized MIDI: " + voice + " "))
+                #expect(!match.contains("Recorded MIDI"))
+            }
+            #expect(SoundLibrary.gestureHint(for: "strings", items: [])?.contains("spiccato") == true)
+            #expect(SoundLibrary.gestureHint(for: "short chalk stroke", items: []) == nil)
+        }
+    }
+
     @Test func eachPublishedTopicResolvesWithinTheLibrary() throws {
         let names = Guide.topicNames
         #expect(Set(names).count == names.count)

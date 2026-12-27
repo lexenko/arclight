@@ -1,9 +1,10 @@
 import Foundation
 
 extension SoundPhrase {
-    /// Sustained, polyphonic cinematic voices synthesized natively at any gate duration.
+    /// Polyphonic instruments synthesized locally from the editable notes.
     public enum SynthVoice: String, CaseIterable, Sendable {
         case strings, brass, drone, organ, choir, felt
+        case guitar, synthbass, lead
 
         public var defaultDuration: Double {
             switch self {
@@ -13,6 +14,9 @@ extension SoundPhrase {
             case .organ: return 3.0
             case .choir: return 3.6
             case .felt: return 4.2
+            case .guitar: return 2.4
+            case .synthbass: return 0.42
+            case .lead: return 0.65
             }
         }
 
@@ -24,6 +28,9 @@ extension SoundPhrase {
             case .organ: return 0.045
             case .choir: return 0.45
             case .felt: return 0.008
+            case .guitar: return 0.004
+            case .synthbass: return 0.007
+            case .lead: return 0.018
             }
         }
 
@@ -35,6 +42,9 @@ extension SoundPhrase {
             case .organ: return 0.32
             case .choir: return 0.85
             case .felt: return 0.90
+            case .guitar: return 0.16
+            case .synthbass: return 0.095
+            case .lead: return 0.18
             }
         }
 
@@ -46,6 +56,9 @@ extension SoundPhrase {
             case .organ: return 31...88
             case .choir: return 45...84
             case .felt: return 28...96
+            case .guitar: return 40...84
+            case .synthbass: return 24...60
+            case .lead: return 45...88
             }
         }
     }
@@ -93,8 +106,10 @@ extension SoundPhrase {
             case .organ: renderOrgan(rng: &rng, into: &out)
             case .choir: renderChoir(rng: &rng, into: &out)
             case .felt: renderFelt(rng: &rng, into: &out)
+            case .guitar: renderGuitar(rng: &rng, into: &out)
+            case .synthbass, .lead: renderOscillator(bass: voice == .synthbass, rng: &rng, into: &out)
             }
-            addEarlyReflections(&out)
+            if voice != .synthbass { addEarlyReflections(&out) }
             if translate == "small" { applySmallSpeaker(&out) }
             return out
         }

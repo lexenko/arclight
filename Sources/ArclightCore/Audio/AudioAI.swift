@@ -84,7 +84,7 @@ public enum AudioAI {
     public static let silentMomentaryLUFS = -50.0
     public static let silentPeakDBFS = -40.0
     public static let offlineFallback =
-        "offlineFallback: \"sound_phrase\" — do not leave the scene silent: compose an offline score/bed with sound_phrase {voice:\"strings\"|\"felt\"|\"brass\"|\"drone\"|\"organ\"|\"choir\"|\"cello\", notes, dynamics} or sound_synth presets (swell, horizon, braam, tension), and audition bundled beds with sound_search {query:\"\", source:\"local\"}."
+        #"offlineFallback: "sound_phrase" — for a requested score use editable notes and dynamics with role:"music". List voices with sound_search {query:"instruments",source:"local"}. For supporting gestures use sound_synth. Audition bundled tracks with sound_search {query:"",kind:"music",source:"local"}."#
 
     /// Zero-network preflight: resolves the model queue, clamps seconds to provider limits and names the price note.
     public static func preflight(_ r: Request) throws -> Estimate {

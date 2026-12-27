@@ -5,6 +5,37 @@ import Testing
 @testable import ArclightCore
 
 @Suite(.serialized) struct AudioPaletteTests {
+    @Test func electricVoicesKeepPitchBoundsAndReleaseWithoutAnOffset() throws {
+        for voice in [SoundPhrase.SynthVoice.guitar, .synthbass, .lead] {
+            func phrase(_ pitch: Double, _ effort: Double) -> SoundPhrase {
+                SoundPhrase(voice: voice.rawValue, notes: [[0, pitch, -14, 1.4]], effort: effort, seed: 11)
+            }
+            let range = voice.pitchRange
+            for pitch in [range.lowerBound, range.upperBound] {
+                let original = phrase(pitch, 1)
+                let data = try JSONEncoder().encode(original)
+                let restored = try JSONDecoder().decode(SoundPhrase.self, from: data)
+                #expect(restored == original && restored.instrument.pitchRange == range)
+                let audio = try original.render(available: 2)
+                let replay = try restored.render(available: 2)
+                #expect(audio.l == replay.l && audio.r == replay.r)
+                #expect(audio.peak > 0.01 && audio.peak <= 0.2)
+                #expect(audio.l.last == 0 && audio.r.last == 0)
+                for samples in [audio.l, audio.r] {
+                    let body = samples[960..<62400]
+                    let mean = body.reduce(0.0) { $0 + Double($1) } / Double(body.count)
+                    let rms = sqrt(body.reduce(0.0) { $0 + Double($1 * $1) } / Double(body.count))
+                    #expect(abs(mean) < 0.015 * rms, "\(voice) at \(pitch) has a DC offset")
+                }
+                let quiet = try phrase(pitch, 0).render(available: 2)
+                #expect(quiet.l != audio.l)
+            }
+            for pitch in [range.lowerBound - 1, range.upperBound + 1] {
+                #expect(throws: ModelError.self) { try phrase(pitch, 0.5).render(available: 2) }
+            }
+        }
+    }
+
     @Test func eachRecordedZoneRespondsToTouch() throws {
         let roots: [PlayedInstrument: [Int]] = [
             .upright: Array(stride(from: 37, through: 85, by: 4)),
@@ -203,8 +234,23 @@ import Testing
         }
         let notes = (0..<8).map { [Double($0) * 0.2, Double(60 + $0), -12.0] }
         ref.phrase = SoundPhrase(voice: "marimba", notes: notes)
-        #expect(try note(ref)?.contains("upright") == true)
+        let comparison = try #require(try note(ref))
+        #expect(comparison.contains("marimba") && !comparison.contains("upright"))
         #expect(try note(ref, from: 2, to: 3) == nil)
+        ref.phrase = SoundPhrase(voice: "upright", notes: notes)
+        #expect(try note(ref)?.contains("evenly spaced") == true)
+        ref.phrase = SoundPhrase(voice: "marimba", notes: notes, dynamics: [[0, 0.25], [2, 1]])
+        #expect(try note(ref) == nil)
+        var swing = notes
+        var accents = notes
+        for i in stride(from: 1, to: notes.count, by: 2) {
+            swing[i][0] += 0.06
+            accents[i][2] -= 4
+        }
+        for shaped in [swing, accents] {
+            ref.phrase = SoundPhrase(voice: "marimba", notes: shaped)
+            #expect(try note(ref) == nil)
+        }
         ref.phrase = SoundPhrase(voice: "marimba", notes: notes.map { [0, $0[1], $0[2]] })
         #expect(try note(ref) == nil)
         ref.role = "sfx"

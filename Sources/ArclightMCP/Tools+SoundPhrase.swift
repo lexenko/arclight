@@ -1,19 +1,11 @@
 import ArclightCore
-import ArclightPrompts
 import Foundation
 
 extension MCPServer {
-    private static let recordedRanges = Dictionary(grouping: InstrumentTake.all, by: \.voice)
-        .compactMap { voice, takes -> String? in
-            let roots = takes.map(\.midi)
-            guard let low = roots.min(), let high = roots.max(), high > 0 else { return nil }
-            return "\(voice) \(Format.number(low))…\(Format.number(high))"
-        }.sorted().joined(separator: ", ")
-
     static let performanceFields: [String: JSONValue] = [
         "voice": prop(
             "string",
-            "Recorded stereo MIDI: upright 35–87, arco 34–55 (cellos), violins 53–85 (sustain), spiccato 34–85 (short bows), horn 41–62. Synthesized: strings, brass, drone, organ, choir, felt. Recorded MIDI roots (within ±24 semitones): \(recordedRanges). Relative shifts: thud, snap, wood, log, kick, snare, shaker or a local foley- or motion- id"
+            SoundLibrary.instrumentGuide + " Use relative semitones for percussion and local foley- or motion- ids."
         ),
         "bpm": prop("number", "If set, note times, gates, attacks and dynamics times are beats. at stays in seconds."),
         "dynamics": prop(

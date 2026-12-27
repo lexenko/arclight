@@ -47,12 +47,19 @@ public struct SoundPhrase: Codable, Equatable, Sendable {
     package func scheduledStarts(
         in clip: AudioClip, from start: Double, to end: Double, rate: Double = 1, limit: Int = .max
     ) -> [Double] {
+        scheduledAttacks(in: clip, from: start, to: end, rate: rate, limit: limit) { time, _ in time }
+    }
+
+    func scheduledAttacks<T>(
+        in clip: AudioClip, from start: Double, to end: Double, rate: Double = 1, limit: Int,
+        _ transform: (Double, [Double]) -> T?
+    ) -> [T] {
         let unit = secondsPerUnit / rate
         guard unit.isFinite, unit > 0, end > start, limit > 0 else { return [] }
         return notes.prefix(limit).compactMap { note in
             guard let beat = note.first else { return nil }
             let time = clip.offset + beat * unit - clip.trim
-            return time >= start && time < end ? time : nil
+            return time >= start && time < end ? transform(time, note) : nil
         }
     }
 
