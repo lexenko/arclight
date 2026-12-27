@@ -3,23 +3,31 @@
 <p align="center">Motion design and sound in one native Mac editor. Work by hand or with an AI agent.</p>
 <p align="center"><a href="https://github.com/lexenko/arclight/releases/tag/v0.3.1">Download 0.3.1 for Mac</a> · <a href="#try-the-edit">Try the edit</a> · <a href="docs/agents.md">Connect an agent</a></p>
 
-<p align="center"><strong>Three shorts made with Arclight</strong> · Watch with sound</p>
+<p align="center"><strong>Four shorts made with Arclight</strong> · Watch with sound</p>
 
 <table>
   <tr>
-    <td width="33%" align="center">
+    <td width="50%" align="center">
+      <a href="https://cdn.jsdelivr.net/gh/lexenko/arclight@566cff17ac7265de0ccfd2c4de1c0b8ae9163f60/docs/film/the-conductor.mp4">
+        <img src="docs/film/the-conductor.jpg" width="100%" alt="A black cat in a red bow tie conducts a gramophone."><br>
+        <strong>▶ The Conductor</strong>
+      </a> · 0:17
+    </td>
+    <td width="50%" align="center">
       <a href="https://cdn.jsdelivr.net/gh/lexenko/arclight@3f78d5fc11ec289c9f7872282e59d5dc47937d03/docs/film/a-little-heavier.mp4">
         <img src="docs/film/a-little-heavier.jpg" width="100%" alt="The word LIGHT hangs from thin red wires."><br>
         <strong>▶ A Little Heavier</strong>
       </a> · 0:14
     </td>
-    <td width="33%" align="center">
+  </tr>
+  <tr>
+    <td width="50%" align="center">
       <a href="https://cdn.jsdelivr.net/gh/lexenko/arclight@3f78d5fc11ec289c9f7872282e59d5dc47937d03/docs/film/two-more-seconds.mp4">
         <img src="docs/film/two-more-seconds.jpg" width="100%" alt="A pianist plays behind a lit window in the rain."><br>
         <strong>▶ Two More Seconds</strong>
       </a> · 0:23
     </td>
-    <td width="33%" align="center">
+    <td width="50%" align="center">
       <a href="https://cdn.jsdelivr.net/gh/lexenko/arclight@3f78d5fc11ec289c9f7872282e59d5dc47937d03/docs/film/all-but-one.mp4">
         <img src="docs/film/all-but-one.jpg" width="100%" alt="An orange poppy fills the frame."><br>
         <strong>▶ All But One</strong>
@@ -29,9 +37,11 @@
 </table>
 
 <details>
-<summary>How we made the shorts</summary>
+<summary>How the shorts were made</summary>
 
-We edited, mixed and exported all three films in Arclight. We created some of the 3D shots and sounds separately and staged the on-screen requests for the films.
+**The Conductor** started with one request in Arclight 0.3.1. The agent animated imported illustrations and scored the film in editable parts. Listen for the bassoon that annoys the cat at the start. The same instrument leads the swing band.
+
+The other three shorts were edited, mixed and exported in Arclight. Some 3D shots and sounds were made separately, and the on-screen requests were staged for the films.
 
 </details>
 
