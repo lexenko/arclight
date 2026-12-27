@@ -8,6 +8,36 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-27
+
+### Added
+
+- Direct a Moment. Select picture layers, music and Foley together. Compare the proposed edit with the original at the same playhead, then apply or discard it.
+- Edit individual notes and hits from the Clips list. Change timing, duration, pitch, level or instrument. Split recordings at silent gaps or a point you choose.
+- Save a mix for A/B playback, loop a passage, match loudness and restore sound while keeping the picture intact.
+- Use recorded piano and cello performances, alternate Foley takes, tempo changes, shared room acoustics and source distance controls.
+- Preview creative directions with picture and sound. Optional Director’s Eye reviews in Codex can flag changes against the original brief.
+- Choose whether Codex can review audio for one reply or a whole chat. Each excerpt is limited to 15 seconds. Revoke access at any time.
+- Add point lights, spotlights, projected light, soft shadows, haze and emissive surfaces. Set editable text along a curve.
+- Refit editable scenes for another aspect ratio and check text placement, chart proportions and brand colours across export frames.
+
+### Changed
+
+- Motion and Sound share the canvas and playhead. Each workspace keeps its own scroll position.
+- Large mixes open with grouped waveforms. The Clips list shows every part by name. Show tracks expands the full arrangement.
+- Browse sounds by family and preview them from their waveforms. Silent scenes open directly in the Sound Library.
+- Chat shows creative progress above collapsed tool details. Scroll up to pause automatic scrolling. First-cut and audio review options sit beside Send.
+- The director now gets guidance to test picture and sound together early, compare performances at matched loudness and keep drafts for review.
+
+### Fixed
+
+- Faded and nested masks could reveal hidden artwork or affect unrelated layers.
+- A/B playback and loudness measurements could use different ranges. Cut reviews could include muted tracks or show frames out of sync with audio.
+- Replacing an audio file could leave stale waveforms and timing data. Failed imports could leave recordings and credits out of sync.
+- Switching providers could show model names and prices from the previous provider.
+- A failed movie export could overwrite an existing file before both audio and video finished.
+- Invalid note characters, short chord extensions and extreme numeric inputs could crash the editor or agent tools.
+
 ## [0.3.0-rc.1] - 2026-12-27
 
 ### Added
@@ -623,7 +653,8 @@ Found while preparing the release and fixed before it:
 - Requires macOS 14 or later on a Mac with Metal.
 - The project format may still change before 1.0. Old projects will keep loading.
 
-[Unreleased]: https://github.com/lexenko/arclight/compare/v0.3.0-rc.1...HEAD
+[Unreleased]: https://github.com/lexenko/arclight/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/lexenko/arclight/compare/v0.2.1...v0.3.0
 [0.3.0-rc.1]: https://github.com/lexenko/arclight/compare/v0.3.0-beta.1...v0.3.0-rc.1
 [0.3.0-beta.1]: https://github.com/lexenko/arclight/compare/v0.2.1...v0.3.0-beta.1
 [0.2.1]: https://github.com/xndrpr/arclight/compare/v0.2.0...v0.2.1

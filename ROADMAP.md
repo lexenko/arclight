@@ -2,19 +2,15 @@
 
 Arclight is a motion design and sound editor. Our longer-term goal is a creative harness. An artist can delegate a creative problem, see a proposed solution in motion and keep editing the result as models and tools change.
 
-## Testing · 0.3.0 RC 1
+## Stable · 0.3.0
 
-[Download the release candidate](https://github.com/lexenko/arclight/releases/tag/v0.3.0-rc.1) to try individual note and hit editing, mixed picture and sound selections in Direct a Moment, and optional audio review across a Codex chat. [Changes since Beta 1](CHANGELOG.md#030-rc1---2026-12-27)
-
-## Stable · 0.2.1
-
-[Arclight 0.2.1](https://github.com/xndrpr/arclight/releases/tag/v0.2.1) includes [movie editing](docs/editing-preview.md), [sound design](docs/sound-design.md), [first cuts and reusable series styles](docs/agents.md#let-the-agent-direct-a-first-cut). This update adds a prepared audio mix for short scenes, timing checks for effects and typography, and clearer controls for creative decisions.
+[Arclight 0.3.0](https://github.com/lexenko/arclight/releases/tag/v0.3.0) brings Motion and Sound into the same editor. [Edit notes and hits](docs/sound-design.md#find-and-edit-a-sound), [direct a picture and sound change together](docs/sound-design.md#direct-a-moment) or [ask for a first cut](docs/agents.md#let-the-agent-direct-a-first-cut). [Changes since 0.2.1](CHANGELOG.md#030---2026-12-27)
 
 ### Next reliability check
 
 Repeat the [first-cut exercise](docs/0.2.0-plan.md) with unseen briefs. Compare repeated generations of the same brief and a series across different episodes. Track the changes people actually request, elapsed time and model usage. Keep the first attempts and count failures. Investigate where composition, type, timing or sound drift. A single accepted film leaves those questions open.
 
-## After 0.2.1 · experiments in order
+## After 0.3.0 · experiments in order
 
 These are proposals. Each experiment should answer a question before we expand it.
 
