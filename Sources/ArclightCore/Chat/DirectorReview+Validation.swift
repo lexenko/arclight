@@ -88,7 +88,7 @@ extension DirectorReview {
                 addHardFinding(
                     "Scene is scoreless (no music/score stem) on a \(evidence.analysis.register.label) brief without explicit silence.",
                     fix:
-                        "Compose a fitting sustained score with sound_phrase/sound_synth (or audition local music) with role \"music\" and a clear dynamic arc."
+                        "Fulfill the musical brief with role \"music\". Choose the players, rhythm and amount of space for this action. Check the result with picture."
                 )
             }
 

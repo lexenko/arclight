@@ -105,7 +105,7 @@ extension BriefPromise {
                 turn.lowercased(), source: index == 0 ? "initial brief" : "user feedback #\(index)",
                 resolution: resolution)
         }
-        return builder.finish(register: register, worlds: pickedWorlds)
+        return builder.finish(register: register, worlds: pickedWorlds, musicPreference: musicPreference)
     }
 
     private struct Builder {
@@ -145,7 +145,9 @@ extension BriefPromise {
             }
         }
 
-        mutating func finish(register: GenreRegister, worlds: [ChatChoice.Option]) -> BriefAnalysis {
+        mutating func finish(
+            register: GenreRegister, worlds: [ChatChoice.Option], musicPreference: AudioDirection.Music?
+        ) -> BriefAnalysis {
             for world in worlds {
                 add(.world, world.reviewSummary("Honor chosen world \"\(world.title)\""), source: "world choice")
             }
@@ -155,7 +157,10 @@ extension BriefPromise {
                 guard let sound = world.sound else { return false }
                 return sound.clip.role == nil || sound.clip.role == "music"
             }
-            let expectsMusic = !silence && (hasMusic || hasMotif || register.defaultsToScore)
+            // With Pulse the action itself can carry the rhythm. A subsequent
+            // request for music or a chosen musical idea still takes priority.
+            let expectsMusic =
+                !silence && (hasMusic || hasMotif || (musicPreference == nil && register.defaultsToScore))
             if expectsMusic && !hasMusic {
                 add(
                     .music, "Open \(register.label) brief expects a fitting music score unless silence is explicit",
@@ -190,11 +195,33 @@ extension BriefPromise {
     ]
 
     private static func matchesPositiveMusicRequest(_ lower: String) -> Bool {
+        // An instrument can be the object on screen. A visual motif or a
+        // narrative beat alone does not promise the listener a separate score.
         let cues = [
-            "music", "score", "soundtrack", "piano", "cello", "strings", "synth", "orchestra", "melody", "motif",
-            "musical", "song", "beat",
+            "music", "score", "soundtrack", "melody", "song", "musical", "accompaniment", "bassline",
+            "add a beat", "play a beat", "write a beat", "backing track",
         ]
-        return cues.contains { containsWordPhrase(lower, $0) }
+        if cues.contains(where: { containsWordPhrase(lower, $0) }) { return true }
+        let words = lower.split { !$0.isLetter }.map(String.init)
+        for index in words.indices {
+            let before = words[..<index].suffix(3)
+            if before.contains("no") || before.contains("without") || before.contains("not")
+                || before.contains("don") || before.contains("avoid")
+            {
+                continue
+            }
+            let next = words.dropFirst(index + 1).first ?? ""
+            let performance = ["solo", "riff", "chords", "part", "arpeggio"].contains(next)
+            guard performance || before.contains("play") || before.contains("hear") || before.contains("compose")
+            else { continue }
+            let name = words[index]
+            // Several short voice IDs also name a material or a character's role.
+            if !performance && ["steel", "nylon", "lead", "felt", "keys", "pulse"].contains(name) { continue }
+            if SoundPhrase.pitchedVoiceNames.contains(name) || ["saxophone", "synth", "orchestra"].contains(name) {
+                return true
+            }
+        }
+        return false
     }
 
     static func containsWordPhrase(_ text: String, _ phrase: String) -> Bool {

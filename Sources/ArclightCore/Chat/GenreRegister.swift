@@ -37,13 +37,13 @@ public enum GenreRegister: String, Codable, CaseIterable, Sendable {
         switch self {
         case .essay, .cinematic, .conceptual:
             return
-                "Open dramatic brief: expects a composed or matched music score that fits the action unless the maker asks for silence or only environmental sound."
+                "Follow the resolved music expectation. Judge how the sound shapes attention and expectation across the scene."
         case .dataChart:
             return
-                "Data/chart register: restraint is the score. Clean pulse/click/tonal bed or crisp silence is valid; never demand dark orchestral drama."
+                "Check that sound or silence helps the viewer follow the data and gives them time to read."
         case .productPromo:
             return
-                "Product promo register: match the product's design and energy; rhythmic/motif identity is expected when energy or polish is asked; never force dark trailer drama."
+                "Check how the sound supports the product, audience and intended energy. Follow the maker's musical direction."
         }
     }
 }

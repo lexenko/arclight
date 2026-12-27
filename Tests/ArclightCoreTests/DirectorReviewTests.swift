@@ -6,6 +6,10 @@ import Testing
 @Suite(.serialized) struct DirectorReviewTests {
     @Test func musicDirectionOverridesGenreAndYieldsToTheCurrentRequest() {
         let essay = "Create a philosophical essay opening."
+        let pulse = BriefPromise.extract(userTurns: [essay], musicPreference: .pulse)
+        #expect(!pulse.expectsMusic && !pulse.explicitSilence)
+        let scored = BriefPromise.extract(userTurns: [essay, "Add a score"], musicPreference: .pulse)
+        #expect(scored.expectsMusic && !scored.explicitSilence)
         let ambient = BriefPromise.extract(userTurns: [essay], musicPreference: .effects)
         #expect(!ambient.expectsMusic && ambient.explicitSilence)
         #expect(!ambient.promises.contains { $0.kind == .music })
@@ -16,6 +20,22 @@ import Testing
         #expect(chart.expectsMusic)
         let quiet = BriefPromise.extract(userTurns: ["Keep it scoreless"], musicPreference: .score)
         #expect(quiet.explicitSilence && !quiet.expectsMusic)
+    }
+
+    @Test func aPlayerOnScreenIsDifferentFromAnAudibleRequest() {
+        for name in ["piano", "cello", "guitar", "saxophone", "harmonica", "synth", "kalimba"] {
+            let subject = BriefPromise.extract(
+                userTurns: ["Show a \(name) in the opening shot."], musicPreference: .effects)
+            #expect(!subject.expectsMusic && subject.explicitSilence)
+            let performance = BriefPromise.extract(userTurns: ["Play a \(name) solo."], musicPreference: .effects)
+            #expect(performance.expectsMusic && !performance.explicitSilence)
+        }
+        let shape = BriefPromise.extract(
+            userTurns: ["Repeat this visual motif on the last beat."], musicPreference: .effects)
+        #expect(!shape.expectsMusic && shape.explicitSilence)
+        let material = BriefPromise.extract(
+            userTurns: ["Let us hear the steel door close."], musicPreference: .effects)
+        #expect(!material.expectsMusic && material.explicitSilence)
     }
 
     private func passingVerdict(

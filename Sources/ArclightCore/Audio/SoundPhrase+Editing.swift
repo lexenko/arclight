@@ -65,6 +65,7 @@ extension SoundPhrase {
         VoiceFamily(title: "Played", names: PlayedInstrument.allCases.map(\.rawValue)),
         VoiceFamily(title: "Synthesized", names: SynthVoice.allCases.map(\.rawValue)),
     ]
+    static let pitchedVoiceNames = Set(pitchedVoices.flatMap(\.names))
     private static let hitVoices = [
         VoiceFamily(title: "Percussion", names: recorded.filter { $0.value.allSatisfy { $0.midi == 0 } }.keys.sorted()),
         VoiceFamily(title: "Contact", names: ContactVoice.allCases.map(\.rawValue)),
