@@ -119,6 +119,20 @@ login, is unsupported, and is meant for your own use only.
 In **Chat → Activity**, choose **Connect an agent**. You can also open **Settings → External agents**.
 Choose your app, copy its command or configuration, then copy the project path to give to your agent.
 
+### Start before the script
+
+For a new film, click **Copy film prompt**, paste it in a fresh chat with the connected agent and add your brief. The prompt includes the open project's path when available. For a targeted edit, **Copy project path** gives just the path.
+
+If an agent or a saved workflow already writes the story elsewhere, give the writer this step before the outline, including when another agent will build the scenes.
+
+> Use Arclight from the first idea. Call `guide` with `{"topic":"story,world"}` before writing the script. Tell me what the audience expects, what changes and how picture and sound reveal it. Pass those beats and timings to everyone making the cut. Keep the choices I’ve approved.
+
+The guide works without opening a project or calling a model. With the CLI, run `arclight prompts story,world`. From the repository, read [Story](../Prompts/Practice/Skills/story.md) and [World](../Prompts/Practice/Skills/world.md). Follow with `art_direction` for a direct build, `direction` for staged approvals and `sound,scoring` for music. For a script alone, stop at the script.
+
+Reconnect after updating the app so clients can refresh their tool descriptions. A saved recipe that first contacts Arclight at export needs this step moved up to the writer. An export request alone leaves the story intact.
+
+### Configure the connection
+
 The app bundle contains the `arclight` command line, which also runs the MCP server over stdio. Register
 `/Applications/Arclight.app/Contents/MacOS/arclight mcp` under the name `arclight`.
 

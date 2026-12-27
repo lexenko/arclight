@@ -2,6 +2,8 @@
 
 Generated from the schema in `Sources/ArclightCore/Schema/`. Do not edit by hand.
 
+For a new film, use `arclight prompts story,world` or the MCP `guide` topic `story,world` before writing the script.
+
 A colour is "#RRGGBB", "#RRGGBBAA", [r, g, b, a] (0–1), a name, a theme token such as "$fg", or a token colour at NN % alpha (0–100) such as "$fg@25".
 
 ## Common properties
@@ -95,7 +97,7 @@ One vector symbol from a symbol pack (the same ones repeaters use: "basic/star",
 
 ## `image` — Image
 
-A picture from the project's assets/ folder, centred on x,y.
+A picture or movie from assets/, centred on x,y. Movies play at layer-local time. Set in to -1 to start one second into the movie at scene time zero. Audio is separate.
 
 | Property | Kind | Default | Description |
 |---|---|---|---|

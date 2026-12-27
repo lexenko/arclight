@@ -74,6 +74,7 @@ extension Schema {
     public static func markdown() -> String {
         var md =
             "# Arclight scene format\n\nGenerated from the schema in `Sources/ArclightCore/Schema/`. Do not edit by hand.\n\n"
+            + "For a new film, use `arclight prompts story,world` or the MCP `guide` topic `story,world` before writing the script.\n\n"
             + "A colour is \"#RRGGBB\", \"#RRGGBBAA\", [r, g, b, a] (0–1), a name, a theme token such as \"$fg\", "
             + "or a token colour at NN % alpha (0–100) such as \"$fg@25\".\n\n"
         func table(_ fields: [Field]) -> String {

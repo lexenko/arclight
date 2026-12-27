@@ -1,5 +1,7 @@
 # Arclight prompt library
 
+For a new film, start with [Story](Practice/Skills/story.md) and [World](Practice/Skills/world.md) before drafting a script or dividing the work. Read both through MCP with `guide({"topic":"story,world"})` or locally with `arclight prompts story,world`. Keep approved material and the scope of a technical edit intact.
+
 Three layers shape the director’s decisions. The first two form the constitution. The third supplies methods and evidence for the work at hand.
 
 1. [Identity](Constitution/Identity.md) defines the teammate’s character and responsibility to the maker and the audience. Keep this stable across models and projects.

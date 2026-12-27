@@ -4,7 +4,12 @@ import ArclightMCP
 import Foundation
 
 let usage = """
-    arclight — motion graphics renderer
+    arclight — motion design, sound and film direction
+
+    MAKING A FILM
+      arclight prompts story,world
+          Start here before writing or handing off a new script. No project or model required.
+          Follow with prompts art_direction for shots and prompts sound,scoring for audio.
 
     USAGE
       arclight [open <project.arclight> [--sound]]
@@ -17,7 +22,7 @@ let usage = """
       arclight mcp [--project <project.arclight>] [--chat] [--audio-input] [--non-interactive]
           --non-interactive denies requests that need approval without showing dialogs.
           Run the MCP server on stdio (for Claude Code: claude mcp add arclight -- /path/to/arclight mcp).
-      arclight prompts [list|constitution|identity|principles|system|codex|mcp|TOPIC]
+      arclight prompts [list|constitution|identity|principles|system|codex|mcp|TOPIC[,TOPIC...]]
           Print the director’s instructions or a guide topic without starting a chat.
       arclight docs [--out FILE.md]
           Print the scene format reference (generated from the schema).

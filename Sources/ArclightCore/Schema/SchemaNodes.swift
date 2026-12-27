@@ -94,7 +94,8 @@ extension Schema {
             ], is3D: false),
         NodeSchema(
             type: "image", label: "Image", icon: "photo",
-            doc: "A picture from the project's assets/ folder, centred on x,y.",
+            doc:
+                "A picture or movie from assets/, centred on x,y. Movies play at layer-local time. Set in to -1 to start one second into the movie at scene time zero. Audio is separate.",
             fields: [
                 Field("src", .asset("image"), "File in assets/ (or an absolute path).", animatable: false),
                 Field("width", .number(min: 1, unit: "px"), "Width (keeps aspect if height is unset)."),

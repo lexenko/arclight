@@ -37,10 +37,11 @@ enum Guide {
     }
 
     static let instructions = Prompt.text("Runtime/Capabilities/mcp")
+    static let filmStart = Prompt.text("Runtime/Tools/film-start")
 
     static let chatInstructions = Prompt.text("Runtime/Capabilities/chat-mcp")
     static let externalInstructions = [
-        ChatPrompt.constitution, ArtDirection.standard, ChatPrompt.workflowSummary, instructions,
+        ChatPrompt.constitution, ArtDirection.standard, instructions, ChatPrompt.workflowSummary,
     ].joined(separator: "\n\n")
 
     static let knowledgeSections: [(index: String, chapters: [String])] = [
@@ -57,7 +58,7 @@ enum Guide {
     static let knowledge = knowledgeSections.flatMap(\.chapters)
 
     static let skills = [
-        "world", "references", "composition", "colour", "timing", "editing", "typography", "data", "product",
+        "story", "world", "references", "composition", "colour", "timing", "editing", "typography", "data", "product",
         "critique",
     ]
 
@@ -91,6 +92,9 @@ enum Guide {
         "images": ["thumbnails", "image"],
         "thumbnail": ["thumbnails"],
         "preview": ["thumbnails"],
+        "script": ["story"],
+        "screenplay": ["story"],
+        "film": ["story", "world"],
         "storyboard": ["direction"],
         "styleframes": ["direction"],
         "look": ["direction"],
@@ -163,7 +167,7 @@ enum Guide {
         topic(topicNames.joined(separator: ",")) ?? ""
     }
 
-    static let quickstart = Prompt.text("Runtime/Tools/Guide/quickstart")
+    static let quickstart = Prompt.text("Runtime/Tools/Guide/quickstart", ["filmStart": filmStart])
 
     static let overview = Prompt.text(
         "Runtime/Tools/Guide/overview", ["nodeTypes": Schema.nodes.map(\.type).joined(separator: ", ")])
@@ -187,6 +191,7 @@ enum Guide {
     }
 
     static let notes: [String: String] = [
+        "image": Prompt.text("Runtime/Tools/Guide/movie"),
         "text": Prompt.text("Runtime/Tools/Guide/text"),
         "repeater": Prompt.text("Runtime/Tools/Guide/repeater"),
     ]

@@ -149,6 +149,16 @@ enum MCPSetup {
 
     static var configJSON: String { MCPHarness.other.snippet() }
 
+    static func filmPrompt(projectPath: String?) -> String {
+        let project = projectPath.map { " Open the Arclight project \(String(reflecting: $0))." } ?? ""
+        return """
+            Use Arclight from the start of this film.\(project) Before writing or handing off the script, call Arclight’s guide with topic "story,world". Keep my approved choices. Tell me the opening idea and the moment you’ll test. Plan picture and sound together, respecting any request for silence. Carry that plan into the editable cut.
+
+            My brief
+
+            """
+    }
+
     static func copy(_ s: String) { NSPasteboard.general.copyText(s) }
 }
 
@@ -250,16 +260,23 @@ struct ConnectGuide: View {
                     title: harness.copyTitle, value: { harness.snippet() }, symbol: harness.symbol,
                     help: harness.hint, primary: true)
             }
-            if let projectPath {
-                step(2, "Ask the agent to open this project") {
-                    if showPath {
-                        Text(URL(fileURLWithPath: projectPath).tildePath)
-                            .font(UI.monoSmall).foregroundStyle(UI.label2)
-                            .lineLimit(1).truncationMode(.middle).help(projectPath)
+            step(2, projectPath == nil ? "Start a film in your agent" : "Start a chat in your agent") {
+                if showPath, let projectPath {
+                    Text(URL(fileURLWithPath: projectPath).tildePath)
+                        .font(UI.monoSmall).foregroundStyle(UI.label2)
+                        .lineLimit(1).truncationMode(.middle).help(projectPath)
+                }
+                HStack(spacing: 6) {
+                    if let projectPath {
+                        CopyButton(
+                            title: "Copy project path", value: { projectPath }, symbol: "folder",
+                            help: "Paste this path into your agent to open this project.")
                     }
                     CopyButton(
-                        title: "Copy project path", value: { projectPath }, symbol: "folder",
-                        help: "Paste this path to your agent, e.g. “Open <path> in Arclight and make a title card”.")
+                        title: "Copy film prompt", value: { MCPSetup.filmPrompt(projectPath: projectPath) },
+                        symbol: "film",
+                        help: "Paste into a fresh chat and add your brief. Starts with story, picture and sound."
+                            + (projectPath == nil ? "" : " Includes this project path."))
                 }
             }
         }

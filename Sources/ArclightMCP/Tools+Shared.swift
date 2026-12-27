@@ -72,6 +72,11 @@ extension MCPServer {
         }
         if let script = ProjectScript.read(s.url), !script.isEmpty {
             lines.append("Script · \(script.count) characters · script_get")
+        } else if !chat, p.workspace != "thumbnail", p.soundtrack?.isEmpty != false, s.orderedThumbnails.isEmpty,
+            s.draftScenes.isEmpty,
+            s.orderedScenes.allSatisfy({ $0.nodes.isEmpty && $0.audio == nil && ($0.sounds ?? []).isEmpty })
+        {
+            lines.append(Guide.filmStart)
         }
         if let st = StyleLibrary.readProject(s.url) {
             let label = st.name.isEmpty ? st.id : st.name

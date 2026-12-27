@@ -1,1 +1,1 @@
-New art: guide("world") first, then guide("direction") if staged or guide("art_direction"). Promos: guide("product"). Vague feedback: guide("critique").
+New film with an open script: guide("story,world") before writing or delegating. New art: guide("world"), then guide("direction") if staged or guide("art_direction"). Promos: guide("product"). Vague feedback: guide("critique").

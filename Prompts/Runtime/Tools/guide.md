@@ -1,1 +1,1 @@
-Creative skills and technical reference. Request relevant topics together, e.g. "timing,typography,animation". Start with "quickstart" for scene syntax. Omit topic for an index. Topics include {{topics}}.
+Direct a film in Arclight from the brief. Use "story,world" before writing or delegating an open script, even without a project. Use "quickstart" for scene syntax. Request related topics together or omit topic for an index. Topics include {{topics}}.

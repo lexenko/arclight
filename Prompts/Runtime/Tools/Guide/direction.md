@@ -1,6 +1,6 @@
 # Direction
 
-Read project_get, style_get, script_get and existing references. Follow only enabled <direction> stages for new work. Direct builds and small edits skip staging. Keep settled decisions unless the user reopens them. Track the full job with update_plan in chat. End each enabled stage with one ask_choice and stop. Outside chat, show the renders and wait for the decision. Use draft:true and a scene-local theme for experiments. No draft exports.
+For a film with an open script, use guide("story,world") before writing or assigning shots. When a project is open, read project_get, style_get, script_get and existing references. Follow only enabled <direction> stages for new work. Direct builds and small edits skip staging. Keep settled decisions unless the user reopens them. In the editor’s chat, track the full job with update_plan and end each enabled stage with one ask_choice. Outside chat, show the requested options and wait for the decision. Use draft:true and a scene-local theme for experiments. No draft exports.
 
 {{artDirection}}
 

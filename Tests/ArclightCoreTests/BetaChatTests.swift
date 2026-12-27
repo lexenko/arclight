@@ -6,6 +6,17 @@ import Testing
 @testable import ArclightEditor
 
 struct BetaChatTests {
+    @Test func filmPromptKeepsTheProjectPathOptionalAndQuoted() {
+        let prompt = MCPSetup.filmPrompt(projectPath: nil)
+        #expect(prompt.contains("story,world"))
+        #expect(!prompt.contains(".arclight"))
+        let path = "/tmp/clip \"B\"\nnext.arclight"
+        let targeted = MCPSetup.filmPrompt(projectPath: path)
+        #expect(targeted.contains(String(reflecting: path)))
+        #expect(!targeted.contains(path))
+        #expect(targeted.hasSuffix("My brief\n"))
+    }
+
     @Test func endpointPresetsAndSafety() throws {
         let paths: [(ChatBackendKind, String)] = [
             (.openRouter, "https://openrouter.ai/api/v1"), (.openAI, "https://api.openai.com/v1"),

@@ -35,7 +35,7 @@ extension MCPServer {
             schema: schema([
                 "topic": prop(
                     "string",
-                    "Topic or comma-separated topics (e.g. \"quickstart\", \"quickstart,space\", \"quickstart,sound\"); omit for index, all for full"
+                    "Topic or comma-separated topics (e.g. \"story,world\" for a new film, \"quickstart,space\" for a 3D scene). Omit for index, all for full."
                 ),
                 "treatment": prop(
                     "string",
@@ -52,20 +52,24 @@ extension MCPServer {
                     !pitch.isEmpty,
                     g.contains(ArtDirection.guide) || g.contains(Guide.world),
                     let store, store.draftScenes.isEmpty,
+                    !g.contains(Guide.world) || ProjectScript.read(store.url)?.isEmpty != false,
                     store.orderedScenes.allSatisfy({ scene in scene.nodes.allSatisfy { $0.type == "group" } }),
                     StyleLibrary.readProject(store.url)?.isEmpty != false
                 else { return text(g) }
                 let challenge = g.contains(Guide.world) ? Guide.challengePremise(pitch) : Guide.developTreatment(pitch)
                 return text(g + "\n\n" + challenge)
             }
-            return text("Choose topic (comma-separated, or all): " + Guide.topicNames.joined(separator: ", "))
+            return text(
+                Guide.filmStart + "\nChoose topic (comma-separated, or all): "
+                    + Guide.topicNames.joined(separator: ", "))
         }
     }
 
     private func projectCreateTool() -> Tool {
         Tool(
             name: "project_create",
-            description: "Create and open a new .arclight project folder.",
+            description:
+                "Create and open a new .arclight project folder. For a new film, guide(\"story,world\") works before project creation.",
             schema: schema(
                 [
                     "path": prop("string"),

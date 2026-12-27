@@ -1,4 +1,6 @@
 # Quickstart
+{{filmStart}}
+
 Canvas: 1920x1080 default, origin top-left, y points DOWN. Stay inside safe margins (x 80…1840, y 80…1000). Unknown keys fail validation.
 Anchors: text puts x at its align point (left/center/right) and y at the TOP of its capitals; rect/ellipse/box/image/symbol are CENTERED on (x, y); line starts at (x, y) and uses "to":[dx,dy]; model uses center or "pivot":"bottom".
 Timing: in and out are SCENE seconds; keyframes {"k":[[t,v],[t,v,"outExpo"]]} use LAYER-LOCAL t = T - in. Set explicit out on beat layers/groups before the next beat starts so titles never overlap. Easings: linear, hold, spring, outExpo, outCubic, outQuart, outBack, inOutCubic. Expressions: {"expr":"clamp(t/0.6,0,1)"}.

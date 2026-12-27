@@ -16,6 +16,19 @@ Use **File → Score a Video…** or drop one local MP4, MOV or M4V onto the Mot
 
 The picture is a time-varying image layer. Keep that layer in place for a sound-only edit. The original audio can be muted in the timeline. If you will be changing timing, remember that the original audio and picture are separate. This workflow doesn't conform multiple camera angles, HDR or alternate language tracks. Rendered exports re-encode the picture.
 
+### Time a movie layer
+
+Movie layers play at original speed. At normal timing, subtract the layer’s `in` from scene time to get the source time. For example, `"in":-1` starts a scene one second into the movie. To reveal the movie at scene second 3 starting from source second 1, use `"in":2` on the movie and `"in":3` on its parent group. Adjust the separate audio track to match. The audio `rate` control changes sound only.
+
+For a push between two images or movies, put both in one scene. On a 320 × 180 canvas these layers move together for 1.2 seconds. The incoming movie’s keys start at local second 1 because it starts a second into the source. A joined export cuts between separate scenes.
+
+```json
+[
+  {"id":"outgoing","type":"image","src":"a.mp4","width":320,"height":180,"y":90,"x":{"k":[[0,160],[1.2,-160,"linear"]]}},
+  {"id":"incoming","type":"image","src":"b.mp4","width":320,"height":180,"in":-1,"y":90,"x":{"k":[[1,480],[2.2,160,"linear"]]}}
+]
+```
+
 ## Tune a cue
 
 - Select a sound and press ⌥← or ⌥→ for one frame, adding Shift for six. Drag the body to reposition. Hold Option during drag to bypass snapping. Zoom in until trim handles appear at the edges.
