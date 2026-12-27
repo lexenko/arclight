@@ -38,6 +38,12 @@ extension Schema {
                 Field("tabular", .bool, "Fixed-width digits so counters don't jitter.", default: false),
                 Field("reveal", .object(reveal), "Kinetic entrance (per char/word/line)."),
                 Field(
+                    "textChange", .object(textChange), "Match words or letters between text keyframes.",
+                    label: "Match text", canDisable: true),
+                Field(
+                    "textAccent", .object(textAccent), "Pass emphasis across a readable line.", label: "Emphasis",
+                    canDisable: true),
+                Field(
                     "baseline", .object(textBaseline),
                     "Live text on a cubic Bézier in local pixels. Animate offset for travel, or keyframe the whole object to reshape the curve.",
                     canDisable: true),

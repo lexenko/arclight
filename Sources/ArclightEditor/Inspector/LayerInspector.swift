@@ -117,7 +117,12 @@ private struct AnimateMenu: View {
     let doc: EditorDocument
     let node: Node
     @State private var popover = false
+    @State private var changingText = false
     @State private var hover = false
+
+    private var groups: [AnimationPreset.Group] {
+        node.type == "text" ? [.emphasis, .entrance, .exit] : AnimationPreset.Group.allCases
+    }
 
     var body: some View {
         Button {
@@ -135,7 +140,15 @@ private struct AnimateMenu: View {
         .fastPopover(isPresented: $popover, edge: .leading, align: .leading) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(AnimationPreset.Group.allCases, id: \.self) { g in
+                    if TextChangeEdit.supports(node) {
+                        PopoverMenuSection("Text")
+                        PopoverMenuRow(title: "Change text…", detail: "Keep matching words or letters") {
+                            popover = false
+                            doc.playing = false
+                            changingText = true
+                        }
+                    }
+                    ForEach(groups, id: \.self) { g in
                         let presets = AnimationPresets.all.filter { $0.group == g && $0.applies(node) }
                         if !presets.isEmpty {
                             PopoverMenuSection(g.rawValue)
@@ -153,6 +166,7 @@ private struct AnimateMenu: View {
             .frame(width: 240)
             .frame(maxHeight: 340)
         }
+        .sheet(isPresented: $changingText) { TextChangeEditor(doc: doc, node: node).themedRoot() }
     }
 
     private func apply(_ p: AnimationPreset) {

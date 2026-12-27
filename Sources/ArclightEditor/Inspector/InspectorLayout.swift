@@ -16,7 +16,7 @@ enum InspectorLayout {
                     "valign", "runs",
                 ]),
             Group(title: "Number", names: ["value", "decimals", "tabular", "thousands"]),
-            Group(title: "Reveal", names: ["reveal"]),
+            Group(title: "Text motion", names: ["reveal", "textChange", "textAccent"]),
         ],
         "shape": [
             Group(title: "Shape", names: ["shape", "width", "height", "radius", "c1", "c2", "to", "cap"]),

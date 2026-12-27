@@ -6,6 +6,16 @@ import Testing
 @testable import ArclightPrompts
 
 @Suite struct PromptLibraryTests {
+    @Test func compositionGuideDistinguishesPerformanceFromTimingAndEffects() throws {
+        let score = try #require(Guide.topic("music"))
+        #expect(score == Guide.topic("scoring"))
+        let server = MCPServer(projectPath: nil)
+        for guide in [score, server.soundBrief(), try #require(Guide.topic("sound"))] {
+            for keyword in ["spiccato", "violins", "horn", "sound_sketch", #"scope:"music""#, #"role:"music""#] {
+                #expect(guide.contains(keyword), "Missing \(keyword)")
+            }
+        }
+    }
     @Test func eachPublishedTopicResolvesWithinTheLibrary() throws {
         let names = Guide.topicNames
         #expect(Set(names).count == names.count)

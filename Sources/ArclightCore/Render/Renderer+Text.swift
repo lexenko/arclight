@@ -5,10 +5,13 @@ import simd
 
 extension Renderer {
     func layout(_ n: EvalNode) -> TextLayout {
-        let input = TextLayoutInput(n, evaluator: evaluator)
+        TextLayoutInput(n, evaluator: evaluator).applyingMotion(shape: cachedLayout)
+    }
+
+    private func cachedLayout(_ input: TextLayoutInput) -> TextLayout {
         if let cached = layouts[input] { return cached }
         if layouts.count >= 512 { layouts.removeAll() }
-        let layout = input.layout()
+        let layout = input.shaped()
         layouts[input] = layout
         return layout
     }
@@ -66,7 +69,8 @@ extension Renderer {
         let l = layout(n)
         let nodeTracking = CGFloat(n.num("tracking", 0))
         let tracking = l.runs.map { $0.tracking ?? nodeTracking }.min() ?? nodeTracking
-        guard tracking < 0, l.runs.allSatisfy({ $0.color == nil }) else { return false }
+        guard tracking < 0, l.runs.allSatisfy({ $0.color == nil }), !l.glyphs.contains(where: { $0.accent != nil })
+        else { return false }
         return l.minInkGap < 0.5 / CGFloat(max(pxScale, 1e-6))
     }
 
@@ -99,7 +103,12 @@ extension Renderer {
             guard let e = glyphs.get(font: g.font, glyph: g.glyph, pixelScale: CGFloat(pxScale), rasterLimit: limit)
             else { return }
             let alpha = n.opacity * unitAlpha
-            let color = l.runs.isEmpty ? nodeColor : l.runs[g.run].color ?? nodeColor
+            var color = l.runs.isEmpty ? nodeColor : l.runs[g.run].color ?? nodeColor
+            if let (tint, weight) = g.accent {
+                color.r += (tint.r - color.r) * weight
+                color.g += (tint.g - color.g) * weight
+                color.b += (tint.b - color.b) * weight
+            }
             let rect = SIMD4<Float>(
                 Float(g.x + e.ox / e.scale), Float(g.baseline - (e.oy + CGFloat(e.h)) / e.scale),
                 Float(CGFloat(e.w) / e.scale), Float(CGFloat(e.h) / e.scale))
@@ -170,6 +179,7 @@ extension TextLayout {
                     * M.scale(s, s, 1)
                     * M.translate(-Float(c.x), -Float(c.y), 0)
             }
+            unitAlpha *= g.opacity
             guard n.opacity * unitAlpha > 0.0001 else { continue }
             let line = lines[g.line]
             let clip = mask ? SIMD4<Float>(-big, Float(line.top), big, Float(line.bottom)) : TexU.noClip

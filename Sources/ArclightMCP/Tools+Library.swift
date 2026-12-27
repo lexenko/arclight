@@ -157,7 +157,7 @@ extension MCPServer {
         Tool(
             name: "asset_write",
             description:
-                "For precise graphics and file import. For original figurative art, check image_status and use an allowed image generator. Create an image in assets/ from a file path (SVG rasterized to PNG, or an image file), inline svg or base64. Existing files are preserved. Use the returned src, which may have a numeric suffix. Prefer path for large files. External reads need user approval.",
+                "Create a local 3D solid, image or precise SVG graphic. Supply one of solid, path (image or SVG), svg or base64. Use the returned src, which may have a numeric suffix. External reads need approval. For existing 3D files use asset_import. For original figurative art check image_status.",
             schema: schema(
                 [
                     "name": prop("string"),
@@ -166,13 +166,41 @@ extension MCPServer {
                         "string",
                         "Inline SVG. For procedural drawing use <repeat count=\"50\"> with {numeric formulas} inside the SVG. See guide(\"marks\")."
                     ),
-                    "base64": prop("string"),
+                    "base64": prop(
+                        "string", "Image bytes, or a .obj sketch with numeric vertices and triangular faces only."),
+                    "solid": prop(
+                        "string", "Generate an offline model with centered pivot. Cylinder axis is Y.",
+                        extra: ["enum": ["sphere", "cylinder", "roundedBox"]]),
+                    "dimensions": prop(
+                        "array",
+                        "Solid proportions [width,height,depth]. Set model size to the largest for these exact dimensions.",
+                        extra: ["items": prop("number"), "minItems": 3, "maxItems": 3]),
+                    "bevel": prop("number", "Rounded box edge radius in the same units as dimensions."),
                     "width": prop("number", "SVG px (1024)"),
                 ],
                 required: ["name"])
         ) { [unowned self] a in
             let s = try requireStore()
             let name = try SafeName.fileName(try a.str("name"))
+            func model(_ src: String) -> [JSONValue] {
+                ImageAI.recordAsset(src, in: s, imported: false)
+                return text(
+                    "src: \(src)\nUse a model layer with this src, color and size (longest dimension). Reuse the asset for instances."
+                )
+            }
+            if let solid = a["solid"] {
+                guard let kind = solid.string, a["path"] == nil, a["svg"] == nil, a["base64"] == nil, a["width"] == nil,
+                    a["dimensions"] == nil || a["dimensions"]?.array?.count == 3,
+                    a["bevel"] == nil || a["bevel"]?.double != nil
+                else { throw ToolError("Use solid alone with optional dimensions [width,height,depth] and bevel.") }
+                let dimensions = a["dimensions"]?.doubles ?? [1, 1, 1]
+                return model(
+                    try AssetWriter.writeSolid(
+                        kind, dimensions: dimensions, bevel: a["bevel"]?.double, name: name, to: s))
+            }
+            guard a["bevel"] == nil, a["dimensions"] == nil else {
+                throw ToolError("Set solid to use dimensions or bevel.")
+            }
             let w: AssetWriter.Written
             if let path = a["path"]?.string {
                 guard a["svg"]?.string == nil, a["base64"]?.string == nil else {
@@ -204,9 +232,12 @@ extension MCPServer {
                 guard let data = Data(base64Encoded: clean, options: .ignoreUnknownCharacters) else {
                     throw ToolError("base64 is not valid")
                 }
+                if (name as NSString).pathExtension.lowercased() == "obj" {
+                    return model(try AssetWriter.writeTriangles(data, name: name, to: s))
+                }
                 w = try AssetWriter.writeImage(data, name: name, to: s)
             } else {
-                throw ToolError("send path, svg or base64")
+                throw ToolError("send solid, path, svg or base64")
             }
             ImageAI.recordAsset(w.src, in: s, imported: false)
             return text(

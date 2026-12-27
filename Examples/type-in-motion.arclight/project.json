@@ -1,0 +1,19 @@
+{
+  "name": "Type in motion",
+  "size": [
+    1600,
+    900
+  ],
+  "fps": 30,
+  "scenes": [
+    "main"
+  ],
+  "theme": {
+    "bg": "#111519",
+    "fg": "#FFF9E9",
+    "muted": "#B3B8B9",
+    "accent": "#F4B15C",
+    "body": "HelveticaNeue-Medium",
+    "display": "HelveticaNeue-Bold"
+  }
+}

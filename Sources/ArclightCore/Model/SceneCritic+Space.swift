@@ -10,7 +10,8 @@ extension SceneCritic {
     }
 
     static func checkSpace(
-        _ scene: Scene, samples: [(Double, [EvalNode])], width W: Double, height H: Double, evaluator ev: Evaluator
+        _ scene: Scene, samples: [(Double, [EvalNode])], width W: Double, height H: Double, evaluator ev: Evaluator,
+        rendered: [Double]
     ) -> [SceneIssue] {
         var issues = checkForgotten3D(samples: samples)
         let cameras = samples.map { T, _ in
@@ -33,7 +34,9 @@ extension SceneCritic {
             }
         }
         issues += checkCameraInsideSolid(samples: samples, cameras: cameras)
-        issues += checkFrustumVisibility(samples: samples, cameras: cameras)
+        issues += checkFrustumVisibility(
+            scene, samples: samples, cameras: cameras, rendered: rendered, evaluator: ev, width: Float(W),
+            height: Float(H))
         return issues
     }
 
@@ -240,51 +243,6 @@ extension SceneCritic {
             }
         }
         return out
-    }
-
-    private static func checkFrustumVisibility(
-        samples: [(Double, [EvalNode])], cameras: [(Double, CameraState)]
-    ) -> [SceneIssue] {
-        var seen = Set<String>()
-        var everPresent: [(String, Double)] = []
-        for ((T, nodes), (_, cam)) in zip(samples, cameras) {
-            for n in nodes where (n.node.type == "box" && !n.bool("inside", false)) || n.node.type == "model" {
-                if !everPresent.contains(where: { $0.0 == n.node.id }) { everPresent.append((n.node.id, T)) }
-                guard !seen.contains(n.node.id), let b = nodeAABB(n) else { continue }
-                if isVisibleInCamera(b, cam: cam) { seen.insert(n.node.id) }
-            }
-        }
-        return everPresent.filter { !seen.contains($0.0) }.map { id, T in
-            SceneIssue(
-                severity: .error, category: .space, node: id, time: T,
-                message: "never visible in camera frame — check camera position/target or object x,y,z")
-        }
-    }
-
-    private static func isVisibleInCamera(_ b: AABB3D, cam: CameraState) -> Bool {
-        let corners = [
-            SIMD3(b.min.x, b.min.y, b.min.z), SIMD3(b.max.x, b.min.y, b.min.z),
-            SIMD3(b.min.x, b.max.y, b.min.z), SIMD3(b.max.x, b.max.y, b.min.z),
-            SIMD3(b.min.x, b.min.y, b.max.z), SIMD3(b.max.x, b.min.y, b.max.z),
-            SIMD3(b.min.x, b.max.y, b.max.z), SIMD3(b.max.x, b.max.y, b.max.z),
-        ]
-        var hasFront = false, hasBehind = false
-        var loX: Float = .greatestFiniteMagnitude, hiX: Float = -.greatestFiniteMagnitude
-        var loY: Float = .greatestFiniteMagnitude, hiY: Float = -.greatestFiniteMagnitude
-        for c in corners {
-            let clip = cam.viewProj * SIMD4(c, 1)
-            if clip.w > 0.01 {
-                hasFront = true
-                let nx = clip.x / clip.w, ny = clip.y / clip.w
-                loX = min(loX, nx); hiX = max(hiX, nx)
-                loY = min(loY, ny); hiY = max(hiY, ny)
-            } else {
-                hasBehind = true
-            }
-        }
-        guard hasFront else { return false }
-        if hasBehind { return true }
-        return hiX >= -1.08 && loX <= 1.08 && hiY >= -1.08 && loY <= 1.08
     }
 
     private static func checkForgotten3D(samples: [(Double, [EvalNode])]) -> [SceneIssue] {

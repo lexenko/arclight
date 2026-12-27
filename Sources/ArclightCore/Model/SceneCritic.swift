@@ -81,9 +81,14 @@ public enum SceneCritic {
                 state: &state)
         }
         issues += checkSpanAndSize(scene, width: W, height: H, state: &state)
-        issues += checkSpace(scene, samples: samples, width: W, height: H, evaluator: ev)
+        issues += checkSpace(scene, samples: samples, width: W, height: H, evaluator: ev, rendered: frames.map(\.time))
         issues += checkLighting(scene, samples: samples, evaluator: ev)
         issues += checkMotion(scene, samples: samples, fps: ev.fps)
+        if let camera = CameraMotionReview.inspect(scene, width: W, height: H, evaluator: ev) {
+            issues.append(
+                SceneIssue(
+                    severity: .warning, category: .motion, node: "camera", time: camera.first, message: camera.note))
+        }
         issues += checkCompetingMotion(scene, samples: samples, width: W, height: H, evaluator: ev)
         if !frames.isEmpty {
             issues += checkSampledContrast(

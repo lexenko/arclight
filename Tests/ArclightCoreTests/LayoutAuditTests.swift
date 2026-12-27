@@ -174,3 +174,51 @@ import Testing
         #expect(!audit.limits.isEmpty)
     }
 }
+
+extension LayoutAuditTests {
+    @Test func imageSwapsCheckVisibilityWithinTheCanvasAndNeedRealMedia() throws {
+        let p = try TempProject("Swap")
+        defer { p.remove() }
+        let assets = p.store.assetsURL
+        let png = try #require(ImageData.png(generationImage(64, 64, 1, 0, 0)))
+        try png.write(to: assets.appendingPathComponent("card.png"))
+        let fields: [String: Prop] = ["x": .value(300), "y": .value(200), "src": .value("card.png")]
+        var old = Node(id: "old", type: "image", props: fields)
+        old.end = 0.5
+        var new = Node(id: "new", type: "image", props: fields)
+        new.start = 0.5
+        let options: JSONValue = ["continuous": [["old", "new"]]]
+        func audit(_ second: Node) throws -> LayoutAudit {
+            try LayoutAudit(
+                scene: Scene(id: "s", duration: 1, nodes: [old, second]), project: project,
+                options: options.decoded(as: LayoutAudit.Options.self), assets: assets)
+        }
+        let report = try audit(new)
+        #expect(report.passed && report.summary.contains("pixel alpha"))
+        new.start = 7.0 / 12
+        #expect(try audit(new).findings["old / new"]?.frame == 6)
+        new.start = 0.5
+        new.props["opacity"] = .value(0.49)
+        #expect(try !audit(new).passed)
+        new.props["opacity"] = nil
+        new.props["x"] = .value(-500)
+        #expect(try !audit(new).passed)
+        new.props["x"] = .value(300)
+        new.props["src"] = .value("gone.png")
+        #expect(try !audit(new).passed)
+        #expect(throws: ModelError.self) { try audit(label("new")) }
+    }
+
+    @Test func textChecksKeepAllFramesAndDependenciesOnDenseBackgrounds() throws {
+        let background = (0..<900).map { Node(id: "decor\($0)", type: "box") }
+        let parent = Node(id: "outer", type: "shape", props: ["x": .value(550)])
+        var text = label("caption")
+        text.parent = "outer"
+        text.start = 99.5
+        let scene = Scene(id: "s", duration: 100, nodes: background + [text, parent])
+        let scan = try check(scene)
+        #expect(scan.frameCount == 1200)
+        #expect(scan.findings["caption right"]?.frame == 1194)
+        #expect(throws: ModelError.self) { try check(scene, ["allLayers": true]) }
+    }
+}

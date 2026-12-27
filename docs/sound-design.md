@@ -114,7 +114,7 @@ The [scoring guide](../Prompts/Practice/Knowledge/scoring.md) calls for two read
 
 The model gets frames and peak levels for twelve intervals. With audio input it also gets a loudness-matched mono WAV, A then B with a quarter-second gap. This gain adjustment affects only the comparison. Move the chosen parts to the scene timeline with `at`, then check balances in context.
 
-Use `sound_phrase` to commit parts together. Each becomes a separate WAV clip with its performance saved in the scene. Playback and export use the WAV. One revision can contain several parts.
+Use `sound_phrase` to commit parts together. Each becomes a separate WAV clip with its performance saved in the scene. Playback and export use the WAV. One revision can save up to 12 parts of up to 60 seconds each. Assign `"role":"music"` to each score part so that it appears on **Score**. New parts default to **Foley**.
 
 ```json
 {
@@ -129,6 +129,12 @@ Use `sound_phrase` to commit parts together. Each becomes a separate WAV clip wi
 Every note has a contact time relative to the clip, pitch and peak level in dBFS. Two optional values set duration and pan. A duration of zero lets the recording ring out. Set `bpm` to measure contacts and durations in beats. The clip start `at` stays in seconds. Play pitched instruments with MIDI numbers, percussion and Foley with relative semitones. To reuse part of an audio asset in the project, replace `voice` with `sample` and `slice` (start, contact, end in source seconds). A change in pitch changes playback speed too.
 
 Try `{"scene":"main","parts":[{"id":"reach","voice":"harp","replace":true}]}` to change the performer while retaining the notes, tempo and mix. Use `scene_get` with `section:"sounds"` and `detail:"full"` to retrieve the score before rewriting notes. Keep the original sample in the project for later edits. The tool accepts up to 256 events in 60 seconds per part, 12 parts and 180 seconds of combined clip length per call. Split longer scores at phrase boundaries.
+
+### Recorded instruments
+
+For short strings use `spiccato`. Repeated pitches alternate two bow strokes at each dynamic. For a sustained line try `violins` above the cellos (`arco`) or `horn` for a different attack. `upright` supplies a recorded piano. See the [instrument ranges and recording credits](../Prompts/Practice/Library/Instruments/README.md).
+
+Try the busiest four to seven seconds with the picture before scoring a whole cut. Listen through the end of each note. Two parts that follow every pitch and attack can sound like a single, louder instrument. Try leaving room for an answer in the second part. If a tiny mechanical sound disappears, decide whether it needs to draw attention before raising its level.
 
 ## Check a first pass
 
@@ -146,6 +152,8 @@ The built-in Codex connection checks the selected model’s declared input modal
 - `audio_listen {"take":"foley-cream"}` auditions a bundled recording.
 - `audio_listen {"scene":"main","scope":"foley"}` solos tracks matching the bundled originals by content. It reports excluded tracks, including printed phrases. Their ducking is also excluded.
 - `audio_listen {"scene":"main","start":0,"duration":3}` auditions the scene. Sending project recordings requires approval. In the editor, choose **Allow once** or **Allow for this reply**. The latter covers up to ten requests (including this one) for the same scene on this connection, including subsequent edits. It expires when the reply ends or is stopped. Each request remains limited to 15 seconds. In Codex, **Allow audio for this chat** also covers other scenes and drafts across replies on this connection. Revoke it above the chat. Separate provider reviews always require their own approval. This is a scene render, excluding project-level soundtrack and tails. Judge stereo and the full joined mix in playback.
+
+To isolate the score, use `audio_listen {"scene":"main","scope":"music","start":0,"duration":4}`. This plays the Score stem with its room and ducking. It requires project audio permission. Add `"compare":true,"picture":true` to hear the same passage twice at matched loudness, first the full mix and then the score alone. Listen again to the complete mix after making edits. A solo cannot establish how the music sits against the effects.
 
 To try another instrument against the same picture before changing the scene, use
 `audio_listen {"scene":"main","start":0,"duration":3,"picture":true,"compare":true,"recast":{"id":"reach","voice":"piano"}}`.
@@ -191,6 +199,8 @@ Try removing one layer. Does the train still feel close to the viewer at the cro
 For repeated contacts, [check the timing of the rendered attacks](sync-check.md). Give the tool the visible contact times and the IDs of the relevant clips. A long swell or soft entry may have no detectable attack.
 
 For continuous action, try `review_cut`. On scenes from 5 seconds to 3 minutes it can show a second strip of frames around changes in direction, even when the only sounds are effects or ambience. Compare the journey with the arrival. A coat might keep rustling as a hand stops moving. A pause in the sound might be the point of the shot.
+
+When there is an editable score, `mix_check` and `review_cut` can flag parts that double each other, repeated short gates on synthesized strings and effects with strong attacks over music. Treat the suggested passage as a place to listen. Those choices may be intentional.
 
 The passage report measures separate tracks before the shared room and final mastering. A low reading cannot tell you whether a cue feels distant, disappears behind another sound or belongs in the shot. Play the full mix with the picture before adjusting it.
 

@@ -10,13 +10,18 @@ The designed voices list their source take IDs under `derived`. Keys layers slig
 
 ## Stereo performances
 
-The [performance catalog](Performances/catalog.json) adds two `sound_phrase` voices from the same pinned [VSCO 2 CE collection](https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e). Existing voices retain their recordings. Each new take plays once. Give the next bow its own onset when you need a longer line.
+The [performance catalog](Performances/catalog.json) provides five `sound_phrase` voices from the same pinned [VSCO 2 CE collection](https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e). Existing voices retain their recordings. Each new take plays once. Give the next bow its own onset when you need a longer line.
 
 | Voice | Sounding MIDI | What to listen for |
 | --- | --- | --- |
 | `upright` | 35–87 | A single hammer attack, then a natural stereo decay. Leave space for the strings to ring. |
 | `arco` | 34–55 | A cello section. Try 36–45 for an exposed line. Higher notes work best as a quiet inner part. Shape the entrance with an attack or dynamics curve. |
+| `spiccato` | 34–85 | Short bowed strokes. Repeating a pitch alternates two performances at each dynamic. |
+| `violins` | 53–85 | Sustained upper strings. Give the bow time to build or swell into a phrase. |
+| `horn` | 41–62 | French horn. Let a note open out before changing pitch. |
 
 Use `[time, MIDI, peak dBFS, gate, pan, attack]` with the last three fields optional. A shorter gate brings the release forward. Peak level also controls touch. Set `effort` from 0 to 1 to choose pressure independently of level. `legato` or `glideMs` can connect nearby bowed notes. Keep overlaps short enough to hear the change of note.
 
-The 36 lossless stereo FLACs are 48 kHz, 16 bit. The catalog records the original relative path, trim offset in seconds, sounding root, tuning adjustment in semitones and layer. Preparation removes handling rumble below 0.47 times the root frequency, capped at 130 Hz, rolls off above 16 kHz, narrows excessive side energy, matches peaks and fades the edges. The cello takes also have gentle level smoothing and less high-frequency energy in the firm layer. The 17 paired roots provide two recorded dynamics. The two `softOnly` roots use the gentler take throughout their range and open its tone with pressure.
+The 126 lossless stereo FLACs are 48 kHz, 16 bit. The catalog records the original relative path, trim offset in seconds, sounding root, tuning adjustment in semitones and layer. For upright and arco, preparation removes handling rumble below 0.47 times the root frequency, capped at 130 Hz, rolls off above 16 kHz, narrows excessive side energy, matches peaks and fades the edges. The cello takes also have gentle level smoothing and less high-frequency energy in the firm layer. Their 17 paired roots provide two recorded dynamics. The two `softOnly` roots use the gentler take throughout their range and open its tone with pressure.
+
+Short bows use 15 roots with two dynamic layers and two strokes per layer. Sustained violins use nine roots and horn uses six, each with two dynamic layers. These 90 takes use a high-pass filter at 0.54 times the root frequency (up to 150 Hz), a 15.75 kHz low-pass filter, controlled stereo width, peak matching and short edge fades. The violin sustains also have light level smoothing. The catalog records each source and stroke.

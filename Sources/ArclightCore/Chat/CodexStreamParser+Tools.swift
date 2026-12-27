@@ -91,14 +91,43 @@ extension CodexStreamParser {
         let content: [JSONValue]
         let error: String?
         let ok: Bool
-        var summary: String { error ?? ChatPrompt.summary(content) }
+        var summary: String {
+            if let error { return error }
+            let text = ChatPrompt.summary(content)
+            if text.isEmpty, content.contains(where: { $0["type"]?.string == "audio" }) {
+                return "Audio excerpt"
+            }
+            return text
+        }
 
         init(item: JSONValue, status: String?) {
-            content = CodexStreamParser.extractMCPContent(item["result"])
-            error = item["error"]?["message"]?.string ?? item["error"]?.string
             let result = item["result"]
-            let failed = result?["isError"]?.bool ?? result?["is_error"]?.bool ?? false
-            ok = status != "failed" && error == nil && !failed
+            let envelope = Self.mediaEnvelope(result)
+            content = CodexStreamParser.extractMCPContent(envelope ?? result)
+            error = item["error"]?["message"]?.string ?? item["error"]?.string
+            ok = status != "failed" && error == nil && !Self.failed(result) && !Self.failed(envelope)
+        }
+
+        private static func failed(_ result: JSONValue?) -> Bool {
+            result?["isError"]?.bool == true || result?["is_error"]?.bool == true
+        }
+
+        /// Some Codex transports serialize the entire multimodal result into a single text
+        /// block. Unwrap one layer only, leaving ordinary JSON tool output alone.
+        private static func mediaEnvelope(_ result: JSONValue?) -> JSONValue? {
+            let blocks = result?["content"]?.array
+            let text = result?.string ?? (blocks?.count == 1 ? blocks?.first?["text"]?.string : nil)
+            guard let text, text.utf8.count <= 16 * 1024 * 1024,
+                text.first(where: { !$0.isWhitespace }) == "{", text.contains(#""content""#),
+                let decoded = try? JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)),
+                let content = decoded["content"]?.array,
+                content.contains(where: { block in
+                    let kind = block["type"]?.string
+                    return (kind == "image" || kind == "audio")
+                        && (block["data"]?.string != nil || block["source"]?["data"]?.string != nil)
+                })
+            else { return nil }
+            return decoded
         }
     }
 
@@ -224,6 +253,9 @@ extension CodexStreamParser {
             var out: [JSONValue] = []
             for b in blocks {
                 switch b["type"]?.string {
+                case "audio":
+                    // Only the presence of audio belongs in the transcript, never its bytes.
+                    out.append(["type": "audio"])
                 case "image":
                     if let data = b["data"]?.string ?? b["source"]?["data"]?.string {
                         let mime =

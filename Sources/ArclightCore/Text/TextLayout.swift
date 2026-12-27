@@ -15,13 +15,15 @@ struct TextLayout {
     struct Glyph {
         let font: CTFont
         let glyph: CGGlyph
-        let x: CGFloat
-        fileprivate(set) var baseline: CGFloat
+        var x: CGFloat
+        var baseline: CGFloat
         let advance: CGFloat
         let char: Int
         fileprivate(set) var word: Int
         let line: Int
         var run: Int = 0
+        var opacity: Double = 1
+        var accent: (RGBA, Double)?
     }
     struct Line { let top: CGFloat; let bottom: CGFloat }
 

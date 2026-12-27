@@ -38,7 +38,7 @@ A colour is "#RRGGBB", "#RRGGBBAA", [r, g, b, a] (0–1), a name, a theme token 
 
 ## `text` — Text
 
-Type with kinetic reveals and count-ups. x is the align point; y is the top of the capitals.
+Type with kinetic reveals, count-ups and an optional curved baseline. For straight text, x sets alignment and y marks the top of the capitals.
 
 | Property | Kind | Default | Description |
 |---|---|---|---|
@@ -59,6 +59,9 @@ Type with kinetic reveals and count-ups. x is the align point; y is the top of t
 | `thousands` | string |  | Thousands separator for {v}, e.g. " " or ",". |
 | `tabular` | bool | `false` | Fixed-width digits so counters don't jitter. |
 | `reveal` | {reveal} |  | Kinetic entrance (per char/word/line). |
+| `textChange` | {textChange} |  | Match words or letters between text keyframes. `false` turns it off. |
+| `textAccent` | {textAccent} |  | Pass emphasis across a readable line. `false` turns it off. |
+| `baseline` | {baseline} |  | Live text on a cubic Bézier in local pixels. Animate offset for travel, or keyframe the whole object to reshape the curve. `false` turns it off. |
 
 ## `shape` — Shape
 
@@ -145,7 +148,7 @@ Many copies of a symbol standing on a floor in 3D: crowds, fields of icons, char
 
 ## `light` — Light
 
-Set kind, range, or target to emit 3D light from x,y,z onto boxes and models. A target implies a spot unless kind is point. Without these properties the light draws a floor pool with an optional vertical beam. Put the pool at the floor or table surface and use pool blend "light" over a texture. Number settings inside pool, beam and cone can be keyframed individually.
+Set kind, range, target or projector to light boxes and models from x,y,z. A target implies a spot unless kind is point. Add projector for shadows, scattered light and dust. Without these properties the light draws a floor pool with an optional vertical beam. Put the pool at the floor or table surface and use pool blend "light" over a texture. Numeric settings inside projector, pool, beam and cone can be keyframed individually.
 
 | Property | Kind | Default | Description |
 |---|---|---|---|
@@ -156,6 +159,7 @@ Set kind, range, or target to emit 3D light from x,y,z onto boxes and models. A 
 | `target` | [x, y, z] |  | Aim point in world space. Without one, spot lights and aimed shafts follow local +Z turned by rotationX and rotationY. |
 | `innerAngle` | number (°) | `20` | Spot half angle where the edge fade begins. |
 | `outerAngle` | number (°) | `35` | Spot half angle where the light fades to zero. |
+| `projector` | {projector} |  | Cast shadows and optional volumetric light. Use spot or omit kind. `false` turns it off. |
 | `pool` | {pool} |  | Floor decal. 3D emitters only draw it when explicitly set. |
 | `beam` | {beam} |  | Optional soft shaft along the aim of a 3D emitter. `false` turns it off. |
 | `cone` | {cone} |  | Optional widening atmospheric shaft along the aim. `false` turns it off. |
@@ -172,6 +176,7 @@ A box in 3D centred on x,y,z: furniture, blocks, or a whole room with "inside": 
 | `inside` | bool | `false` | Show the inner faces (a room) instead of the outer ones. Not animatable. |
 | `shade` | number | `0.3` | How much faces darken away from the light (0 = flat colour). |
 | `roughness` | number | `0.7` | Softness of reflections under 3D lighting. |
+| `finish` | {finish} |  | Reflective finish. Try metallic 0.9 and brush 0.6 with roughness 0.3 for satin metal. `false` turns it off. |
 | `light` | [x, y, z] | `[-0.4,-1,-0.6]` | Direction towards the light, in the scene (y up is negative). |
 | `front` | {face} |  | Face towards the default camera (z − d/2). `false` turns it off. |
 | `back` | {face} |  | Far face (z + d/2): a room's back wall. `false` turns it off. |
@@ -195,6 +200,7 @@ A 3D model (.glb, .gltf, .obj, .usdz, …) from assets/, centred on x,y,z and sc
 | `shade` | number | `0.7` | How much the side away from the light darkens. |
 | `roughness` | number |  | Softness of reflections under 3D lighting (defaults to material). |
 | `rim` | number | `0` | Extra edge light, for a silhouette glow. |
+| `finish` | {finish} |  | Reflective finish. Try metallic 0.9 and brush 0.6 with roughness 0.3 for satin metal. `false` turns it off. |
 | `light` | [x, y, z] | `[-0.4,-1,-0.6]` | Direction towards the light, in the scene (y up is negative). |
 | `clip` | string | `""` | The model's own animation to play: a clip name or number (empty: the first; "none": stand still on the first frame). Not animatable. |
 | `clipSpeed` | number | `1` | Playback speed of the clip (2 = twice as fast, negative = backwards). |
@@ -448,6 +454,41 @@ Where each unit starts before animating to its rest state.
 | `rotation` | number (°) | `0` | Starting rotation. |
 | `skew` | number (°) | `0` | Starting slant, easing to upright. |
 
+### `textChange` object
+
+Keep shared type visible between consecutive plain text keys. Ends on the new key.
+
+| Property | Kind | Default | Description |
+|---|---|---|---|
+| `by` | "word"\|"char" | `"word"` | Match whole words or individual glyphs. |
+| `duration` | number (s) | `0.45` | Transition into each new text key. |
+| `style` | "slide"\|"fade" | `"slide"` | How the changed text enters and leaves. |
+
+### `textAccent` object
+
+Emphasize existing type in place, then return it to rest.
+
+| Property | Kind | Default | Description |
+|---|---|---|---|
+| `by` | "word"\|"char"\|"line" | `"word"` | Unit to emphasize. |
+| `start` | number (s) | `0` | Start in layer time. |
+| `duration` | number (s) | `1` | Time across the entire title. |
+| `rise` | number | `0.1` | Lift as a fraction of cap height. Use zero for color alone. |
+| `color` | color |  | Optional highlight color. `false` turns it off. |
+
+### `baseline` object
+
+Align left, center or right at the start, halfway point or end by distance. The first baseline follows the curve by default. Use valign middle or bottom to place that part of the block on the curve. Allow wide turns for tall letters.
+
+| Property | Kind | Default | Description |
+|---|---|---|---|
+| `from` | [x, y] | `[0,0]` | Start relative to the layer. |
+| `c1` | [x, y] |  | First control in layer pixels. Defaults to one third along the straight line. |
+| `c2` | [x, y] |  | Second control in layer pixels. Defaults to two thirds along the straight line. |
+| `to` | [x, y] | `[600,0]` | End relative to the layer. |
+| `offset` | number (px) | `0` | Signed distance along the curve. Text continues straight past either end. |
+| `bend` | bool | `true` | Bend the strokes with the curve. Set false to rotate each rigid glyph along its tangent. |
+
 ### `camera2D` object
 
 A 2D camera over the group's children: zoom and pan, with per-child parallax.
@@ -597,6 +638,35 @@ Soft billboard light beam above each lit copy (lighter than cone).
 | `intensity` | number | `0.12` | Brightness. |
 | `color` | color | `"#FFFFFF"` | Light colour. |
 
+### `projector` object
+
+Projected spotlight with contact-hardening shadows. Models, boxes and opaque parts of 3D cards cast onto boxes and models. Use a target and enough range to reach the receiver.
+
+| Property | Kind | Default | Description |
+|---|---|---|---|
+| `width` | number (px) |  | Source width in world pixels. Wider sources soften distant shadows and broaden reflections. Defaults to 2% of range. |
+| `height` | number (px) |  | Source height, defaulting to width. Try a tall narrow strip on metal. Rotation turns the source. |
+| `shadow` | number | `1` | Strength of the cast shadows. |
+| `haze` | number | `0` | Light scattered in air, cut by the same silhouettes. Start near 0.2 instead of layering a beam. |
+| `dust` | number | `0` | Fine moving motes visible only in the projected light. Wind carries them. |
+| `turbulence` | number | `0.4` | Variation in haze density. Set to zero for still air. |
+| `scale` | number (px) | `180` | Size of the eddies in world pixels. |
+| `wind` | [x, y, z] | `[12,-7,3]` | Haze drift in world space. Negative y rises. |
+
+### `finish` object
+
+Studio surface under 3D lights. Set the layer's roughness for highlight width, then use a projector to reflect the shape of a light.
+
+| Property | Kind | Default | Description |
+|---|---|---|---|
+| `metallic` | number | `0` | From dielectric to metal tinted by the surface colour. |
+| `coat` | number | `0` | Clear glossy layer above the base material. |
+| `brush` | number | `0` | Directional polishing. Positive follows local X, negative follows local Y. |
+| `circular` | bool | `false` | Turn the grain and brushing into concentric rings around local Z. Use on a centred dial with brush 0.8 and grain 0.3. |
+| `grain` | number | `0` | Fine surface relief fixed to the object. |
+| `scale` | number (px) | `3` | Grain spacing in local pixels, after fitting a model to size. |
+| `contact` | number (px) | `0` | Contact shading radius in world pixels. Try 60 on a tabletop to pick up shadow and reflected colour from nearby visible objects. |
+
 ### `face` object
 
 One face of a box.
@@ -712,4 +782,3 @@ Hand-drawn wobble: edges re-roll on a stepped clock like re-traced animation.
 |---|---|---|---|
 | `amount` | number (px) | `1.5` | Wobble amplitude. |
 | `rate` | number (fps) | `8` | How often the wobble re-rolls (0 = static). |
-

@@ -136,9 +136,11 @@ extension MCPServer {
         let hidden = (scene.sounds ?? []).filter { !scene.includesSound($0) }.compactMap(\.id)
         let arrangement = hidden.isEmpty ? "" : "Excluded by sound intensity: \(hidden.joined(separator:", "))\n"
         let scope = whole ? "" : "Scene-wide levels and whole clips overlapping this range.\n"
+        let music = a["omit"] == nil ? arrangementNotes(scene, rendered: rendered, from: from, to: to) : nil
         var output =
             "\(context)\(scene.id) rev \(scene.rev), \(Format.number(from))–\(Format.number(to))s\n"
-            + arrangement + scope + report.text + listeningStatus(scene, project: s.url)
+            + (music.map { $0 + "\n" } ?? "") + arrangement + scope + report.text
+            + listeningStatus(scene, project: s.url)
         if let arc {
             output +=
                 "\n" + SoundArcCritic.evaluate(arc: arc, scene: scene, rendered: rendered, assets: s.assetsURL).text
@@ -148,6 +150,31 @@ extension MCPServer {
         }
         if let syncReport { output += "\n" + syncReport.text }
         return blocks + text(output)
+    }
+
+    func arrangementNotes(
+        _ scene: Scene, rendered: SceneMix.Rendered, from: Double, to: Double
+    ) -> String? {
+        guard let review = ArrangementReview.inspect(rendered, from: from, to: to) else { return nil }
+        var lines = ["Score · listening suggestions (part names are project data)"] + review.observations
+        if canListen {
+            var args: [String: JSONValue] = [
+                "scene": .string(scene.id), "start": .number(review.start), "duration": .number(review.duration),
+                "picture": true,
+            ]
+            if review.compareMusic {
+                args["compare"] = true
+                args["scope"] = "music"
+            } else if let id = review.doubleID {
+                args["compare"] = true
+                args["omit"] = [.string(id)]
+            }
+            lines.append("If permitted try audio_listen \(compactJSON(args)) against the same frames.")
+        }
+        lines.append(
+            "Keep deliberate reinforcement. If the line disappears, try an answer in its gaps or change the phrasing before adding another layer. Check the revised mix."
+        )
+        return lines.joined(separator: "\n")
     }
 
     private func mixSheet(

@@ -6,6 +6,44 @@ import Testing
 @testable import ArclightMCP
 
 struct SoundPhraseTests {
+    @Test func longArrangementIsOneRevisionAndFailedPrintLeavesNoStems() async throws {
+        try await offPool {
+            let project = try TempProject(scenes: [Scene(id: "s", duration: 48)])
+            defer { project.remove() }
+            let server = MCPServer(projectPath: project.url.path)
+            let tool = try #require(server.tools.first { $0.name == "sound_phrase" })
+            let store = try #require(server.store)
+            let before = try store.scene("s").rev
+            let valid: [JSONValue] = (0..<4).map { i in
+                [
+                    "id": .string("bow\(i)"), "voice": "spiccato", "role": "music",
+                    "notes": [[0, 50, -17], [46, .number(55 + Double(i)), -18]],
+                ]
+            }
+            let invalid: JSONValue = ["id": "invalid", "voice": "horn", "notes": [[0, 99, -20]]]
+            func assets() -> [String] {
+                (try? FileManager.default.contentsOfDirectory(atPath: store.assetsURL.path))?.sorted() ?? []
+            }
+            let original = assets()
+            #expect(throws: (any Error).self) {
+                try tool.run(["scene": "s", "parts": [valid[0], invalid]])
+            }
+            #expect(try store.scene("s").rev == before)
+            #expect(assets() == original)
+            let result = try tool.run(["scene": "s", "parts": .array(valid)])
+            #expect(result.first?["text"]?.string?.contains(#"scope:"music""#) == true)
+            let saved = try store.scene("s")
+            #expect(saved.rev == before + 1)
+            #expect(saved.sounds?.count == 4)
+            #expect(assets().filter { $0.hasSuffix(".wav") }.count == 4)
+            for ref in saved.sounds ?? [] {
+                let wav = try Stereo.read(store.assetsURL.appendingPathComponent(ref.src))
+                #expect(wav.duration > 46)
+                #expect(ref.phrase?.notes.count == 2)
+            }
+        }
+    }
+
     @Test func recordedVoicesHaveUsableAttacks() throws {
         let voices = Set(InstrumentTake.all.map(\.voice))
         #expect(

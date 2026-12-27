@@ -30,7 +30,13 @@ public enum EditorSnapshot {
             FileHandle.standardError.write("cannot open project: \(error)\n".data(using: .utf8)!)
             return 1
         }
-        if o.panel == "cut" { doc.renderer.draft = false }
+        if o.panel == "cut" {
+            doc.renderer.draft = false
+            // Two takes of the same duration need the same timeline scale, even
+            // when their layers contain different keys beyond the end of the cut.
+            doc.tlVisible = max(1 / doc.fps, doc.scene.duration * 1.045)
+            doc.tlOffset = 0
+        }
         if let t = o.time { doc.time = t }
         if o.tab == "project" { doc.showProject(); if let t = o.time { doc.overview?.seek(t) } }
         if let s = o.select {

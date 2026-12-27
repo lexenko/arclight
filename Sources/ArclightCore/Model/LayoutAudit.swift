@@ -22,13 +22,14 @@ package struct LayoutAudit {
     package private(set) var checkedBarFrames = 0
     private let options: Options
     private let scope: Scope
+    private let canvas: CGRect
     private var measured = Set<String>()
     private var covered = Set<String>()
     private var lastVisible = [Int: Int]()
     private var sizes = [String: Double]()
 
     package var passed: Bool {
-        !bounds.isEmpty && findings.isEmpty && limits.isEmpty && brand.isEmpty
+        (!bounds.isEmpty || !covered.isEmpty) && findings.isEmpty && limits.isEmpty && brand.isEmpty
     }
 
     package init(
@@ -43,17 +44,19 @@ package struct LayoutAudit {
             throw ModelError.invalid("minSize must be nonnegative")
         }
         self.options = options
+        canvas = CGRect(x: 0, y: 0, width: w, height: h)
         area = CGRect(x: m[0], y: m[1], width: Double(w) - m[0] - m[2], height: Double(h) - m[1] - m[3])
         fps = scene.fps ?? project.fps
-        guard fps > 0, let count = Int(exactly: ceil(scene.duration * fps)), (1...7200).contains(count),
-            scene.nodes.count <= 1_000_000 / count
-        else {
-            throw ModelError.invalid(
-                "Layout scan exceeds 7,200 frames or one million layer frames. Check a shorter scene.")
-        }
+        guard fps > 0, let count = Int(exactly: ceil(scene.duration * fps)), (1...7200).contains(count)
+        else { throw ModelError.invalid("Layout scan exceeds 7,200 frames. Check a shorter scene.") }
         frameCount = count
         scope = try Scope(scene: scene, options: options)
         try options.bars?.validate(scene: scene, last: Double(count - 1) / fps)
+        let measuredScene = scope.evaluationScene(scene, options: options)
+        guard measuredScene.nodes.count <= 1_000_000 / count else {
+            throw ModelError.invalid(
+                "Layout scan exceeds one million layer frames in scope. Check a shorter scene or omit allLayers.")
+        }
         let evaluator = Evaluator(theme: scene.theme(over: project.theme), expr: expr)
         evaluator.variant = project.activeVariant
         evaluator.fps = fps
@@ -62,7 +65,7 @@ package struct LayoutAudit {
         for frame in 0..<count {
             if Task.isCancelled { throw CancellationError() }
             let time = Double(frame) / fps
-            let nodes = evaluator.evaluate(scene, T: time)
+            let nodes = evaluator.evaluate(measuredScene, T: time)
             let masks = Set(nodes.compactMap { $0.props["mask"]?["node"]?.string })
             let boxes = try inspect(nodes, masks: masks, frame: frame, evaluator: evaluator, geometry: &geometry)
             if let scale = options.bars, time >= (scale.from ?? Double(count - 1) / fps) {
@@ -72,10 +75,10 @@ package struct LayoutAudit {
         }
         for id in scope.required.subtracting(measured) { limits.insert("\(id) never measured for separation") }
         for id in scope.continuousIDs.subtracting(covered) {
-            record("\(id) continuity", 0, "never reaches 50% text opacity")
+            record("\(id) continuity", 0, "never reaches 50% visible opacity")
         }
         for id in scope.rules.keys where bounds[id] == nil { limits.insert("\(id) has no visible type to measure") }
-        if bounds.isEmpty { limits.insert("No visible layers in scope") }
+        if bounds.isEmpty && covered.isEmpty { limits.insert("No visible layers in scope") }
     }
 
     mutating func record(_ key: String, _ frame: Int, _ detail: String, amount: Double = 1) {
@@ -101,7 +104,7 @@ package struct LayoutAudit {
                 }
                 continue
             }
-            guard text || all || scope.additional.contains(id) else { continue }
+            guard text || all || scope.additional.contains(id) || scope.imageSwaps.contains(id) else { continue }
             if node.is3D || node.props["baseline"] != nil {
                 limits.insert("\(id) needs a rendered check for projected or curved geometry")
                 continue
@@ -136,6 +139,9 @@ package struct LayoutAudit {
                 throw ModelError.invalid("\(id) has non-finite bounds at frame \(frame)")
             }
             boxes[id] = box
+            if scope.imageSwaps.contains(id), node.opacity >= 0.5, !box.intersection(canvas).isEmpty {
+                readable.insert(id)
+            }
             guard all || text else { continue }
             checkSafeArea(id, box: box, frame: frame)
         }
@@ -236,7 +242,8 @@ package struct LayoutAudit {
     package var summary: String {
         let state = passed ? "clear" : "review"
         let kind = options.allLayers == true ? "2D bounds" : "text ink"
-        var lines = ["Layout \(state) · \(kind) · \(bounds.count) layers · \(frameCount) frames at \(Self.px(fps)) fps"]
+        let count = Set(bounds.keys).union(covered).count
+        var lines = ["Layout \(state) · \(kind) · \(count) layers · \(frameCount) frames at \(Self.px(fps)) fps"]
         if !bounds.isEmpty {
             let total = bounds.values.reduce(CGRect.null) { $0.union($1) }
             let spare = [
@@ -249,7 +256,15 @@ package struct LayoutAudit {
         if let bars = options.bars {
             lines.append("\(bars.rows.count) bars checked on \(checkedBarFrames) settled frames")
         }
-        if let groups = options.continuous { lines.append("\(groups.count) text swaps checked at 50% opacity") }
+        if let groups = options.continuous {
+            if scope.imageSwaps.isEmpty {
+                lines.append("\(groups.count) text \(groups.count == 1 ? "swap" : "swaps") checked at 50% opacity")
+            } else {
+                lines.append(
+                    "\(groups.count) \(groups.count == 1 ? "swap" : "swaps") checked at 50% opacity. Images use on-screen bounds and layer opacity only. Inspect pixel alpha and content in renders."
+                )
+            }
+        }
         if options.brand == true {
             lines.append("Project palette and fonts · \(brand.count) exceptions in authored styles")
         }

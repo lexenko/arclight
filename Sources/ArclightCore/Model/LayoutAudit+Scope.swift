@@ -26,6 +26,7 @@ extension LayoutAudit {
     struct Scope {
         let required: Set<String>
         let continuousIDs: Set<String>
+        let imageSwaps: Set<String>
         private(set) var rules: [String: TypeRule] = [:]
         private(set) var additional = Set<String>()
         private var parents: [String: String] = [:]
@@ -45,12 +46,17 @@ extension LayoutAudit {
                 pairs.append((pair[0], pair[1]))
             }
             let textIDs = Set(scene.nodes.filter { $0.type == "text" }.map(\.id))
+            let imageIDs = Set(scene.nodes.filter { $0.type == "image" }.map(\.id))
             for group in continuous {
                 guard (2...16).contains(group.count), Set(group).count == group.count,
-                    group.allSatisfy(textIDs.contains)
-                else { throw ModelError.invalid("continuous expects groups of 2…16 distinct text ids") }
+                    group.allSatisfy(textIDs.contains) || group.allSatisfy(imageIDs.contains)
+                else {
+                    throw ModelError.invalid(
+                        "Each continuous group needs 2…16 distinct text ids or 2…16 distinct image ids.")
+                }
             }
             continuousIDs = Set(continuous.joined())
+            imageSwaps = continuousIDs.intersection(imageIDs)
             for rule in options.typeRules ?? [] {
                 guard !rule.ids.isEmpty, rule.ids.allSatisfy(textIDs.contains), (rule.minSize ?? 0) >= 0,
                     (rule.maxLines ?? 1) > 0, rule.minSize != nil || rule.maxLines != nil || rule.sameSize == true
@@ -66,6 +72,29 @@ extension LayoutAudit {
                 additional = Set(indices.map { scene.nodes[$0].id })
                 parents = scene.nodes.parentsByID.compactMapValues { $0 }
             }
+        }
+
+        /// The evaluator resolves ancestors and expression references to repeaters.
+        /// Keep mask owners even when the owner itself has no measured bounds.
+        /// Brand checks still see the complete authored scene.
+        func evaluationScene(_ scene: Scene, options: Options) -> Scene {
+            guard options.allLayers != true else { return scene }
+            var ids = additional.union(imageSwaps)
+            if let bars = options.bars { ids.formUnion(bars.rows.map(\.bar)) }
+            for node in scene.nodes
+            where node.type == "text" || node.type == "group" || node.type == "repeater"
+                || node.props["mask"] != nil
+            {
+                ids.insert(node.id)
+            }
+            let byID = scene.nodes.byID
+            for id in ids {
+                var parent = byID[id]?.parent
+                while let next = parent, ids.insert(next).inserted { parent = byID[next]?.parent }
+            }
+            var copy = scene
+            copy.nodes = scene.nodes.filter { ids.contains($0.id) }
+            return copy
         }
 
         /// A parent may appear after its children in the draw order. Only

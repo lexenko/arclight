@@ -98,7 +98,7 @@ enum Guide {
         "concept": ["world"],
         "pitch": ["world"],
         "audio": ["sound"],
-        "music": ["sound"],
+        "music": ["scoring"],
         "sfx": ["sound"],
         "voice": ["sound"],
         "voiceover": ["sound"],

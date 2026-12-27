@@ -108,11 +108,13 @@ extension MCPServer {
             }
         }
         try Self.validateClock(result.clock, in: scene)
-        let rendered = try Self.renderScore(result, in: scene)
-        if mode == "preview" {
-            return scorePreview(result, rendered: rendered, scene: scene)
+        let prints = result.parts.map {
+            PhrasePrint(id: $0.id, phrase: $0.phrase, source: nil, available: scene.duration - $0.at)
         }
-        return try commitScore(result, rendered: rendered, scene: scene, store: s)
+        if mode == "preview" {
+            return try scorePreview(result, prints: prints, scene: scene)
+        }
+        return try commitScore(result, prints: prints, scene: scene, store: s)
     }
 
     private static func validateClock(_ clock: ScorePlan.Clock, in scene: Scene) throws {
@@ -134,31 +136,13 @@ extension MCPServer {
         }
     }
 
-    private static func renderScore(_ result: ScorePlan.Result, in scene: Scene) throws -> RenderedScore {
-        var rendered = RenderedScore()
-        for part in result.parts {
-            let available = scene.duration - part.at
-            guard available > 0 else {
-                throw ToolError("clock.from leaves no room to play part '\(part.id)'.")
-            }
-            let audio: Stereo
-            do {
-                audio = try part.phrase.render(available: available)
-            } catch {
-                throw ToolError("Part '\(part.id)' cannot render: \(error)")
-            }
-            try rendered.append(audio, id: part.id)
-        }
-        return rendered
-    }
-
     private func scorePreview(
-        _ result: ScorePlan.Result, rendered: RenderedScore, scene: Scene
-    ) -> [JSONValue] {
+        _ result: ScorePlan.Result, prints: [PhrasePrint], scene: Scene
+    ) throws -> [JSONValue] {
         var maxPeak: Float = 0
         var renderLines: [String] = []
-        for (part, printed) in zip(result.parts, rendered.parts) {
-            let audio = printed.audio
+        for (part, printed) in zip(result.parts, prints) {
+            let audio = try printed.render()
             let level = audio.peak
             maxPeak = max(maxPeak, level)
             let peak = level > 0 ? String(format: "%.1f dBFS", 20 * log10(Double(level))) : "silent"
@@ -184,7 +168,7 @@ extension MCPServer {
     }
 
     private func commitScore(
-        _ result: ScorePlan.Result, rendered: RenderedScore, scene: Scene, store s: ProjectStore
+        _ result: ScorePlan.Result, prints: [PhrasePrint], scene: Scene, store s: ProjectStore
     ) throws -> [JSONValue] {
         // Validate ids and build the complete scene before touching assets.
         var next = scene
@@ -196,16 +180,16 @@ extension MCPServer {
             fields["role"] = .string(part.role)
             try next.stageSound(part.id, fields: fields, phrase: part.phrase, scoreOffset: part.at)
         }
-        let saved = try savePrinted(
-            next, parts: rendered.parts, store: s, summary: "score plan \(result.id) (\(result.parts.count) parts)")
+        let (saved, lines) = try saveScore(
+            next, parts: prints, store: s, summary: "score plan \(result.id) (\(result.parts.count) parts)")
         var out = [
             "\(scene.id) rev \(saved.rev)",
             "committed plan '\(result.id)' hash \(result.hash) · \(result.parts.count) part(s) in one revision",
         ]
-        out += rendered.assetLines(in: saved)
+        out += lines
         out.append(result.text)
         out.append(
-            "Check mix_check {scene, arc:{...}} and review_cut with picture. If audio_listen is available and permitted, hear the changed moments. Parts remain editable via sound_phrase."
+            "Use mix_check and review_cut with picture. When available and permitted, use audio_listen scope:\"music\" to hear the writing alone, then check the full mix after edits. Revise parts via sound_phrase."
         )
         return text(out.joined(separator: "\n"))
     }

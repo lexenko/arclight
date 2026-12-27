@@ -19,12 +19,19 @@ extension SoundPhrase {
             }
         case .played(let instrument):
             var originals: [URL: Stereo] = [:]
-            return try mix(events, limit: limit) { note in
+            // Alternate successive strokes of each written pitch independently.
+            // Reordering chord tones must not change another line's bowing.
+            var strokes: [Int: Int] = [:]
+            let ordered = instrument == .spiccato ? events.sorted { $0.beat < $1.beat } : events
+            return try mix(ordered, limit: limit) { note in
+                let key = Int(note.pitch.rounded())
+                let stroke = strokes[key, default: 0]
+                if instrument == .spiccato { strokes[key] = stroke + 1 }
                 let audio = try instrument.render(
                     midi: note.pitch, gate: note.gate ?? instrument.defaultDuration, effort: note.effort,
                     seed: note.seed,
                     glideFrom: note.glideFrom, glideSeconds: note.glideSeconds, limit: limit - note.beat,
-                    cache: &originals)
+                    cache: &originals, stroke: stroke)
                 return RenderedNote(audio: audio, pre: 0, count: audio.count)
             }
         case .synth(let synth):

@@ -105,6 +105,16 @@ private final class EvaluationFrame {
     private func properties(of n: Node, localTime t: Double, using evaluator: Evaluator) -> [String: JSONValue] {
         var props: [String: JSONValue] = [:]
         for (k, p) in n.props {
+            // A title can itself be a color name. Keep its literal spelling until
+            // the new cue. Each held emphasis key is a separate gesture, too.
+            if n.type == "text", case .keys(let keys) = p,
+                (k == "text" && n.props["textChange"] != nil && n.props["textChange"] != .value(false))
+                    || (k == "textAccent" && keys.first(where: { $0.t > t })?.ease == .hold),
+                let key = keys.last(where: { $0.t <= t }) ?? keys.first
+            {
+                props[k] = evaluator.resolve(key.v)
+                continue
+            }
             props[k] = evaluator.value(p, t: t, T: time, duration: duration)
             if case .value = p, let v = props[k] {
                 props[k] = evaluator.nestedKeyframes(v, type: n.type, prop: k, t: t, T: time, duration: duration)

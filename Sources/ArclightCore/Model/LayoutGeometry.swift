@@ -25,7 +25,9 @@ struct LayoutGeometry {
         if let prior = cache[input] {
             ink = prior
         } else {
-            let length = input.runs?.reduce(0) { $0 + $1.text.utf16.count } ?? input.text.utf16.count
+            let length =
+                (input.runs?.reduce(0) { $0 + $1.text.utf16.count } ?? input.text.utf16.count)
+                + (input.change?.destination.utf16.count ?? 0)
             shaped += length
             guard length <= 8192, shaped <= 1_000_000 else {
                 throw ModelError.invalid("Too much changing type to measure in one layout scan")

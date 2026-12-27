@@ -71,7 +71,7 @@ extension MCPServer {
         a["scale"]?.double ?? 0.25
     }
 
-    private func criticCaption(
+    func criticCaption(
         _ scene: Scene, store s: ProjectStore, renderer r: Renderer, frames: [(Double, CGImage)]
     ) -> String {
         let issues = SceneCritic.analyze(
@@ -85,9 +85,10 @@ extension MCPServer {
             return "\n\(title) (\(group.count)): " + group.prefix(4).map(\.line).joined(separator: " | ")
         }
         let other = issues.filter { $0.severity == .warning && !warnings.contains($0) }
+        let camera = other.filter { $0.node == "camera" && $0.category == .motion }
         var out =
             summary("image warnings", warnings)
-            + summary("visual warnings", other)
+            + summary("visual warnings", camera + other.filter { !camera.contains($0) })
             + summary("critic errors", errs)
         if chat && scene.isDraft, let hint = DraftImages.compositionHint(frames.map({ $0.1 })) {
             out += "\n\(scene.id): " + hint
@@ -144,7 +145,8 @@ extension MCPServer {
     /// throughout, without dispatching another MCP call for each strip.
     func renderSceneSheet(
         _ scene: Scene, times requested: [Double], scale: Double, store s: ProjectStore, renderer r: Renderer,
-        around: Double? = nil, values requestedValues: Bool? = nil, save: String? = nil
+        around: Double? = nil, values requestedValues: Bool? = nil, save: String? = nil,
+        collectForReview: (([(Double, CGImage)]) -> Void)? = nil
     ) throws -> [JSONValue] {
         let shot = try renderShot(
             scene, times: requested, limit: ReviewFrameGrid.sheetLimit, scale: scale, store: s, renderer: r,
@@ -160,7 +162,11 @@ extension MCPServer {
             caption +=
                 "\n\(remaining.count) frames omitted (budget \(ReviewFrameGrid.sheetLimit)). Render next with times=[\(next)]."
         }
-        caption += criticCaption(scene, store: s, renderer: r, frames: samples)
+        if let collectForReview {
+            collectForReview(samples)
+        } else {
+            caption += criticCaption(scene, store: s, renderer: r, frames: samples)
+        }
         if chat && scene.isDraft {
             caption += "\n" + (samples.count > 1 ? ArtDirection.sequenceReview : ArtDirection.stillReview)
         }

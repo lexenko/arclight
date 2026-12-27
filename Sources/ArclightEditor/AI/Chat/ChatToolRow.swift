@@ -67,7 +67,8 @@ struct ChatToolRow: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if !item.text.isEmpty {
-                        Text(item.text).font(UI.monoSmall).foregroundStyle(UI.label2).textSelection(.enabled)
+                        Text(Self.readableResult(item.text)).font(UI.monoSmall).foregroundStyle(UI.label2)
+                            .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if let img {
@@ -81,11 +82,28 @@ struct ChatToolRow: View {
 
     private var imageTitle: String {
         if ChatToolNames.plain(item.tool ?? "") == "render_frames",
-            let line = item.text.split(whereSeparator: \.isNewline).first
+            let line = Self.readableResult(item.text).split(whereSeparator: \.isNewline).first
         {
             return String(line.prefix(100))
         }
         return ChatToolNames.action(item, live: false)
+    }
+
+    /// Older chats saved the first 400 characters of a serialized result. There is
+    /// no complete attachment to recover, but its leading caption can still be read.
+    static func readableResult(_ text: String) -> String {
+        guard text.hasPrefix(#"{"content":["#), text.hasSuffix("…"),
+            text.contains(#""data":""#),
+            text.contains(#""type":"image""#) || text.contains(#""type":"audio""#)
+        else { return text }
+        let payload = text.dropFirst(#"{"content":["#.count)
+        if let boundary = payload.range(of: #"},{""#),
+            let block = try? JSONDecoder().decode(JSONValue.self, from: Data(payload[...boundary.lowerBound].utf8)),
+            let caption = block["text"]?.string, !caption.isEmpty
+        {
+            return caption
+        }
+        return text.contains(#""type":"image""#) ? "Image preview" : "Audio excerpt"
     }
 
     static func previews(_ item: ChatItem, project: URL) -> [URL] {

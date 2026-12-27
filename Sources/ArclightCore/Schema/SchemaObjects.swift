@@ -59,6 +59,28 @@ public enum Schema {
             Field("skew", .number(unit: "°"), "Starting slant, easing to upright.", default: 0),
         ])
 
+    static let textChange = ObjectSchema(
+        "textChange", "Keep shared type visible between consecutive plain text keys. Ends on the new key.",
+        [
+            Field("by", .choice(["word", "char"]), "Match whole words or individual glyphs.", default: "word"),
+            Field(
+                "duration", .number(min: 0, max: 30, step: 0.05, unit: "s"), "Transition into each new text key.",
+                default: 0.45),
+            Field("style", .choice(["slide", "fade"]), "How the changed text enters and leaves.", default: "slide"),
+        ])
+
+    static let textAccent = ObjectSchema(
+        "textAccent", "Emphasize existing type in place, then return it to rest.",
+        [
+            Field("by", .choice(["word", "char", "line"]), "Unit to emphasize.", default: "word"),
+            Field("start", .number(min: 0, step: 0.05, unit: "s"), "Start in layer time.", default: 0),
+            Field("duration", .number(min: 0, step: 0.05, unit: "s"), "Time across the entire title.", default: 1),
+            Field(
+                "rise", .number(min: -1, max: 1, step: 0.01),
+                "Lift as a fraction of cap height. Use zero for color alone.", default: 0.1),
+            Field("color", .color, "Optional highlight color.", canDisable: true),
+        ])
+
     static let reveal = ObjectSchema(
         "reveal", "Kinetic entrance: animates characters, words or lines one after another.",
         [

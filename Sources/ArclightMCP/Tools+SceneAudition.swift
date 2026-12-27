@@ -34,12 +34,13 @@ extension MCPServer {
     }
 
     func audition(
-        _ id: String, omitting omit: JSONValue?, windows: JSONValue?, solo: Bool, start: Double,
+        _ id: String, omitting omit: JSONValue?, windows: JSONValue?, scope: SceneAuditionScope, start: Double,
         duration: Double, picture: Bool?
     ) throws -> [JSONValue] {
         let store = try requireStore()
         let scene = try Self.auditionScene(store.scene(id), omitting: omit)
-        let isolated = try Self.bundledScene(scene, store: store, isolate: solo)
+        // Music is always project audio, even when every source happens to match a bundled take.
+        let isolated = scope == .music ? nil : try Self.bundledScene(scene, store: store, isolate: scope == .foley)
         let selected = isolated ?? scene
         let assets: URL
         if isolated != nil {
@@ -48,34 +49,43 @@ extension MCPServer {
             }
             assets = folder
         } else {
-            guard !solo else { throw ToolError("No bundled Foley to audition.") }
+            guard scope != .foley else { throw ToolError("No bundled Foley to audition.") }
             try AudioReviewPreparer.validateSceneSources(scene, store: store)
             assets = store.assetsURL
         }
         let cuts = try ListeningCuts(windows, start: start, duration: duration, scene: scene)
-        let master = try AudioReviewPreparer.sceneMaster(selected, assets: assets)
+        let master = try AudioReviewPreparer.sceneMaster(
+            selected, assets: assets, soloRole: scope == .music ? .music : nil)
+        if scope == .music, !cuts.hasSignal(master) {
+            throw ToolError("Silent Score stem in this window. Check music timing, gain and mutes.")
+        }
         let clip = try cuts.excerpt(master, scene: scene)
-        let draftMix = chat && scene.isDraft && !scene.nodes.isEmpty && !solo
+        let draftMix = chat && scene.isDraft && !scene.nodes.isEmpty && scope == .mix
         let frames =
             picture ?? draftMix
             ? [try listeningSheet(cuts, scene: scene, store: store)]
             : []
-        if isolated == nil {
-            try authorizeListening(scene, store: store, detail: "\(clip.sourceLabel), \(cuts.ranges)")
+        var label = "Scene \(id) rev \(scene.rev) · "
+        switch scope {
+        case .foley: label += "Bundled Foley solo"
+        case .music: label += "Music alone (Score stem). Check the full mix for context"
+        case .mix: label += "Scene mix"
         }
-        var label = "Scene \(id) rev \(scene.rev) · " + (solo ? "Bundled Foley solo" : "Scene mix")
+        if isolated == nil {
+            try authorizeListening(scene, store: store, detail: "\(label), \(cuts.ranges)")
+        }
         if draftMix {
             label +=
                 frames.isEmpty
                 ? " · Audio alone. Check this against the proposed frame before pitching."
                 : " · Judge these together. What does the sound make you think happened? Check the visible action, distance and tone. Recast any unintended implication before pitching."
         }
-        if solo {
+        if scope == .foley {
             label += exclusions(in: scene, selected: selected)
             guard cuts.hasSignal(master) else {
                 throw ToolError("\(label). Silence in the selected solo window. This does not verify the mix.")
             }
-        } else if omit == nil {
+        } else if scope == .mix && omit == nil {
             lastMixAudition = (store.url, scene.id, scene.rev, cuts.ranges, !frames.isEmpty)
         }
         if windows != nil { label += " · Scene cuts \(cuts.ranges), separated by 0.15s. Reel" }

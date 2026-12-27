@@ -15,6 +15,30 @@ struct AnimationPreset: Identifiable {
 enum AnimationPresets {
     static let slide = 60.0
 
+    static func textAccent(
+        _ id: String, _ title: String, by: String, rise: Double, tint: Bool = false
+    ) -> AnimationPreset {
+        AnimationPreset(id: id, title: title, group: .emphasis, duration: 0.8, applies: { $0.type == "text" }) {
+            n, at, fps in
+            let start = snap(at, fps)
+            var spec: [String: JSONValue] = [
+                "by": .string(by), "start": .number(start), "duration": 0.8, "rise": .number(rise),
+            ]
+            if tint { spec["color"] = "#FFB75E" }
+            let old: [Keyframe]
+            switch n.props["textAccent"] {
+            case .value(let value) where value.object != nil:
+                old = [Keyframe(t: value["start"]?.double ?? 0, v: value, ease: .hold)]
+            case .keys(let keys): old = keys
+            default: old = []
+            }
+            var keys = old.filter { abs($0.t - start) > 0.0001 }
+            guard !keys.isEmpty else { return ["textAccent": .value(.object(spec))] }
+            keys.append(Keyframe(t: start, v: .object(spec), ease: .hold))
+            return ["textAccent": .keys(keys.sorted { $0.t < $1.t })]
+        }
+    }
+
     static let all: [AnimationPreset] = [
         AnimationPreset(id: "fadeIn", title: "Fade", group: .entrance, duration: 0.5, applies: { _ in true }) {
             n, at, fps in
@@ -115,6 +139,9 @@ enum AnimationPresets {
                 "opacity": keys(n, "opacity", [(a + 0.2, base(n, "opacity", 1, at: a), nil), (a + 0.4, 0, "inCubic")]),
             ]
         },
+        textAccent("wordLift", "Word lift", by: "word", rise: 0.15),
+        textAccent("letterRipple", "Letter ripple", by: "char", rise: 0.12),
+        textAccent("inkSweep", "Color sweep", by: "char", rise: 0, tint: true),
         AnimationPreset(id: "pulse", title: "Pulse", group: .emphasis, duration: 0.5, applies: { _ in true }) {
             n, at, fps in
             let a = snap(at, fps), s = base(n, "scale", 1, at: a)

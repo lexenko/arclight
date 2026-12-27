@@ -153,15 +153,16 @@ enum AudioReviewPreparer {
     }
 
     static func sceneMaster(
-        _ scene: Scene, assets: URL, audition: (id: String, processed: Stereo)? = nil
+        _ scene: Scene, assets: URL, soloRole: SoundStemRole? = nil, audition: (id: String, processed: Stereo)? = nil
     ) throws -> Stereo {
-        let rendered = SceneMix.render(scene, assets: assets, audition: audition)
+        let rendered = SceneMix.render(scene, assets: assets, soloRole: soloRole, audition: audition)
         guard rendered.missing.isEmpty else {
             throw ToolError(
                 "scene '\(scene.id)' audio is incomplete — files not found: \(rendered.missing.joined(separator: ", "))"
             )
         }
         guard !rendered.stems.isEmpty else {
+            if soloRole == .music { throw ToolError("No playing Score parts. Check role:music, mutes and intensity.") }
             throw ToolError("scene '\(scene.id)' has no audible audio to review")
         }
         return SceneMix.master(rendered.mix, loudness: scene.loudness)

@@ -3,7 +3,9 @@ import Foundation
 /// The critic and renderer must resolve exactly the same typography. This value is also
 /// the layout cache key, so every new input participates in equality automatically.
 struct TextLayoutInput: Hashable {
-    let text: String
+    var text: String
+    var change: TextChange?
+    var accent: TextAccent?
     let font: String
     let size: CGFloat
     let tracking: CGFloat
@@ -34,9 +36,30 @@ struct TextLayoutInput: Hashable {
         } else {
             runs = parsed
         }
+        if runs?.isEmpty != false {
+            change = TextChange(node, evaluator: evaluator, current: text)
+        }
+        accent = TextAccent(node, evaluator: evaluator)
     }
 
     func layout() -> TextLayout {
+        applyingMotion { $0.shaped() }
+    }
+
+    func applyingMotion(shape: (TextLayoutInput) -> TextLayout) -> TextLayout {
+        var input = self
+        input.change = nil
+        input.accent = nil
+        var result = shape(input)
+        if let change {
+            input.text = change.destination
+            result.change(to: shape(input), using: change)
+        }
+        if let accent { result.emphasize(accent) }
+        return result
+    }
+
+    func shaped() -> TextLayout {
         TextLayout(
             text: text, fontName: font, size: size, tracking: tracking, lineHeight: lineHeight, align: align,
             tabular: tabular, maxWidth: maxWidth, valign: valign, runs: runs)

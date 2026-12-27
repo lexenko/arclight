@@ -5,6 +5,46 @@ import Testing
 @testable import ArclightEditor
 
 extension CodexChatTests {
+    @Test func serializedMediaKeepsCaptionImageAndErrorWithoutEncodedBytes() {
+        let blocks: [JSONValue] = [
+            ["type": "image", "data": "iVBORw==", "mimeType": "image/png"],
+            ["type": "text", "text": "The same six seconds"],
+            ["type": "audio", "data": "YWJj", "mimeType": "audio/wav"],
+        ]
+        let raw = ChatPrompt.compact(["content": .array(blocks)])
+        func completion(_ value: JSONValue) -> ChatEvent? {
+            var parser = CodexStreamParser(model: "test", idScope: "")
+            let event: JSONValue = [
+                "type": "item.completed",
+                "item": [
+                    "id": "a", "type": "mcp_tool_call", "tool": "audio_listen", "status": "completed",
+                    "result": value,
+                ],
+            ]
+            return parser.feed(Data(ChatPrompt.compact(event).utf8)).last
+        }
+        let ok = ChatEvent.toolEnd(
+            id: "a", ok: true, summary: "The same six seconds", image: Data([0x89, 0x50, 0x4E, 0x47]))
+        #expect(completion(.string(raw)) == ok)
+        #expect(completion(["content": [["type": "text", "text": .string(raw)]]]) == ok)
+        let failed = ChatEvent.toolEnd(
+            id: "a", ok: false, summary: "The same six seconds", image: Data([0x89, 0x50, 0x4E, 0x47]))
+        #expect(completion(["content": [["type": "text", "text": .string(raw)]], "is_error": true]) == failed)
+        #expect(completion(.string(ChatPrompt.compact(["content": .array(blocks), "isError": true]))) == failed)
+        #expect(
+            completion(["content": [blocks[2]]]) == .toolEnd(id: "a", ok: true, summary: "Audio excerpt", image: nil))
+        let ordinary = #"{"content":[{"type":"text","text":"an example"}]}"#
+        #expect(completion(.string(ordinary)) == .toolEnd(id: "a", ok: true, summary: ordinary, image: nil))
+    }
+
+    @MainActor @Test func historicalMediaSummariesShowTheirCaptionOrKind() {
+        let image = #"{"content":[{"type":"image","data":"/9j/4AA…"#
+        #expect(ChatToolRow.readableResult(image) == "Image preview")
+        let caption = #"{"content":[{"type":"text","text":"Scene \"A\""},{"type":"audio","data":"Ukl…"#
+        #expect(ChatToolRow.readableResult(caption) == "Scene \"A\"")
+        #expect(ChatToolRow.readableResult("ordinary text…") == "ordinary text…")
+    }
+
     @Test func streamParserTranslatesCodexEventsToolsChoicesPlansImagesAndUsage() {
         var p = CodexStreamParser(model: "gpt-5.4", idScope: "")
         let pngB64 = Data([0x89, 0x50, 0x4E, 0x47]).base64EncodedString()

@@ -7,12 +7,12 @@ extension MCPServer {
         Tool(
             name: "audio_listen",
             description:
-                "Hear up to 15s as mono WAV in this chat. Give phrase (try a bundled voice with notes or texture without editing), take (bundled recording id), takes (2–6 bundled Foley or motion ids in one compact reel with short excerpts and 0.15s gaps, alone only) or scene (mastered mix). Default mix includes printed parts. Use windows for several moments in one request. Foley solo EXCLUDES sound_phrase. Project audio requires explicit permission. Use mix_check for levels.",
+                "Hear up to 15s as mono WAV in this chat. Give phrase (bundled voice and notes or texture), take (bundled recording id), takes (2–6 bundled Foley or motion ids) or scene. Try scope:music with compare:true to hear the full mix then the score alone against identical frames. Use windows for several moments. Project audio requires explicit permission. Use mix_check for levels.",
             schema: schema([
                 "omit": Self.omitSounds,
                 "compare": prop(
                     "boolean",
-                    "With scene and either omit or recast, hear A original mix then B alternative at matched loudness against the same frames. One 0.5–7s window. Requires permission. No edits."
+                    "Scene only. Hear A full mix then B music alone (scope:music), muted parts (omit) or another instrument (recast) at matched loudness. Choose one change and one 0.5–7s window. Requires permission. No edits."
                 ),
                 "recast": schema(
                     [
@@ -46,8 +46,8 @@ extension MCPServer {
                     ]),
                 "scope": prop(
                     "string",
-                    "Default mix. foley solos unchanged bundled takes only, excluding ALL printed parts and other project tracks.",
-                    extra: ["enum": ["mix", "foley"]]),
+                    "Scene only. mix includes printed parts. music solos the Score stem with its room and ducking. foley solos unchanged bundled takes only, excluding ALL printed parts and other project tracks.",
+                    extra: ["enum": ["mix", "music", "foley"]]),
             ]), readOnly: true
         ) { [unowned self] args in
             if args["takes"] != nil {
@@ -63,11 +63,11 @@ extension MCPServer {
     private func listen(_ request: ListeningRequest) throws -> [JSONValue] {
         let start = request.start, duration = request.duration
         switch request.source {
-        case .compare(let id, let omit, let recast):
+        case .compare(let id, let change):
             let store = try requireStore()
             return try compareMix(
                 store.scene(id), store: store, start: start, duration: duration,
-                omitting: omit, recast: recast, picture: request.picture ?? true)
+                change: change, picture: request.picture ?? true)
         case .phrase(let fields):
             let label = "Bundled phrase audition"
             let performance = try Self.performance(fields)
@@ -84,9 +84,9 @@ extension MCPServer {
             }
             let clip = try AudioReviewPreparer.prepareAsset(url: take, src: id, start: start, duration: duration)
             return listeningResult(clip, label: "Included recording")
-        case .scene(let id, let omit, let windows, let solo):
+        case .scene(let id, let omit, let windows, let scope):
             return try audition(
-                id, omitting: omit, windows: windows, solo: solo, start: start, duration: duration,
+                id, omitting: omit, windows: windows, scope: scope, start: start, duration: duration,
                 picture: request.picture)
         }
     }
@@ -99,13 +99,29 @@ extension MCPServer {
     }
 }
 
+enum SceneAuditionScope: String { case mix, music, foley }
+
+enum MixChange {
+    case music
+    case omit(JSONValue)
+    case recast(JSONValue)
+
+    var label: String {
+        switch self {
+        case .music: return "music alone (Score stem)"
+        case .omit(let ids): return "muted \(compactJSON(ids))"
+        case .recast(let request): return "recast \(compactJSON(request))"
+        }
+    }
+}
+
 /// Reject incompatible sources and options before opening a project or requesting consent.
 private struct ListeningRequest {
     enum Source {
-        case compare(String, omit: JSONValue?, recast: JSONValue?)
+        case compare(String, MixChange)
         case phrase([String: JSONValue])
         case take(String)
-        case scene(String, omit: JSONValue?, windows: JSONValue?, solo: Bool)
+        case scene(String, omit: JSONValue?, windows: JSONValue?, scope: SceneAuditionScope)
     }
 
     let source: Source
@@ -131,18 +147,26 @@ private struct ListeningRequest {
             }
         }
         picture = args["picture"]?.bool
-        let scope = args["scope"]?.string ?? "mix"
-        guard scope == "mix" || scope == "foley" else { throw ToolError("Use mix or foley.") }
+        guard let scope = SceneAuditionScope(rawValue: args["scope"]?.string ?? "mix") else {
+            throw ToolError("Use mix, music or foley.")
+        }
+        if scope != .mix, args["scene"] == nil { throw ToolError("Solo requires a scene.") }
+        if scope == .music, args["omit"] != nil { throw ToolError("Choose music solo or omit, one at a time.") }
         if args["recast"] != nil, args["compare"] != .bool(true) {
             throw ToolError("Recast requires compare:true and a scene.")
         }
         if let compare = args["compare"] {
             guard case .bool(let enabled) = compare else { throw ToolError("compare must be a boolean.") }
             if enabled {
-                guard let id = args["scene"]?.string, (args["omit"] == nil) != (args["recast"] == nil),
-                    args["take"] == nil, args["phrase"] == nil, args["windows"] == nil, scope == "mix"
-                else { throw ToolError("Compare requires scene, either omit or recast, and a single mix window.") }
-                source = .compare(id, omit: args["omit"], recast: args["recast"])
+                guard let id = args["scene"]?.string, args["take"] == nil, args["phrase"] == nil,
+                    args["windows"] == nil
+                else { throw ToolError("Compare requires a scene and a single window.") }
+                switch (scope, args["omit"], args["recast"]) {
+                case (.music, nil, nil): source = .compare(id, .music)
+                case (.mix, let ids?, nil): source = .compare(id, .omit(ids))
+                case (.mix, nil, let recast?): source = .compare(id, .recast(recast))
+                default: throw ToolError("For a comparison choose exactly one of scope:music, omit or recast.")
+                }
                 return
             }
         }
@@ -158,7 +182,7 @@ private struct ListeningRequest {
             guard args["omit"] == nil else { throw ToolError("omit requires a scene.") }
             source = .take(id)
         case (nil, let id?, nil):
-            source = .scene(id, omit: args["omit"], windows: args["windows"], solo: scope == "foley")
+            source = .scene(id, omit: args["omit"], windows: args["windows"], scope: scope)
         default: throw ToolError("Choose exactly one of phrase, take or scene.")
         }
     }

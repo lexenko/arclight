@@ -82,15 +82,7 @@ extension SceneCritic {
                 local = path.inkBounds(l, n, onSlice: curvedSlice)
                 break
             }
-            var inkBox = CGRect.null
-            for g in l.glyphs {
-                var glyph = g.glyph
-                let r = CTFontGetBoundingRectsForGlyphs(g.font, .default, &glyph, nil, 1)
-                guard r.width > 0, r.height > 0 else { continue }
-                let gr = CGRect(
-                    x: g.x + r.minX, y: g.baseline - r.maxY, width: r.width, height: r.height)
-                inkBox = inkBox.union(gr)
-            }
+            let inkBox = l.visibleInk ?? .null
             if inkBox.isNull || inkBox.isEmpty {
                 let align = n.str("align", "left")
                 let x = align == "center" ? -l.width / 2 : align == "right" ? -l.width : 0

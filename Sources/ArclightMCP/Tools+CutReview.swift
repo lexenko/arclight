@@ -1,4 +1,5 @@
 import ArclightCore
+import CoreGraphics
 import Foundation
 
 extension MCPServer {
@@ -30,9 +31,13 @@ extension MCPServer {
         let grid = try ReviewFrameGrid(duration: scene.duration, fps: scene.fps ?? store.project.fps)
         let renderer = try renderer()
         let (w, h) = store.project.size(for: scene)
+        // Run the critic once for the whole cut, with the overview and detail frames together.
+        var samples: [(Double, CGImage)] = []
         func strip(_ times: [Double], edge: Double) throws -> [JSONValue] {
             let scale = edge / Double(max(w, h))
-            return try renderSceneSheet(scene, times: times, scale: scale, store: store, renderer: renderer)
+            return try renderSceneSheet(scene, times: times, scale: scale, store: store, renderer: renderer) {
+                samples.append(contentsOf: $0)
+            }
         }
 
         let times = grid.overview
@@ -43,8 +48,10 @@ extension MCPServer {
         }
         var notes = pictureNotes(scene, store: store)
         let sound = reviewSound(scene, arc: arc, fps: grid.fps, store: store)
-        notes += sound.notes
         for detail in sound.details { blocks += try strip(detail, edge: 320) }
+        let findings = criticCaption(scene, store: store, renderer: renderer, frames: samples)
+        if !findings.isEmpty { notes.append(findings.trimmingCharacters(in: .newlines)) }
+        notes += sound.notes
         if store.project.soundtrack?.isEmpty == false {
             notes.append("Scene only. Check the project soundtrack via mix_check joined.")
         }
@@ -109,6 +116,9 @@ extension MCPServer {
             format: "Master %.1f LUFS · %.1f dBTP", report.masteredLufs ?? report.lufs,
             report.masteredTruePeakDB ?? report.truePeakDB)
         var review = SoundReview(notes: [level])
+        if let music = arrangementNotes(scene, rendered: render, from: 0, to: scene.duration) {
+            review.notes.append(music)
+        }
         review.notes += report.warnings.prefix(5)
         let stems = render.stems
         review.notes += Self.repetitionNotes(stems.map(\.ref))

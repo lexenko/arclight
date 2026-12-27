@@ -23,7 +23,8 @@ extension MCPServer {
             description:
                 "Project files, dimensions, origin and scene usage. Pass name for visible bounds [x,y,w,h] from top left, or preview for an ordered image sheet without creating a scene.",
             schema: schema([
-                "name": prop("string"), "offset": prop("integer", "Next page start"),
+                "name": prop("string", "Exact filename or a file extension such as .glb or .wav."),
+                "offset": prop("integer", "Next page start"),
                 "preview": prop(
                     "array", "Project image filenames in viewing order. Omit name and offset.",
                     extra: [
@@ -40,6 +41,11 @@ extension MCPServer {
                     .standardizedFileURL.path
             else { throw ToolError("Expected a local assets directory") }
             let requested = args["name"]?.string
+            let suffix = requested.flatMap { name -> String? in
+                guard name.first == ".", name.count > 1, name.dropFirst().allSatisfy({ $0.isLetter || $0.isNumber })
+                else { return nil }
+                return String(name.dropFirst()).lowercased()
+            }
             let start = try SafeNumber.int(args["offset"]?.double ?? 0, "offset", in: 0...Int(Int32.max))
             let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey]
             let entries: [URL]
@@ -51,7 +57,8 @@ extension MCPServer {
                 entries = []
             }
             let files = entries.filter { url in
-                guard requested == nil || requested == url.lastPathComponent,
+                guard
+                    requested == nil || requested == url.lastPathComponent || suffix == url.pathExtension.lowercased(),
                     let info = try? url.resourceValues(forKeys: keys)
                 else { return false }
                 return info.isRegularFile == true && info.isSymbolicLink == false
@@ -68,7 +75,7 @@ extension MCPServer {
                         return url
                     })
             }
-            if requested != nil && files.isEmpty { throw ToolError("No such project asset") }
+            if requested != nil && suffix == nil && files.isEmpty { throw ToolError("No such project asset") }
             var usage = [String: Set<String>]()
             for scene in store.scenes.values {
                 var names = scene.nodes.compactMap { $0.props["src"]?.json.string }
@@ -80,7 +87,7 @@ extension MCPServer {
             var lines = ["\(files.count) asset(s)"]
             for url in files.dropFirst(start).prefix(40) {
                 let name = url.lastPathComponent
-                var line = compactJSON(name) + rasterSummary(url, inspect: requested != nil)
+                var line = compactJSON(name) + rasterSummary(url, inspect: requested != nil && suffix == nil)
                 if let origin = origins[name] { line += " origin=" + compactJSON(origin) }
                 if let scenes = usage[name] { line += " scenes=" + scenes.sorted().joined(separator: ",") }
                 lines.append(line)

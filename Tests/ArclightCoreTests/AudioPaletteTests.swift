@@ -9,6 +9,9 @@ import Testing
         let roots: [PlayedInstrument: [Int]] = [
             .upright: Array(stride(from: 37, through: 85, by: 4)),
             .arco: [36, 40, 43, 47, 50, 53],
+            .spiccato: [36, 40, 43, 47, 50, 53, 57, 60, 62, 66, 69, 72, 76, 79, 83],
+            .violins: [55, 59, 62, 66, 69, 72, 76, 79, 83],
+            .horn: [43, 46, 50, 53, 57, 60],
         ]
         for voice in PlayedInstrument.allCases {
             let keys = try #require(roots[voice])
@@ -32,6 +35,37 @@ import Testing
                     try SoundPhrase(voice: voice.rawValue, notes: [[0, key, -16]]).render(available: 2)
                 }
             }
+        }
+    }
+
+    @Test func shortBowsAlternateByPitchInPlaybackOrder() throws {
+        let notes: [[Double]] = [
+            [0, 57, -14, 0.16], [0.5, 60, -15, 0.16], [1, 57, -14, 0.16], [1.5, 60, -15, 0.16],
+        ]
+        func render(_ phrase: [[Double]]) throws -> Stereo {
+            try SoundPhrase(voice: "spiccato", notes: phrase, effort: 0.86, seed: 132).render(available: 2)
+        }
+        let played = try render(notes)
+        let reordered = try render([notes[3], notes[2], notes[0], notes[1]])
+        #expect(played.l.elementsEqual(reordered.l) && played.r.elementsEqual(reordered.r))
+        let alone = try render([notes[0], notes[2]])
+        let range = 48000..<57600
+        #expect(played.l[range].elementsEqual(alone.l[range]))
+        #expect(!alone.l.prefix(9600).elementsEqual(alone.l[range]))
+    }
+
+    @Test func bothBowingDirectionsAreRecordedAtEveryDynamic() throws {
+        for key in [36, 40, 43, 47, 50, 53, 57, 60, 62, 66, 69, 72, 76, 79, 83] {
+            var cache: [URL: Stereo] = [:]
+            for effort in [0.2, 0.9] {
+                for stroke in 0...1 {
+                    let sample = try PlayedInstrument.spiccato.render(
+                        midi: Double(key), gate: 0.2, effort: effort, seed: 13, glideFrom: nil,
+                        glideSeconds: 0, limit: 24000, cache: &cache, stroke: stroke)
+                    #expect(sample.peak > 0 && sample.peak.isFinite)
+                }
+            }
+            #expect(cache.count == 4)
         }
     }
 

@@ -13,7 +13,7 @@ extension MCPServer {
     static let performanceFields: [String: JSONValue] = [
         "voice": prop(
             "string",
-            "Sustained MIDI (arbitrary gate): strings, brass, drone, organ, choir, felt. Recorded MIDI roots (stay within ±24 semitones of a root): \(recordedRanges). Relative semitones: thud, snap, wood, log, kick, snare, shaker or a local foley- or motion- id"
+            "Recorded stereo MIDI: upright 35–87, arco 34–55 (cellos), violins 53–85 (sustain), spiccato 34–85 (short bows), horn 41–62. Synthesized: strings, brass, drone, organ, choir, felt. Recorded MIDI roots (within ±24 semitones): \(recordedRanges). Relative shifts: thud, snap, wood, log, kick, snare, shaker or a local foley- or motion- id"
         ),
         "bpm": prop("number", "If set, note times, gates, attacks and dynamics times are beats. at stays in seconds."),
         "dynamics": prop(
@@ -81,7 +81,7 @@ extension MCPServer {
         return Tool(
             name: "sound_phrase",
             description:
-                "Play an original rhythm, motif or sound gesture with real recorded instruments, Foley or sampled audio. Offline. One editable sound per part in one scene revision. guide(sound) for ranges.",
+                "Play original music or sound gestures offline. Set role:\"music\" for score parts (new parts default to sfx). One editable clip per part in one revision. See guide(scoring) for performance and ranges.",
             schema: schema(
                 [
                     "scene": prop("string"),
@@ -100,7 +100,7 @@ extension MCPServer {
         }
         var next = scene
         var ids = Set<String>()
-        var pending = RenderedScore()
+        var pending: [PhrasePrint] = []
         for value in parts {
             guard let part = value.object, case .string(let id) = part["id"], !id.isEmpty, id.count <= 90,
                 ids.insert(id).inserted
@@ -121,22 +121,28 @@ extension MCPServer {
             if old == nil && op["role"] == nil { op["role"] = "sfx" }
             let offset = try next.stageSound(id, fields: op, phrase: phrase)
             let source = try phrase.sample.map { try AudioReviewPreparer.assetURL($0, store: s) }
-            let audio: Stereo
-            do {
-                audio = try phrase.render(resolvedSample: source, available: scene.duration - offset)
-            } catch let error as ModelError {
-                throw ToolError("Part '\(id)': \(error)")
-            }
-            try pending.append(audio, id: id)
+            pending.append(PhrasePrint(id: id, phrase: phrase, source: source, available: scene.duration - offset))
         }
-        let saved = try savePrinted(
-            next, parts: pending.parts, store: s, summary: "score \(parts.count) sound parts")
-        let result = pending.assetLines(in: saved)
-        return text(
-            (["\(scene.id) rev \(saved.rev)"] + result + [
-                "Check mix_check with picture. If audio_listen is available and permitted, hear these parts via scope mix after the last edit. Foley solo excludes them."
-            ])
-            .joined(separator: "\n"))
+        let (saved, result) = try saveScore(
+            next, parts: pending, store: s, summary: "score \(parts.count) sound parts")
+        var lines = ["\(scene.id) rev \(saved.rev)"] + result
+        if pending.contains(where: { saved.sound($0.id)?.role == "music" }) {
+            lines.append(
+                "Check the musical turn with picture. When available and permitted, use audio_listen scope:\"music\" for the score alone. With effects, compare:true plays the full mix then the score over the same 0.5–7 seconds. Revise the writing if the solo fails."
+            )
+        }
+        let unassigned = parts.compactMap { value -> String? in
+            guard value["role"] == nil, let id = value["id"]?.string, scene.sound(id) == nil,
+                saved.sound(id)?.phrase?.instrument.pitched == true
+            else { return nil }
+            return id
+        }
+        if !unassigned.isEmpty {
+            lines.append(
+                "On Foley by default: \(unassigned.joined(separator: ", ")). For score parts set role:\"music\".")
+        }
+        lines.append("Check mix_check with picture. If available and permitted, hear the full mix after the last edit.")
+        return text(lines.joined(separator: "\n"))
     }
 
     private static func phrase(_ part: [String: JSONValue], replacing saved: SoundPhrase?) throws -> SoundPhrase {

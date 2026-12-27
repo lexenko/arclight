@@ -50,7 +50,7 @@ extension MCPServer {
             name: "layout_check",
             description:
                 "Check a short scene on EVERY export frame for safe margins, text collisions, type size, brand and exact bar values. "
-                + "separate:[[id,id]] tests extra layer/group pairs. continuous:[[oldText,newText]] checks UI swaps for blank frames. Inspect renders too.",
+                + "separate:[[id,id]] tests extra layer/group pairs. continuous:[[before,after]] checks swaps of text or image layers for opacity gaps. For images inspect actual pixels in renders too.",
             schema: schema(Self.layoutFields, required: ["scene"]), readOnly: true
         ) { [unowned self] args in
             let store = try requireStore()

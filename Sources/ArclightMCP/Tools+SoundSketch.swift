@@ -58,31 +58,35 @@ extension MCPServer {
     }
 
     func compareMix(
-        _ scene: Scene, store: ProjectStore, start: Double, duration: Double, omitting ids: JSONValue?,
-        recast: JSONValue?, picture: Bool
+        _ scene: Scene, store: ProjectStore, start: Double, duration: Double, change: MixChange, picture: Bool
     ) throws -> [JSONValue] {
         guard start >= 0, (0.5...7).contains(duration), start + duration <= scene.duration + 1e-8 else {
             throw ToolError("Compare 0.5–7 seconds inside the scene.")
         }
-        let alternative = try Self.auditionScene(scene, omitting: ids)
         try AudioReviewPreparer.validateSceneSources(scene, store: store)
-        let take = try recast.map { try Self.alternateTake($0, in: scene) }
         let first = Int((start * Stereo.rate).rounded())
         let last = Int(((start + duration) * Stereo.rate).rounded())
-        func passage(_ version: Scene, audition: (id: String, processed: Stereo)? = nil) throws -> ListeningPass {
-            let mix = try AudioReviewPreparer.sceneMaster(version, assets: store.assetsURL, audition: audition)
+        func passage(
+            _ version: Scene, solo: SoundStemRole? = nil, audition: (id: String, processed: Stereo)? = nil
+        ) throws -> ListeningPass {
+            let mix = try AudioReviewPreparer.sceneMaster(
+                version, assets: store.assetsURL, soloRole: solo, audition: audition)
             guard first >= 0, last <= mix.count else { throw ToolError("Invalid comparison range.") }
             let cut = Stereo(l: Array(mix.l[first..<last]), r: Array(mix.r[first..<last]))
             return try ListeningPass(samples: cut.mono)
         }
         let a = try passage(scene)
-        let b = try passage(alternative, audition: take)
+        let b: ListeningPass
+        switch change {
+        case .music: b = try passage(scene, solo: .music)
+        case .omit(let ids): b = try passage(Self.auditionScene(scene, omitting: ids))
+        case .recast(let request): b = try passage(scene, audition: Self.alternateTake(request, in: scene))
+        }
         guard a.samples != b.samples else {
             throw ToolError("No difference in this mono passage. Check the selected layers and time range.")
         }
-        let change = recast.map { "recast \(compactJSON($0))" } ?? "muted \(compactJSON(ids ?? .null))"
         let title =
-            "Scene \(scene.id) rev \(scene.rev) · \(Format.number(start))–\(Format.number(start+duration))s twice. A full mix, B \(change). Matched for comparison only."
+            "Scene \(scene.id) rev \(scene.rev) · \(Format.number(start))–\(Format.number(start+duration))s twice. A full mix, B \(change.label). Matched for comparison only."
         let blocks = try comparison(a, b, scene: scene, store: store, start: start, title: title, picture: picture)
         try authorizeListening(scene, store: store, detail: title)
         return blocks

@@ -1,0 +1,237 @@
+{
+  "id": "main",
+  "name": "Type in motion",
+  "duration": 12,
+  "background": "$bg",
+  "nodes": [
+    {
+      "id": "guide",
+      "type": "text",
+      "name": "Study title",
+      "text": "Type in motion",
+      "x": 105,
+      "y": 91,
+      "size": 33,
+      "font": "$body",
+      "color": "$fg",
+      "tracking": -0.45
+    },
+    {
+      "id": "count",
+      "type": "text",
+      "name": "Chapter",
+      "text": {
+        "k": [
+          [
+            0,
+            "01   /   03"
+          ],
+          [
+            4,
+            "02   /   03"
+          ],
+          [
+            8,
+            "03   /   03"
+          ]
+        ]
+      },
+      "x": 1495,
+      "y": 91,
+      "size": 30,
+      "font": "Menlo",
+      "color": "$accent",
+      "align": "right"
+    },
+    {
+      "id": "rule",
+      "type": "shape",
+      "shape": "rect",
+      "x": 800,
+      "y": 156,
+      "width": 1390,
+      "height": 2,
+      "fill": "#465058"
+    },
+    {
+      "id": "first",
+      "type": "text",
+      "name": "Match words",
+      "text": {
+        "k": [
+          [
+            0,
+            "Make it move."
+          ],
+          [
+            1.72,
+            "Make it matter."
+          ],
+          [
+            3.2,
+            "Make it last."
+          ]
+        ]
+      },
+      "x": 97,
+      "y": 357,
+      "size": 203,
+      "font": "$display",
+      "color": "$fg",
+      "tracking": -8,
+      "textChange": {
+        "by": "word",
+        "duration": 0.6
+      },
+      "in": 0,
+      "out": 4
+    },
+    {
+      "id": "second",
+      "type": "text",
+      "name": "Match letters",
+      "text": {
+        "k": [
+          [
+            0,
+            "LISTEN"
+          ],
+          [
+            2.18,
+            "SILENT"
+          ]
+        ]
+      },
+      "x": 800,
+      "y": 358,
+      "size": 219,
+      "font": "$display",
+      "color": "$fg",
+      "align": "center",
+      "tracking": 6,
+      "textChange": {
+        "by": "char",
+        "duration": 1.25
+      },
+      "in": 4,
+      "out": 8
+    },
+    {
+      "id": "third",
+      "type": "text",
+      "name": "Emphasis",
+      "text": "Read it again.",
+      "x": 98,
+      "y": 357,
+      "size": 211,
+      "font": "$display",
+      "color": "$fg",
+      "tracking": -8,
+      "textAccent": {
+        "k": [
+          [
+            0,
+            {
+              "by": "word",
+              "start": 0.22,
+              "duration": 1.11,
+              "rise": 0.18
+            }
+          ],
+          [
+            1.34,
+            {
+              "by": "char",
+              "start": 1.38,
+              "duration": 1.1,
+              "rise": 0.115
+            },
+            "hold"
+          ],
+          [
+            2.52,
+            {
+              "by": "char",
+              "start": 2.56,
+              "duration": 1.16,
+              "rise": 0,
+              "color": "$accent"
+            },
+            "hold"
+          ]
+        ]
+      },
+      "in": 8,
+      "out": 12
+    },
+    {
+      "id": "label",
+      "type": "text",
+      "name": "Technique",
+      "text": {
+        "k": [
+          [
+            0,
+            "Keep the words that match."
+          ],
+          [
+            4,
+            "Move the same letters into a new order."
+          ],
+          [
+            8,
+            "Emphasize a line without changing the words."
+          ]
+        ]
+      },
+      "x": 105,
+      "y": 727,
+      "size": 38,
+      "font": "$body",
+      "color": "$muted",
+      "tracking": -0.35
+    },
+    {
+      "id": "track",
+      "type": "shape",
+      "shape": "rect",
+      "x": 800,
+      "y": 809,
+      "width": 1390,
+      "height": 4,
+      "fill": "#394148"
+    },
+    {
+      "id": "time",
+      "type": "shape",
+      "shape": "rect",
+      "x": 105,
+      "y": 809,
+      "width": 1390,
+      "height": 4,
+      "fill": "$accent",
+      "anchor": [
+        -695,
+        0
+      ],
+      "scale": {
+        "k": [
+          [
+            0,
+            [
+              0.002,
+              1
+            ]
+          ],
+          [
+            12,
+            [
+              1,
+              1
+            ]
+          ]
+        ]
+      }
+    }
+  ]
+}

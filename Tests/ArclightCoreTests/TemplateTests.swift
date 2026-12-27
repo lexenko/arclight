@@ -34,7 +34,8 @@ import Testing
         let dir = root.appendingPathComponent("Examples")
         let examples = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "arclight" }.sorted { $0.path < $1.path }
-        #expect(examples.count == 12)
+        #expect(examples.count == 13)
+        #expect(examples.contains { $0.lastPathComponent == "type-in-motion.arclight" })
         let engine = ExprEngine()
         for url in examples {
             let store = try ProjectStore(url: url)

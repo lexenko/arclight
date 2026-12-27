@@ -26,6 +26,7 @@ Each project works offline. Open a copy and try one change.
 
 | Project | Try this |
 | --- | --- |
+| [Type in motion](type-in-motion.arclight) | Select **Match words**, put the playhead at 2 seconds and choose **Animate → Change text**. Enter a new ending for “Make it”. The opening words stay in place. |
 | [Kinetic type](kinetic-type.arclight) | Change a word reveal to a character reveal and adjust the easing. |
 | [Data bars](data-bars.arclight) | Scrub the ridership chart and compare the counter with the growing bars. |
 | [Spotlight crowd](spotlight-crowd.arclight) | Follow the counter as lights sweep through the crowd. Change the camera move. |

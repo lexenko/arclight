@@ -65,6 +65,11 @@ import Testing
         try await offPool {
             var scene = Scene(id: "long", duration: 181)
             scene.size = [160, 90]
+            scene.camera = .keys(
+                [0.0, 500, 505, 1000].enumerated().map { i, x in
+                    Keyframe(
+                        t: Double(i) * 0.5, v: ["position": [.number(x), 45, -1000], "target": [.number(x), 45, 0]])
+                })
             let project = try TempProject(scenes: [scene])
             defer { project.remove() }
             let server = MCPServer(projectPath: project.url.path, chat: true)
@@ -76,6 +81,7 @@ import Testing
             let captions = blocks.compactMap { $0["text"]?.string }
             #expect(captions.allSatisfy { $0.hasPrefix("long rev \(rev) ") })
             #expect(captions.last?.contains("Sound arc unverified") == true)
+            #expect(captions.joined().components(separatedBy: "Camera speed changes abruptly").count == 2)
             #expect(server.pendingCutReviews[scene.id] == rev + 1)
         }
     }

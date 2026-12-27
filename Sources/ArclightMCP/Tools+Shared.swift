@@ -5,7 +5,13 @@ extension MCPServer {
     func validate(_ scene: Scene) throws {
         let issues = Validator.validate(scene, expr: try renderer().evaluator.expr)
         if !issues.isEmpty {
-            throw ToolError("not saved — fix these:\n" + issues.map { "- \($0)" }.joined(separator: "\n"))
+            var message = "not saved — fix these:\n" + issues.prefix(24).map { "- \($0)" }.joined(separator: "\n")
+            if issues.count > 24 { message += "\n\(issues.count - 24) more validation issues." }
+            if issues.contains(where: { $0.description.contains("should be a number, got null") }) {
+                message +=
+                    "\nA numeric sample is null. Check array bounds at the last key and finite values before serializing. Recompute affected samples and retry at the same revision."
+            }
+            throw ToolError(message)
         }
     }
 

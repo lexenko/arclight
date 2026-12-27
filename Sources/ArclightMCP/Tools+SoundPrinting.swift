@@ -1,21 +1,21 @@
 import ArclightCore
 import Foundation
 
-/// The score and phrase tools share a cumulative budget, even in preview.
-struct RenderedScore {
-    private(set) var parts: [SoundPrint] = []
-    private var frames = 0
+/// A validated request keeps the recipe and resolved sample path, never the
+/// full set of PCM stems. Preview and installation render the same performance.
+struct PhrasePrint {
+    let id: String
+    let phrase: SoundPhrase
+    let source: URL?
+    let available: Double
 
-    mutating func append(_ audio: Stereo, id: String) throws {
-        frames += audio.count
-        guard frames <= 180 * Int(Stereo.rate) else {
-            throw ToolError("Split this score into smaller calls (180s total stem duration per call).")
+    func render() throws -> Stereo {
+        guard available > 0 else { throw ToolError("No room to play part '\(id)'.") }
+        do {
+            return try phrase.render(resolvedSample: source, available: available)
+        } catch {
+            throw ToolError("Part '\(id)': \(error)")
         }
-        parts.append(SoundPrint(id: id, audio: audio))
-    }
-
-    func assetLines(in scene: Scene) -> [String] {
-        parts.map { $0.summary(file: scene.sound($0.id)?.src ?? "?") }
     }
 }
 
@@ -48,6 +48,26 @@ extension Scene {
 }
 
 extension MCPServer {
+    func saveScore(
+        _ scene: Scene, parts: [PhrasePrint], store: ProjectStore, summary: String
+    ) throws -> (scene: Scene, lines: [String]) {
+        try validate(scene)
+        var lengths: [Double] = []
+        let saved = try store.save(
+            scene: scene, printing: parts, id: \.id,
+            render: { part in
+                let audio = try part.render()
+                lengths.append(audio.duration)
+                return audio
+            },
+            expectedRev: scene.rev, summary: summary, source: .ai, validate: validate)
+        invalidatePreview(saved)
+        let lines = zip(parts, lengths).map { part, duration in
+            "\(part.id) = \(saved.sound(part.id)?.src ?? "?") · \(Format.number(duration.rounded(places: 3)))s"
+        }
+        return (saved, lines)
+    }
+
     func savePrinted(_ scene: Scene, parts: [SoundPrint], store: ProjectStore, summary: String) throws -> Scene {
         try validate(scene)
         let saved = try store.save(
