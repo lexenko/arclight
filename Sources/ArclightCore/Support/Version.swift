@@ -7,7 +7,7 @@ public enum ArclightVersion {
         let preview: String?
 
         init(info: [String: Any]) {
-            release = info["ArclightRelease"] as? String ?? "0.3.1"
+            release = info["ArclightRelease"] as? String ?? "0.3.2"
             let label = info["ArclightPreview"] as? String
             preview = label?.isEmpty == false ? label : nil
         }

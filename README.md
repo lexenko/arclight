@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/assets/logo.png" width="72" alt=""></p>
 <h1 align="center">Arclight</h1>
 <p align="center">Motion design and sound in one native Mac editor. Work by hand or with an AI agent.</p>
-<p align="center"><a href="https://github.com/lexenko/arclight/releases/tag/v0.3.1">Download 0.3.1 for Mac</a> · <a href="#try-the-edit">Try the edit</a> · <a href="docs/agents.md">Connect an agent</a></p>
+<p align="center"><a href="https://github.com/lexenko/arclight/releases/tag/v0.3.2">Download 0.3.2 for Mac</a> · <a href="#try-the-edit">Try the edit</a> · <a href="docs/agents.md">Connect an agent</a></p>
 
 <p align="center"><strong>Four shorts made with Arclight</strong> · Watch with sound</p>
 
@@ -72,7 +72,7 @@ to tell the story of the edit.
 
 ## Try the edit
 
-[Arclight 0.3.1](https://github.com/lexenko/arclight/releases/tag/v0.3.1) runs on Apple Silicon Macs with macOS 14 or later.
+[Arclight 0.3.2](https://github.com/lexenko/arclight/releases/tag/v0.3.2) runs on Apple Silicon Macs with macOS 14 or later.
 It is signed ad hoc and has no Apple notarization. [Verify and install it](docs/install.md)
 or [build from source](docs/install.md#build-and-install-it-yourself). Back up older projects before saving.
 
@@ -88,6 +88,8 @@ to make the edit. You can change every keyframe and sound cue afterwards.
 ## Make your first video
 
 Open **Chat** (⌥⌘A) and describe your film. **Make it for me** lets Arclight make creative decisions through the first playable edit. To review choices along the way, open **Options** beside **Send** and choose **Step by step**. Ask for an export if you want a movie file. The agent can plan, animate, check the result and revise it while you keep the individual layers and sound cues. [See permissions and model requirements](docs/agents.md#let-the-agent-direct-a-first-cut).
+
+Using another agent? Choose **Connect an agent → Copy film prompt** and add your brief. For a saved workflow, [start with story, picture and sound](docs/agents.md#start-before-the-script) before writing the script.
 
 Making a series? Pause on a representative frame and choose **Chat → … → Visual style → Save as style…**.
 Select it under **Series style** in the next project's creation window. Each episode gets its own copy of the look.

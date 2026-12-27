@@ -8,10 +8,25 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-28
+
+### Added
+
+- Electric guitar, synth bass and pulse lead in the Sound instrument picker and `sound_phrase`. All three play offline.
+- **Copy film prompt** in **Connect an agent**. The `story,world` guide works before a project exists, through MCP or `arclight prompts story,world`.
+- **The Conductor** joins the README gallery with its original stereo mix.
+
+### Changed
+
+- For a new film, Arclight prompts the agent to plan the script, picture and sound together before handing off shots. Approved scripts and edit-only requests keep their scope.
+- `sound_search` lists the playable instruments and pitch ranges. A named instrument can be found locally before searching online for a recording.
+- Score feedback checks repeated timing and accents across instruments. A steady mallet part no longer triggers a recommendation to switch to piano or strings.
+
 ### Fixed
 
 - Long Chat messages no longer show a large blank space after the last line when you jump to the bottom or resize the panel.
 - ⌘C copies the selected text in Chat with a Russian keyboard layout. ⌘A selects the message.
+- The external MCP introduction no longer points agents to tools available only in Chat.
 
 ## [0.3.1] - 2026-12-28
 
@@ -682,7 +697,8 @@ Found while preparing the release and fixed before it:
 - Requires macOS 14 or later on a Mac with Metal.
 - The project format may still change before 1.0. Old projects will keep loading.
 
-[Unreleased]: https://github.com/lexenko/arclight/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/lexenko/arclight/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/lexenko/arclight/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/lexenko/arclight/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/lexenko/arclight/compare/v0.2.1...v0.3.0
 [0.3.0-rc.1]: https://github.com/lexenko/arclight/compare/v0.3.0-beta.1...v0.3.0-rc.1
