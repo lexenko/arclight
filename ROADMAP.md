@@ -2,7 +2,11 @@
 
 Arclight is a motion design and sound editor. Our longer-term goal is a creative harness. An artist can delegate a creative problem, see a proposed solution in motion and keep editing the result as models and tools change.
 
-## Now · 0.2.1
+## Testing · 0.3.0 RC 1
+
+[Download the release candidate](https://github.com/lexenko/arclight/releases/tag/v0.3.0-rc.1) to try individual note and hit editing, mixed picture and sound selections in Direct a Moment, and optional audio review across a Codex chat. [Changes since Beta 1](CHANGELOG.md#030-rc1---2026-12-27)
+
+## Stable · 0.2.1
 
 [Arclight 0.2.1](https://github.com/xndrpr/arclight/releases/tag/v0.2.1) includes [movie editing](docs/editing-preview.md), [sound design](docs/sound-design.md), [first cuts and reusable series styles](docs/agents.md#let-the-agent-direct-a-first-cut). This update adds a prepared audio mix for short scenes, timing checks for effects and typography, and clearer controls for creative decisions.
 

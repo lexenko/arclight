@@ -1,22 +1,22 @@
 # Installing Arclight
 
-Arclight 0.2.1 runs on macOS 14 or later on a Mac with Metal. There are two ways to install it:
-download the Apple Silicon release or build it yourself.
+Arclight 0.3.0 RC 1 is a prerelease for Apple Silicon Macs running macOS 14 or later.
+Keep a copy of important projects before trying the release candidate. [Arclight 0.2.1](https://github.com/lexenko/arclight/releases/tag/v0.2.1) is the stable release.
 
 **The release is ad-hoc signed and not notarized.** Arclight isn't signed with a paid Apple Developer ID yet, so
 macOS's protection (Gatekeeper) can't check who made it and warns the first time you open a downloaded copy. Check the source and integrity of the download before opening it.
 
 ## Download the release
 
-1. From the [0.2.1 release](https://github.com/xndrpr/arclight/releases/tag/v0.2.1), download the ZIP and its matching `.sha256` file into the same folder.
-2. In that folder, run the following command for this release. Adjust the version for other releases.
+1. From the [0.3.0 RC 1 release](https://github.com/lexenko/arclight/releases/tag/v0.3.0-rc.1), download `Arclight-0.3.0-rc.1.zip` and its matching `.sha256` file into the same folder.
+2. In that folder, run the following command.
 
    ```bash
-   shasum -a 256 -c Arclight-0.2.1.zip.sha256
+   shasum -a 256 -c Arclight-0.3.0-rc.1.zip.sha256
    ```
 
    Continue only if the named ZIP reports `OK`. This checks that the bytes match the release. It does not verify the developer’s identity.
-3. Unzip the archive and move `Arclight.app` to `/Applications`. Open the app once.
+3. Quit any running copy of Arclight. Unzip the archive and move `Arclight.app` to `/Applications`. To keep the stable app, give the release candidate a different name before moving it. Open the app once.
 4. If macOS cannot verify the developer and you trust this release, use **System Settings ▸ Privacy & Security ▸ Open Anyway** and confirm.
 
 If macOS reports damage or malware, stop. Discard that copy and check the release source. See [Apple’s guide to opening apps safely](https://support.apple.com/en-us/102445).
@@ -26,7 +26,7 @@ If macOS reports damage or malware, stop. Discard that copy and check the releas
 Install full Xcode for the SwiftUI macros. If your active toolchain is the standalone Command Line Tools, set `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` in your shell before building.
 
 ```bash
-git clone https://github.com/xndrpr/arclight.git && cd arclight
+git clone --branch v0.3.0-rc.1 https://github.com/lexenko/arclight.git && cd arclight
 Scripts/install.sh
 ```
 
@@ -34,7 +34,7 @@ The script builds the app (`Scripts/bundle.sh`), copies it to `/Applications`, c
 ad-hoc for your Mac and registers it with Launch Services, so it shows up in Launchpad and Spotlight. Apps you build
 yourself aren't quarantined, so macOS doesn't warn. To install somewhere else: `DEST=~/Applications Scripts/install.sh`.
 
-Run `Scripts/install.sh` again to update. Quit Arclight first; the script stops if it's running.
+For a later release, fetch the tags and check out the desired version before running `Scripts/install.sh` again. Quit Arclight first. The script stops if it's running.
 
 ## If the app disappears or "quits unexpectedly" after an update
 
@@ -95,7 +95,7 @@ Without either, it signs ad hoc.
 Build and verify the ZIP on a Mac. Upload the ZIP and its SHA-256 checksum manually when creating the GitHub release.
 Pushing a tag alone does not build or publish the app.
 
-## Getting started with 0.2.1
+## Getting started with 0.3.0 RC 1
 
 1. Choose the tools you want in **Help → Quick Start Tutorial** or **Settings → Appearance**. Motion editing and export work without AI. Built-in chat, external agent activity, scripts and thumbnails are independent options. Hiding external activity leaves separately configured MCP clients connected.
 2. Create a project. **Set style** lets you describe the look or add a reference image. The Library tab contains starting points and saved styles. Details includes colors and fonts.

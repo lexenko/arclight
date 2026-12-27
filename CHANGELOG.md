@@ -8,13 +8,35 @@ project format; older projects keep loading.
 
 ## [Unreleased]
 
-## [0.3.0-rc.1] - Unreleased
+## [0.3.0-rc.1] - 2026-12-27
 
-- **Sound timeline.** Scroll through every track, jump to a group or enlarge the timeline. Empty groups hide automatically.
-- **Notes and hits.** Move, trim, add, duplicate or delete individual events in editable parts. Change the instrument without rewriting the notes. Split recordings at silent gaps.
-- **Direct a Moment.** Choose layers, Foley and music across the scene. Preview them together and undo the revision in one step.
-- **First cuts.** The director tries picture and sound together early. With audio access, it can compare two performances against the same frames before editing.
-- **Chat.** Follow creative decisions above collapsed tool details. Allow Codex to review audio for the chat and revoke access at any time. Drafts stay available for comparison.
+### Added
+
+- Open the note and hit editor from the count beside a part in Clips. Move, trim, add, duplicate or delete events and adjust pitch or level.
+- Split Foley recordings at silent gaps or at a point you choose. Each clip keeps a reference to the original recording.
+- Select picture layers, Foley and Score together in Direct a Moment. Preview the combined change and undo it in one step.
+- Extend Codex audio review from one reply to an entire chat. Access is optional and revocable. Each excerpt is limited to 15 seconds.
+- With audio permission, the agent can audition a different instrument or mute a part, then compare both mixes at matched loudness against the same frames.
+
+### Changed
+
+- Large mixes open with grouped waveforms. The Clips list shows every part by name. Choose Show tracks to expand the full arrangement without paging.
+- The Sound Library groups recordings by family and shows waveform previews. Silent scenes open directly in the Library.
+- Selecting a clip keeps the playhead in place. Use Go to first cue to skip leading silence.
+- Chat shows creative progress above collapsed tool details. Scroll up to pause automatic scrolling and return to the bottom to resume.
+- First-cut preferences and audio review permissions now live in the Options menu beside Send.
+- First-cut guidance asks the agent to test picture and sound together early, explain revisions and keep drafts for comparison.
+
+### Fixed
+
+- Returning to History could briefly hide saved previews. Workspace tabs now switch without a crossfade.
+- Changing providers could leave model names and prices from the previous provider in Chat.
+- Replacing an audio file could leave stale waveforms, loudness readings and speech timing.
+- Trimming a scene could leave part of a selected sound range outside the scene.
+- Clipping masks in nested groups could affect unrelated layers.
+- Failed sound imports could leave audio files and credits out of sync.
+- A failed movie export could overwrite a previous export before both audio and video finished.
+- Short chord extensions, invalid note characters and extreme numeric inputs could crash the editor or agent tools.
 
 ## [0.3.0-beta.1] - 2026-12-26
 
@@ -601,8 +623,8 @@ Found while preparing the release and fixed before it:
 - Requires macOS 14 or later on a Mac with Metal.
 - The project format may still change before 1.0. Old projects will keep loading.
 
-[Unreleased]: https://github.com/lexenko/arclight/compare/v0.3.0-beta.1...HEAD
-[0.3.0-rc.1]: https://github.com/lexenko/arclight/compare/v0.3.0-beta.1...HEAD
+[Unreleased]: https://github.com/lexenko/arclight/compare/v0.3.0-rc.1...HEAD
+[0.3.0-rc.1]: https://github.com/lexenko/arclight/compare/v0.3.0-beta.1...v0.3.0-rc.1
 [0.3.0-beta.1]: https://github.com/lexenko/arclight/compare/v0.2.1...v0.3.0-beta.1
 [0.2.1]: https://github.com/xndrpr/arclight/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/xndrpr/arclight/compare/v0.2.0-rc.1...v0.2.0

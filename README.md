@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/assets/logo.png" width="72" alt=""></p>
 <h1 align="center">Arclight</h1>
 <p align="center">Motion design and sound in one native Mac editor. Work by hand or with an AI agent.</p>
-<p align="center"><a href="https://github.com/xndrpr/arclight/releases/tag/v0.2.1">Download for Mac</a> · <a href="#try-the-edit">Try the edit</a> · <a href="docs/agents.md">Connect an agent</a></p>
+<p align="center"><a href="https://github.com/lexenko/arclight/releases/tag/v0.3.0-rc.1">Download 0.3.0 RC 1</a> · <a href="https://github.com/lexenko/arclight/releases/tag/v0.2.1">Stable release</a> · <a href="#try-the-edit">Try the edit</a> · <a href="docs/agents.md">Connect an agent</a></p>
 
 <p align="center"><strong>Three shorts made with Arclight</strong> · Watch with sound</p>
 
@@ -62,9 +62,9 @@ to tell the story of the edit.
 
 ## Try the edit
 
-[Download Arclight 0.2.1](https://github.com/xndrpr/arclight/releases/tag/v0.2.1) for Apple Silicon and macOS 14 or later.
-The release is ad hoc signed and has no Apple notarization. [Verify and install it](docs/install.md)
-or [build from source](docs/install.md#build-and-install-it-yourself). Back up older projects before saving.
+[Arclight 0.3.0 RC 1](https://github.com/lexenko/arclight/releases/tag/v0.3.0-rc.1) is a prerelease for Apple Silicon Macs running macOS 14 or later.
+It is signed ad hoc and has no Apple notarization. [Verify and install it](docs/install.md)
+or [build from source](docs/install.md#build-and-install-it-yourself). Test on a copy of your project.
 
 [![The Reply in Arclight. The selected window lights up over the courtyard, with two groups of three clicks on the timeline.](docs/assets/reply-editor.jpg)](Examples/README.md#the-reply)
 
