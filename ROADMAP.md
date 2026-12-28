@@ -1,18 +1,22 @@
 # Arclight roadmap
 
-Arclight is a motion design and sound editor. Our longer-term goal is a creative harness. An artist can delegate a creative problem, see a proposed solution in motion and keep editing the result as models and tools change.
+Arclight is a motion design and sound editor. The goal is for an artist to hand an agent a creative problem, see and hear the proposed edit, then keep working on the same layers and sounds as models and tools change.
 
-## Stable · 0.3.0
+## Stable · 0.3.2
 
-[Arclight 0.3.0](https://github.com/lexenko/arclight/releases/tag/v0.3.0) brings Motion and Sound into the same editor. [Edit notes and hits](docs/sound-design.md#find-and-edit-a-sound), [direct a picture and sound change together](docs/sound-design.md#direct-a-moment) or [ask for a first cut](docs/agents.md#let-the-agent-direct-a-first-cut). [Changes since 0.2.1](CHANGELOG.md#030---2026-12-27)
+[Arclight 0.3.2](https://github.com/lexenko/arclight/releases/tag/v0.3.2) gives connected agents [story, picture and sound guidance from the first brief](docs/agents.md#start-before-the-script). You can [ask for a first cut](docs/agents.md#let-the-agent-direct-a-first-cut), [direct a picture and sound change together](docs/sound-design.md#direct-a-moment) or [edit individual notes and hits](docs/sound-design.md#find-and-edit-a-sound). Nine more [offline instruments](docs/sound-design.md#choose-an-instrument) let you try a different sound without rewriting a part.
+
+[Release notes](CHANGELOG.md#032---2026-12-28) · [Examples to edit](Examples/README.md) · [Workflow comparison](docs/comparison.md)
 
 ### Next reliability check
 
-Repeat the [first-cut exercise](docs/0.2.0-plan.md) with unseen briefs. Compare repeated generations of the same brief and a series across different episodes. Track the changes people actually request, elapsed time and model usage. Keep the first attempts and count failures. Investigate where composition, type, timing or sound drift. A single accepted film leaves those questions open.
+How often would a viewer show the first cut unchanged? The proposed [blind trial](docs/comparison.md#a-fair-first-cut-trial) compares the current workflow with a rehearsal of two timings for one difficult moment. Try three unseen briefs three times each under both conditions. Keep all 18 attempts, including failed exports. Record the changes people request, time to a playable cut and model usage.
 
-## After 0.3.0 · experiments in order
+For a series, repeat the [first-cut exercise](docs/0.2.0-plan.md) across episodes. Track where composition, type, timing or sound drift. The [workflow comparison](docs/comparison.md#what-to-test-first) also proposes separate tests for timed captions, paired exports, template exchange and publishing.
 
-These are proposals. Each experiment should answer a question before we expand it.
+## Engineering experiments in order
+
+These proposals describe what to test before committing to a larger feature.
 
 | Priority | Question | Smallest useful test |
 | --- | --- | --- |
@@ -46,6 +50,6 @@ For either experiment, the AI should propose edits you can inspect, adjust and u
 
 ## Share a workflow
 
-[Open an issue](https://github.com/xndrpr/arclight/issues) describing one recent project. What did you start with, where did you have to switch apps, and what did you need to deliver? Include which tools you would show on first launch. Please use synthetic examples or remove private media and chat history.
+[Open an issue](https://github.com/lexenko/arclight/issues) describing one recent project. What did you start with, where did you have to switch apps, and what did you need to deliver? Include which tools you would show on first launch. Please use synthetic examples or remove private media and chat history.
 
 See the [contributor guide](CONTRIBUTING.md) before starting a large change.
