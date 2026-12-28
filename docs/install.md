@@ -1,6 +1,6 @@
 # Installing Arclight
 
-Arclight 0.3.0 runs on Apple Silicon Macs with macOS 14 or later.
+Arclight 0.3.2 runs on Apple Silicon Macs with macOS 14 or later.
 Back up important projects before editing them in a new version.
 
 **The release is ad-hoc signed and not notarized.** Arclight isn't signed with a paid Apple Developer ID yet, so
@@ -8,11 +8,11 @@ macOS's protection (Gatekeeper) can't check who made it and warns the first time
 
 ## Download the release
 
-1. From the [0.3.0 release](https://github.com/lexenko/arclight/releases/tag/v0.3.0), download `Arclight-0.3.0.zip` and its matching `.sha256` file into the same folder.
+1. From the [0.3.2 release](https://github.com/lexenko/arclight/releases/tag/v0.3.2), download `Arclight-0.3.2.zip` and its matching `.sha256` file into the same folder.
 2. In that folder, run the following command.
 
    ```bash
-   shasum -a 256 -c Arclight-0.3.0.zip.sha256
+   shasum -a 256 -c Arclight-0.3.2.zip.sha256
    ```
 
    Continue only if the named ZIP reports `OK`. This checks that the bytes match the release. It does not verify the developer’s identity.
@@ -26,7 +26,7 @@ If macOS reports damage or malware, stop. Discard that copy and check the releas
 Install full Xcode for the SwiftUI macros. If your active toolchain is the standalone Command Line Tools, set `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` in your shell before building.
 
 ```bash
-git clone --branch v0.3.0 https://github.com/lexenko/arclight.git && cd arclight
+git clone --branch v0.3.2 https://github.com/lexenko/arclight.git && cd arclight
 Scripts/install.sh
 ```
 
@@ -95,7 +95,7 @@ Without either, it signs ad hoc.
 Build and verify the ZIP on a Mac. Upload the ZIP and its SHA-256 checksum manually when creating the GitHub release.
 Pushing a tag alone does not build or publish the app.
 
-## Getting started with 0.3.0
+## Getting started with 0.3.2
 
 1. Choose the tools you want in **Help → Quick Start Tutorial** or **Settings → Appearance**. Motion editing and export work without AI. Built-in chat, external agent activity, scripts and thumbnails are independent options. Hiding external activity leaves separately configured MCP clients connected.
 2. Create a project. **Set style** lets you describe the look or add a reference image. The Library tab contains starting points and saved styles. Details includes colors and fonts.
